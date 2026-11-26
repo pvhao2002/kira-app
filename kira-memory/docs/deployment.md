@@ -74,6 +74,10 @@ A manual deploy is the same step 3 by hand: pack the folder without `.env`, `nod
 ## Operations
 - Health: `docker inspect --format '{{.State.Health.Status}}' kira-memory-kira-memory-service-1`
   (`/actuator/health`; not reachable through nginx).
+- Logs: MatchMind's Grafana Alloy (its `monitoring` profile, same VPS) ships every container of this compose project
+  to MatchMind's Loki, kept 14 days. Read them on the **kira-memory Logs** dashboard at MatchMind's `/monitor/`
+  (MatchMind admins only). Media URL signatures and `/api/cycle/<day>` are replaced by `redacted` before shipping.
+  Nothing to run here; the compose project name `kira-memory` is what Alloy selects on, so keep it.
 - Back up the `mysql-data` volume. Media lives in Hugging Face/R2; the database holds which provider and key each
   item uses, captions, albums and messages.
 - Roll back: `cd ~ && mv kira-memory kira-memory.failed && mv kira-memory.bak-ci-<…> kira-memory`, then

@@ -71,6 +71,10 @@ users. There is no public sign-up: the admin creates other users in **Settings**
 
 Set `COMPOSE_PROFILES=monitoring` in `.env` to also run Loki, Grafana Alloy and Grafana ([`monitoring/`](monitoring)).
 Alloy ships the output of every `matchmind` container to Loki (kept 14 days, labels `service`, `container`, `level`).
+It also ships kira-memory's containers (same host, compose project `kira-memory`) with `project="kira-memory"`, after
+redacting their media URL signatures and period days; they have their own **kira-memory Logs** dashboard (the **Logs**
+menu at the top of either dashboard switches), so every MatchMind admin can read them. Each deploy restarts the running
+monitoring containers so they load the shipped configs.
 Grafana opens on the **MatchMind Logs** dashboard at `/monitor/`, through the web container, for admins only: the
 **Monitor** menu item sets an HttpOnly cookie with the admin's session (`POST /api/v1/auth/monitor-session`), nginx
 checks it with the API on every request and passes only the username to Grafana's auth proxy. Grafana has no login

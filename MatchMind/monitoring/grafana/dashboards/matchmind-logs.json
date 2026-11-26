@@ -1,7 +1,9 @@
 {
   "uid": "matchmind-logs",
   "title": "MatchMind Logs",
-  "tags": ["matchmind"],
+  "description": "MatchMind's containers. kira-memory ships to the same Loki with project=\"kira-memory\" and has its own dashboard.",
+  "tags": ["matchmind", "logs"],
+  "links": [{ "title": "Logs", "type": "dashboards", "tags": ["logs"], "asDropdown": true, "keepTime": true }],
   "timezone": "browser",
   "refresh": "30s",
   "time": { "from": "now-1h", "to": "now" },
@@ -11,7 +13,7 @@
       {
         "name": "service", "label": "Service", "type": "query",
         "datasource": { "type": "loki", "uid": "loki" },
-        "query": { "type": 1, "label": "service", "stream": "" },
+        "query": { "type": 1, "label": "service", "stream": "{service=~\".+\", project!=\"kira-memory\"}" },
         "includeAll": true, "multi": true, "allValue": ".+",
         "current": { "text": "All", "value": "$__all" }, "refresh": 2
       },
@@ -32,7 +34,7 @@
       "fieldConfig": { "defaults": { "custom": { "drawStyle": "bars", "stacking": { "mode": "normal" }, "fillOpacity": 80 } }, "overrides": [] },
       "targets": [
         { "refId": "A", "legendFormat": "{{level}}",
-          "expr": "sum by (level) (count_over_time({service=~\"$service\", level=~\"$level\"} |~ \"(?i)$search\" [$__auto]))" }
+          "expr": "sum by (level) (count_over_time({service=~\"$service\", level=~\"$level\", project!=\"kira-memory\"} |~ \"(?i)$search\" [$__auto]))" }
       ]
     },
     {
@@ -41,7 +43,7 @@
       "datasource": { "type": "loki", "uid": "loki" },
       "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true },
       "targets": [
-        { "refId": "A", "expr": "{service=~\"$service\", level=~\"$level\"} |~ \"(?i)$search\"" }
+        { "refId": "A", "expr": "{service=~\"$service\", level=~\"$level\", project!=\"kira-memory\"} |~ \"(?i)$search\"" }
       ]
     }
   ]

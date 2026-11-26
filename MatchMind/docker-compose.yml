@@ -68,8 +68,8 @@ services:
       timeout: 5s
       retries: 5
 
-  # Log monitoring (profile "monitoring": set COMPOSE_PROFILES=monitoring in .env to run it). Alloy ships every
-  # container's output to Loki; Grafana is served by the web container at /monitor/, for MatchMind admins only
+  # Log monitoring (profile "monitoring": set COMPOSE_PROFILES=monitoring in .env to run it). Alloy ships the output of
+  # every matchmind and kira-memory container to Loki; Grafana is served by the web container at /monitor/, for MatchMind admins only
   # (nginx auth_request against the API, then Grafana's auth proxy). None of them publishes a host port.
   loki:
     image: grafana/loki:3.5.5
