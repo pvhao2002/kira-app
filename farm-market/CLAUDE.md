@@ -11,12 +11,12 @@ Farm Market ("Kira Farm") is a multi-branch e-commerce platform for a farm busin
 **Current state: UI and backend are built and wired together.** `farm-market-ui` implements every screen of the mockup
 `designs/Kira Farm Mockups.html` (source of truth for screens, routes, roles and copy) and talks to `farm-market-service`
 through `core/api.ts` (`/api/v1`, dev proxy in `proxy.conf.json`). Verified manually against MySQL 8 plus
-`farm-market-service/smoke.sh`. `docker compose build` was not verified (Docker Hub login was rejected on the dev machine).
+`farm-market-service/smoke.sh`. `docker compose build` is unverified.
 `docs/`, `infrastructure/` and `scripts/` are empty.
 
 Staff/manager/admin log in with a real TOTP second factor (`/auth/login` returns `{otpRequired, challengeToken, enrolled}`, then `/auth/otp/enroll` + `/auth/otp/verify`; secrets AES-GCM encrypted with `TOTP_ENCRYPTION_KEY`; dev seed secret in README; helper `farm-market-service/totp.js`; Flyway V5). Flyway V6 adds two query-driven indexes (`ix_orders_dashboard`, `ix_users_role_created`; EXPLAIN evidence in `IndexExplainIT`).
 
-Known gaps: no real wallet/card gateway (EWALLET/CARD are recorded and confirmed manually by staff; BANK_TRANSFER shows a VietQR image from `app.payment.bank` and staff confirm via `POST /admin/orders/{code}/payment`, which writes an internal order note, no migration), no OTP backup codes/QR image, no UI tests (backend: 43 pure unit tests via `./mvnw.cmd test`, no DB; 44 integration tests `*IT` via `./mvnw.cmd verify`, see Build / verify). Loyalty rewards are configuration (`app.loyalty.rewards` in `application.yml`, `LoyaltyProperties`, validated at startup): business decisions, edit config not code. Cancelling an
+Known gaps: no real wallet/card gateway (EWALLET/CARD are recorded and confirmed manually by staff; BANK_TRANSFER shows a VietQR image from `app.payment.bank` and staff confirm via `POST /admin/orders/{code}/payment`, which writes an internal order note, no migration), no OTP backup codes/QR image, no UI tests (backend: DB-free unit tests via `./mvnw.cmd test`; integration tests `*IT` via `./mvnw.cmd verify`, see Build / verify). Loyalty rewards are configuration (`app.loyalty.rewards` in `application.yml`, `LoyaltyProperties`, validated at startup): business decisions, edit config not code. Cancelling an
 order refunds spent points (`ORDER_CANCEL_REFUND`), re-opens a used voucher and releases the promotion redemption in the
 same transaction (`OrderWorkflow`). `PUT /auth/me` edits name/phone/birth date/gender. Product writes are manager/admin only.
 
@@ -32,7 +32,8 @@ Angular 22's CLI needs Node >= 22.22.3 / 24.15 / 26. If the default Node is olde
 `../CLAUDE.md` and `../AGENTS.md` for general rules, and the conventions of the sibling `../kira-bank` for stack
 choices. Add an `AGENTS.override.md` in each new module with its scope and exact verification command.
 
-Three modules exist (`farm-market-service`, `farm-market-ui`, `farm-market-admin-desktop`). Create further modules only when asked. Host ports are offset from kira-bank: MySQL 3308, API 8081, UI 4201.
+Three modules exist (`farm-market-service`, `farm-market-ui`, `farm-market-admin-desktop`). Create further modules only when asked. Host ports: MySQL 3308 (kira-bank: 3307), API 8081, UI 4201. UI 4201 is also `kira-bank-ui`'s port, so the two dev
+servers cannot run at once.
 
 ## Product model (from the mockup)
 
@@ -50,7 +51,8 @@ Three modules exist (`farm-market-service`, `farm-market-ui`, `farm-market-admin
 Verify only the module you changed, by the method its override specifies:
 
 - Java: `cd farm-market-service` then `./mvnw.cmd compile` (Windows, Java 25). Do not run tests, packaging, Flyway,
-  containers or other modules unless explicitly asked.
+  containers or other modules unless explicitly asked. Exception: under the dev-workflow skill (or the `plan-to-verify`
+  workflow), write and run the focused tests for the code you change (TDD) and include them in verification.
 - Integration tests (`*IT`, Testcontainers MySQL `mysql:8.0`, needs a running Docker, nothing is pulled if the image is already local): `cd farm-market-service` then `$env:TESTCONTAINERS_RYUK_DISABLED='true'; .\mvnw.cmd verify` (PowerShell; failsafe also sets it). `.\mvnw.cmd test` stays DB-free and skips `*IT`. ITs share ONE container and one Spring context (`it/IntegrationTestBase`), seed users via the dev seeder, and isolate themselves by creating their own customers/products/staff.
 - `farm-market-service` guard rails inside `verify`: `OpenApiContractIT` (the `/v3/api-docs` document must equal `src/test/resources/openapi-baseline.json`; regenerate ONLY for a conscious contract change with env `OPENAPI_REGEN=true`), `QueryCountIT` (statements per request via the test-only `SqlCounter` DataSource proxy; fails when a list endpoint grows with page size or exceeds its bound; `QC_BASELINE=1` prints the table and skips the bounds), `IndexExplainIT` (EXPLAIN on 150k scratch orders), `PublicCacheHeadersIT`, `OperationalConfigIT`.
 - UI: do not run `npm run build`, lint, tests or a dev server unless requested; a build is not proof of correct UI.

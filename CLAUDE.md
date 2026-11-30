@@ -22,7 +22,7 @@ Backend (Java 21, Spring Boot, own `pom.xml` + Maven wrapper each):
 Frontend / mobile:
 - `kira-ui` — Angular 21 web client (main app: auth, sports/crawl ops, predictions, finance, credit cards, travel,
   tools, admin), hash-based routing, standalone components + Signals
-- `mobile-app` — Expo 54 / React Native app (Expo Router; routes in `app`, presentation in `components`, screens in
+- `mobile-app` — Expo 57 / React Native app (Expo Router; routes in `app`, presentation in `components`, screens in
   `screens`, state in `contexts`/hooks)
 - `kira-portfolio-3d` — separate Next.js portfolio site (has its own `AGENTS.md`/`CLAUDE.md`)
 
@@ -49,13 +49,18 @@ Frontend / mobile:
   and verify commands: `kira-game/AGENTS.override.md`; design: `kira-game/docs/design.md`; build plan:
   `kira-game/docs/plan.md`; story drafts: `kira-game/docs/story/`.
 
+Other modules, each with its own `AGENTS.override.md` (scope and verify command): `farm-market` (also has its own
+`CLAUDE.md`), `kira-queue-v2`, `kira-tool`, `kira-news-247`, `kira-crawl-extension`, `kira_extension`, `know-stack`,
+`MatchMind`.
+
 Infra/ops (not application code): `docker-compose*.yml`, `nginx/`, `monitoring/` (Grafana/Loki/Promtail), `mysql/`
 (primary+replica conf), `scripts/` (deploy, EC2 bootstrap, stack files), `docs/`.
 
 ## How instructions are layered
 
-`AGENTS.md` at the repo root holds the general rules. **Every module directory additionally has its own
-`AGENTS.override.md`** with module-specific scope, change rules, and the exact verification command for that module —
+`AGENTS.md` at the repo root holds the general rules. **Most module directories also have their own
+`AGENTS.override.md`** (`kira-portfolio-3d` uses its own `AGENTS.md`; `kira-bank/kira-life-mobile` has none)
+with module-specific scope, change rules, and the exact verification command for that module —
 read the override for whatever module you're touching before making changes; it is more specific and takes
 precedence over this file for that module. `kira-bank/AGENTS.override.md` governs cross-cutting `kira-bank` work, with
 its own children's overrides for the individual apps.
@@ -99,21 +104,15 @@ This project is indexed by GitNexus as **kira-app** (28226 symbols, 55948 relati
 
 > Index stale? Run `node .gitnexus/run.cjs analyze --index-only` from the project root — it auto-selects an available runner. No `.gitnexus/run.cjs` yet? Bootstrap with `npx`, `bunx`, or `pnpm dlx` — e.g. `bunx gitnexus@latest analyze` (npm 11 npx crash; #1939).
 
-## Always Do
+## Rules
 
-- **MUST run impact before editing.** Use `impact({target: "symbolName", direction: "upstream"})` or `node .gitnexus/run.cjs impact "symbolName" --direction upstream --repo .`; report callers, processes, and risk. Never substitute grep for graph analysis.
-- **MUST analyze graph changes before committing.** Use `detect_changes({scope: "all"})` (MCP) or `node .gitnexus/run.cjs detect-changes --scope all --repo .` (CLI fallback). `partial: true` or `truncated: true` is not a clean check — a zero means unseen, not unaffected; re-run it. For regression review: `detect_changes({scope: "compare", base_ref: "master"})` or `node .gitnexus/run.cjs detect-changes --scope compare --base-ref "master" --repo .`.
-- MUST warn on HIGH/CRITICAL `risk` pre-edit; never use `riskSharedAxes` to waive a HIGH/CRITICAL `risk` warning. Compare File/symbol: MCP File omits axes; Graph-RAG expands File.
-- **MUST treat `risk: UNKNOWN` as unresolved, not as low.** An empty caller set is not evidence the symbol is unused — it can also mean the callers are not resolvable by the index (plain-object property access, dynamic dispatch, cross-language calls). `impact` pairs `UNKNOWN` with a `riskNote` saying so. Confirm with a text search before treating the symbol as safe to change or delete; do not proceed on the strength of a zero.
-- **MUST use `query({search_query: "concept"})` for concepts/flows, `context({name: "symbolName"})` for a named symbol, or `impact` for blast radius, on read-only callers, dependencies, imports, or execution flow.** Graph first; text search only for empty/`UNKNOWN`/literals.
-- For security review, `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
-
-## Never Do
-
-- NEVER edit a function, class, or method before MCP/CLI impact analysis.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis, and never read `UNKNOWN` as an all-clear — it means the walk could not answer, which is the one verdict that requires confirming by other means.
-- NEVER rename symbols with find-and-replace — use `rename` which understands the call graph.
-- NEVER commit before MCP/CLI graph change analysis.
+- Before editing a function, class, or method, run `impact` upstream (`impact({target: "symbolName", direction: "upstream"})` or `node .gitnexus/run.cjs impact "symbolName" --direction upstream --repo .`) and report callers, processes, and risk.
+- Warn the user on HIGH/CRITICAL `risk`; `riskSharedAxes` does not waive it. Compare File/symbol: MCP File omits axes; Graph-RAG expands File.
+- `risk: UNKNOWN` means the graph could not answer (callers via plain-object access, dynamic dispatch, cross-language calls; `impact` adds a `riskNote`), not low risk: confirm with a text search before changing or deleting the symbol.
+- Before committing, run `detect_changes({scope: "all"})` (CLI: `node .gitnexus/run.cjs detect-changes --scope all --repo .`). `partial: true` or `truncated: true` is not clean (a zero means unseen); re-run. Regression review: `detect_changes({scope: "compare", base_ref: "master"})` or `--scope compare --base-ref "master"`.
+- For callers, dependencies, imports, or execution flow, use the graph first: `query({search_query: "concept"})` for concepts, `context({name: "symbolName"})` for a named symbol, `impact` for blast radius. Use text search for empty/`UNKNOWN` results and literals.
+- Rename symbols with the `rename` tool, not find-and-replace.
+- Security review: `explain({target: "fileOrSymbol"})` lists taint findings (source→sink flows; needs `analyze --pdg`).
 
 ## Resources
 

@@ -15,7 +15,9 @@ before touching that module; it wins over this file. `kira-life-mobile` has no o
 `SCREEN-MAP.md`, `VISUAL-QA.md`).
 
 Default rule: verify only the module you changed, by the method its override gives. Do not run tests, packaging, Docker
-or other modules unless asked. A compile/build is not proof of UI behavior.
+or other modules unless asked. Exception: under the dev-workflow skill (or the `plan-to-verify` workflow), write and run
+the focused tests for the code you change (TDD) and include them in verification. A compile/build is not proof of UI
+behavior.
 
 ## Modules and commands
 
@@ -67,7 +69,7 @@ token is an HttpOnly cookie; access token is handled in `core/auth`. Design toke
 
 **Mobile** (`kira-life-mobile`): Expo Router in `app/(tabs)` (credit card, investment, travel, health, profile); most
 logic lives flat in `src/` as `<feature>.tsx` screens plus `<feature>Api.ts` clients. `EXPO_PUBLIC_API_URL` points at the
-service. Has uncommitted work from other efforts — only touch what the task needs.
+service.
 
 **Desktop v2** (`kira-bank-desktop-v2`): reimplements every UI screen natively. Auth uses
 `POST /api/v1/auth/mobile/{login,refresh,logout}` (refresh token in JSON body, kept in OS keyring). A new page is a
