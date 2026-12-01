@@ -93,9 +93,10 @@ class PromptTuningIT extends IntegrationTestBase {
         assertThat(price.get("follows").get("wins").asInt()).isZero();
         assertThat(price.get("breaks").get("settled").asInt()).isEqualTo(3);
         assertThat(price.get("breaks").get("wins").asInt()).isEqualTo(2);
-        JsonNode rank2 = rule(report, "rank2");
-        assertThat(rank2.get("follows").get("settled").asInt()).isEqualTo(4);   // each rank 2 is in another market
-        assertThat(rank2.get("breaks").isNull()).isTrue();
+        JsonNode rank2 = rule(report, "rank2");   // V46: rank 1 only, so every rank 2 breaks it
+        assertThat(rank2.get("text").asText()).isEqualTo("Rank 1 only");
+        assertThat(rank2.get("follows").get("settled").asInt()).isEqualTo(2);
+        assertThat(rank2.get("breaks").get("settled").asInt()).isEqualTo(2);
         // (stated - market) x price: AH 0.169 and 1X2 0.141 keep the 0.10 edge; OU 0.038 and corner AH 0.065 do not.
         JsonNode market = rule(report, "market");
         assertThat(market.get("follows").get("settled").asInt()).isEqualTo(2);
@@ -124,11 +125,11 @@ class PromptTuningIT extends IntegrationTestBase {
         Integration in = newIntegration("tuning-hit");
         String id = UUID.randomUUID().toString().substring(0, 8);
         Instant kickOff = Instant.now().minus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MINUTES);
-        // Both sides of OU 2.25 (full match), so rank 2 is in rank 1's market: UNDER @2.00 p 0.50, OVER @1.85 p 0.54.
+        // Both sides of OU 2.25 (full match), so rank 2 is in rank 1's market: UNDER @2.00 p 0.62, OVER @1.85 p 0.54.
         String body = Payloads.livePrediction("th-" + id, "th-" + id, in.modelName(), "Arsenal", "Chelsea " + id,
                 "Premier League", kickOff)
             .replace("{\"oddsRef\": \"ah-live\", \"market\": \"AH\", \"pick\": \"HOME\", \"probability\": 0.58, \"rank\": 1}",
-                "{\"oddsRef\": \"ou-live\", \"market\": \"OU\", \"pick\": \"UNDER\", \"probability\": 0.50, \"rank\": 1}");
+                "{\"oddsRef\": \"ou-live\", \"market\": \"OU\", \"pick\": \"UNDER\", \"probability\": 0.62, \"rank\": 1}");
         external(in.provider(), "predictions", body);
         // 1-1 is two goals: UNDER 2.25 settles as a half win, OVER 2.25 as a half loss.
         external(in.provider(), "matches/results", Payloads.result("th-" + id, "FINISHED", "{\"home\":1,\"away\":1}", null,
@@ -143,6 +144,10 @@ class PromptTuningIT extends IntegrationTestBase {
         // What each paid back per unit of price: (1 + 0.5) / 2.00 = 0.75 and (1 - 0.5) / 1.85 = 0.2703.
         assertThat(total.get("hitRate").decimalValue()).isEqualByComparingTo("0.5101");
         assertThat(rule(report, "rank2").get("breaks").get("settled").asInt()).isEqualTo(1);
+        // V46 caps the edge at 0.20: UNDER (0.62 - 0.4805) x 2.00 = 0.279 is above it, OVER 0.038 is below 0.10.
+        JsonNode market = rule(report, "market");
+        assertThat(market.get("follows").isNull()).isTrue();
+        assertThat(market.get("breaks").get("settled").asInt()).isEqualTo(2);
     }
 
     @Test

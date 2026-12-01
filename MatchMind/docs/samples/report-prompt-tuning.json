@@ -18,8 +18,8 @@
         "avgProbability": 0.5167, "units": 0.900, "staked": 3, "avgMarketProbability": 0.4573, "hitRate": 0.6667, "winRate": 0.6667, "roi": 0.3
       }
     },
-    { "rule": "rank2", "text": "Rank 2 only in another market than rank 1", "follows": { "settled": 4, "wins": 2, "losses": 2, "hitRate": 0.5, "winRate": 0.5 }, "breaks": null },
-    { "rule": "market", "text": "Edge over the market at least 0.10 ((stated - market) x price) and expected return at least 0.03 (stated x price - 1)", "follows": { "settled": 2, "wins": 1, "losses": 1, "hitRate": 0.5, "winRate": 0.5 }, "breaks": { "settled": 2, "wins": 1, "losses": 1, "hitRate": 0.5, "winRate": 0.5 } },
+    { "rule": "rank2", "text": "Rank 1 only", "follows": { "settled": 2, "wins": 1, "losses": 1, "hitRate": 0.5, "winRate": 0.5 }, "breaks": { "settled": 2, "wins": 1, "losses": 1, "hitRate": 0.5, "winRate": 0.5 } },
+    { "rule": "market", "text": "Edge over the market from 0.10 to 0.20 ((stated - market) x price) and expected return at least 0.03 (stated x price - 1)", "follows": { "settled": 2, "wins": 1, "losses": 1, "hitRate": 0.5, "winRate": 0.5 }, "breaks": { "settled": 2, "wins": 1, "losses": 1, "hitRate": 0.5, "winRate": 0.5 } },
     { "rule": "all", "text": "All three rules", "follows": null, "breaks": { "settled": 4, "wins": 2, "losses": 2, "hitRate": 0.5, "winRate": 0.5 } }
   ],
   "dimensions": [

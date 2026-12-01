@@ -180,11 +180,19 @@ class PromptTemplatesIT extends IntegrationTestBase {
         // One phrase per section V45 rewrites: a replace() whose anchor does not match leaves its old text behind.
         assertThat(adminGet("/api/v1/prompts/" + id).get("content").asText())
             .contains("SELECTION RULES - BET ONLY WITH A REAL EDGE", "NO_PICK_NO_EDGE", "NO_PICK_PRICE_OUT_OF_RANGE",
-                "probability = (1 + R) / price", "- OPTIONAL INDEPENDENT DATA", "then move it only for INDEPENDENT DATA",
-                "điều chỉnh các con số này theo INDEPENDENT DATA", "{{TRACK_RECORD}}",
-                "Whether there is a pick at all is for SELECTION RULES")
+                "probability = (1 + R) / price", "then move it only for INDEPENDENT DATA", "{{TRACK_RECORD}}",
+                "Whether there is a pick at all is for SELECTION RULES",
+                // V46: the agent finds INDEPENDENT DATA itself; the user only sends screenshots.
+                "RESEARCH - FIND THE INDEPENDENT DATA YOURSELF", "Never ask\n  the user for anything more",
+                "Form, xG and\n   standings alone do not count", "you found the average corners of both teams",
+                "theo INDEPENDENT DATA bạn tự tìm ở\n   RESEARCH", "Không tìm\n   được tin về đội có nguồn ở RESEARCH",
+                "dữ liệu có nguồn ở RESEARCH", "away club's site, published 14:00 UTC",
+                "7. Pick at most ONE selection (rank 1)", "edge >= 0.10, edge <= 0.20 and R >= 0.03",
+                "e. Send rank 1 alone, never a rank 2")
             .doesNotContain("TO WIN MORE OFTEN", "lower yours by that much", "WIN hoặc HALF_WIN", "PRICE FLOOR",
-                "compute the win probability of every candidate pick", "short reasoning summary");
+                "compute the win probability of every candidate pick", "short reasoning summary",
+                "- OPTIONAL INDEPENDENT DATA", "nếu được cung cấp", "average corners of both teams were supplied",
+                "Dùng dữ liệu được cung cấp", "TWO selections", "Rank 2 only when");
         String forAgent = adminGet("/api/v1/prompts/" + id + "/for-agent").get("content").asText();
         assertThat(forAgent).doesNotContain("{{TRACK_RECORD}}", "lower your probabilities")
             .containsPattern("Settled picks, last 60 days|No settled picks yet");

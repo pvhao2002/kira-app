@@ -72,23 +72,24 @@ public class PromptTuningService {
         new Dimension("model", "Model", Sql.MODEL_NAME + " || ' ' || am.version", BY_PICKS),
         new Dimension("league", "League", "COALESCE(mm_league(m.league), '(no league)')", BY_PICKS));
 
-    /** The prediction prompt's SELECTION RULES (V45); {@code follows} is the SQL test a pick passes when it keeps the rule. */
-    // ponytail: thresholds copied from the V45 prompt text; when an admin changes the prompt's rules, change them here
+    /** The prediction prompt's SELECTION RULES (V45, V46); {@code follows} is the SQL test a pick passes when it keeps the rule. */
+    // ponytail: thresholds copied from the prompt text; when an admin changes the prompt's rules, change them here
     // too. Upgrade path: take them as query parameters (a what-if of other windows) or read them from the template.
     private record Rule(String rule, String text, String follows) {
     }
 
     private static final String PRICE_WINDOW = "(" + Sql.PRICE + ") > 1.65 AND (" + Sql.PRICE + ") <= 1.90";
-    private static final String RANK2_OTHER_MARKET = "(pk.pick_rank = 1 OR pk.market IS DISTINCT FROM (SELECT x.market "
-        + "FROM prediction_picks x WHERE x.prediction_id = pk.prediction_id AND x.pick_rank = 1))";
-    /** V45's gate on the stated probability, (1 + R) / price: edge R - M is {@link Sql#EDGE}, R = stated x price - 1. */
-    private static final String EDGE_GATE = "((" + Sql.EDGE + ") >= 0.10 AND pk.probability * (" + Sql.PRICE + ") - 1 >= 0.03)";
+    private static final String RANK1_ONLY = "pk.pick_rank = 1";
+    /** The edge gate on the stated probability, (1 + R) / price: edge R - M is {@link Sql#EDGE}, R = stated x price - 1. */
+    private static final String EDGE_GATE = "((" + Sql.EDGE + ") BETWEEN 0.10 AND 0.20 AND pk.probability * (" + Sql.PRICE
+        + ") - 1 >= 0.03)";
+    // Keys stay as V45 named them ("rank2", "market"): the web client and saved reports read them.
     private static final List<Rule> RULES = List.of(
         new Rule("price", "Price above 1.65 and at most 1.90", PRICE_WINDOW),
-        new Rule("rank2", "Rank 2 only in another market than rank 1", RANK2_OTHER_MARKET),
-        new Rule("market", "Edge over the market at least 0.10 ((stated - market) x price) and expected return at least"
-            + " 0.03 (stated x price - 1)", EDGE_GATE),
-        new Rule("all", "All three rules", PRICE_WINDOW + " AND " + RANK2_OTHER_MARKET + " AND " + EDGE_GATE));
+        new Rule("rank2", "Rank 1 only", RANK1_ONLY),
+        new Rule("market", "Edge over the market from 0.10 to 0.20 ((stated - market) x price) and expected return at"
+            + " least 0.03 (stated x price - 1)", EDGE_GATE),
+        new Rule("all", "All three rules", PRICE_WINDOW + " AND " + RANK1_ONLY + " AND " + EDGE_GATE));
 
     private final NamedParameterJdbcTemplate jdbc;
 
