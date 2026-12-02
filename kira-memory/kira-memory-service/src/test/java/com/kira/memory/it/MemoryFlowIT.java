@@ -2,6 +2,9 @@ package com.kira.memory.it;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kira.memory.media.SimilarPhotos;
+import com.kira.memory.media.TestImages;
+import com.kira.memory.shared.Utc;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +16,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
@@ -26,10 +30,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -75,6 +81,7 @@ class MemoryFlowIT {
     @Autowired JdbcClient jdbc;
     @Autowired com.kira.memory.identity.LoginRateLimiter limiter;
     @Autowired com.kira.memory.identity.SessionTokens tokens;
+    @Autowired SimilarPhotos similar;
     @LocalServerPort int port;
     final ObjectMapper json = new ObjectMapper();
 
@@ -566,6 +573,202 @@ class MemoryFlowIT {
         return out;
     }
 
+    // ---- similar photos ----
+
+    static final long BASE = 0x0F0F_0F0F_0F0F_0F0FL;
+
+    @Test
+    void similarRulesGroupBurstsAndCopies() {
+        long a = rowAt(0, 4000, 3000), b = rowAt(60_000, 4000, 3000), c = rowAt(86_400_000, 4000, 3000),
+            d = rowAt(5_000, 3000, 4000), e = rowAt(90_000_000, 2000, 1500);
+        similar.assign(a, BASE);
+        similar.assign(b, BASE ^ 0x7FL);
+        similar.assign(c, BASE ^ (0x7FL << 20));
+        similar.assign(d, BASE);
+        similar.assign(e, BASE ^ 0b111L);
+        assertEquals(b, label(a));
+        assertEquals(b, label(b));
+        assertEquals(b, label(e));
+        assertNull(label(c));
+        assertNull(label(d));
+    }
+
+    @Test
+    void negativeHashesMatch() {
+        long a = rowAt(0, 100, 100), b = rowAt(1, 100, 100);
+        similar.assign(a, Long.MIN_VALUE | 0x55L);
+        similar.assign(b, Long.MIN_VALUE | 0x54L);
+        assertEquals(b, label(a));
+    }
+
+    @Test
+    void aPhotoIsGroupedOnce() {
+        long a = rowAt(0, 100, 100);
+        similar.assign(a, BASE);
+        similar.assign(a, 0);
+        assertEquals(BASE, dhash(a));
+    }
+
+    @Test
+    void zeroNeverMatches() {
+        long a = rowAt(0, 100, 100), b = rowAt(1, 100, 100);
+        similar.assign(a, 0);
+        similar.assign(b, 0);
+        assertNull(label(a));
+        assertNull(label(b));
+        assertEquals(0L, dhash(b));
+    }
+
+    @Test
+    void uploadFingerprintsTheThumbnail() throws Exception {
+        String admin = (String) login("admin").get("cookie");
+        long a = body(upload(admin, shot(TestImages.scene(7, 480, 360, 0, .9f), "1000"))).path("id").asLong();
+        JsonNode b = body(upload(admin, shot(TestImages.scene(7, 480, 360, 0, .6f), "2000")));
+        assertEquals(b.path("id").asLong(), b.path("similarGroup").asLong());
+        assertEquals(label(a), b.path("similarGroup").asLong());
+        assertEquals(1, b.path("similarCount").asInt());
+    }
+
+    @Test
+    void photosWithoutWidthAreNeverFingerprinted() throws Exception {
+        String admin = (String) login("admin").get("cookie");
+        byte[] heart = TestImages.scene(9, 240, 240, 0, .9f);
+        long a = body(upload(admin, Map.of("thumb", heart, "takenAt", "1000"))).path("id").asLong();
+        long b = body(upload(admin, Map.of("thumb", heart, "takenAt", "2000"))).path("id").asLong();
+        assertNull(dhash(a));
+        assertNull(label(b));
+    }
+
+    @Test
+    void parallelUploadsOfOneShotShareAGroup() {
+        String admin = (String) login("admin").get("cookie");
+        HUB.commitDelayMs = 200;
+        String first = sendOnly(admin, "shot-1".getBytes(), shot(TestImages.scene(11, 480, 360, 0, .9f), "1000"));
+        String second = sendOnly(admin, "shot-2".getBytes(), shot(TestImages.scene(11, 480, 360, 0, .8f), "1500"));
+        long a = read(awaitStored(admin, first)).path("id").asLong();
+        long b = read(awaitStored(admin, second)).path("id").asLong();
+        assertNotNull(label(a));
+        assertEquals(label(a), label(b));
+    }
+
+    @Test
+    void feedFoldsGroupsAndListsMembers() throws Exception {
+        String admin = (String) login("admin").get("cookie");
+        long a = rowAt(1000, 100, 100), b = rowAt(2000, 100, 100), c = rowAt(3000, 100, 100);
+        similar.assign(a, BASE);
+        similar.assign(b, BASE ^ 1);
+        similar.assign(c, ~BASE);
+        assertEquals(List.of(c, b), ids(feed(admin, "")));
+        assertEquals(2, item(feed(admin, ""), b).path("similarCount").asInt());
+        assertEquals(1, item(feed(admin, ""), c).path("similarCount").asInt());
+        assertEquals(List.of(b, a), ids(feed(admin, "similarGroup=" + label(b))));
+        assertEquals(List.of(b), ids(feed(admin, "similar=true")));
+    }
+
+    @Test
+    void foldIsPerList() throws Exception {
+        String admin = (String) login("admin").get("cookie");
+        long g = body(call(HttpMethod.POST, "/api/admin/groups", admin, Map.of("name", "Biển", "pinned", false))).path("id").asLong();
+        long a = rowAt(1000, 100, 100), b = rowAt(2000, 100, 100);
+        jdbc.sql("UPDATE media SET group_id = ? WHERE id = ?").params(g, a).update();
+        similar.assign(a, BASE);
+        similar.assign(b, BASE ^ 1);
+        assertEquals(2, item(feed(admin, ""), b).path("similarCount").asInt());
+        assertEquals(List.of(a), ids(feed(admin, "groupId=" + g)));
+        assertEquals(1, item(feed(admin, "groupId=" + g), a).path("similarCount").asInt());
+        assertEquals(1, item(feed(admin, "ungrouped=true"), b).path("similarCount").asInt());
+        assertEquals(List.of(a), ids(feed(admin, "groupId=" + g + "&similarGroup=" + label(a))));
+    }
+
+    @Test
+    void foldHoldsAcrossPages() throws Exception {
+        String admin = (String) login("admin").get("cookie");
+        long a = rowAt(1000, 100, 100), c = rowAt(2000, 100, 100), b = rowAt(3000, 100, 100);
+        similar.assign(a, BASE);
+        similar.assign(c, ~BASE);
+        similar.assign(b, BASE ^ 1);
+        List<Long> seen = new java.util.ArrayList<>();
+        String cursor = "";
+        do {
+            JsonNode page = feed(admin, "limit=1" + (cursor.isEmpty() ? "" : "&cursor=" + cursor));
+            seen.addAll(ids(page));
+            cursor = page.path("nextCursor").isNull() ? "" : page.path("nextCursor").asText();
+        } while (!cursor.isEmpty());
+        assertEquals(List.of(b, c), seen);
+    }
+
+    @Test
+    void notSimilarSplitsAndLabelsNeverRepeat() throws Exception {
+        String admin = (String) login("admin").get("cookie");
+        long a = rowAt(0, 100, 100), b = rowAt(1, 100, 100);
+        similar.assign(a, BASE);
+        similar.assign(b, BASE ^ 1);
+        JsonNode r = body(call(HttpMethod.POST, "/api/admin/media/" + b + "/not-similar", admin, null));
+        assertTrue(r.path("similarGroup").isNull());
+        assertEquals(b, label(a));
+        long c = rowAt(2, 100, 100);
+        similar.assign(c, BASE ^ 1);
+        assertEquals(c, label(b));
+        assertEquals(c, label(c));
+        assertEquals(b, label(a));
+    }
+
+    @Test
+    void viewerCannotSplit() {
+        long a = rowAt(0, 100, 100);
+        String love = (String) login("love").get("cookie");
+        assertEquals(403, call(HttpMethod.POST, "/api/admin/media/" + a + "/not-similar", love, null).getStatusCode().value());
+        String admin = (String) login("admin").get("cookie");
+        assertEquals(404, call(HttpMethod.POST, "/api/admin/media/" + (a + 1000) + "/not-similar", admin, null).getStatusCode().value());
+    }
+
+    @Test
+    void backfillGroupsOldPhotos() throws Exception {
+        String admin = (String) login("admin").get("cookie");
+        long a = body(upload(admin, shot(TestImages.scene(21, 480, 360, 0, .9f), "1000"))).path("id").asLong();
+        long b = body(upload(admin, shot(TestImages.scene(21, 480, 360, 0, .6f), "9000000"))).path("id").asLong();
+        long gone = rowAt(5000, 4000, 3000);
+        jdbc.sql("UPDATE media SET dhash = NULL, similar_group = NULL").update();
+        // The scheduled round may run alongside; either one fingerprints these rows.
+        similar.backfillRound();
+        assertNotNull(label(a));
+        assertEquals(label(a), label(b));
+        assertEquals(0L, dhash(gone));
+        assertEquals(0, similar.backfillRound());
+    }
+
+    private JsonNode feed(String cookie, String query) throws Exception {
+        return body(call(HttpMethod.GET, "/api/media?" + query, cookie, null));
+    }
+
+    private static JsonNode item(JsonNode page, long id) {
+        for (JsonNode m : page.path("items")) if (m.path("id").asLong() == id) return m;
+        return fail("no item " + id);
+    }
+
+    private static Map<String, Object> shot(byte[] thumb, String takenAt) {
+        return Map.of("thumb", thumb, "width", "4000", "height", "3000", "takenAt", takenAt);
+    }
+
+    /** An image row written straight to the table, for rules that need exact hashes. */
+    private long rowAt(long takenAtMs, int w, int h) {
+        String k = "x/" + UUID.randomUUID();
+        var keys = new GeneratedKeyHolder();
+        jdbc.sql("INSERT INTO media (kind, provider, object_key, thumb_key, content_type, size_bytes, width, height, taken_at, "
+                + "created_at, created_by) VALUES ('IMAGE', 'HUGGING_FACE', ?, ?, 'image/jpeg', 1, ?, ?, ?, ?, "
+                + "(SELECT id FROM users WHERE username = 'admin'))")
+            .params(k + ".jpg", k + "_thumb.jpg", w, h, Utc.db(Instant.ofEpochMilli(takenAtMs)), Utc.now()).update(keys);
+        return keys.getKey().longValue();
+    }
+
+    private Long label(long id) {
+        return jdbc.sql("SELECT similar_group FROM media WHERE id = ?").param(id).query(Long.class).optional().orElse(null);
+    }
+
+    private Long dhash(long id) {
+        return jdbc.sql("SELECT dhash FROM media WHERE id = ?").param(id).query(Long.class).optional().orElse(null);
+    }
+
     private Map<String, Object> login(String user) {
         ResponseEntity<Map> r = rest.postForEntity("/api/auth/login", Map.of("username", user, "password", "14062018"), Map.class);
         assertEquals(200, r.getStatusCode().value());
@@ -625,10 +828,14 @@ class MemoryFlowIT {
 
     /** The browser's flow up to "complete", without waiting for the store; returns the upload id. */
     private String sendOnly(String cookie, byte[] bytes) {
+        return sendOnly(cookie, bytes, Map.of());
+    }
+
+    private String sendOnly(String cookie, byte[] bytes, Map<String, Object> o) {
         String id = read(call(HttpMethod.POST, "/api/admin/uploads", cookie, Map.of("contentType", "image/jpeg", "size", bytes.length)))
             .path("uploadId").asText();
         assertEquals(200, putChunk(cookie, id, 0, bytes).getStatusCode().value());
-        assertEquals(202, complete(cookie, id, "image/jpeg", Map.of()).getStatusCode().value());
+        assertEquals(202, complete(cookie, id, "image/jpeg", o).getStatusCode().value());
         return id;
     }
 
@@ -641,8 +848,8 @@ class MemoryFlowIT {
 
     private ResponseEntity<String> complete(String cookie, String id, String type, Map<String, Object> o) {
         var form = new LinkedMultiValueMap<String, Object>();
-        form.add("thumb", part("thumb".getBytes(), "t.jpg", (String) o.getOrDefault("thumbType", "image/jpeg")));
-        for (String k : List.of("caption", "groupId", "takenAt")) if (o.containsKey(k)) form.add(k, o.get(k));
+        form.add("thumb", part((byte[]) o.getOrDefault("thumb", "thumb".getBytes()), "t.jpg", (String) o.getOrDefault("thumbType", "image/jpeg")));
+        for (String k : List.of("caption", "groupId", "takenAt", "width", "height")) if (o.containsKey(k)) form.add(k, o.get(k));
         HttpHeaders h = new HttpHeaders();
         h.set("Cookie", cookie);
         h.setContentType(MediaType.MULTIPART_FORM_DATA);

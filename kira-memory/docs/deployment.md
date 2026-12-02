@@ -78,6 +78,11 @@ A manual deploy is the same step 3 by hand: pack the folder without `.env`, `nod
   item uses, captions, albums and messages.
 - Roll back: `cd ~ && mv kira-memory kira-memory.failed && mv kira-memory.bak-ci-<…> kira-memory`, then
   `cd kira-memory && docker compose up -d --build`. The database is not rolled back: migrations only add.
+- Similar photos: the service fingerprints each photo's thumbnail and groups look-alikes; a job every 10 minutes
+  catches up on photos without a fingerprint (after the first deploy: the whole library, reading each thumbnail
+  once). To regroup from scratch after changing the thresholds in `SimilarPhotos`, run
+  `UPDATE media SET dhash = NULL, similar_group = NULL;` — the job then re-reads every thumbnail, and every
+  "Không giống" split is lost.
 - Passwords: changing one signs that account out on its other devices; the admin can reset Em's on Tài khoản.
 - Deleting a photo also purges its two URLs from Cloudflare's cache when the `CF_*` variables are set. Without them,
   or when the purge fails (logged, never fatal), Cloudflare can keep serving a cached copy at the old URL: purge it in

@@ -37,16 +37,19 @@ public class MediaService {
         Map.entry("video/webm", "webm"));
     static final long MAX_THUMB_BYTES = 2 * 1024 * 1024;
     static final int MAX_CAPTION = 2000;
-    private static final String COLUMNS = "id, kind, provider, object_key, thumb_key, content_type, size_bytes, width, "
-        + "height, caption, group_id, taken_at, created_at";
+    private static final String COLUMNS = "m.id, m.kind, m.provider, m.object_key, m.thumb_key, m.content_type, "
+        + "m.size_bytes, m.width, m.height, m.caption, m.group_id, m.taken_at, m.created_at, m.similar_group";
 
     private final JdbcClient jdbc;
     private final BlobStores stores;
     private final SettingsService settings;
     private final MediaUrls urls;
     private final CloudflarePurge purge;
+    private final SimilarPhotos similar;
 
-    public MediaService(JdbcClient jdbc, BlobStores stores, SettingsService settings, MediaUrls urls, CloudflarePurge purge) {
+    public MediaService(JdbcClient jdbc, BlobStores stores, SettingsService settings, MediaUrls urls, CloudflarePurge purge,
+                        SimilarPhotos similar) {
+        this.similar = similar;
         this.jdbc = jdbc;
         this.stores = stores;
         this.settings = settings;
@@ -55,7 +58,8 @@ public class MediaService {
     }
 
     public record MediaView(long id, String kind, String contentType, Integer width, Integer height, String caption,
-                            Long groupId, Instant takenAt, Instant createdAt, String provider, String url, String thumbUrl) {
+                            Long groupId, Instant takenAt, Instant createdAt, String provider, String url, String thumbUrl,
+                            Long similarGroup, int similarCount) {
     }
 
     public record Page(List<MediaView> items, String nextCursor) {
@@ -116,32 +120,59 @@ public class MediaService {
             deleteQuietly(store, key);
             throw new ApiException(HttpStatus.BAD_GATEWAY, "STORAGE_FAILED", "Không tải được lên nơi lưu trữ, hãy thử lại");
         }
+        var keys = new GeneratedKeyHolder();
         try {
-            var keys = new GeneratedKeyHolder();
             jdbc.sql("INSERT INTO media (kind, provider, object_key, thumb_key, content_type, size_bytes, width, height, "
                     + "caption, group_id, taken_at, created_at, created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
                 .params(m.contentType().startsWith("video/") ? "VIDEO" : "IMAGE", provider.name(), key, thumbKey,
                     m.contentType(), size, m.width(), m.height(), m.caption(), m.groupId(),
                     Utc.db(m.takenAt()), Utc.now(), userId)
                 .update(keys);
-            return view(row(keys.getKey().longValue()));
         } catch (RuntimeException e) {
             // Do not leave orphaned objects in the bucket when the row could not be written.
             deleteQuietly(store, key);
             deleteQuietly(store, thumbKey);
             throw e;
         }
+        long id = keys.getKey().longValue();
+        // Placeholder thumbnails (files the browser could not decode) come without a width: never fingerprinted.
+        if (m.contentType().startsWith("image/") && m.width() != null && m.height() != null) {
+            try {
+                similar.fingerprintAndAssign(id, thumb);
+            } catch (RuntimeException e) {
+                log.warn("Fingerprint of {} failed: {}", id, e.getClass().getSimpleName());
+            }
+        }
+        return view(row(id));
     }
 
-    public Page list(Long groupId, boolean ungrouped, String cursor, int limit) {
+    /**
+     * One page of a list (all, an album or the ungrouped), newest first. Look-alike photos fold into their newest
+     * member within that list, which carries how many it stands for; {@code similarGroup} lists one group unfolded
+     * and {@code similar} keeps only groups of two or more.
+     */
+    public Page list(Long groupId, boolean ungrouped, Long similarGroup, boolean similar, String cursor, int limit) {
         limit = Math.clamp(limit, 1, 100);
-        StringBuilder where = new StringBuilder(" WHERE 1=1");
         var q = new java.util.HashMap<String, Object>();
+        String album = "";
         if (groupId != null) {
-            where.append(" AND group_id = :groupId");
+            album = " AND %1$s.group_id = :groupId";
             q.put("groupId", groupId);
         } else if (ungrouped) {
-            where.append(" AND group_id IS NULL");
+            album = " AND %1$s.group_id IS NULL";
+        }
+        StringBuilder where = new StringBuilder(" WHERE 1=1").append(album.formatted("m"));
+        if (similarGroup != null) {
+            where.append(" AND m.similar_group = :similarGroup");
+            q.put("similarGroup", similarGroup);
+        } else {
+            where.append(" AND (m.similar_group IS NULL OR NOT EXISTS (SELECT 1 FROM media n WHERE n.similar_group = m.similar_group")
+                .append(album.formatted("n"))
+                .append(" AND (n.taken_at > m.taken_at OR (n.taken_at = m.taken_at AND n.id > m.id))))");
+        }
+        if (similar) {
+            where.append(" AND m.similar_group IS NOT NULL AND EXISTS (SELECT 1 FROM media o WHERE o.similar_group = m.similar_group")
+                .append(" AND o.id <> m.id").append(album.formatted("o")).append(")");
         }
         if (cursor != null && !cursor.isBlank()) {
             String[] parts = cursor.split("_");
@@ -151,10 +182,13 @@ public class MediaService {
             } catch (RuntimeException e) {
                 throw ApiException.badRequest("INVALID_CURSOR", "Tham số không hợp lệ");
             }
-            where.append(" AND (taken_at < :t OR (taken_at = :t AND id < :id))");
+            where.append(" AND (m.taken_at < :t OR (m.taken_at = :t AND m.id < :id))");
         }
         q.put("limit", limit + 1);
-        List<MediaRow> rows = jdbc.sql("SELECT " + COLUMNS + " FROM media" + where + " ORDER BY taken_at DESC, id DESC LIMIT :limit")
+        String count = "CASE WHEN m.similar_group IS NULL THEN 1 ELSE (SELECT COUNT(*) FROM media c WHERE c.similar_group = "
+            + "m.similar_group" + album.formatted("c") + ") END AS similar_count";
+        List<MediaRow> rows = jdbc.sql("SELECT " + COLUMNS + ", " + count + " FROM media m" + where
+                + " ORDER BY m.taken_at DESC, m.id DESC LIMIT :limit")
             .params(q).query(MediaRow.class).list();
         String next = null;
         if (rows.size() > limit) {
@@ -169,6 +203,11 @@ public class MediaService {
         requireGroup(groupId);
         int n = jdbc.sql("UPDATE media SET caption = ?, group_id = ? WHERE id = ?").params(caption(caption), groupId, id).update();
         if (n == 0) throw ApiException.notFound();
+        return view(row(id));
+    }
+
+    public MediaView notSimilar(long id) {
+        if (!similar.split(id)) throw ApiException.notFound();
         return view(row(id));
     }
 
@@ -233,13 +272,14 @@ public class MediaService {
     }
 
     public MediaRow row(long id) {
-        return jdbc.sql("SELECT " + COLUMNS + " FROM media WHERE id = ?").param(id).query(MediaRow.class).optional()
+        return jdbc.sql("SELECT " + COLUMNS + ", 1 AS similar_count FROM media m WHERE m.id = ?").param(id).query(MediaRow.class).optional()
             .orElseThrow(ApiException::notFound);
     }
 
     MediaView view(MediaRow r) {
         return new MediaView(r.id(), r.kind(), r.contentType(), r.width(), r.height(), r.caption(), r.groupId(),
-            Utc.instant(r.takenAt()), Utc.instant(r.createdAt()), r.provider(), urls.original(r.id(), r.objectKey()), urls.thumb(r.id()));
+            Utc.instant(r.takenAt()), Utc.instant(r.createdAt()), r.provider(), urls.original(r.id(), r.objectKey()), urls.thumb(r.id()),
+            r.similarGroup(), r.similarCount());
     }
 
     private void requireGroup(Long groupId) {

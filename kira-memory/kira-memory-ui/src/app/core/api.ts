@@ -13,6 +13,10 @@ export interface Media {
   id: number; kind: 'IMAGE' | 'VIDEO'; contentType: string; width: number | null; height: number | null;
   caption: string | null; groupId: number | null; takenAt: string; createdAt: string; provider: StorageProvider;
   url: string; thumbUrl: string;
+  /** Look-alike group label, or null. */
+  similarGroup: number | null;
+  /** Look-alike photos folded into this item in the list it came from (1 when alone; 1 outside lists). */
+  similarCount: number;
 }
 export interface MediaPage { items: Media[]; nextCursor: string | null; }
 export interface Group { id: number; name: string; pinned: boolean; count: number; coverUrl: string | null; }
@@ -27,8 +31,8 @@ export interface UploadStatus {
   uploadId: string; state: 'RECEIVING' | 'PROCESSING' | 'DONE' | 'FAILED'; size: number; chunkSize: number;
   totalChunks: number; receivedChunks: number; missingChunks: number[]; media: Media | null; error: string | null;
 }
-/** 'all', 'ungrouped' or an album id. */
-export type Filter = 'all' | 'ungrouped' | number;
+/** 'all', 'ungrouped', 'similar' (look-alike groups only) or an album id. */
+export type Filter = 'all' | 'ungrouped' | 'similar' | number;
 
 @Injectable({providedIn: 'root'})
 export class Api {
@@ -45,10 +49,13 @@ export class Api {
   }
   loginBanner() { return this.http.get<{since: string; imageUrl: string | null}>('/api/public/login-banner'); }
 
-  media(filter: Filter, cursor: string | null, limit = 60) {
+  /** A page of a list; with similarGroup, that group's members in the list, unfolded. */
+  media(filter: Filter, cursor: string | null, limit = 60, similarGroup?: number) {
     const params: Record<string, string | number> = {limit};
     if (filter === 'ungrouped') params['ungrouped'] = 'true';
+    else if (filter === 'similar') { if (similarGroup === undefined) params['similar'] = 'true'; }
     else if (filter !== 'all') params['groupId'] = filter;
+    if (similarGroup !== undefined) params['similarGroup'] = similarGroup;
     if (cursor) params['cursor'] = cursor;
     return this.http.get<MediaPage>('/api/media', {params});
   }
@@ -66,6 +73,7 @@ export class Api {
   }
   moveMedia(ids: number[], groupId: number | null) { return this.http.post<{moved: number}>('/api/admin/media/move', {ids, groupId}); }
   deleteMedia(id: number) { return this.http.delete<void>(`/api/admin/media/${id}`); }
+  notSimilar(id: number) { return this.http.post<Media>(`/api/admin/media/${id}/not-similar`, {}); }
   /** 1–200 ids; unknown ones are skipped. */
   deleteMany(ids: number[]) { return this.http.post<{deleted: number}>('/api/admin/media/delete', {ids}); }
 

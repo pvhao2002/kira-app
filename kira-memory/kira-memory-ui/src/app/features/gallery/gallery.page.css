@@ -39,6 +39,10 @@
 .tile img { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--blush); opacity: 0; transition: opacity .3s ease; }
 .tile img.in { opacity: 1; }
 .tile.picked { outline: 3px solid var(--rose); }
+/* A folded group: paper edges peek out behind the photo, like a small stack. */
+.tile.pile { box-shadow: 6px 6px 0 -1px var(--paper), 6px 6px 0 0 var(--blush), var(--shadow); }
+.similar { position: absolute; top: 16px; left: 16px; padding: 3px 10px; border-radius: 999px; background: rgb(91 15 35 / .75);
+  color: #fff; font-size: 12px; font-weight: 600; line-height: 18px; }
 .caption { height: 34px; padding: 0 4px; font-size: 21px; line-height: 36px; color: var(--wine); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .date { height: 24px; font-size: 12px; line-height: 18px; color: var(--mauve); }
 .play { position: absolute; top: 16px; left: 16px; width: 32px; height: 32px; border-radius: 50%; background: rgb(91 15 35 / .7);

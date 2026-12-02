@@ -29,13 +29,20 @@ public class MediaController {
     @GetMapping("/media")
     MediaService.Page list(@RequestParam(required = false) Long groupId,
                            @RequestParam(defaultValue = "false") boolean ungrouped,
+                           @RequestParam(required = false) Long similarGroup,
+                           @RequestParam(defaultValue = "false") boolean similar,
                            @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "60") int limit) {
-        return media.list(groupId, ungrouped, cursor, limit);
+        return media.list(groupId, ungrouped, similarGroup, similar, cursor, limit);
     }
 
     @PutMapping("/admin/media/{id}")
     MediaService.MediaView update(@PathVariable long id, @RequestBody UpdateMedia req) {
         return media.update(id, req.caption(), req.groupId());
+    }
+
+    @PostMapping("/admin/media/{id}/not-similar")
+    MediaService.MediaView notSimilar(@PathVariable long id) {
+        return media.notSimilar(id);
     }
 
     @PostMapping("/admin/media/move")

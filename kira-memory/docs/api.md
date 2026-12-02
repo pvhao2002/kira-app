@@ -16,7 +16,7 @@ All JSON. Auth is the `km_session` cookie set by login. Errors: `{status, code, 
 |---|---|---|
 | GET | `/api/auth/me` | `User {id, username, role: ADMIN\|VIEWER, displayName}` |
 | PUT | `/api/auth/password` | `{currentPassword, newPassword}` (new: 8–100 chars, ≤ 72 bytes) → `User` + a fresh cookie; every other session of the account gets 401. 400 `WRONG_PASSWORD` (counts toward the login limit), `SAME_PASSWORD`, `VALIDATION_ERROR`; 429 `TOO_MANY_ATTEMPTS` |
-| GET | `/api/media?groupId=&ungrouped=true&cursor=&limit=60` | `{items: Media[], nextCursor}`; newest `takenAt` first; limit ≤ 100 |
+| GET | `/api/media?groupId=&ungrouped=true&similarGroup=&similar=true&cursor=&limit=60` | `{items: Media[], nextCursor}`; newest `takenAt` first; limit ≤ 100. Look-alike photos fold within the list asked for (all / `groupId` / `ungrouped`): only a group's newest member in that list is returned, its `similarCount` = the group's members in that list. `similarGroup` lists that group's members in the list, unfolded. `similar=true` keeps only groups of ≥ 2 members |
 | GET | `/api/groups` | `Group[] {id, name, pinned, count, coverUrl}`; pinned first (latest pin on top), then newest |
 | GET | `/api/messages?before=&limit=50` | `Message[] {id, author, authorName, body, createdAt}`, newest first |
 | POST | `/api/messages` | `{body}` (1–2000 chars) → `Message`; also pushed as SSE `message` |
@@ -26,12 +26,14 @@ All JSON. Auth is the `km_session` cookie set by login. Errors: `{status, code, 
 | POST | `/api/cycle` | `{day}` (14/06/2018 to today in Vietnam) → `{starts}`; logging a day again keeps one entry. 400 `INVALID_DAY` |
 | DELETE | `/api/cycle/{day}` | → `{starts}`; removing a day that is not there is fine. 400 `INVALID_DAY` |
 
-`Media = {id, kind: IMAGE|VIDEO, contentType, width, height, caption, groupId, takenAt, createdAt, provider, url, thumbUrl}`
+`Media = {id, kind: IMAGE|VIDEO, contentType, width, height, caption, groupId, takenAt, createdAt, provider, url, thumbUrl, similarGroup, similarCount}`
+(`similarGroup`: look-alike group label or null; `similarCount`: members folded into this item in this list, 1 when alone, always 1 outside lists.)
 
 ## Admin only (`/api/admin/**`)
 | Method | Path | Notes |
 |---|---|---|
 | PUT | `/api/admin/media/{id}` | `{caption, groupId}` (both replaced; null clears) |
+| POST | `/api/admin/media/{id}/not-similar` | takes the photo out of its look-alike group → `Media`; it is never put back into that group automatically. 404 `NOT_FOUND` |
 | POST | `/api/admin/media/move` | `{ids: number[], groupId: number \| null}` → `{moved}` |
 | DELETE | `/api/admin/media/{id}` | deletes from storage first, then the row |
 | POST | `/api/admin/media/delete` | `{ids: number[]}` (1–200) → `{deleted}`; unknown ids are skipped. The first storage error stops the batch (502 `STORAGE_FAILED`); items deleted before it stay deleted |

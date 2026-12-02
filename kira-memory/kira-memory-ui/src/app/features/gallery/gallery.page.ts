@@ -8,6 +8,8 @@ import {AuthStore} from '../../core/auth';
 import {CycleCard} from './cycle-card';
 import {LoveDays} from './love-days';
 import {MediaViewer} from './media-viewer';
+import {appendPage, refold, toggleIds} from './similar';
+import {SimilarDialog, SimilarResult} from './similar-dialog';
 import {UploadDialog} from './upload-dialog';
 
 const GAP = 18;
@@ -17,7 +19,7 @@ const DELETE_BATCH = 20;
 
 @Component({
   selector: 'app-gallery-page',
-  imports: [ScrollingModule, FormsModule, RouterLink, MediaViewer, UploadDialog, LoveDays, CycleCard],
+  imports: [ScrollingModule, FormsModule, RouterLink, MediaViewer, UploadDialog, LoveDays, CycleCard, SimilarDialog],
   templateUrl: './gallery.page.html',
   styleUrl: './gallery.page.css'
 })
@@ -56,6 +58,8 @@ export class GalleryPage {
   });
 
   protected viewing = signal<number | null>(null);
+  /** The folded tile whose look-alikes are shown in the popup. */
+  protected similarOpen = signal<Media | null>(null);
   protected uploading = signal(false);
   /** Files dropped on the page, handed to the upload dialog. */
   protected dropped = signal<File[]>([]);
@@ -108,7 +112,7 @@ export class GalleryPage {
     this.api.media(this.filter(), this.cursor, PAGE).subscribe({
       next: page => {
         if (gen !== this.generation) return;
-        this.items.update(list => [...list, ...page.items]);
+        this.items.update(list => appendPage(list, page.items));
         this.cursor = page.nextCursor;
         this.done.set(!page.nextCursor);
         this.loading.set(false);
@@ -133,28 +137,67 @@ export class GalleryPage {
 
   protected open(m: Media) {
     if (this.selecting()) {
-      this.selected.update(s => {
-        const n = new Set(s);
-        n.has(m.id) ? n.delete(m.id) : n.add(m.id);
-        return n;
-      });
+      // A folded tile stands for its whole group: move and delete act on every photo in it.
+      if (m.similarCount > 1) {
+        this.members(m).subscribe({
+          next: page => this.selected.update(s => toggleIds(s, page.items.map(x => x.id))),
+          error: err => this.error.set(errorMessage(err))
+        });
+      } else {
+        this.selected.update(s => toggleIds(s, [m.id]));
+      }
       return;
     }
-    this.viewing.set(this.items().findIndex(x => x.id === m.id));
+    if (m.similarCount > 1) this.similarOpen.set(m);
+    else this.viewing.set(this.items().findIndex(x => x.id === m.id));
   }
 
   protected changed(m: Media) {
     const f = this.filter();
-    const stays = f === 'all' || (f === 'ungrouped' ? m.groupId === null : m.groupId === f);
-    this.items.update(list => stays ? list.map(x => (x.id === m.id ? m : x)) : list.filter(x => x.id !== m.id));
+    const old = this.items().find(x => x.id === m.id);
+    const stays = f === 'all' || f === 'similar' || (f === 'ungrouped' ? m.groupId === null : m.groupId === f);
+    // Edits come back with similarCount 1; the tile keeps what it stands for in this list.
+    if (stays) this.items.update(list => list.map(x => (x.id === m.id ? {...m, similarCount: x.similarCount} : x)));
+    else this.removeTile(old ?? m);
     if (!stays) this.viewing.set(null);
     this.loadGroups();
   }
 
   protected deleted(id: number) {
-    this.items.update(list => list.filter(x => x.id !== id));
+    const old = this.items().find(x => x.id === id);
+    if (old) this.removeTile(old);
     this.viewing.set(null);
     this.loadGroups();
+  }
+
+  protected similarClosed(tile: Media, result: SimilarResult) {
+    this.similarOpen.set(null);
+    if (!result.changed) return;
+    this.refoldTile(tile, result.splitOff);
+    this.loadGroups();
+  }
+
+  /** A tile left the list: a folded one hands its place to the next photo of its group. */
+  private removeTile(tile: Media) {
+    if (tile.similarCount > 1) this.refoldTile(tile);
+    else this.items.update(list => list.filter(x => x.id !== tile.id));
+  }
+
+  private refoldTile(tile: Media, splitOff: Media[] = []) {
+    const gen = this.generation;
+    this.members(tile).subscribe({
+      next: page => {
+        if (gen !== this.generation) return;
+        this.items.update(list => refold(list, tile.id, page.items, splitOff, this.filter() === 'similar', this.done()));
+      },
+      error: () => this.reload()
+    });
+  }
+
+  /** The photos a folded tile stands for in the current list, newest first. */
+  private members(tile: Media) {
+    // shortcut: the newest 100; page through them if a group ever grows past that.
+    return this.api.media(this.filter(), null, 100, tile.similarGroup ?? undefined);
   }
 
   protected uploaded() {

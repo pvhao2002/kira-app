@@ -30,6 +30,7 @@
     </button>
   }
   <button type="button" class="album plain" [class.active]="filter() === 'ungrouped'" (click)="setFilter('ungrouped')">Chưa vào nhóm</button>
+  <button type="button" class="album plain" [class.active]="filter() === 'similar'" (click)="setFilter('similar')">Ảnh tương tự</button>
   @if (auth.isAdmin()) {
     @if (creatingGroup()) {
       <form class="new-group" (ngSubmit)="createGroup()">
@@ -60,7 +61,7 @@
       <button class="btn danger" type="button" (click)="deleteGroup(g)">Xoá nhóm</button>
     }
   } @else {
-    <h2 class="script">{{ filter() === 'ungrouped' ? 'Chưa vào nhóm' : 'Tất cả kỷ niệm' }}</h2>
+    <h2 class="script">{{ filter() === 'ungrouped' ? 'Chưa vào nhóm' : filter() === 'similar' ? 'Ảnh tương tự' : 'Tất cả kỷ niệm' }}</h2>
   }
   <span class="spacer"></span>
   @if (auth.isAdmin()) {
@@ -92,9 +93,11 @@
            [style.height.px]="rowHeight()" [style.gap.px]="18" [style.grid-template-columns]="'repeat(' + cols() + ', 1fr)'">
         @for (m of row; track m.id; let c = $index) {
           <button type="button" class="tile" [style.--tilt]="tilt(r * cols() + c) + 'deg'" [class.picked]="selected().has(m.id)"
-                  (click)="open(m)" [attr.aria-label]="m.caption || 'Kỷ niệm ngày ' + day(m.takenAt)">
+                  [class.pile]="m.similarCount > 1" (click)="open(m)"
+                  [attr.aria-label]="(m.similarCount > 1 ? m.similarCount + ' ảnh tương tự, ' : '') + (m.caption || 'Kỷ niệm ngày ' + day(m.takenAt))">
             <img [src]="m.thumbUrl" alt="" loading="lazy" decoding="async" (load)="faded($event)">
             @if (m.kind === 'VIDEO') { <span class="play" aria-hidden="true">▶</span> }
+            @if (m.similarCount > 1) { <span class="similar" aria-hidden="true">{{ m.similarCount }} ảnh tương tự</span> }
             @if (selecting()) { <span class="check" aria-hidden="true">{{ selected().has(m.id) ? '✓' : '' }}</span> }
             <span class="caption script">{{ m.caption }}</span>
             <time class="date" [attr.datetime]="m.takenAt">{{ day(m.takenAt) }}</time>
@@ -105,8 +108,8 @@
   }
   @if (!loading() && done() && !items().length) {
     <div class="empty">
-      <p class="script">Chưa có kỷ niệm nào ở đây.</p>
-      @if (auth.isAdmin()) { <button class="btn primary" type="button" (click)="uploading.set(true)">Thêm kỷ niệm đầu tiên</button> }
+      <p class="script">{{ filter() === 'similar' ? 'Chưa có ảnh tương tự nào.' : 'Chưa có kỷ niệm nào ở đây.' }}</p>
+      @if (auth.isAdmin() && filter() !== 'similar') { <button class="btn primary" type="button" (click)="uploading.set(true)">Thêm kỷ niệm đầu tiên</button> }
     </div>
   }
   @if (loading()) { <p class="loading muted">Đang mở hộp kỷ niệm…</p> }
@@ -116,6 +119,9 @@
   <app-media-viewer [items]="items()" [index]="viewing()!" [groups]="groups()" [more]="!done()" (needMore)="more()"
                     (indexChange)="viewing.set($event)"
                     (closed)="viewing.set(null)" (changed)="changed($event)" (deleted)="deleted($event)"/>
+}
+@if (similarOpen(); as tile) {
+  <app-similar-dialog [tile]="tile" [filter]="filter()" (closed)="similarClosed(tile, $event)"/>
 }
 @if (uploading()) {
   <app-upload-dialog [groups]="groups()" [defaultGroup]="activeGroup()?.id ?? null" [files]="dropped()"
