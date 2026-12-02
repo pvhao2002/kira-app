@@ -68,4 +68,59 @@ class SettleQueueIT extends IntegrationTestBase {
             .header("X-Provider", "legacy-q")).andReturn().getResponse().getStatus()).isEqualTo(403);
         assertThat(unsettled("mmk_nope_nope").getResponse().getStatus()).isEqualTo(401);
     }
+
+    @Test
+    void aiParlayMatchesAreListedOnceAndLeaveAfterTheirResult() throws Exception {
+        String s = UUID.randomUUID().toString().substring(0, 8);
+        Integration agent = newIntegration("gpt-q");
+        String parlay = read(mvc.perform(asAdmin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .post("/api/v1/parlays/ai")).contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
+            .andReturn()).get("id").asText();
+        // A match with prediction picks and an AI leg, and a match with an AI leg only.
+        JsonNode pred = read(external(agent.provider(), "predictions", Payloads.livePrediction("e-" + s, "q-" + s, agent.modelName())));
+        String both = pred.get("matchId").asText();
+        String away = db.queryForObject("SELECT away_team FROM matches WHERE id = ?::uuid", String.class, both);
+        String leg = "[{\"market\": \"DC\", \"pick\": \"1X\", \"price\": 1.30}]";
+        assertThat(external(agent.provider(), "parlays/legs", AiParlaysIT.legs(parlay, "q-" + s, away, "LIVE", AiParlaysIT.LIVE_0_0, leg))
+            .getResponse().getStatus()).isEqualTo(201);
+        JsonNode only = read(external(agent.provider(), "parlays/legs",
+            AiParlaysIT.legs(parlay, "r-" + s, "Spurs " + s, "LIVE", AiParlaysIT.LIVE_0_0, leg)));
+        String parlayOnly = only.get("matchId").asText();
+
+        String key = feederKey(List.of("RESULTS"));
+        JsonNode list = read(unsettled(key));
+        int rowsForBoth = 0;
+        for (JsonNode r : list) if (r.get("matchId").asText().equals(both)) rowsForBoth++;
+        assertThat(rowsForBoth).isEqualTo(1);
+        assertThat(row(list, both).get("pendingPicks").asInt()).isEqualTo(pred.get("picks").size() + 1);
+        assertThat(row(list, parlayOnly)).isNotNull();
+        assertThat(row(list, parlayOnly).get("pendingPicks").asInt()).isEqualTo(1);
+
+        MvcResult posted = externalWith(Map.of("X-Api-Key", key), "matches/results",
+            "{\"matchId\": \"" + parlayOnly + "\", \"status\": \"FINISHED\", \"finalScore\": {\"home\": 0, \"away\": 0},"
+                + " \"resultAt\": \"2026-11-10T21:40:00Z\"}");
+        assertThat(posted.getResponse().getStatus()).as(posted.getResponse().getContentAsString()).isEqualTo(200);
+        assertThat(row(read(unsettled(key)), parlayOnly)).isNull();
+        assertThat(row(read(unsettled(key)), both)).isNotNull();
+    }
+
+    @Test
+    void aFinishedMatchWithACornerLegStaysListedUntilItsCornersArrive() throws Exception {
+        String s = UUID.randomUUID().toString().substring(0, 8);
+        Integration agent = newIntegration("gpt-q");
+        String parlay = read(mvc.perform(asAdmin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .post("/api/v1/parlays/ai")).contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
+            .andReturn()).get("id").asText();
+        String leg = "[{\"market\": \"CORNER_OU\", \"pick\": \"OVER\", \"line\": 7.5, \"price\": 1.40}]";
+        String matchId = read(external(agent.provider(), "parlays/legs",
+            AiParlaysIT.legs(parlay, "c-" + s, "Spurs " + s, "LIVE", AiParlaysIT.LIVE_0_0, leg))).get("matchId").asText();
+        String key = feederKey(List.of("RESULTS"));
+        String score = "\"finalScore\": {\"home\": 1, \"away\": 0}, \"resultAt\": \"2026-11-10T21:40:00Z\"";
+        externalWith(Map.of("X-Api-Key", key), "matches/results",
+            "{\"matchId\": \"" + matchId + "\", \"status\": \"FINISHED\", " + score + "}");
+        assertThat(row(read(unsettled(key)), matchId)).isNotNull();          // no corners yet: the leg is still pending
+        externalWith(Map.of("X-Api-Key", key), "matches/results", "{\"matchId\": \"" + matchId
+            + "\", \"status\": \"FINISHED\", \"finalCorners\": {\"home\": 5, \"away\": 4}, " + score + "}");
+        assertThat(row(read(unsettled(key)), matchId)).isNull();
+    }
 }

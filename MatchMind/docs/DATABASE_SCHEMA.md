@@ -178,6 +178,15 @@ Append-only copy of every saved version: `template_id`, `version` (unique togeth
 `version` bump; `tr_prompt_template_versions_append_only` rejects `UPDATE` and `DELETE`. Restore saves an old version's
 content as a new version.
 
+### parlays, parlay_legs (V39), parlay_ai_legs (V47)
+A user's parlays. `parlay_legs` holds the prediction picks of a hand-built parlay (one per match). V47 adds
+`parlays.closes_at` (NULL = hand-built; set to creation + 3 h by "Get prompt parlay") and `parlay_ai_legs`: legs an
+agent posts to an open AI parlay, kept apart from `predictions` so they never reach a report. A leg has its own
+`market` (`1X2, AH, OU, BTTS, DC, CORNER_AH, CORNER_OU`), `pick`, `line`, `price` (`>= 1.30`), `stage`,
+`settlement_basis` (`REMAINING_MATCH` only for a live AH/CORNER_AH, with the capture score or corners), and a generated
+`market_group` (`GOAL|CORNER`) with `UNIQUE (parlay_id, match_id, market_group)`. No result is stored: legs are settled
+on read from their match row.
+
 ### Archive, rename and merge (V24)
 - `providers`, `ai_models` and `matches` get `archived_at TIMESTAMPTZ` (NULL = visible) and a partial index
   `ix_<table>_active ... WHERE archived_at IS NULL`. Nothing is deleted.

@@ -20,7 +20,7 @@ import java.util.Map;
  * </ul>
  */
 public final class SettlementEngine {
-    public static final String VERSION = "settle-v2";
+    public static final String VERSION = "settle-v3";
     private static final BigDecimal QUARTER = new BigDecimal("0.25");
 
     private SettlementEngine() {
@@ -64,6 +64,15 @@ public final class SettlementEngine {
             String winner = score.home() > score.away() ? "HOME" : score.home() < score.away() ? "AWAY" : "DRAW";
             details.put("outcome1x2", winner);
             return new Outcome(winner.equals(in.pick()) ? "WIN" : "LOSS", null, details);
+        }
+        if ("DC".equals(in.market())) {
+            String winner = score.home() > score.away() ? "1" : score.home() < score.away() ? "2" : "X";
+            details.put("outcome1x2", winner);
+            return new Outcome(in.pick().contains(winner) ? "WIN" : "LOSS", null, details);
+        }
+        if ("BTTS".equals(in.market())) {
+            boolean both = score.home() > 0 && score.away() > 0;
+            return new Outcome(both == "YES".equals(in.pick()) ? "WIN" : "LOSS", null, details);
         }
         if (in.line() == null) return pending("LINE_MISSING", details);
         return settleLine(in, score, details);
@@ -125,6 +134,8 @@ public final class SettlementEngine {
             case "1X2" -> List.of("HOME", "DRAW", "AWAY").contains(pick);
             case "AH", "CORNER_AH" -> List.of("HOME", "AWAY").contains(pick);
             case "OU", "CORNER_OU" -> List.of("OVER", "UNDER").contains(pick);
+            case "BTTS" -> List.of("YES", "NO").contains(pick);
+            case "DC" -> List.of("1X", "12", "X2").contains(pick);
             default -> throw new IllegalArgumentException("Unknown market: " + market);
         };
         if (!ok) throw new IllegalArgumentException("Pick " + pick + " is not valid for market " + market);

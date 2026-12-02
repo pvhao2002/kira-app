@@ -165,4 +165,31 @@ public final class ExternalDtos {
                                 UUID predictionId,
                                 @Size(max = 200) List<@NotNull @Valid AiCalculation> aiCalculations) {
     }
+
+    /**
+     * POST /external/parlays/legs: 1-2 legs of ONE match for an open AI parlay. The parlay id is in the body because the
+     * Google Sheet script only forwards fixed paths. Cross-field rules (pick per market, line, live capture score, one
+     * leg per group) are checked by ParlayAiService.
+     */
+    public record ParlayLegsRequest(@NotNull UUID parlayId,
+                                    @NotNull @Valid MatchInfo match,
+                                    @NotBlank @Pattern(regexp = "PRE_MATCH|LIVE") String stage,
+                                    @Min(0) @Max(150) Integer matchMinute,
+                                    @Valid Pair currentScore,
+                                    @Valid Pair currentCorners,
+                                    @NotEmpty @Size(max = 2) List<@NotNull @Valid ParlayLegInput> legs) {
+    }
+
+    public record ParlayLegInput(@NotBlank @Pattern(regexp = "1X2|AH|OU|BTTS|DC|CORNER_AH|CORNER_OU") String market,
+                                 @NotBlank @Size(max = 8) String pick,
+                                 BigDecimal line,
+                                 @NotNull @DecimalMin("1.30") @DecimalMax("1000") BigDecimal price,
+                                 @DecimalMin("0") @DecimalMax("1") BigDecimal probability,
+                                 @Size(max = 2000) String reasoning) {
+    }
+
+    /** {@code legIds} in the order sent; a re-sent identical leg returns its stored id (200 when all were stored already). */
+    public record ParlayLegsResponse(UUID parlayId, UUID matchId, String externalMatchId, List<UUID> legIds,
+                                     BigDecimal totalOdds, Instant closesAt, boolean duplicate) {
+    }
 }

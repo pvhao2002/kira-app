@@ -6,7 +6,7 @@ import {
   AccountImport, AccountLedger, Activity, Visit, VisitCountry,
   AiModel, ApiLogDetail, ApiLogRow, BreakdownRow, CalibrationReport, TopPickBy, TopPickReport, ComparisonCoverage, ComparisonMatch, Dashboard, Filters, HistoryRow,
   LoginResponse, MarketPerformanceRow, MatchDetail, MatchRow, MatchSettlement, ModelPerformanceRow, MonteCarloReport,
-  Page, Parlay, PickSettlement, ReviewItem, PredictionDetail, PredictionRow, PromptTemplate, Provider, User, UserAuditRow,
+  AiParlayCreated, Page, Parlay, PickSettlement, ReviewItem, PredictionDetail, PredictionRow, PromptTemplate, Provider, User, UserAuditRow,
   AdminResultRequest, AgentPrompt, PromptVersion, PromptVersionSummary, ResultResponse, SettlementPromptInput,
   PredictionIngestResponse, IssuedKey, KeyScope, ProviderKey, FixtureMergeRequest, FixtureBackfillResult, LeagueAlias, LeagueAliasRequest, AdminReasonRequest,
   FixtureSuggestion, FixtureView, PatternsReport, TypeCompareBy, TypeComparisonRow, PromptTuningReport,
@@ -49,6 +49,9 @@ export class ApiService {
   }
   createParlay(pickIds: string[], stake: number | null) {
     return this.http.post<{ id: string }>(`${API}/parlays`, { pickIds, stake: stake ?? undefined });
+  }
+  createAiParlay(stake: number | null) {
+    return this.http.post<AiParlayCreated>(`${API}/parlays/ai`, stake === null ? {} : { stake });
   }
   deleteParlay(id: string) { return this.http.delete<void>(`${API}/parlays/${encodeURIComponent(id)}`); }
 

@@ -151,4 +151,30 @@ class SettlementEngineTest {
             null, null, null);
         assertThat(SettlementEngine.settle(in)).isEqualTo(SettlementEngine.settle(in));
     }
+
+    @ParameterizedTest(name = "BTTS {0} at {1}-{2} -> {3}")
+    @CsvSource({"YES,1,1,WIN", "YES,2,0,LOSS", "YES,0,0,LOSS", "NO,0,0,WIN", "NO,0,3,WIN", "NO,1,2,LOSS"})
+    void btts(String pick, int h, int a, String expected) {
+        assertThat(full("BTTS", pick, null, h, a)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "DC {0} at {1}-{2} -> {3}")
+    @CsvSource({"1X,2,1,WIN", "1X,1,1,WIN", "1X,0,1,LOSS", "12,2,1,WIN", "12,0,1,WIN", "12,1,1,LOSS",
+        "X2,0,1,WIN", "X2,1,1,WIN", "X2,2,1,LOSS"})
+    void doubleChance(String pick, int h, int a, String expected) {
+        assertThat(full("DC", pick, null, h, a)).isEqualTo(expected);
+    }
+
+    @Test
+    void bttsAndDcVoidWhenCancelledAndRejectForeignPicks() {
+        assertThat(SettlementEngine.settle(new Input("DC", "1X", null, "FULL_MATCH", "CANCELLED", null, null, null, null))
+            .result()).isEqualTo("VOID");
+        assertThatThrownBy(() -> SettlementEngine.validatePick("BTTS", "HOME")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SettlementEngine.validatePick("DC", "1")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void versionIsBumped() {
+        assertThat(SettlementEngine.VERSION).isEqualTo("settle-v3");
+    }
 }

@@ -25,7 +25,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Pure cross-field validation of a prediction payload; no I/O, so it is unit-testable without a database. */
-final class PredictionValidator {
+public final class PredictionValidator {
     private PredictionValidator() {}
 
     /** Cross-field rules Bean Validation cannot express. All problems are reported together. */
@@ -101,7 +101,7 @@ final class PredictionValidator {
      * trailing club suffix (FC, CF, SC, AFC) do not matter. "Atlético Madrid FC" and "ATLETICO  MADRID" are one team.
      * ponytail: no alias table ("Atletico de Madrid", "Man Utd"); an admin merge tool would be the next step.
      */
-    static String teamKey(String name) {
+    public static String teamKey(String name) {
         String folded = MARKS.matcher(Normalizer.normalize(TextRules.clean(name), Normalizer.Form.NFD)).replaceAll("");
         String key = SEPARATORS.matcher(folded.toLowerCase(Locale.ROOT).replace(".", "").replace("'", "").replace("’", ""))
             .replaceAll(" ").trim();
