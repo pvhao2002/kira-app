@@ -8,7 +8,7 @@ import { apiError } from '../core/http';
 import { AdminResultRequest, MATCH_STATUSES, MatchStatus, ResultHistory, ReviewItem, ScorePair } from '../core/models';
 import { PageTitle } from '../core/page-title';
 import { errorMessage, safeValue, viewState } from '../core/resource';
-import { bidiSafe, fmtDateTime, humanize, lineSplit, pct, pickText, resultChanges, statRows } from '../shared/format';
+import { WIN_RATE_DEF, bidiSafe, fmtDateTime, humanize, lineSplit, num, pct, pickText, resultChanges, statRows } from '../shared/format';
 import { ConfirmService, Dialog, ToastService } from '../shared/kit';
 import { Select, SelectOption } from '../shared/select';
 import { JsonView, ReasonAction, ReasonDialog, ResultTag, ScoreChip, StateView } from '../shared/ui';
@@ -50,7 +50,7 @@ const MIN_REASON = 5;
         <section class="panel">
           <header>
             <div>
-              <h2>{{ bidi(d.match.homeTeam) }} <span class="muted-text">vs</span> {{ bidi(d.match.awayTeam) }}</h2>
+              <h2>{{ bidi(d.match.homeTeam) }} <span class="muted-text">–</span> {{ bidi(d.match.awayTeam) }}</h2>
               <p class="muted-text sub">{{ bidi(d.match.league) }} · kick-off {{ fmt(d.match.startTime) }}@if (auth.isAdmin()) { · {{ bidi(d.match.providerName) }} · {{ bidi(d.match.externalMatchId) }} }</p>
             </div>
             <div class="row head-actions">
@@ -121,7 +121,7 @@ const MIN_REASON = 5;
         @if (auth.isAdmin()) {
         <section class="panel flush">
           <header><div><h2>Models on this match</h2>
-            <p class="muted-text sub">Win rate = (win + half win) divided by settled picks. Push and void are left out.</p></div></header>
+            <p class="muted-text sub">{{ winRateDef }}</p></div></header>
           <div class="table-wrap"><table class="dt compact-sm" aria-label="Models on this match">
             <thead><tr><th>Model</th><th class="num hide-sm">Predictions</th><th class="hide-sm">Latest</th><th class="hide-sm">Predicted score</th><th>Top pick</th><th class="num hide-sm">Prob.</th>
                 <th class="num hide-sm">Price</th><th>Result</th><th class="num hide-sm">W / L</th><th class="num">Win rate</th><th class="num hide-sm">Pending</th></tr></thead>
@@ -138,14 +138,14 @@ const MIN_REASON = 5;
                 <td class="hide-sm"><mm-score [home]="m.latest?.predictedHomeScore" [away]="m.latest?.predictedAwayScore" [muted]="true" /></td>
                 <td class="nowrap" [title]="lineSplit(m.latest?.topPickMarket, m.latest?.topPickLine)">{{ pickText(m.latest?.topPickMarket, m.latest?.topPick, m.latest?.topPickLine) }}</td>
                 <td class="num hide-sm">{{ pct(m.latest?.topPickProbability) }}</td>
-                <td class="num hide-sm">{{ m.latest?.topPickPrice ?? '—' }}</td>
+                <td class="num hide-sm">{{ num(m.latest?.topPickPrice) }}</td>
                 <td data-testid="model-result">
                   @if (reviewOf(m.latest?.predictionId, m.latest?.topPickMarket, m.latest?.topPick); as r) {
                     <span class="tag tag-warn" [title]="'Stored ' + humanize(r.currentResult) + ', the corrected result gives ' + humanize(r.newResult)">Needs review</span>
                     <span class="cell-sub">{{ humanize(r.currentResult) }} → {{ humanize(r.newResult) }}</span>
                   } @else { <mm-result [value]="m.latest?.topPickResult" /> }
                 </td>
-                <td class="num hide-sm"><span class="win">{{ m.wins }}</span> / <span class="loss">{{ m.losses }}</span></td>
+                <td class="num hide-sm"><span [class.win]="m.wins > 0">{{ m.wins }}</span> / <span [class.loss]="m.losses > 0">{{ m.losses }}</span></td>
                 <td class="num">{{ pct(m.winRate) }}</td>
                 <td class="num hide-sm">{{ m.pending }}</td>
               </tr>
@@ -308,6 +308,8 @@ export class MatchDetailPage {
   readonly minReason = MIN_REASON;
   readonly fmt = fmtDateTime;
   readonly pct = pct;
+  readonly num = num;
+  readonly winRateDef = WIN_RATE_DEF;
   readonly humanize = humanize;
   readonly statRows = statRows;
   readonly changes = resultChanges;

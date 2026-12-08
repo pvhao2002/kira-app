@@ -9,7 +9,7 @@ import { apiError } from '../core/http';
 import { errorMessage, keepPrevious, safeValue, statusToView, viewState } from '../core/resource';
 import { CalibrationBin, Filters, PatternFactor, PatternRow, PerformanceCounts, TopPickBy, TypeCompareBy } from '../core/models';
 import { FilterBar } from '../shared/filter-bar';
-import { Col, ROI_DEF, cell, downloadCsv, fmtDateTime, humanize, lineSplit, lineText, num, pct, pickText, saveBlob, units } from '../shared/format';
+import { Col, ROI_DEF, cell, downloadCsv, fmtDateTime, humanize, lineSplit, lineText, num, pct, pickText, saveBlob, units, WIN_RATE_DEF } from '../shared/format';
 import {
   Expansion, Paginator, ResizableColumn, Sort, SortHeader, sortParam, sortRows, Tabs, ToastService,
 } from '../shared/kit';
@@ -57,7 +57,6 @@ const TYPE_LABEL: Record<string, string> = { PRE_MATCH: 'Pre-match', LIVE: 'Live
 const CALIBRATION_MIN_PICKS = 5;
 
 /** Matches the API definition (API_DOCUMENTATION.md, "Win rate"); shown on every Win rate header. */
-export const WIN_RATE_DEF = 'Win rate = (W + ½W) / (W + ½W + L + ½L): a half win counts as a win, a half loss as a loss. Push, void and pending picks are left out.';
 /** Prompt tuning's hit rate (API_DOCUMENTATION.md, prompt-tuning): the figure to set against Stated and Market. */
 const HIT_RATE_DEF = 'Hit = what the picks paid back divided by their price, (1 + profit at a stake of 1) / price: a win 100%, a loss 0%, a half win or half loss in between. Compare it with Stated and Market.';
 const headerTitle = (c: Col) => c.field === 'winRate' ? WIN_RATE_DEF : c.field === 'units' || c.field === 'roi' ? ROI_DEF

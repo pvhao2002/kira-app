@@ -49,18 +49,24 @@ public final class Stats {
      */
     public static final String COUNTED = counted("p");
 
-    /** {@link #COUNTED} for another predictions alias. */
+    /**
+     * {@link #COUNTED} for another predictions alias. Split in two NOT EXISTS (a later row on the same match, or on a
+     * non-archived sibling match of the same fixture) so each half is an indexed lookup instead of an O(n²) anti-join.
+     * Inner aliases are c_-prefixed so no caller alias (p, q, pr…) is shadowed.
+     */
     public static String counted(String p) {
-        return """
-            NOT EXISTS (SELECT 1 FROM predictions q
-              WHERE q.match_id IN (SELECT qm.id FROM matches qm WHERE qm.id = %1$s.match_id
-                                   OR (qm.archived_at IS NULL AND qm.fixture_id =
-                                       (SELECT pm.fixture_id FROM matches pm WHERE pm.id = %1$s.match_id)))
-                AND q.ai_model_id IN (SELECT qa.id FROM ai_models qa WHERE (qa.archived_at IS NULL OR qa.id = %1$s.ai_model_id)
-                                      AND COALESCE(qa.merged_into_id, qa.id) =
-                                      (SELECT COALESCE(pa.merged_into_id, pa.id) FROM ai_models pa WHERE pa.id = %1$s.ai_model_id))
-                AND q.prediction_type = %1$s.prediction_type AND q.match_minute IS NOT DISTINCT FROM %1$s.match_minute
-                AND (q.predicted_at, q.created_at, q.id) > (%1$s.predicted_at, %1$s.created_at, %1$s.id))""".formatted(p);
+        String sameKey = """
+            JOIN ai_models c_qa ON c_qa.id = c_q.ai_model_id JOIN ai_models c_pa ON c_pa.id = %1$s.ai_model_id
+             WHERE COALESCE(c_qa.merged_into_id, c_qa.id) = COALESCE(c_pa.merged_into_id, c_pa.id)
+               AND (c_qa.archived_at IS NULL OR c_qa.id = c_pa.id)
+               AND c_q.prediction_type = %1$s.prediction_type AND c_q.match_minute IS NOT DISTINCT FROM %1$s.match_minute
+               AND (c_q.predicted_at, c_q.created_at, c_q.id) > (%1$s.predicted_at, %1$s.created_at, %1$s.id)""";
+        return ("""
+            (NOT EXISTS (SELECT 1 FROM predictions c_q %2$s AND c_q.match_id = %1$s.match_id)
+            AND NOT EXISTS (SELECT 1 FROM matches c_qm JOIN predictions c_q ON c_q.match_id = c_qm.id %2$s
+               AND c_qm.archived_at IS NULL
+               AND c_qm.fixture_id = (SELECT c_pm.fixture_id FROM matches c_pm WHERE c_pm.id = %1$s.match_id)))""")
+            .formatted(p, sameKey.formatted(p));
     }
 
     private Stats() {

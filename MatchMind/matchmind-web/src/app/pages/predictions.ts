@@ -6,7 +6,7 @@ import { AuthService } from '../core/auth.service';
 import { LiveService } from '../core/live.service';
 import { Filters, OddsSnapshot, PickDetail, PredictionDetail, PredictionRow } from '../core/models';
 import { BarFilters, FilterBar } from '../shared/filter-bar';
-import { dayEndExclusive, dayStart, fmtDateTime, humanize, lineSplit, lineText, num, pct, pickText } from '../shared/format';
+import { EDGE_DEF, dayEndExclusive, dayStart, edge, fmtDateTime, implausibleEdge, signedPct, humanize, lineSplit, lineText, num, pct, pickText } from '../shared/format';
 import { Paginator, SortHeader } from '../shared/kit';
 import { PagedList } from '../shared/paged-list';
 import { ParlaySlip } from '../shared/parlay-slip';
@@ -14,7 +14,7 @@ import { DetailsMenu, ResultTag, ScoreChip, StateView } from '../shared/ui';
 
 /** Columns a user can show or hide; the rest (match, model, pick, result) always show. */
 const OPTIONAL_COLS = [
-  { field: 'probability', header: 'Prob.' }, { field: 'price', header: 'Price' }, { field: 'predictedScore', header: 'Predicted score' },
+  { field: 'probability', header: 'Prob.' }, { field: 'price', header: 'Price' }, { field: 'edge', header: 'Edge' }, { field: 'predictedScore', header: 'Predicted score' },
   { field: 'final', header: 'Final' }, { field: 'type', header: 'Type' }, { field: 'minute', header: 'Min' },
   { field: 'atCapture', header: 'At capture' }, { field: 'csProb', header: 'CS prob.' }, { field: 'picks', header: 'Picks' },
 ];
@@ -66,8 +66,9 @@ export function pickSummary(p: PredictionRow): string {
               <th mmSort="startTime" [sort]="list.sort()" (sortChange)="list.setSort($event)">Match</th>
               @if (isAdmin()) { <th class="hide-sm" mmSort="model" [sort]="list.sort()" (sortChange)="list.setSort($event)">Model</th> }
               <th>Top pick</th>
-              @if (show('probability')) { <th class="num hide-sm" mmSort="probability" [sort]="list.sort()" (sortChange)="list.setSort($event)">Prob.</th> }
-              @if (show('price')) { <th class="num hide-sm">Price</th> }
+              @if (show('probability')) { <th class="num" mmSort="probability" [sort]="list.sort()" (sortChange)="list.setSort($event)">Prob.</th> }
+              @if (show('price')) { <th class="num">Price</th> }
+              @if (show('edge')) { <th class="num"><abbr [title]="edgeDef">Edge</abbr></th> }
               @if (show('predictedScore')) { <th class="hide-sm">Predicted score</th> }
               @if (show('final')) { <th class="hide-sm">Final</th> }
               @if (show('type')) { <th class="hide-sm" mmSort="type" [sort]="list.sort()" (sortChange)="list.setSort($event)">Type</th> }
@@ -86,8 +87,10 @@ export function pickSummary(p: PredictionRow): string {
                 @if (p.counted === false) { <span class="tag tag-secondary" title="A later prediction of the same match, model, type and minute replaces it in reports">not counted</span><span class="sr-only"> (a later prediction of the same match, model, type and minute replaces it in reports)</span> }</td>
               @if (isAdmin()) { <td class="nowrap hide-sm">{{ p.modelName }} <span class="cell-sub">{{ p.modelVersion }}</span></td> }
               <td class="nowrap" data-testid="top-pick" [title]="lineSplit(p.topPickMarket, p.topPickLine)">{{ pickText(p.topPickMarket, p.topPick, p.topPickLine, p.topPickLineDisplay) }}<span class="cell-sub">{{ humanize(p.topPickStage) }}</span></td>
-              @if (show('probability')) { <td class="num hide-sm">{{ pct(p.topPickProbability) }}</td> }
-              @if (show('price')) { <td class="num hide-sm">{{ num(p.topPickPrice) }}</td> }
+              @if (show('probability')) { <td class="num">{{ pct(p.topPickProbability) }}</td> }
+              @if (show('price')) { <td class="num">{{ num(p.topPickPrice) }}</td> }
+              @if (show('edge')) { <td class="num nowrap" data-testid="row-edge">{{ signedPct(edge(p.topPickProbability, p.topPickPrice)) }}
+                @if (implausibleEdge(edge(p.topPickProbability, p.topPickPrice))) { <span class="tag tag-warn" title="Far above what markets usually allow: the agent's probability is the likely error.">check</span> }</td> }
               @if (show('predictedScore')) { <td class="hide-sm"><mm-score [home]="p.predictedHomeScore" [away]="p.predictedAwayScore" /></td> }
               @if (show('final')) { <td class="hide-sm"><mm-score [home]="p.finalHomeScore" [away]="p.finalAwayScore" [muted]="p.matchStatus !== 'FINISHED'" /></td> }
               @if (show('type')) { <td class="hide-sm">{{ humanize(p.predictionType) }}</td> }
@@ -198,6 +201,10 @@ export class PredictionsPage {
   readonly humanize = humanize;
   readonly pct = pct;
   readonly num = num;
+  readonly edge = edge;
+  readonly signedPct = signedPct;
+  readonly implausibleEdge = implausibleEdge;
+  readonly edgeDef = EDGE_DEF;
   readonly pickText = pickText;
   readonly lineSplit = lineSplit;
   readonly summary = pickSummary;

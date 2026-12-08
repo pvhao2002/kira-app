@@ -107,6 +107,15 @@ export class ApiService {
       return x ? { url: `${API}/predictions`, params: toParams({ ...x, page: 0, size, sort: 'predictedAt,desc' }) } : undefined;
     });
   }
+  /** Pending top picks kicking off inside the window, soonest first. Date filters bound kick-off, not prediction time. */
+  pendingSlateResource(f: () => Filters | undefined, kickoffFrom: () => string, kickoffTo: () => string, size = 30) {
+    return httpResource<Page<PredictionRow>>(() => {
+      const x = f();
+      if (!x) return undefined;
+      const { from: _from, to: _to, countPolicy: _cp, ...rest } = x;   // predictedAt range and counting policy do not apply here
+      return { url: `${API}/predictions`, params: toParams({ ...rest, result: 'PENDING', kickoffFrom: kickoffFrom(), kickoffTo: kickoffTo(), page: 0, size, sort: 'startTime,asc' }) };
+    });
+  }
   /** `status` '' lists everyone, else only ACTIVE or DISABLED accounts. */
   usersResource(enabled: () => boolean = () => true, status: () => string = () => '') {
     return httpResource<User[]>(() => (enabled() ? { url: `${API}/users`, params: toParams({ status: status() }) } : undefined));

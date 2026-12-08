@@ -69,7 +69,7 @@ describe('DashboardPage', () => {
   it('says "No settled picks in this range" for win-rate charts with only pending picks (UX-022)', async () => {
     const d = dashboard({
       winRateOverTime: [{ day: '2026-11-19', wins: 0, losses: 0, settled: 0, winRate: null, units: null }],
-      modelPerformance: [{ ...counts, key: 'gpt', winRate: null }],
+      modelPerformance: [{ ...counts, key: 'gpt', wins: 0, losses: 0, winRate: null }],
       resultDistribution: [{ result: 'PENDING', picks: 5 }],
     });
     const f = await open(d);
@@ -113,9 +113,24 @@ describe('DashboardPage', () => {
 
   it('shows exclusive win/loss tallies and the win-rate formula (UX-006, UX-076)', async () => {
     const f = await open();
-    const hero = text(f.nativeElement.querySelector('.hero'));
-    expect(hero).toContain('1 won 1 half won 1 lost 0 half lost');
-    expect(hero).toContain('(W + ½W) / (W + ½W + L + ½L)');
+    expect(text(f.nativeElement.querySelector('[data-testid="tally"]'))).toContain('1 won · 1 half won · 1 lost · 0 half lost');
+    expect(text(f.nativeElement.querySelector('[data-testid="summary"]'))).toContain('(W + ½W) / (W + ½W + L + ½L)');
+  });
+
+  it('puts the pending slate first and folds the review queue into a one-line banner (F1, F5)', async () => {
+    const f = await open();
+    const el = f.nativeElement as HTMLElement;
+    const slate = el.querySelector('[data-testid="pending-slate"]')!;
+    const summary = el.querySelector('[data-testid="summary"]')!;
+    expect(slate.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(el.querySelector('.hero')).toBeNull();
+  });
+
+  it('colours a losing ROI and units as a loss, never as good news (F8)', async () => {
+    const f = await open(dashboard({}, { roi: -0.119, units: -11.15 }));
+    const roi = (f.nativeElement as HTMLElement).querySelector('[data-testid="kpi-roi"]')!;
+    expect(text(roi)).toBe('−11.9%');
+    expect(roi.parentElement!.classList.contains('neg')).toBe(true);
   });
 
   it('shows getting-started steps on a fresh install instead of only "No predictions yet." (UX-039)', async () => {
@@ -130,7 +145,7 @@ describe('DashboardPage', () => {
 
   it('shows the year on latest predictions outside the current year (UX-057)', async () => {
     const f = await open(dashboard(), [row('p1', 'WIN', '2036-11-20T17:00:00Z'), row('p2', 'WIN')]);
-    const subs = [...(f.nativeElement as HTMLElement).querySelectorAll('.cell-sub')].map(x => text(x));
+    const subs = [...(f.nativeElement as HTMLElement).querySelectorAll('table[aria-label="Latest predictions"] .cell-sub')].map(x => text(x));
     expect(subs[0]).toContain('2036');
     expect(subs[1]).not.toContain(String(new Date().getFullYear()));
   });
@@ -152,15 +167,15 @@ describe('DashboardPage', () => {
     expect(cell.title).toBe('0/-0.5');
   });
 
-  it('lists every model on the win-rate chart: horizontal bars, no skipped labels (UX-101)', async () => {
-    const f = await open();
-    const o = f.componentInstance.modelBarOptions as { indexAxis?: string; scales?: { y?: { ticks?: { autoSkip?: boolean } } } };
-    expect(o.indexAxis).toBe('y');
-    expect(o.scales?.y?.ticks?.autoSkip).toBe(false);
+  it('ranks models by decided picks and shows the top 8 only (F9)', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ ...counts, key: `model-${i}`, wins: i, losses: 1 }));
+    const f = await open(dashboard({ modelPerformance: many }));
+    const top = f.componentInstance.topModels();
+    expect(top).toHaveLength(8);
+    expect(top[0].key).toBe('model-11');
+    expect(f.componentInstance.hiddenModels()).toBe(4);
   });
-});
 
-describe('DashboardPage review fixes (DASH-1..9)', () => {
   it('shows a loading state, not "No predictions", while the latest predictions load (DASH-3)', async () => {
     const f = TestBed.createComponent(DashboardPage);
     f.detectChanges();
@@ -182,7 +197,7 @@ describe('DashboardPage review fixes (DASH-1..9)', () => {
     f.detectChanges();
     TestBed.tick();
     http.expectOne(r => r.url.endsWith('/dashboard')).flush(dashboard());
-    http.expectOne(r => r.url.endsWith('/predictions')).flush(
+    http.expectOne(r => r.url.endsWith('/predictions') && r.params.get('sort') === 'predictedAt,desc').flush(
       { code: 'DOWN', message: 'Predictions unavailable' }, { status: 503, statusText: 'Unavailable' });
     http.match(() => true).forEach(r => r.flush([]));
     await f.whenStable();
@@ -194,7 +209,7 @@ describe('DashboardPage review fixes (DASH-1..9)', () => {
     expect(text(el.querySelector('.form-guide')!)).toContain('Recent form unavailable');
     table.querySelector<HTMLButtonElement>('[data-testid="state-retry"]')!.click();
     TestBed.tick();
-    http.expectOne(r => r.url.endsWith('/predictions')).flush({
+    http.expectOne(r => r.url.endsWith('/predictions') && r.params.get('sort') === 'predictedAt,desc').flush({
       data: [row('p1', 'WIN')], meta: { page: 0, size: 10, totalElements: 1, totalPages: 1 },
     });
     await f.whenStable();
@@ -205,27 +220,39 @@ describe('DashboardPage review fixes (DASH-1..9)', () => {
   it('links every KPI, including Units and ROI, and shows the Units/ROI definition as text (DASH-5, DASH-6)', async () => {
     const f = await open();
     const el = f.nativeElement as HTMLElement;
-    const l = links(el);
-    expect(l.find(x => x.text.startsWith('Units'))?.href).toBe('/reports');
-    expect(l.find(x => x.text.startsWith('ROI'))?.href).toBe('/reports');
+    expect(el.querySelector('[data-testid="kpi-units"]')!.getAttribute('href')).toBe('/reports');
+    expect(el.querySelector('[data-testid="kpi-roi"]')!.getAttribute('href')).toBe('/reports');
     expect(text(el.querySelector('[data-testid="roi-def"]')!)).toContain('ROI = units / staked');
   });
 
   it('colours charts from the theme tokens at draw time, not hard-coded hex (DASH-1, DASH-2)', async () => {
     const f = await open();
     const c = f.componentInstance;
-    const fn = (c.modelRateChart().datasets[0].backgroundColor as unknown) as () => string;
-    expect(fn()).toBe(SERIES[0]);
+    const fn = (c.byModelChart().datasets[0].backgroundColor as unknown) as () => string;
+    expect(fn()).toBe(SERIES[1]);
     const slice = (c.resultChart().datasets[0].backgroundColor as unknown) as (ctx: { dataIndex: number }) => string;
     expect(slice({ dataIndex: 0 })).toBe(RESULT_COLORS['WIN']);
     expect(slice({ dataIndex: 2 })).toBe(RESULT_COLORS['LOSS']);
   });
 
-  it('grows the model charts with the number of models so labels never overlap (DASH-4)', async () => {
-    const many = Array.from({ length: 30 }, (_, i) => ({ ...counts, key: `model-${i}` }));
-    const f = await open(dashboard({ modelPerformance: many }));
-    expect(f.componentInstance.modelChartHeight()).toBe(30 * 26 + 60);
-    expect(f.componentInstance.byModelChartHeight()).toBe(280);   // one model: the minimum
+  it('caps the predictions-by-model chart at 8 bars plus "Others" so labels never overlap (DASH-4)', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ model: `model-${i}`, predictions: i + 1 }));
+    const f = await open(dashboard({ predictionsByModel: many }));
+    const rows = f.componentInstance.byModelRows();
+    expect(rows).toHaveLength(9);
+    expect(rows[8].model).toBe('Others (22)');
+    expect(f.componentInstance.byModelChartHeight()).toBe(9 * 26 + 60);
+  });
+
+  it('spaces chart days by the calendar and draws no curve between them (F10)', async () => {
+    const f = await open(dashboard({ winRateOverTime: [
+      { day: '2026-11-18', wins: 1, losses: 1, settled: 2, winRate: 0.5, units: 0.1 },
+      { day: '2026-11-21', wins: 2, losses: 0, settled: 2, winRate: 1, units: 1.8 }] }));
+    const c = f.componentInstance.winRateChart();
+    expect(c.labels).toEqual(['2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21']);
+    expect(c.datasets[0].data).toEqual([50, null, null, 100]);
+    expect(c.datasets[0].tension).toBe(0);
+    expect(f.componentInstance.unitsChart().datasets[0].data.map(v => Number(v.toFixed(3)))).toEqual([0.1, 0.1, 0.1, 1.9]);
   });
 
   it('keeps the hero label short and moves the counts into a note (DASH-9)', async () => {
