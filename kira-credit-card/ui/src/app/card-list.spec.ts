@@ -59,16 +59,17 @@ describe('CardList', () => {
     expect(el.querySelectorAll('li button.pay').length).toBe(2);
   });
 
-  it('summarises how many need attention', async () => {
-    expect(text((await render(FIXTURE)).querySelector('header .summary'))).toBe('1 quá hạn · 1 chờ trả');
+  it('shows the total number of cards and how many need attention', async () => {
+    expect(text((await render(FIXTURE)).querySelector('header .summary'))).toBe('3 thẻ · 1 quá hạn · 1 chờ trả');
   });
 
   it('says everything is paid when nothing needs attention', async () => {
-    expect(text((await render([FIXTURE[2]])).querySelector('header .summary'))).toBe('Đã trả hết');
+    expect(text((await render([FIXTURE[2]])).querySelector('header .summary'))).toBe('1 thẻ · Đã trả hết');
   });
 
   it('shows an empty state with an add button', async () => {
     const el = await render([]);
+    expect(text(el.querySelector('header .summary'))).toBe('0 thẻ');
     expect(text(el.querySelector('.empty'))).toContain('Chưa có thẻ nào');
     expect(el.querySelector('.empty button')).not.toBeNull();
   });
@@ -122,6 +123,7 @@ describe('CardList actions', () => {
 
   it('asks to sign in again when the session has expired', async () => {
     const el = await render([], { list: vi.fn(async () => { throw new SessionExpiredError(); }) });
+    expect(el.querySelector('header .summary')).toBeNull();
     expect(text(el.querySelector('.expired'))).toContain('Phiên đăng nhập hết hạn');
     expect(text(el.querySelector('.expired button'))).toBe('Đăng nhập lại');
   });

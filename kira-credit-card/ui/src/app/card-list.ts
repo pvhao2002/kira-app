@@ -12,8 +12,8 @@ import { CardDto } from './models';
     <header>
       <div>
         <h1>Thẻ tín dụng</h1>
-        @if (cards(); as list) {
-          @if (list.length) { <p class="summary">{{ summary() }}</p> }
+        @if (cards() !== null) {
+          <p class="summary">{{ summary() }}</p>
         }
       </div>
       <button type="button" class="add" aria-label="Thêm thẻ" (click)="add()">+</button>
@@ -58,10 +58,12 @@ export class CardList {
 
   protected readonly summary = computed(() => {
     const list = this.cards() ?? [];
+    if (!list.length) return '0 thẻ';
     const late = list.filter((c) => c.current.state === 'OVERDUE' || c.overdue.length).length;
     const waiting = list.filter((c) => c.current.state === 'WAITING' && !c.overdue.length).length;
     const parts = [late && `${late} quá hạn`, waiting && `${waiting} chờ trả`].filter(Boolean);
-    return parts.length ? parts.join(' · ') : 'Đã trả hết';
+    const status = parts.length ? parts.join(' · ') : 'Đã trả hết';
+    return `${list.length} thẻ · ${status}`;
   });
 
   constructor() {
