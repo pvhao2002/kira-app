@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "kira-ui",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd kira-ui && npx ng serve --port 4200"
+      ],
+      "port": 4200
+    },
+    {
+      "name": "kira-memory-ui",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd kira-memory/kira-memory-ui && npm start"
+      ],
+      "port": 4206
+    },
+    {
+      "name": "kira-credit-card",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd kira-credit-card/worker && npx wrangler dev --port 8787"
+      ],
+      "port": 8787
+    }
+  ]
+}
