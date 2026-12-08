@@ -1,4 +1,4 @@
-import {Component, computed, DestroyRef, effect, ElementRef, inject, signal, viewChild} from '@angular/core';
+import {Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, signal, viewChild} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {errorMessage, Message} from '../core/api';
 import {AuthStore} from '../core/auth';
@@ -34,7 +34,7 @@ export function byDay(messages: Message[], now: number): MessageRow[] {
       <section class="panel" role="dialog" aria-label="Lời nhắn">
         <header>
           <h2 class="script">Lời nhắn cho nhau</h2>
-          <button class="btn ghost close" type="button" (click)="live.open(false)" aria-label="Đóng">✕</button>
+          <button class="btn ghost close" type="button" (click)="close()" aria-label="Đóng">✕</button>
         </header>
         <ol class="list" #list aria-live="polite">
           @if (live.hasOlder()) {
@@ -57,13 +57,13 @@ export function byDay(messages: Message[], now: number): MessageRow[] {
         <form (ngSubmit)="send()">
           <label class="sr-only" for="msg">Lời nhắn</label>
           <textarea #input id="msg" class="input" name="body" rows="2" maxlength="2000" [(ngModel)]="draft"
-                    placeholder="Viết gì đó cho người ấy…" (keydown.enter)="enter($event)"></textarea>
+                    [placeholder]="'Viết gì đó cho ' + (me() === 'admin' ? 'Em' : 'Anh') + '…'" (keydown.enter)="enter($event)"></textarea>
           <button class="btn primary" type="submit" [disabled]="sending() || !draft.trim()">Gửi</button>
         </form>
-        @if (error()) { <p class="error">{{ error() }}</p> }
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </section>
     }
-    <button class="fab" [class.turn]="turning()" (animationend)="turning.set(false)" type="button" (click)="live.open(!live.panelOpen())"
+    <button #fab class="fab" [attr.aria-expanded]="live.panelOpen()" [class.turn]="turning()" (animationend)="turning.set(false)" type="button" (click)="live.open(!live.panelOpen())"
             [attr.aria-label]="live.unread() ? live.unread() + ' lời nhắn mới' : 'Mở lời nhắn'">
       <svg viewBox="0 0 64 64" aria-hidden="true"><path [attr.d]="path()"/></svg>
       @if (live.unread()) { <span class="badge" aria-hidden="true">{{ live.unread() }}</span> }
@@ -108,6 +108,7 @@ export class LoveWidget {
   private auth = inject(AuthStore);
   private listEl = viewChild<ElementRef<HTMLElement>>('list');
   private inputEl = viewChild<ElementRef<HTMLTextAreaElement>>('input');
+  private fabEl = viewChild.required<ElementRef<HTMLButtonElement>>('fab');
   protected me = computed(() => this.auth.user()?.username);
   private now = signal(Date.now());
   protected turning = signal(false);
@@ -150,6 +151,14 @@ export class LoveWidget {
     inject(DestroyRef).onDestroy(() => clearTimeout(timer));
     // Opening the box puts the cursor in the message field.
     effect(() => this.inputEl()?.nativeElement.focus());
+  }
+
+  /** Escape or ✕ closes the box and puts focus back on the button that opened it. */
+  @HostListener('document:keydown.escape')
+  protected close() {
+    if (!this.live.panelOpen()) return;
+    this.live.open(false);
+    this.fabEl().nativeElement.focus();
   }
 
   protected enter(e: Event) {

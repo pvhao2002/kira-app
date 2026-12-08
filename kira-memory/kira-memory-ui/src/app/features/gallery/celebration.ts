@@ -19,7 +19,8 @@ const COLORS = ['#e11d48', '#be123c', '#fb7185', '#f9a8d4', '#ffd6df', '#fbbf24'
     <div class="sky" aria-hidden="true">
       @for (p of particles; track $index) { <i [class]="p.kind" [style]="p.style"></i> }
     </div>
-    <section class="card" [class]="milestone().tier" role="status">
+    <section class="card" [class]="milestone().tier" role="status"
+             (mouseenter)="hold(true)" (mouseleave)="hold(false)" (focusin)="hold(true)" (focusout)="hold(false)">
       <p class="title script">{{ milestone().title }}</p>
       <p class="wish">{{ wish }}</p>
       <button class="btn ghost close" type="button" (click)="closed.emit()" aria-label="Đóng lời chúc">✕</button>
@@ -69,8 +70,21 @@ export class Celebration implements OnInit {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.particles = Array.from({length: effect.count}, (_, i) => particle(effect.kinds[i % effect.kinds.length], effect.seconds));
     }
-    const timer = setTimeout(() => this.closed.emit(), 12_000);
-    this.destroyRef.onDestroy(() => clearTimeout(timer));
+    this.later(20_000);
+    this.destroyRef.onDestroy(() => clearTimeout(this.timer));
+  }
+
+  private timer?: ReturnType<typeof setTimeout>;
+
+  /** Never closes under the reader's pointer or focus; once they move away it stays a few more seconds. */
+  protected hold(on: boolean) {
+    clearTimeout(this.timer);
+    if (!on) this.later(6_000);
+  }
+
+  private later(ms: number) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.closed.emit(), ms);
   }
 }
 

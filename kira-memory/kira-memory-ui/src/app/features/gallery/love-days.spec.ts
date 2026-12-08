@@ -8,6 +8,15 @@ describe('LoveDays', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('shows the days and the next milestone without a second date sentence', () => {
+    vi.setSystemTime(new Date('2026-12-08T10:00:00+07:00'));
+    const fixture = TestBed.createComponent(LoveDays);
+    fixture.detectChanges();
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('3.099 ngày');
+    expect(text).toContain('Còn 1 ngày nữa');
+  });
+
   it('celebrates a milestone that begins while the tab is open', () => {
     vi.setSystemTime(new Date('2026-12-08T23:50:00+07:00'));
     const fixture = TestBed.createComponent(LoveDays);

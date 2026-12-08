@@ -37,8 +37,8 @@ public class GroupController {
     List<GroupView> list() {
         return jdbc.sql("""
                 SELECT g.id, g.name, g.pinned,
-                  (SELECT COUNT(*) FROM media m WHERE m.group_id = g.id) AS count,
-                  (SELECT m.id FROM media m WHERE m.group_id = g.id ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) AS cover_id
+                  (SELECT COUNT(*) FROM media m WHERE m.group_id = g.id AND m.deleted_at IS NULL) AS count,
+                  (SELECT m.id FROM media m WHERE m.group_id = g.id AND m.deleted_at IS NULL ORDER BY m.taken_at DESC, m.id DESC LIMIT 1) AS cover_id
                 FROM memory_group g
                 ORDER BY g.pinned DESC, g.pinned_at DESC, g.created_at DESC, g.id DESC""")
             .query(Row.class).list().stream().map(this::view).toList();

@@ -11,6 +11,7 @@ import com.kira.memory.storage.StorageProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
@@ -19,7 +20,10 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,8 +41,11 @@ public class MediaService {
         Map.entry("video/webm", "webm"));
     static final long MAX_THUMB_BYTES = 2 * 1024 * 1024;
     static final int MAX_CAPTION = 2000;
+    /** How long a deleted item waits in the trash before it is deleted for good. */
+    static final Duration TRASH_KEEP = Duration.ofDays(30);
+    private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String COLUMNS = "m.id, m.kind, m.provider, m.object_key, m.thumb_key, m.content_type, "
-        + "m.size_bytes, m.width, m.height, m.caption, m.group_id, m.taken_at, m.created_at, m.similar_group";
+        + "m.size_bytes, m.width, m.height, m.caption, m.group_id, m.taken_at, m.created_at, m.similar_group, m.deleted_at";
 
     private final JdbcClient jdbc;
     private final BlobStores stores;
@@ -59,7 +66,7 @@ public class MediaService {
 
     public record MediaView(long id, String kind, String contentType, Integer width, Integer height, String caption,
                             Long groupId, Instant takenAt, Instant createdAt, String provider, String url, String thumbUrl,
-                            Long similarGroup, int similarCount) {
+                            Long similarGroup, int similarCount, Instant deletedAt) {
     }
 
     public record Page(List<MediaView> items, String nextCursor) {
@@ -154,12 +161,13 @@ public class MediaService {
     public Page list(Long groupId, boolean ungrouped, Long similarGroup, boolean similar, String cursor, int limit) {
         limit = Math.clamp(limit, 1, 100);
         var q = new java.util.HashMap<String, Object>();
-        String album = "";
+        // Every list and every fold counts live items only: the trash is invisible here.
+        String album = " AND %1$s.deleted_at IS NULL";
         if (groupId != null) {
-            album = " AND %1$s.group_id = :groupId";
+            album += " AND %1$s.group_id = :groupId";
             q.put("groupId", groupId);
         } else if (ungrouped) {
-            album = " AND %1$s.group_id IS NULL";
+            album += " AND %1$s.group_id IS NULL";
         }
         StringBuilder where = new StringBuilder(" WHERE 1=1").append(album.formatted("m"));
         if (similarGroup != null) {
@@ -218,15 +226,68 @@ public class MediaService {
             .param("groupId", groupId).param("ids", ids).update();
     }
 
+    /** Moves one item to the trash; 404 when there is no such live item. */
     public void delete(long id) {
-        MediaRow r = row(id);
-        remove(r);
-        purge.purge(cachedUrls(r));
+        if (trash(List.of(id)) == 0) throw ApiException.notFound();
+    }
+
+    /** Moves items to the trash: hidden everywhere, stored objects kept. Unknown or already trashed ids are skipped. */
+    public int trash(List<Long> ids) {
+        return jdbc.sql("UPDATE media SET deleted_at = :now WHERE id IN (:ids) AND deleted_at IS NULL")
+            .param("now", Utc.now()).param("ids", ids).update();
+    }
+
+    public int restore(List<Long> ids) {
+        if (ids == null || ids.isEmpty() || ids.size() > 500) throw ApiException.badRequest("INVALID_IDS", "Chọn từ 1 đến 500 mục");
+        return jdbc.sql("UPDATE media SET deleted_at = NULL WHERE id IN (:ids) AND deleted_at IS NOT NULL").param("ids", ids).update();
     }
 
     /**
-     * One at a time like {@link #delete}, skipping ids that are already gone. The first failure stops the batch;
-     * what was deleted before it stays deleted, and leaves Cloudflare's cache in one purge.
+     * The trash, most recently deleted first.
+     * ponytail: the newest 200 only; page it like the feed if the trash ever holds more.
+     */
+    public List<MediaView> trashed() {
+        return jdbc.sql("SELECT " + COLUMNS + ", 1 AS similar_count FROM media m WHERE m.deleted_at IS NOT NULL "
+                + "ORDER BY m.deleted_at DESC, m.id DESC LIMIT 200")
+            .query(MediaRow.class).list().stream().map(this::view).toList();
+    }
+
+    /** Up to 12 live photos and videos taken on today's day and month (Vietnam time) in earlier years, newest first. */
+    public List<MediaView> onThisDay() {
+        LocalDate today = LocalDate.now(VIETNAM);
+        // Vietnam has no daylight saving: +7 h turns the stored UTC time into the Vietnamese date.
+        return jdbc.sql("SELECT " + COLUMNS + ", 1 AS similar_count FROM media m WHERE m.deleted_at IS NULL "
+                + "AND MONTH(m.taken_at + INTERVAL 7 HOUR) = :month AND DAY(m.taken_at + INTERVAL 7 HOUR) = :day "
+                + "AND YEAR(m.taken_at + INTERVAL 7 HOUR) < :year ORDER BY m.taken_at DESC, m.id DESC LIMIT 12")
+            .param("month", today.getMonthValue()).param("day", today.getDayOfMonth()).param("year", today.getYear())
+            .query(MediaRow.class).list().stream().map(this::view).toList();
+    }
+
+    /** Deletes what has waited in the trash past {@link #TRASH_KEEP}, a batch at a time; a storage error waits for the next run. */
+    @Scheduled(initialDelay = 300_000, fixedDelay = 21_600_000)
+    void purgeExpiredOnSchedule() {
+        int n = purgeExpired();
+        if (n > 0) log.info("Emptied {} items from the trash", n);
+    }
+
+    public int purgeExpired() {
+        int done = 0;
+        while (true) {
+            List<Long> ids = jdbc.sql("SELECT id FROM media WHERE deleted_at < ? ORDER BY deleted_at LIMIT 20")
+                .param(Utc.db(Instant.now().minus(TRASH_KEEP))).query(Long.class).list();
+            if (ids.isEmpty()) return done;
+            try {
+                done += deleteAll(ids);
+            } catch (ApiException e) {
+                log.warn("Emptying the trash stopped: {}", e.code());
+                return done;
+            }
+        }
+    }
+
+    /**
+     * Deletes trashed items for good, one at a time, skipping ids that are not in the trash. The first failure stops
+     * the batch; what was deleted before it stays deleted, and leaves Cloudflare's cache in one purge.
      * ponytail: each object is its own storage call (a Hub commit each), so a full batch can take minutes behind a
      * 100 s proxy timeout; group the keys into one Hub commit / S3 DeleteObjects if that bites.
      */
@@ -235,13 +296,9 @@ public class MediaService {
         int deleted = 0;
         try {
             for (long id : ids) {
-                MediaRow r;
-                try {
-                    r = row(id);
-                } catch (ApiException e) {
-                    if (e.status() != HttpStatus.NOT_FOUND) throw e;
-                    continue;
-                }
+                MediaRow r = jdbc.sql("SELECT " + COLUMNS + ", 1 AS similar_count FROM media m WHERE m.id = ? AND m.deleted_at IS NOT NULL")
+                    .param(id).query(MediaRow.class).optional().orElse(null);
+                if (r == null) continue;
                 remove(r);
                 gone.addAll(cachedUrls(r));
                 deleted++;
@@ -279,7 +336,7 @@ public class MediaService {
     MediaView view(MediaRow r) {
         return new MediaView(r.id(), r.kind(), r.contentType(), r.width(), r.height(), r.caption(), r.groupId(),
             Utc.instant(r.takenAt()), Utc.instant(r.createdAt()), r.provider(), urls.original(r.id(), r.objectKey()), urls.thumb(r.id()),
-            r.similarGroup(), r.similarCount());
+            r.similarGroup(), r.similarCount(), r.deletedAt() == null ? null : Utc.instant(r.deletedAt()));
     }
 
     private void requireGroup(Long groupId) {

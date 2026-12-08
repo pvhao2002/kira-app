@@ -1,6 +1,6 @@
 import {Component, inject, signal} from '@angular/core';
 import {RouterLink} from '@angular/router';
-import {AdminSettings, Api, errorMessage, StorageProvider, WidgetShape} from '../../core/api';
+import {AdminSettings, Api, errorMessage, Media, StorageProvider} from '../../core/api';
 import {SHAPE_KEYS, shapeAt, SHAPES} from '../../shared/shapes';
 
 @Component({
@@ -13,6 +13,7 @@ import {SHAPE_KEYS, shapeAt, SHAPES} from '../../shared/shapes';
       <a class="btn" routerLink="/tai-khoan">Tài khoản và mật khẩu</a>
     </header>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    <p class="saved" role="status">{{ saved() ? 'Đã lưu ❤' : '' }}</p>
     @if (s(); as s) {
       <section>
         <h2>Nơi lưu ảnh và video mới</h2>
@@ -49,12 +50,17 @@ import {SHAPE_KEYS, shapeAt, SHAPES} from '../../shared/shapes';
 
       <section>
         <h2>Ảnh ở trang đăng nhập</h2>
-        @if (s.bannerMediaId) {
-          <p class="muted">Đã chọn một ảnh. Muốn đổi, mở ảnh khác và bấm "Đặt làm ảnh trang đăng nhập".</p>
-          <button class="btn" type="button" [disabled]="busy()" (click)="save({clearBanner: true})">Bỏ ảnh, dùng nền mặc định</button>
-        } @else {
-          <p class="muted">Chưa chọn. Mở một ảnh bất kỳ và bấm "Đặt làm ảnh trang đăng nhập".</p>
-        }
+        <p class="muted">Chọn một ảnh gần đây, hoặc mở ảnh bất kỳ trong trang ảnh và chọn "Làm ảnh bìa trang đăng nhập".</p>
+        <div class="banners" role="radiogroup" aria-label="Ảnh trang đăng nhập">
+          <button type="button" role="radio" class="banner plain" [attr.aria-checked]="!s.bannerMediaId" [disabled]="busy()"
+                  (click)="save({clearBanner: true})"><span>Nền mặc định</span></button>
+          @for (m of photos(); track m.id) {
+            <button type="button" role="radio" class="banner" [attr.aria-checked]="s.bannerMediaId === m.id" [disabled]="busy()"
+                    (click)="save({bannerMediaId: m.id})" [attr.aria-label]="'Ảnh ' + (m.caption || m.id)">
+              <img [src]="m.thumbUrl" alt="" loading="lazy">
+            </button>
+          }
+        </div>
       </section>
     }
   `,
@@ -78,6 +84,12 @@ import {SHAPE_KEYS, shapeAt, SHAPES} from '../../shared/shapes';
     .shape path { fill: var(--blush); stroke: var(--rose); stroke-width: 2.5; stroke-linejoin: round; }
     .shape[aria-checked='true'] { border-color: var(--rose); }
     .shape[aria-checked='true'] path { fill: var(--rose); stroke: var(--paper); }
+    .saved { min-height: 1.4em; margin: 8px 0 0; color: var(--rose-deep); font-weight: 600; }
+    .banners { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+    .banner { aspect-ratio: 1; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 16px; background: var(--blush);
+      cursor: pointer; font: inherit; color: var(--mauve); }
+    .banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .banner[aria-checked='true'] { border-color: var(--rose); box-shadow: 0 0 0 3px rgb(225 29 72 / .15); }
   `
 })
 export class SettingsPage {
@@ -87,6 +99,10 @@ export class SettingsPage {
   protected error = signal('');
   protected shapes = SHAPES;
   protected shapeKeys = SHAPE_KEYS;
+  /** Recent photos to pick the login banner from. */
+  protected photos = signal<Media[]>([]);
+  protected saved = signal(false);
+  private savedTimer?: ReturnType<typeof setTimeout>;
   protected autoPreview = () => shapeAt('auto', Date.now());
   protected providers: {key: StorageProvider; label: string}[] = [
     {key: 'HUGGING_FACE', label: 'Hugging Face'},
@@ -95,19 +111,24 @@ export class SettingsPage {
 
   constructor() {
     this.api.adminSettings().subscribe({next: s => this.s.set(s), error: err => this.error.set(errorMessage(err))});
+    this.api.media('all', null, 24).subscribe({next: p => this.photos.set(p.items.filter(m => m.kind === 'IMAGE')), error: () => {}});
   }
 
   protected configured(s: AdminSettings, p: StorageProvider) {
     return p === 'R2' ? s.r2Configured : s.huggingFaceConfigured;
   }
 
-  protected save(patch: Partial<{widgetShape: WidgetShape; storageProvider: StorageProvider; clearBanner: boolean}>) {
+  protected save(patch: Parameters<Api['updateSettings']>[0]) {
     this.busy.set(true);
     this.error.set('');
+    this.saved.set(false);
     this.api.updateSettings(patch).subscribe({
       next: s => {
         this.s.set(s);
         this.busy.set(false);
+        this.saved.set(true);
+        clearTimeout(this.savedTimer);
+        this.savedTimer = setTimeout(() => this.saved.set(false), 2500);
       },
       error: err => {
         this.error.set(errorMessage(err));

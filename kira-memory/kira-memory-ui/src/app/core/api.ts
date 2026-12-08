@@ -17,6 +17,8 @@ export interface Media {
   similarGroup: number | null;
   /** Look-alike photos folded into this item in the list it came from (1 when alone; 1 outside lists). */
   similarCount: number;
+  /** When it went to the trash; null for live items. */
+  deletedAt?: string | null;
 }
 export interface MediaPage { items: Media[]; nextCursor: string | null; }
 export interface Group { id: number; name: string; pinned: boolean; count: number; coverUrl: string | null; }
@@ -74,8 +76,13 @@ export class Api {
   moveMedia(ids: number[], groupId: number | null) { return this.http.post<{moved: number}>('/api/admin/media/move', {ids, groupId}); }
   deleteMedia(id: number) { return this.http.delete<void>(`/api/admin/media/${id}`); }
   notSimilar(id: number) { return this.http.post<Media>(`/api/admin/media/${id}/not-similar`, {}); }
-  /** 1–200 ids; unknown ones are skipped. */
+  /** Moves 1–200 items to the trash; unknown ones are skipped. */
   deleteMany(ids: number[]) { return this.http.post<{deleted: number}>('/api/admin/media/delete', {ids}); }
+  restoreMedia(ids: number[]) { return this.http.post<{restored: number}>('/api/admin/media/restore', {ids}); }
+  trash() { return this.http.get<{items: Media[]}>('/api/admin/trash'); }
+  /** Deletes 1–200 trashed items for good. */
+  purge(ids: number[]) { return this.http.post<{deleted: number}>('/api/admin/trash/purge', {ids}); }
+  onThisDay() { return this.http.get<{items: Media[]}>('/api/media/on-this-day'); }
 
   groups() { return this.http.get<Group[]>('/api/groups'); }
   createGroup(name: string, pinned: boolean) { return this.http.post<Group>('/api/admin/groups', {name, pinned}); }

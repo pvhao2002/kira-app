@@ -42,7 +42,7 @@ public class SettingsController {
     /** Shown before login, so it only exposes the one photo the admin picked as the banner. */
     @GetMapping("/public/login-banner")
     LoginBanner loginBanner() {
-        String url = settings.bannerMediaId().flatMap(id -> jdbc.sql("SELECT object_key FROM media WHERE id = ?")
+        String url = settings.bannerMediaId().flatMap(id -> jdbc.sql("SELECT object_key FROM media WHERE id = ? AND deleted_at IS NULL")
             .param(id).query(String.class).optional().map(key -> urls.original(id, key))).orElse(null);
         return new LoginBanner(SINCE, url);
     }

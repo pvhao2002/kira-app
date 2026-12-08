@@ -178,7 +178,7 @@ public class SimilarPhotos {
     private Match closest(long id, long dhash, Shape me) {
         return jdbc.sql("""
                 SELECT id, similar_group FROM media
-                WHERE id <> :id AND dhash IS NOT NULL AND dhash <> 0 AND width IS NOT NULL AND height IS NOT NULL
+                WHERE id <> :id AND deleted_at IS NULL AND dhash IS NOT NULL AND dhash <> 0 AND width IS NOT NULL AND height IS NOT NULL
                   AND ABS(width * :h - :w * height) <= 0.02 * :w * height
                   AND (BIT_COUNT(dhash ^ :hash) <= :anyDate
                        OR (BIT_COUNT(dhash ^ :hash) <= :burst

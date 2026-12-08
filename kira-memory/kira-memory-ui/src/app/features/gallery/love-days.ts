@@ -11,7 +11,6 @@ const SEEN_KEY = 'km-celebrated';
   template: `
     <h2><span aria-hidden="true">❤</span> Bên nhau</h2>
     <p class="head script">{{ fmt(t().totalDays) }} ngày</p>
-    <p class="muted">{{ t().years }} năm {{ t().months }} tháng {{ t().days }} ngày</p>
     @if (today(); as m) {
       <p class="note">Hôm nay: {{ m.title }} 🎉
         <button class="btn ghost" type="button" (click)="playing.set(true)">Xem lại</button>
@@ -24,9 +23,10 @@ const SEEN_KEY = 'km-celebrated';
     h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--mauve); }
     p { margin: 0; }
     .head { font-size: 34px; line-height: 1.15; color: var(--rose-deep); }
+    @media (max-width: 560px) { .head { font-size: 28px; } }
     .note { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--rose-deep); font-weight: 600; }
     .note .btn { padding: 0 10px; }
-    .next { margin-top: 6px; font-size: 14px; }
+    .next { font-size: 14px; color: var(--mauve); }
   `
 })
 export class LoveDays {

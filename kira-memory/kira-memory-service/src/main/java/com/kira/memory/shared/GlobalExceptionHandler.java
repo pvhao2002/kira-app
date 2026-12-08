@@ -29,6 +29,12 @@ public class GlobalExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Dữ liệu không hợp lệ");
     }
 
+    /** A query or form value of the wrong type (a date where a number belongs). */
+    @ExceptionHandler(org.springframework.beans.TypeMismatchException.class)
+    ResponseEntity<ErrorBody> typeMismatch() {
+        return body(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Dữ liệu không hợp lệ");
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     ResponseEntity<ErrorBody> forbidden(AccessDeniedException ex) {
         return body(HttpStatus.FORBIDDEN, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này");

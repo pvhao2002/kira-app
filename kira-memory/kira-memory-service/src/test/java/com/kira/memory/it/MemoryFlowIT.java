@@ -82,6 +82,7 @@ class MemoryFlowIT {
     @Autowired com.kira.memory.identity.LoginRateLimiter limiter;
     @Autowired com.kira.memory.identity.SessionTokens tokens;
     @Autowired SimilarPhotos similar;
+    @Autowired com.kira.memory.media.MediaService mediaService;
     @LocalServerPort int port;
     final ObjectMapper json = new ObjectMapper();
 
@@ -275,6 +276,8 @@ class MemoryFlowIT {
             "the thumbnail signature must not unlock the original");
 
         assertEquals(200, call(HttpMethod.DELETE, "/api/admin/media/" + m.path("id").asLong(), admin, null).getStatusCode().value());
+        assertEquals(200, rest.getForEntity(m.path("thumbUrl").asText(), byte[].class).getStatusCode().value(), "the trash still shows it");
+        assertEquals(1, body(purge(admin, List.of(m.path("id").asLong()))).path("deleted").asInt());
         assertEquals(0, HUB.files.size());
         assertEquals(404, rest.getForEntity(m.path("url").asText(), byte[].class).getStatusCode().value());
     }
@@ -322,6 +325,7 @@ class MemoryFlowIT {
         assertArrayEquals("photo".getBytes(), part.getBody());
 
         assertEquals(200, call(HttpMethod.DELETE, "/api/admin/media/" + onR2.path("id").asLong(), admin, null).getStatusCode().value());
+        assertEquals(1, body(purge(admin, List.of(onR2.path("id").asLong()))).path("deleted").asInt());
         assertEquals(404, rest.getForEntity(onR2.path("url").asText(), byte[].class).getStatusCode().value());
     }
 
@@ -334,57 +338,114 @@ class MemoryFlowIT {
     }
 
     @Test
-    void adminDeletesSeveralAtOnceAndStopsAtTheFirstStorageError() throws Exception {
+    void deletingMovesToTheTrashAndRestoreBringsItBack() throws Exception {
         String admin = (String) login("admin").get("cookie");
         String love = (String) login("love").get("cookie");
+        long g = body(call(HttpMethod.POST, "/api/admin/groups", admin, Map.of("name", "Đà Lạt", "pinned", false))).path("id").asLong();
+        long a = body(upload(admin, Map.of("takenAt", "2000", "groupId", String.valueOf(g)))).path("id").asLong();
+        long b = body(upload(admin, Map.of("takenAt", "1000", "groupId", String.valueOf(g)))).path("id").asLong();
+
+        assertEquals(403, deleteMany(love, List.of(a)).getStatusCode().value());
+        assertEquals("VALIDATION_ERROR", code(deleteMany(admin, List.of())));
+        assertEquals(1, body(deleteMany(admin, List.of(a, 999_999L))).path("deleted").asInt(), "unknown ids are skipped");
+        assertEquals(List.of(b), ids(body(call(HttpMethod.GET, "/api/media", love, null))), "trashed items leave the feed");
+        assertEquals(1, body(call(HttpMethod.GET, "/api/groups", admin, null)).get(0).path("count").asInt());
+        assertEquals(4, HUB.files.size(), "nothing leaves storage yet");
+        assertEquals(CF.purges, List.of(), "nor Cloudflare's cache");
+
+        JsonNode trash = body(call(HttpMethod.GET, "/api/admin/trash", admin, null));
+        assertEquals(List.of(a), ids(trash));
+        assertFalse(trash.path("items").get(0).path("deletedAt").isNull());
+        assertEquals(403, call(HttpMethod.GET, "/api/admin/trash", love, null).getStatusCode().value());
+
+        assertEquals(1, body(call(HttpMethod.POST, "/api/admin/media/restore", admin, Map.of("ids", List.of(a)))).path("restored").asInt());
+        assertEquals(List.of(a, b), ids(body(call(HttpMethod.GET, "/api/media", admin, null))));
+        assertEquals(List.of(), ids(body(call(HttpMethod.GET, "/api/admin/trash", admin, null))));
+        assertEquals(200, call(HttpMethod.DELETE, "/api/admin/media/" + b, admin, null).getStatusCode().value());
+        assertEquals(List.of(b), ids(body(call(HttpMethod.GET, "/api/admin/trash", admin, null))), "one by one too");
+    }
+
+    @Test
+    void purgeDeletesOnlyTrashedItemsForeverAndStopsAtTheFirstStorageError() throws Exception {
+        String admin = (String) login("admin").get("cookie");
         long a = body(upload(admin, Map.of())).path("id").asLong();
         long b = body(upload(admin, Map.of())).path("id").asLong();
         long c = body(upload(admin, Map.of())).path("id").asLong();
         long d = body(upload(admin, Map.of())).path("id").asLong();
+        deleteMany(admin, List.of(a, b, d));
 
-        assertEquals(403, deleteMany(love, List.of(a)).getStatusCode().value());
-        assertEquals("VALIDATION_ERROR", code(deleteMany(admin, List.of())));
-        assertEquals("VALIDATION_ERROR", code(deleteMany(admin, java.util.stream.LongStream.rangeClosed(1, 201).boxed().toList())));
-
-        assertEquals(2, body(deleteMany(admin, List.of(a, 999_999L, b))).path("deleted").asInt(), "unknown ids are skipped");
-        assertEquals(List.of(d, c), ids(body(call(HttpMethod.GET, "/api/media", admin, null))));
-        assertEquals(4, HUB.files.size(), "their stored objects went too");
+        assertEquals(1, body(purge(admin, List.of(a, c, 999_999L))).path("deleted").asInt(), "items not in the trash are skipped");
+        assertEquals(List.of(d, b), ids(body(call(HttpMethod.GET, "/api/admin/trash", admin, null))));
+        assertTrue(ids(body(call(HttpMethod.GET, "/api/media", admin, null))).contains(c));
+        assertEquals(6, HUB.files.size(), "a's two objects went");
 
         HUB.failDelete = jdbc.sql("SELECT object_key FROM media WHERE id = ?").param(d).query(String.class).single();
-        ResponseEntity<String> failed = deleteMany(admin, List.of(c, d));
+        ResponseEntity<String> failed = purge(admin, List.of(b, d));
         assertEquals(502, failed.getStatusCode().value());
         assertEquals("STORAGE_FAILED", code(failed));
-        assertEquals(List.of(d), ids(body(call(HttpMethod.GET, "/api/media", admin, null))), "what was deleted before the error stays deleted");
+        assertEquals(List.of(d), ids(body(call(HttpMethod.GET, "/api/admin/trash", admin, null))), "what was purged before the error stays purged");
     }
 
     @Test
-    void deletingMediaPurgesItsUrlsFromCloudflare() throws Exception {
+    void purgingMediaPurgesItsUrlsFromCloudflare() throws Exception {
         String admin = (String) login("admin").get("cookie");
-        JsonNode a = body(upload(admin, Map.of()));
         JsonNode b = body(upload(admin, Map.of()));
         JsonNode c = body(upload(admin, Map.of()));
         JsonNode d = body(upload(admin, Map.of()));
         JsonNode e = body(upload(admin, Map.of()));
+        deleteMany(admin, List.of(b.path("id").asLong(), c.path("id").asLong(), d.path("id").asLong(), e.path("id").asLong()));
+        assertEquals(List.of(), CF.purges);
 
-        assertEquals(200, call(HttpMethod.DELETE, "/api/admin/media/" + a.path("id").asLong(), admin, null).getStatusCode().value());
-        assertEquals(List.of(cached(a)), CF.purges, "the original and the thumbnail, as Cloudflare caches them");
-
-        CF.purges.clear();
-        assertEquals(2, body(deleteMany(admin, List.of(b.path("id").asLong(), 999_999L, c.path("id").asLong()))).path("deleted").asInt());
+        assertEquals(2, body(purge(admin, List.of(b.path("id").asLong(), 999_999L, c.path("id").asLong()))).path("deleted").asInt());
         assertEquals(List.of(java.util.stream.Stream.concat(cached(b).stream(), cached(c).stream()).toList()), CF.purges,
             "one purge for the whole batch");
 
         CF.purges.clear();
         HUB.failDelete = jdbc.sql("SELECT object_key FROM media WHERE id = ?").param(e.path("id").asLong()).query(String.class).single();
-        assertEquals(502, deleteMany(admin, List.of(d.path("id").asLong(), e.path("id").asLong())).getStatusCode().value());
-        assertEquals(List.of(cached(d)), CF.purges, "what a failed batch deleted still leaves the cache");
+        assertEquals(502, purge(admin, List.of(d.path("id").asLong(), e.path("id").asLong())).getStatusCode().value());
+        assertEquals(List.of(cached(d)), CF.purges, "what a failed batch purged still leaves the cache");
 
         CF.purges.clear();
         HUB.failDelete = null;
         CF.fail = true;
-        assertEquals(200, call(HttpMethod.DELETE, "/api/admin/media/" + e.path("id").asLong(), admin, null).getStatusCode().value(),
-            "a Cloudflare outage neither fails nor undoes a delete");
+        assertEquals(1, body(purge(admin, List.of(e.path("id").asLong()))).path("deleted").asInt(),
+            "a Cloudflare outage neither fails nor undoes a purge");
         assertEquals(404, rest.getForEntity(e.path("url").asText(), byte[].class).getStatusCode().value());
+    }
+
+    @Test
+    void trashOlderThanThirtyDaysIsPurged() throws Exception {
+        String admin = (String) login("admin").get("cookie");
+        long old = body(upload(admin, Map.of())).path("id").asLong();
+        long recent = body(upload(admin, Map.of())).path("id").asLong();
+        deleteMany(admin, List.of(old, recent));
+        jdbc.sql("UPDATE media SET deleted_at = ? WHERE id = ?").params(Utc.db(Instant.now().minus(java.time.Duration.ofDays(31))), old).update();
+
+        assertEquals(1, mediaService.purgeExpired());
+        assertEquals(List.of(recent), ids(body(call(HttpMethod.GET, "/api/admin/trash", admin, null))));
+    }
+
+    @Test
+    void onThisDayListsPhotosFromThisDayInEarlierYears() throws Exception {
+        String love = (String) login("love").get("cookie");
+        String admin = (String) login("admin").get("cookie");
+        ZoneId vn = ZoneId.of("Asia/Ho_Chi_Minh");
+        LocalDate today = LocalDate.now(vn);
+        java.util.function.Function<LocalDate, String> noon = d -> String.valueOf(d.atTime(12, 0).atZone(vn).toInstant().toEpochMilli());
+        long lastYear = body(upload(admin, Map.of("takenAt", noon.apply(today.minusYears(1))))).path("id").asLong();
+        long twoYears = body(upload(admin, Map.of("takenAt", noon.apply(today.minusYears(2))))).path("id").asLong();
+        body(upload(admin, Map.of("takenAt", noon.apply(today))));
+        body(upload(admin, Map.of("takenAt", noon.apply(today.minusYears(1).minusDays(1)))));
+        long trashed = body(upload(admin, Map.of("takenAt", noon.apply(today.minusYears(3))))).path("id").asLong();
+        deleteMany(admin, List.of(trashed));
+
+        assertEquals(List.of(lastYear, twoYears), ids(body(call(HttpMethod.GET, "/api/media/on-this-day", love, null))));
+    }
+
+    @Test
+    void badUploadDetailsAreA400() {
+        String admin = (String) login("admin").get("cookie");
+        assertEquals("VALIDATION_ERROR", code(upload(admin, Map.of("takenAt", "2026-01-01T09:00:00Z"))));
     }
 
     @Test
@@ -792,6 +853,10 @@ class MemoryFlowIT {
 
     private ResponseEntity<String> deleteMany(String cookie, List<Long> ids) {
         return call(HttpMethod.POST, "/api/admin/media/delete", cookie, Map.of("ids", ids));
+    }
+
+    private ResponseEntity<String> purge(String cookie, List<Long> ids) {
+        return call(HttpMethod.POST, "/api/admin/trash/purge", cookie, Map.of("ids", ids));
     }
 
     /** A session token as the service signed it before V2, without the "sv" claim. */
