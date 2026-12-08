@@ -1,13 +1,24 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, DOCUMENT, inject, signal, viewChild } from '@angular/core';
+import { exactBank, type Bank } from '../../../shared/bank-catalog';
 import { Api, SessionExpiredError } from './api';
+import { BankLogo } from './bank-logo';
 import { CardSheet } from './card-sheet';
 import { CardRow } from './card-row';
 import { CardDto } from './models';
 
+interface CardGroup {
+  key: string;
+  bank?: Bank;
+  cards: CardDto[];
+}
+
+const isLate = (card: CardDto) => card.current.state === 'OVERDUE' || card.overdue.length > 0;
+
 @Component({
   selector: 'app-card-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CardRow, CardSheet],
+  imports: [BankLogo, CardRow, CardSheet, NgTemplateOutlet],
   template: `
     <header>
       <div>
@@ -31,8 +42,33 @@ import { CardDto } from './models';
     @if (cards(); as list) {
       @if (list.length) {
         <ul>
-          @for (card of list; track card.id) {
-            <li><app-card-row [card]="card" (pay)="pay(card, $event)" (unpay)="unpay(card, $event)" (edit)="edit(card)" /></li>
+          @for (group of groups(); track group.key) {
+            <li>
+              @if (group.cards.length === 1) {
+                <ng-container [ngTemplateOutlet]="cardRow" [ngTemplateOutletContext]="{ $implicit: group.cards[0], logo: group.bank?.logoPath ?? null }" />
+              } @else {
+                @let open = expanded().has(group.key);
+                @let late = overdueCount(group.cards);
+                @let name = group.bank?.shortName ?? group.cards[0].bank;
+                <button type="button" class="stack" [class.late]="late > 0"
+                        [attr.aria-expanded]="open" [attr.aria-controls]="'cards-' + $index"
+                        (click)="toggle(group.key)">
+                  <app-bank-logo [name]="name" [path]="group.bank?.logoPath ?? null" />
+                  <span class="stack-label">
+                    <strong>{{ name }}</strong>
+                    <span>{{ group.cards.length }} thẻ @if (late) { · <b>{{ late }} quá hạn</b> }</span>
+                  </span>
+                  <span class="chevron" aria-hidden="true"></span>
+                </button>
+                <ul class="stack-cards" [id]="'cards-' + $index" [hidden]="!open">
+                  @if (open) {
+                    @for (card of group.cards; track card.id) {
+                      <li><ng-container [ngTemplateOutlet]="cardRow" [ngTemplateOutletContext]="{ $implicit: card, logo: group.bank?.logoPath ?? null }" /></li>
+                    }
+                  }
+                </ul>
+              }
+            </li>
           }
         </ul>
       } @else {
@@ -45,13 +81,32 @@ import { CardDto } from './models';
       <p class="loading">Đang tải…</p>
     }
 
-    <app-card-sheet #sheet (saved)="load()" />
+    <ng-template #cardRow let-card let-logo="logo">
+      <app-card-row [card]="card" [logoPath]="logo" (pay)="pay(card, $event)" (unpay)="unpay(card, $event)" (edit)="edit(card)" />
+    </ng-template>
+    <app-card-sheet #sheet [banks]="banks()" (saved)="load()" (catalogRequested)="loadBanks()" />
   `,
   styleUrl: './card-list.css',
 })
 export class CardList {
   private readonly api = inject(Api);
   protected readonly cards = signal<CardDto[] | null>(null);
+  protected readonly banks = signal<Bank[]>([]);
+  protected readonly expanded = signal(new Set<string>());
+  protected readonly groups = computed(() => {
+    const banks = this.banks();
+    const byCode = new Map(banks.map((bank) => [bank.code, bank]));
+    const groups = new Map<string, CardGroup>();
+    for (const card of this.cards() ?? []) {
+      const bank = card.bankCode ? byCode.get(card.bankCode) : exactBank(banks, card.bank);
+      const code = card.bankCode ?? bank?.code;
+      const key = code ? `bank:${code}` : `card:${card.id}`;
+      const group = groups.get(key);
+      if (group) group.cards.push(card);
+      else groups.set(key, { key, bank, cards: [card] });
+    }
+    return [...groups.values()];
+  });
   protected readonly error = signal('');
   protected readonly expired = signal(false);
   private readonly sheet = viewChild.required(CardSheet);
@@ -59,7 +114,7 @@ export class CardList {
   protected readonly summary = computed(() => {
     const list = this.cards() ?? [];
     if (!list.length) return '0 thẻ';
-    const late = list.filter((c) => c.current.state === 'OVERDUE' || c.overdue.length).length;
+    const late = this.overdueCount(list);
     const waiting = list.filter((c) => c.current.state === 'WAITING' && !c.overdue.length).length;
     const parts = [late && `${late} quá hạn`, waiting && `${waiting} chờ trả`].filter(Boolean);
     const status = parts.length ? parts.join(' · ') : 'Đã trả hết';
@@ -68,6 +123,7 @@ export class CardList {
 
   constructor() {
     void this.load();
+    void this.loadBanks();
     // An installed PWA is resumed, not reloaded: refresh so "còn N ngày" and overdue states match today.
     const doc = inject(DOCUMENT);
     const onVisible = () => {
@@ -75,6 +131,27 @@ export class CardList {
     };
     doc.addEventListener('visibilitychange', onVisible);
     inject(DestroyRef).onDestroy(() => doc.removeEventListener('visibilitychange', onVisible));
+  }
+
+  protected overdueCount(cards: CardDto[]): number {
+    return cards.filter(isLate).length;
+  }
+
+  protected toggle(key: string): void {
+    this.expanded.update((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  protected async loadBanks(): Promise<void> {
+    try {
+      this.banks.set(await this.api.banks());
+    } catch {
+      // Card state and manual bank entry are still usable when the catalog cannot be loaded.
+    }
   }
 
   protected async load(): Promise<void> {

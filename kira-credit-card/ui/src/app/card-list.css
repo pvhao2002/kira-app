@@ -7,6 +7,20 @@ h1 { margin: 0; font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; }
   background: var(--primary); color: var(--on-primary); font-size: 28px; line-height: 1; box-shadow: var(--shadow);
 }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gap); }
+.stack {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 14px 16px; min-height: var(--tap); border: 0; border-left: 6px solid var(--line);
+  border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+}
+.stack[aria-expanded="false"] { box-shadow: 0 3px 0 -1px var(--line), 0 6px 0 -2px var(--line), var(--shadow); }
+.stack.late { border-left-color: var(--overdue); }
+.stack-label { display: grid; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.stack-label span { color: var(--muted); font-size: 14px; }
+.stack-label b { color: var(--overdue); }
+.chevron { flex: none; width: 9px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); margin: 0 4px; }
+.stack[aria-expanded="true"] .chevron { transform: rotate(225deg); }
+.stack-cards { margin: 8px 0 0 10px; }
+.stack-cards[hidden] { display: none; }
 .error, .expired {
   margin: 0 0 var(--gap); padding: 12px 14px; border-radius: var(--radius-sm);
   background: var(--overdue-soft); color: var(--overdue); font-weight: 500;

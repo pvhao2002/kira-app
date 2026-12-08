@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Api, SessionExpiredError } from './api';
 import { CardSheet } from './card-sheet';
-import { FIXTURE } from './testing';
+import { BANKS, FIXTURE } from './testing';
 
 function setup() {
   const api = { create: vi.fn(async () => FIXTURE[0]), update: vi.fn(async () => FIXTURE[0]), remove: vi.fn(async () => undefined) };
@@ -44,7 +44,9 @@ describe('CardSheet', () => {
     expect(save().disabled).toBe(false);
     save().click();
     await fixture.whenStable();
-    expect(api.create).toHaveBeenCalledWith({ bank: 'Vietcombank', last4: '0123', statementDay: 5, dueDay: 25 });
+    expect(api.create).toHaveBeenCalledWith({
+      bank: 'Vietcombank', bankCode: null, cardName: null, last4: '0123', statementDay: 5, dueDay: 25,
+    });
     expect(saved).toHaveBeenCalled();
   });
 
@@ -67,7 +69,41 @@ describe('CardSheet', () => {
     expect(field('last4').value).toBe('5678');
     save().click();
     await fixture.whenStable();
-    expect(api.update).toHaveBeenCalledWith(2, { bank: 'Techcombank', last4: '5678', statementDay: 5, dueDay: 25 });
+    expect(api.update).toHaveBeenCalledWith(2, {
+      bank: 'Techcombank', bankCode: null, cardName: null, last4: '5678', statementDay: 5, dueDay: 25,
+    });
+  });
+
+  it('selects an accent-insensitive match by keyboard and saves a trimmed card name', async () => {
+    const { api, fixture, el, field, type, save } = setup();
+    fixture.componentRef.setInput('banks', BANKS);
+    fixture.componentInstance.open({ ...FIXTURE[0], bankCode: 'VCB', cardName: 'Old name' });
+    await fixture.whenStable();
+    expect(field('cardName').value).toBe('Old name');
+    await type('bank', 'ngoai thuong');
+    expect(el.querySelector('[role=option] img')?.getAttribute('src')).toBe('/bank-logos/vcb.png');
+    field('bank').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true }));
+    await fixture.whenStable();
+    expect(field('bank').getAttribute('aria-activedescendant')).toBeTruthy();
+    field('bank').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    await type('cardName', ' Visa Platinum ');
+    save().click();
+    await fixture.whenStable();
+    expect(api.update).toHaveBeenCalledWith(1, expect.objectContaining({ bankCode: 'VCB', cardName: 'Visa Platinum' }));
+  });
+
+  it('lists shared BINs separately and clears the selected code when the bank text changes', async () => {
+    const { api, fixture, el, type, save } = setup();
+    fixture.componentRef.setInput('banks', BANKS);
+    fixture.componentInstance.open(FIXTURE[0]);
+    await type('bank', '971022');
+    const options = el.querySelectorAll<HTMLElement>('[role=option]');
+    expect(options).toHaveLength(2);
+    options[1].click();
+    await type('bank', 'Manual bank');
+    save().click();
+    await fixture.whenStable();
+    expect(api.update).toHaveBeenCalledWith(1, expect.objectContaining({ bankCode: null, bank: 'Manual bank' }));
   });
 
   it('deletes only after confirmation', async () => {

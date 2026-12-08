@@ -1,11 +1,15 @@
 import { Hono } from 'hono';
+import { exactBank } from '../../shared/bank-catalog';
+import { listBanks } from './banks';
 import { allowedMonths, cardCycles, todayInVietnam, type CardCycles } from './cycles';
-import { BadRequest, isCycleMonth, parseCardInput } from './validate';
+import { BadRequest, isCycleMonth, parseCardInput, type CardInput } from './validate';
 import type { WorkerEnv } from './env';
 
 interface CardRow {
   id: number;
   bank: string;
+  bank_code: string | null;
+  card_name: string | null;
   last4: string;
   statement_day: number;
   due_day: number;
@@ -15,12 +19,14 @@ interface CardRow {
 export interface CardDto extends CardCycles {
   id: number;
   bank: string;
+  bankCode: string | null;
+  cardName: string | null;
   last4: string;
   statementDay: number;
   dueDay: number;
 }
 
-const COLUMNS = 'id, bank, last4, statement_day, due_day, created_at';
+const COLUMNS = 'id, bank, bank_code, card_name, last4, statement_day, due_day, created_at';
 
 function schedule(row: CardRow) {
   return { statementDay: row.statement_day, dueDay: row.due_day, createdAt: row.created_at };
@@ -29,6 +35,7 @@ function schedule(row: CardRow) {
 function toDto(row: CardRow, paid: Set<string>, today: string): CardDto {
   return {
     id: row.id, bank: row.bank, last4: row.last4, statementDay: row.statement_day, dueDay: row.due_day,
+    bankCode: row.bank_code, cardName: row.card_name,
     ...cardCycles(schedule(row), paid, today),
   };
 }
@@ -69,6 +76,22 @@ async function readJson(req: Request): Promise<unknown> {
 
 const notFound = { message: 'Không tìm thấy thẻ' };
 
+async function resolveBank(db: D1Database, input: CardInput, existing?: CardRow) {
+  if (input.bankCode === null || (!existing && input.bankCode === undefined)) {
+    return { bank: input.bank, code: null };
+  }
+  if (input.bankCode !== undefined) {
+    const bank = await db.prepare('SELECT short_name, active FROM banks WHERE code = ?')
+      .bind(input.bankCode).first<{ short_name: string; active: number }>();
+    if (!bank || (!bank.active && input.bankCode !== existing?.bank_code)) {
+      throw new BadRequest('Mã ngân hàng không hợp lệ');
+    }
+    return { bank: bank.short_name, code: input.bankCode };
+  }
+  const match = exactBank(await listBanks(db), input.bank);
+  return match?.active ? { bank: match.shortName, code: match.code } : { bank: input.bank, code: null };
+}
+
 export const cards = new Hono<WorkerEnv>();
 
 cards.get('/', async (c) => {
@@ -90,10 +113,12 @@ cards.get('/', async (c) => {
 
 cards.post('/', async (c) => {
   const input = parseCardInput(await readJson(c.req.raw));
+  const bank = await resolveBank(c.env.DB, input);
   const row = await c.env.DB.prepare(
-    `INSERT INTO cards (owner_id, bank, last4, statement_day, due_day, created_at)
-     VALUES (?, ?, ?, ?, ?, ?) RETURNING ${COLUMNS}`,
-  ).bind(c.get('ownerId'), input.bank, input.last4, input.statementDay, input.dueDay, new Date().toISOString()).first<CardRow>();
+    `INSERT INTO cards (owner_id, bank, bank_code, card_name, last4, statement_day, due_day, created_at, bank_backfill_pending)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING ${COLUMNS}`,
+  ).bind(c.get('ownerId'), bank.bank, bank.code, input.cardName ?? null,
+    input.last4, input.statementDay, input.dueDay, new Date().toISOString()).first<CardRow>();
   return c.json(toDto(row!, new Set(), todayInVietnam(new Date())), 201);
 });
 
@@ -102,10 +127,19 @@ cards.put('/:id', async (c) => {
   const existing = await findCard(c.env.DB, c.req.param('id'), ownerId);
   if (!existing) return c.json(notFound, 404);
   const input = parseCardInput(await readJson(c.req.raw));
+  const bank = await resolveBank(c.env.DB, input, existing);
+  const preserveWhenBankUnchanged = input.bankCode === undefined;
   const row = await c.env.DB.prepare(
-    `UPDATE cards SET bank = ?, last4 = ?, statement_day = ?, due_day = ?
+    `UPDATE cards SET
+       bank_code = CASE WHEN ? AND bank = ? THEN bank_code ELSE ? END,
+       bank = CASE WHEN ? AND bank = ? THEN bank ELSE ? END,
+       card_name = CASE WHEN ? THEN card_name ELSE ? END,
+       last4 = ?, statement_day = ?, due_day = ?,
+       bank_backfill_pending = CASE WHEN ? AND bank = ? THEN bank_backfill_pending ELSE 0 END
      WHERE id = ? AND owner_id = ? RETURNING ${COLUMNS}`,
-  ).bind(input.bank, input.last4, input.statementDay, input.dueDay, existing.id, ownerId).first<CardRow>();
+  ).bind(Number(preserveWhenBankUnchanged), input.bank, bank.code, Number(preserveWhenBankUnchanged), input.bank, bank.bank,
+    Number(input.cardName === undefined), input.cardName ?? null, input.last4, input.statementDay, input.dueDay,
+    Number(preserveWhenBankUnchanged), input.bank, existing.id, ownerId).first<CardRow>();
   if (!row) return c.json(notFound, 404);
   return c.json(toDto(row, await paidMonths(c.env.DB, row.id, ownerId), todayInVietnam(new Date())));
 });

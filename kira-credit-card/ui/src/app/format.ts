@@ -40,8 +40,3 @@ export function bankHue(bank: string): number {
   for (const ch of key) h = (h * 31 + ch.codePointAt(0)!) % 360;
   return h;
 }
-
-export const COMMON_BANKS = [
-  'Vietcombank', 'Techcombank', 'VPBank', 'ACB', 'MB', 'TPBank', 'VIB', 'Sacombank', 'HSBC', 'Shinhan', 'BIDV',
-  'VietinBank',
-];

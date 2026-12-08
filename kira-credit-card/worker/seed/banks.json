@@ -1,0 +1,626 @@
+[
+  {
+    "code": "ABB",
+    "bin": "970425",
+    "shortName": "ABBANK",
+    "name": "Ngân hàng TMCP An Bình",
+    "logoPath": "/bank-logos/4cef2f9b6e8daac9c34a.png",
+    "active": true
+  },
+  {
+    "code": "ACB",
+    "bin": "970416",
+    "shortName": "ACB",
+    "name": "Ngân hàng TMCP Á Châu",
+    "logoPath": "/bank-logos/3b989738844e6033f703.png",
+    "active": true
+  },
+  {
+    "code": "BAB",
+    "bin": "970409",
+    "shortName": "BacABank",
+    "name": "Ngân hàng TMCP Bắc Á",
+    "logoPath": "/bank-logos/074ae54d7f9458fc053d.png",
+    "active": true
+  },
+  {
+    "code": "BAOKIM",
+    "bin": "971022",
+    "shortName": "BaoKim",
+    "name": "Công ty Cổ phần Thương mại Điện tử Bảo Kim",
+    "logoPath": "/bank-logos/f3c3df1edc123ef4e157.png",
+    "active": true
+  },
+  {
+    "code": "BIDC",
+    "bin": "555666",
+    "shortName": "BIDC",
+    "name": "Ngân hàng Đầu Tư Và Phát Triển Campuchia - Chi nhánh Hà Nội",
+    "logoPath": "/bank-logos/7ed12e51a331fceeabdf.png",
+    "active": true
+  },
+  {
+    "code": "BIDV",
+    "bin": "970418",
+    "shortName": "BIDV",
+    "name": "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam",
+    "logoPath": "/bank-logos/7e7ef447beb77c815f7d.png",
+    "active": true
+  },
+  {
+    "code": "BNP HCM",
+    "bin": "963666",
+    "shortName": "BNP HCM",
+    "name": "Ngân hàng BNP Paribas – Chi nhánh Thành phố Hồ Chí Minh",
+    "logoPath": "/bank-logos/44eeb1a0c910206b0b94.png",
+    "active": true
+  },
+  {
+    "code": "BNP HN",
+    "bin": "963668",
+    "shortName": "BNP HN",
+    "name": "Ngân hàng BNP Paribas – Chi nhánh Hà Nội",
+    "logoPath": "/bank-logos/44eeb1a0c910206b0b94.png",
+    "active": true
+  },
+  {
+    "code": "BOCHK",
+    "bin": "963688",
+    "shortName": "BOCHK",
+    "name": "Ngân hàng Bank of China (Hong Kong) Limited – Chi nhánh Hồ Chí Minh",
+    "logoPath": "/bank-logos/b932b024deb7cc055101.png",
+    "active": true
+  },
+  {
+    "code": "BSP",
+    "bin": "970465",
+    "shortName": "BSP",
+    "name": "Ngân hàng SinoPac - Chi nhánh Thành phố Hồ Chí Minh",
+    "logoPath": "/bank-logos/36130385e26daf37266e.png",
+    "active": true
+  },
+  {
+    "code": "BVB",
+    "bin": "970438",
+    "shortName": "BaoVietBank",
+    "name": "Ngân hàng TMCP Bảo Việt",
+    "logoPath": "/bank-logos/f15c4dc3bcf1bbd49b31.png",
+    "active": true
+  },
+  {
+    "code": "CAKE",
+    "bin": "546034",
+    "shortName": "CAKE",
+    "name": "TMCP Việt Nam Thịnh Vượng - Ngân hàng số CAKE by VPBank",
+    "logoPath": "/bank-logos/95465a6ddff0868ec867.png",
+    "active": true
+  },
+  {
+    "code": "CBB",
+    "bin": "970444",
+    "shortName": "CBBank",
+    "name": "Ngân hàng Thương mại trách nhiệm hữu hạn một thành viên Ngoại thương Công nghệ số (Vietcombank Neo Limited)",
+    "logoPath": "/bank-logos/dd55f9aab25c9ca9bf20.png",
+    "active": true
+  },
+  {
+    "code": "CIMB",
+    "bin": "422589",
+    "shortName": "CIMB",
+    "name": "Ngân hàng TNHH MTV CIMB Việt Nam",
+    "logoPath": "/bank-logos/b942c6cb03dcd66427f8.png",
+    "active": true
+  },
+  {
+    "code": "CITIBANK",
+    "bin": "533948",
+    "shortName": "Citibank",
+    "name": "Ngân hàng Citibank, N.A. - Chi nhánh Hà Nội",
+    "logoPath": "/bank-logos/d62f67ae404dbc169c7d.png",
+    "active": true
+  },
+  {
+    "code": "COOPBANK",
+    "bin": "970446",
+    "shortName": "COOPBANK",
+    "name": "Ngân hàng Hợp tác xã Việt Nam",
+    "logoPath": "/bank-logos/d0aeb2d6a2da71726c01.png",
+    "active": true
+  },
+  {
+    "code": "CUBHCM",
+    "bin": "168999",
+    "shortName": "CUBHCM",
+    "name": "Ngân hàng Cathay United Bank – Chi nhánh Hồ Chí Minh",
+    "logoPath": "/bank-logos/7f07c1f2256ed7699ffc.png",
+    "active": true
+  },
+  {
+    "code": "DBS",
+    "bin": "796500",
+    "shortName": "DBSBank",
+    "name": "DBS Bank Ltd - Chi nhánh Thành phố Hồ Chí Minh",
+    "logoPath": "/bank-logos/c688ecc80b52d0a9fa21.png",
+    "active": true
+  },
+  {
+    "code": "EIB",
+    "bin": "970431",
+    "shortName": "Eximbank",
+    "name": "Ngân hàng TMCP Xuất Nhập khẩu Việt Nam",
+    "logoPath": "/bank-logos/eed7897acc6437d3dadc.png",
+    "active": true
+  },
+  {
+    "code": "ESUN",
+    "bin": "963686",
+    "shortName": "ESUN",
+    "name": "Ngân hàng Thương mại TNHH E.SUN – Chi nhánh Đồng Nai (ESUNBANK)",
+    "logoPath": "/bank-logos/28c3294201f4c46e11fc.png",
+    "active": true
+  },
+  {
+    "code": "GPB",
+    "bin": "970408",
+    "shortName": "GPBank",
+    "name": "Ngân hàng Thương mại TNHH MTV Dầu Khí Toàn Cầu",
+    "logoPath": "/bank-logos/c1556af1c97dcbc6db3a.png",
+    "active": true
+  },
+  {
+    "code": "HDB",
+    "bin": "970437",
+    "shortName": "HDBank",
+    "name": "Ngân hàng TMCP Phát triển Thành phố Hồ Chí Minh",
+    "logoPath": "/bank-logos/444954c14deea4c49cc1.png",
+    "active": true
+  },
+  {
+    "code": "HLBVN",
+    "bin": "970442",
+    "shortName": "HongLeong",
+    "name": "Ngân hàng TNHH MTV Hong Leong Việt Nam",
+    "logoPath": "/bank-logos/585ed1bab975cee73110.png",
+    "active": true
+  },
+  {
+    "code": "HSBC",
+    "bin": "458761",
+    "shortName": "HSBC",
+    "name": "Ngân hàng TNHH MTV HSBC (Việt Nam)",
+    "logoPath": "/bank-logos/307f060b5017d5f4154e.png",
+    "active": true
+  },
+  {
+    "code": "IBK - HCM",
+    "bin": "970456",
+    "shortName": "IBKHCM",
+    "name": "Ngân hàng Công nghiệp Hàn Quốc - Chi nhánh TP. Hồ Chí Minh",
+    "logoPath": "/bank-logos/cd0687bc8eb359309721.png",
+    "active": true
+  },
+  {
+    "code": "IBK - HN",
+    "bin": "970455",
+    "shortName": "IBKHN",
+    "name": "Ngân hàng Công nghiệp Hàn Quốc - Chi nhánh Hà Nội",
+    "logoPath": "/bank-logos/cd0687bc8eb359309721.png",
+    "active": true
+  },
+  {
+    "code": "ICB",
+    "bin": "970415",
+    "shortName": "VietinBank",
+    "name": "Ngân hàng TMCP Công thương Việt Nam",
+    "logoPath": "/bank-logos/2b81756b4eea469aa5f8.png",
+    "active": true
+  },
+  {
+    "code": "ICBC",
+    "bin": "963669",
+    "shortName": "ICBC",
+    "name": "Ngân hàng Công thương Trung Quốc – Chi nhánh thành phố Hà Nội",
+    "logoPath": "/bank-logos/a831517d0c9cebe58f60.png",
+    "active": true
+  },
+  {
+    "code": "IVB",
+    "bin": "970434",
+    "shortName": "IndovinaBank",
+    "name": "Ngân hàng TNHH Indovina",
+    "logoPath": "/bank-logos/d05bcd5731ec8dd69f90.png",
+    "active": true
+  },
+  {
+    "code": "KBHCM",
+    "bin": "970463",
+    "shortName": "KookminHCM",
+    "name": "Ngân hàng Kookmin - Chi nhánh Thành phố Hồ Chí Minh",
+    "logoPath": "/bank-logos/7c39f3528111e8265395.png",
+    "active": true
+  },
+  {
+    "code": "KBHN",
+    "bin": "970462",
+    "shortName": "KookminHN",
+    "name": "Ngân hàng Kookmin - Chi nhánh Hà Nội",
+    "logoPath": "/bank-logos/7c39f3528111e8265395.png",
+    "active": true
+  },
+  {
+    "code": "KBank",
+    "bin": "668888",
+    "shortName": "KBank",
+    "name": "Ngân hàng Đại chúng TNHH Kasikornbank",
+    "logoPath": "/bank-logos/809b537d2ca1c2820dd5.png",
+    "active": true
+  },
+  {
+    "code": "KEBHANAHCM",
+    "bin": "970466",
+    "shortName": "KEBHanaHCM",
+    "name": "Ngân hàng KEB Hana – Chi nhánh Thành phố Hồ Chí Minh",
+    "logoPath": "/bank-logos/922b33cfd8d7758688ba.png",
+    "active": true
+  },
+  {
+    "code": "KEBHANAHN",
+    "bin": "970467",
+    "shortName": "KEBHANAHN",
+    "name": "Ngân hàng KEB Hana – Chi nhánh Hà Nội",
+    "logoPath": "/bank-logos/922b33cfd8d7758688ba.png",
+    "active": true
+  },
+  {
+    "code": "KLB",
+    "bin": "970452",
+    "shortName": "KienLongBank",
+    "name": "Ngân hàng TMCP Kiên Long",
+    "logoPath": "/bank-logos/fb768202bfd07e796da9.png",
+    "active": true
+  },
+  {
+    "code": "LPB",
+    "bin": "970449",
+    "shortName": "LPBank",
+    "name": "Ngân hàng TMCP Lộc Phát Việt Nam",
+    "logoPath": "/bank-logos/47ffa3287444be4502f7.png",
+    "active": true
+  },
+  {
+    "code": "MAFC",
+    "bin": "977777",
+    "shortName": "MAFC",
+    "name": "Công ty Tài chính TNHH MTV Mirae Asset (Việt Nam)",
+    "logoPath": "/bank-logos/4cba334fd8279ac725db.png",
+    "active": true
+  },
+  {
+    "code": "MB",
+    "bin": "970422",
+    "shortName": "MBBank",
+    "name": "Ngân hàng TMCP Quân đội",
+    "logoPath": "/bank-logos/6a14a4b960c12e89e8ba.png",
+    "active": true
+  },
+  {
+    "code": "MBV",
+    "bin": "970414",
+    "shortName": "MBV",
+    "name": "Ngân hàng TNHH MTV Việt Nam Hiện Đại",
+    "logoPath": "/bank-logos/d7d5bc4ab0756fb2be71.png",
+    "active": true
+  },
+  {
+    "code": "MSB",
+    "bin": "970426",
+    "shortName": "MSB",
+    "name": "Ngân hàng TMCP Hàng Hải",
+    "logoPath": "/bank-logos/ff6fa30f1bda408dbcc0.png",
+    "active": true
+  },
+  {
+    "code": "MVAS",
+    "bin": "971032",
+    "shortName": "MVAS",
+    "name": "Trung tâm Dịch vụ số Mobifone – Chi nhánh Tổng Công ty viễn thông Mobifone",
+    "logoPath": "/bank-logos/02a88a337605ddb4842f.png",
+    "active": true
+  },
+  {
+    "code": "NAB",
+    "bin": "970428",
+    "shortName": "NamABank",
+    "name": "Ngân hàng TMCP Nam Á",
+    "logoPath": "/bank-logos/e58cac4d657523d4a38b.png",
+    "active": true
+  },
+  {
+    "code": "NCB",
+    "bin": "970419",
+    "shortName": "NCB",
+    "name": "Ngân hàng TMCP Quốc Dân",
+    "logoPath": "/bank-logos/f52708a4c635b1a2fb37.png",
+    "active": true
+  },
+  {
+    "code": "NHB HN",
+    "bin": "801011",
+    "shortName": "Nonghyup",
+    "name": "Ngân hàng Nonghyup - Chi nhánh Hà Nội",
+    "logoPath": "/bank-logos/42863ff3f55dc66557f9.png",
+    "active": true
+  },
+  {
+    "code": "OCB",
+    "bin": "970448",
+    "shortName": "OCB",
+    "name": "Ngân hàng TMCP Phương Đông",
+    "logoPath": "/bank-logos/10aff4cc054df94f3bf2.png",
+    "active": true
+  },
+  {
+    "code": "PBVN",
+    "bin": "970439",
+    "shortName": "PublicBank",
+    "name": "Ngân hàng TNHH MTV Public Việt Nam",
+    "logoPath": "/bank-logos/625079f24217303e81c8.png",
+    "active": true
+  },
+  {
+    "code": "PGB",
+    "bin": "970430",
+    "shortName": "PGBank",
+    "name": "Ngân hàng TMCP Thịnh vượng và Phát triển",
+    "logoPath": "/bank-logos/383362c529c9f6595eb0.png",
+    "active": true
+  },
+  {
+    "code": "PVCB",
+    "bin": "970412",
+    "shortName": "PVcomBank",
+    "name": "Ngân hàng TMCP Đại Chúng Việt Nam",
+    "logoPath": "/bank-logos/550f960ab51d07e26799.png",
+    "active": true
+  },
+  {
+    "code": "PVDB",
+    "bin": "971133",
+    "shortName": "PVcomBank Pay",
+    "name": "Ngân hàng số PVcomBank",
+    "logoPath": "/bank-logos/b2568530fdd72e6f6d3d.png",
+    "active": true
+  },
+  {
+    "code": "SCB",
+    "bin": "970429",
+    "shortName": "SCB",
+    "name": "Ngân hàng TMCP Sài Gòn",
+    "logoPath": "/bank-logos/79767cd6268a136f1ac9.png",
+    "active": true
+  },
+  {
+    "code": "SCVN",
+    "bin": "970410",
+    "shortName": "StandardChartered",
+    "name": "Ngân hàng TNHH MTV Standard Chartered Bank Việt Nam",
+    "logoPath": "/bank-logos/a3a28b56bb27d6d5f64e.png",
+    "active": true
+  },
+  {
+    "code": "SEAB",
+    "bin": "970440",
+    "shortName": "SeABank",
+    "name": "Ngân hàng TMCP Đông Nam Á",
+    "logoPath": "/bank-logos/6d12c05e81bfb8f7f4e6.png",
+    "active": true
+  },
+  {
+    "code": "SGICB",
+    "bin": "970400",
+    "shortName": "SaigonBank",
+    "name": "Ngân hàng TMCP Sài Gòn Công Thương",
+    "logoPath": "/bank-logos/90989ef5af32876430c4.png",
+    "active": true
+  },
+  {
+    "code": "SHB",
+    "bin": "970443",
+    "shortName": "SHB",
+    "name": "Ngân hàng TMCP Sài Gòn - Hà Nội",
+    "logoPath": "/bank-logos/a49f65aa675a454c6674.png",
+    "active": true
+  },
+  {
+    "code": "SHBVN",
+    "bin": "970424",
+    "shortName": "ShinhanBank",
+    "name": "Ngân hàng TNHH MTV Shinhan Việt Nam",
+    "logoPath": "/bank-logos/48b4fb3df97ed508a50a.png",
+    "active": true
+  },
+  {
+    "code": "STB",
+    "bin": "970403",
+    "shortName": "Sacombank",
+    "name": "Ngân hàng TMCP Sài Gòn Tài Lộc",
+    "logoPath": "/bank-logos/ec2f9cb3d91a1db7b87a.png",
+    "active": true
+  },
+  {
+    "code": "TCB",
+    "bin": "970407",
+    "shortName": "Techcombank",
+    "name": "Ngân hàng TMCP Kỹ thương Việt Nam",
+    "logoPath": "/bank-logos/208a6a8070ec90e4f854.png",
+    "active": true
+  },
+  {
+    "code": "TIMO",
+    "bin": "963388",
+    "shortName": "Timo",
+    "name": "Ngân hàng số Timo by Ban Viet Bank (Timo by Ban Viet Bank)",
+    "logoPath": "/bank-logos/c721983e5cd7bf311d8f.png",
+    "active": true
+  },
+  {
+    "code": "TNEX",
+    "bin": "963326",
+    "shortName": "TNEX",
+    "name": "TNEX by MSB",
+    "logoPath": "/bank-logos/156f555be332ed5e239c.png",
+    "active": true
+  },
+  {
+    "code": "TPB",
+    "bin": "970423",
+    "shortName": "TPBank",
+    "name": "Ngân hàng TMCP Tiên Phong",
+    "logoPath": "/bank-logos/1cb2b7bc762e8152541a.png",
+    "active": true
+  },
+  {
+    "code": "UOB",
+    "bin": "970458",
+    "shortName": "UnitedOverseas",
+    "name": "Ngân hàng United Overseas - Chi nhánh TP. Hồ Chí Minh",
+    "logoPath": "/bank-logos/eb8b15b7987e24a6be66.png",
+    "active": true
+  },
+  {
+    "code": "Ubank",
+    "bin": "546035",
+    "shortName": "Ubank",
+    "name": "TMCP Việt Nam Thịnh Vượng - Ngân hàng số Ubank by VPBank",
+    "logoPath": "/bank-logos/4d70fe550313f9240dd8.png",
+    "active": true
+  },
+  {
+    "code": "VAB",
+    "bin": "970427",
+    "shortName": "VietABank",
+    "name": "Ngân hàng TMCP Việt Á",
+    "logoPath": "/bank-logos/30df0a4ba4542cfdb90e.png",
+    "active": true
+  },
+  {
+    "code": "VBA",
+    "bin": "970405",
+    "shortName": "Agribank",
+    "name": "Ngân hàng Nông nghiệp và Phát triển Nông thôn Việt Nam",
+    "logoPath": "/bank-logos/3ef866f4ff4d0057b060.png",
+    "active": true
+  },
+  {
+    "code": "VBSP",
+    "bin": "999888",
+    "shortName": "VBSP",
+    "name": "Ngân hàng Chính sách Xã hội",
+    "logoPath": "/bank-logos/0d670ac07076b31ca29c.png",
+    "active": true
+  },
+  {
+    "code": "VCB",
+    "bin": "970436",
+    "shortName": "Vietcombank",
+    "name": "Ngân hàng TMCP Ngoại Thương Việt Nam",
+    "logoPath": "/bank-logos/ea87270d8f0557580453.png",
+    "active": true
+  },
+  {
+    "code": "VCCB",
+    "bin": "970454",
+    "shortName": "VietCapitalBank",
+    "name": "Ngân hàng TMCP Bản Việt",
+    "logoPath": "/bank-logos/d6920bc55f53f2254daf.png",
+    "active": true
+  },
+  {
+    "code": "VIB",
+    "bin": "970441",
+    "shortName": "VIB",
+    "name": "Ngân hàng TMCP Quốc tế Việt Nam",
+    "logoPath": "/bank-logos/26a7dd1014daf99ccf07.png",
+    "active": true
+  },
+  {
+    "code": "VICASSO",
+    "bin": "971022",
+    "shortName": "ViCasso",
+    "name": "Ví Casso by Bảo Kim",
+    "logoPath": "/bank-logos/414517f98c079db1bddb.png",
+    "active": true
+  },
+  {
+    "code": "VIETBANK",
+    "bin": "970433",
+    "shortName": "VietBank",
+    "name": "Ngân hàng TMCP Việt Nam Thương Tín",
+    "logoPath": "/bank-logos/bfb30853d8d3bcb03e4e.png",
+    "active": true
+  },
+  {
+    "code": "VNPTMONEY",
+    "bin": "971011",
+    "shortName": "VNPTMoney",
+    "name": "Trung tâm dịch vụ tài chính số VNPT- Chi nhánh Tổng công ty truyền thông (VNPT Fintech)",
+    "logoPath": "/bank-logos/498d4a7df4a37ca3be7a.png",
+    "active": true
+  },
+  {
+    "code": "VPB",
+    "bin": "970432",
+    "shortName": "VPBank",
+    "name": "Ngân hàng TMCP Việt Nam Thịnh Vượng",
+    "logoPath": "/bank-logos/5581789a4985f344e07b.png",
+    "active": true
+  },
+  {
+    "code": "VRB",
+    "bin": "970421",
+    "shortName": "VRB",
+    "name": "Ngân hàng Liên doanh Việt - Nga",
+    "logoPath": "/bank-logos/37e0bf32263a34d04eea.png",
+    "active": true
+  },
+  {
+    "code": "VTLMONEY",
+    "bin": "971005",
+    "shortName": "ViettelMoney",
+    "name": "Tổng Công ty Dịch vụ số Viettel - Chi nhánh tập đoàn công nghiệp viễn thông Quân Đội",
+    "logoPath": "/bank-logos/e5e579ba0327c2404b88.png",
+    "active": true
+  },
+  {
+    "code": "Vikki",
+    "bin": "970406",
+    "shortName": "Vikki",
+    "name": "Ngân hàng TNHH Một thành viên số Vikki",
+    "logoPath": "/bank-logos/62716bbebfcbc6d162c3.png",
+    "active": true
+  },
+  {
+    "code": "WVN",
+    "bin": "970457",
+    "shortName": "Woori",
+    "name": "Ngân hàng TNHH MTV Woori Việt Nam",
+    "logoPath": "/bank-logos/ae953bec36daa3a6bf49.png",
+    "active": true
+  },
+  {
+    "code": "ZALOPAY",
+    "bin": "971101",
+    "shortName": "ZaloPay",
+    "name": "Ví điện tử ZaloPay",
+    "logoPath": "/bank-logos/bec515c93b60eafa6e2e.png",
+    "active": true
+  },
+  {
+    "code": "momo",
+    "bin": "971025",
+    "shortName": "MoMo",
+    "name": "CTCP Dịch Vụ Di Động Trực Tuyến",
+    "logoPath": "/bank-logos/421ce36a9a300904316d.png",
+    "active": true
+  }
+]

@@ -12,6 +12,8 @@ export interface CycleView {
 export interface CardDto {
   id: number;
   bank: string;
+  bankCode: string | null;
+  cardName: string | null;
   last4: string;
   statementDay: number;
   dueDay: number;
@@ -22,6 +24,8 @@ export interface CardDto {
 
 export interface CardInput {
   bank: string;
+  bankCode?: string | null;
+  cardName?: string | null;
   last4: string;
   statementDay: number;
   dueDay: number;

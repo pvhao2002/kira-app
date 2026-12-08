@@ -11,7 +11,7 @@ Design: `docs/superpowers/specs/2026-12-08-kira-credit-card-design.md`. API cont
   `src/app/api.ts` is the only HTTP client; `src/app/models.ts` mirrors `docs/api.md`.
 
 ## Rules
-- A card is exactly bank, last 4 digits (a string), statement day, due day. Never store more card data.
+- Card fields are bank, optional catalog code and user-defined name, last 4 digits (a string), statement day, and due day. Never collect full card numbers or security codes.
 - Cycles are computed in `worker/src/cycles.ts` (pure, table-tested), keyed by `cycleMonth` = `YYYY-MM` of the statement
   date; "today" is the calendar date in `Asia/Ho_Chi_Minh`. The UI does no date math beyond formatting.
 - Change the API, `ui/src/app/models.ts` and `docs/api.md` together.

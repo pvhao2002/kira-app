@@ -15,6 +15,19 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 describe('Api', () => {
+  it('retries a failed catalog request and shares the first successful load', async () => {
+    const fetchBanks = stubFetch(json([]));
+    fetchBanks.mockRejectedValueOnce(new Error('offline'));
+    const api = new Api();
+    await expect(api.banks()).rejects.toBeInstanceOf(ApiError);
+    const first = api.banks();
+    expect(api.banks()).toBe(first);
+    await expect(first).resolves.toEqual([]);
+    await expect(api.banks()).resolves.toEqual([]);
+    expect(fetchBanks).toHaveBeenCalledTimes(2);
+    expect(fetchBanks.mock.calls[1][0]).toBe('/api/banks');
+  });
+
   it('does not follow redirects, so an Access login page is never parsed as data', async () => {
     const fn = stubFetch(json([]));
     await new Api().list();

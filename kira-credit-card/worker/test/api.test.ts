@@ -31,6 +31,46 @@ async function list(): Promise<Card[]> {
 
 const vcb = { bank: 'Vietcombank', last4: '1234', statementDay: 5, dueDay: 25 };
 
+describe('bank catalog', () => {
+  it('returns catalog data and resolves the selected code server-side', async () => {
+    const response = await api('/api/banks');
+    expect(response.status).toBe(200);
+    expect(await response.json()).toContainEqual(expect.objectContaining({
+      code: 'VCB', bin: '970436', shortName: 'Vietcombank', active: true,
+    }));
+    expect(await create({ ...vcb, bank: 'wrong', bankCode: 'VCB', cardName: '  Visa Platinum  ' }))
+      .toMatchObject({ bank: 'Vietcombank', bankCode: 'VCB', cardName: 'Visa Platinum' });
+  });
+
+  it('preserves omitted fields, links a unique changed legacy name, and honors explicit null', async () => {
+    const card = await create({ ...vcb, bankCode: 'VCB', cardName: 'Visa' });
+    const update = async (json: Record<string, unknown>) => {
+      const res = await api(`/api/cards/${card.id}`, { method: 'PUT', json });
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    expect(await update(vcb)).toMatchObject({ bankCode: 'VCB', cardName: 'Visa' });
+    expect(await update({ ...vcb, bank: 'Ngan hang TMCP Quan doi' })).toMatchObject({ bankCode: 'MB', cardName: 'Visa' });
+    expect(await update({ ...vcb, bank: 'My bank' })).toMatchObject({ bankCode: null, cardName: 'Visa' });
+    expect(await update({ ...vcb, bankCode: null, cardName: '   ' })).toMatchObject({ bankCode: null, cardName: null });
+  });
+
+  it('keeps an existing inactive bank while rejecting new associations and invalid values', async () => {
+    const card = await create({ ...vcb, bankCode: 'VCB' });
+    await env.DB.prepare("UPDATE banks SET active = 0 WHERE code = 'VCB'").run();
+    try {
+      const response = await api(`/api/cards/${card.id}`, { method: 'PUT', json: { ...vcb, bankCode: 'VCB' } });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ bankCode: 'VCB' });
+      for (const fields of [{ bankCode: 'VCB' }, { bankCode: 'missing' }, { cardName: 'a'.repeat(81) }]) {
+        expect((await api('/api/cards', { method: 'POST', json: { ...vcb, ...fields } })).status).toBe(400);
+      }
+    } finally {
+      await env.DB.prepare("UPDATE banks SET active = 1 WHERE code = 'VCB'").run();
+    }
+  });
+});
+
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-08T03:00:00Z')); // 08/12 10:00 in Vietnam

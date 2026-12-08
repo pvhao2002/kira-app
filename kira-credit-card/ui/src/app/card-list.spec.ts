@@ -2,11 +2,12 @@ import { TestBed } from '@angular/core/testing';
 import { Api, SessionExpiredError } from './api';
 import { CardList } from './card-list';
 import { CardDto } from './models';
-import { FIXTURE } from './testing';
+import { BANKS, FIXTURE } from './testing';
 
 function fakeApi(cards: CardDto[]) {
   return {
     list: vi.fn(async () => cards),
+    banks: vi.fn(async () => BANKS),
     markPaid: vi.fn(async () => undefined),
     unmarkPaid: vi.fn(async () => undefined),
   };
@@ -98,6 +99,28 @@ describe('CardList freshness', () => {
 });
 
 describe('CardList actions', () => {
+  it('groups cards by bank, counts each overdue card once, and keeps the group open after payment', async () => {
+    const first = { ...FIXTURE[0], bankCode: 'VCB', cardName: 'Platinum', overdue: [FIXTURE[0].current] };
+    const second = { ...FIXTURE[1], bank: 'Ngân hàng TMCP Ngoại Thương Việt Nam' };
+    const third = { ...FIXTURE[2], id: 4, bank: 'Vietcombank', bankCode: 'VCB' };
+    const api = fakeApi([first, FIXTURE[2], second, third]);
+    api.list.mockResolvedValueOnce([first, FIXTURE[2], second, third])
+      .mockResolvedValueOnce([{ ...first, overdue: [], current: { ...first.current, state: 'PAID' } }, FIXTURE[2], second, third]);
+    const el = await render([], api);
+    const stack = el.querySelector<HTMLButtonElement>('.stack')!;
+    expect(stack.getAttribute('aria-expanded')).toBe('false');
+    expect(text(stack)).toContain('3 thẻ · 1 quá hạn');
+    expect(text(el.querySelector('.summary'))).toContain('4 thẻ');
+    stack.click();
+    await new Promise((r) => setTimeout(r));
+    expect(text(el.querySelector('.stack-cards .bank'))).toBe('Platinum');
+    el.querySelector<HTMLButtonElement>('.stack-cards button.pay')!.click();
+    await new Promise((r) => setTimeout(r));
+    expect(api.markPaid).toHaveBeenCalledWith(1, '2026-11');
+    expect(stack.getAttribute('aria-expanded')).toBe('true');
+    expect(text(stack)).not.toContain('quá hạn');
+    expect(api.banks).toHaveBeenCalledTimes(1);
+  });
   it('marks the cycle paid and reloads', async () => {
     const api = fakeApi(FIXTURE);
     const el = await render(FIXTURE, api);

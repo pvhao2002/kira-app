@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import type { Bank } from '../../../shared/bank-catalog';
 import { CardDto, CardInput } from './models';
 
 /** The Access session ended: the API answered with a redirect or HTML instead of JSON. */
@@ -13,6 +14,15 @@ export class ApiError extends Error {}
 
 @Injectable({ providedIn: 'root' })
 export class Api {
+  private bankRequest?: Promise<Bank[]>;
+
+  banks(): Promise<Bank[]> {
+    return this.bankRequest ??= this.request<Bank[]>('GET', '/api/banks').catch((error) => {
+      this.bankRequest = undefined;
+      throw error;
+    });
+  }
+
   list(): Promise<CardDto[]> {
     return this.request('GET', '/api/cards');
   }

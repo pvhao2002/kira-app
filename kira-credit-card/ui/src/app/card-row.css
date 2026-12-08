@@ -12,13 +12,9 @@
   display: flex; align-items: center; gap: 12px; min-height: var(--tap); min-width: 0;
   padding: 0; border: 0; background: none; text-align: left;
 }
-.chip {
-  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-sm);
-  background: hsl(var(--hue) 55% var(--chip-l)); color: #fff; font-weight: 700;
-}
 .ident { display: grid; min-width: 0; }
 .bank { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.last4 { color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.last4 { color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 .badge {
   justify-self: end; padding: 4px 10px; border: 0; border-radius: 999px;

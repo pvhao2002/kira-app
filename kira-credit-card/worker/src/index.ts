@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { accessGuard } from './access';
+import { listBanks } from './banks';
 import { cards } from './cards';
 import type { WorkerEnv } from './env';
 import { BadRequest } from './validate';
@@ -7,6 +8,10 @@ import { BadRequest } from './validate';
 const app = new Hono<WorkerEnv>();
 
 app.use('/api/*', accessGuard());
+app.get('/api/banks', async (c) => {
+  c.header('Cache-Control', 'private, no-store');
+  return c.json(await listBanks(c.env.DB));
+});
 app.route('/api/cards', cards);
 app.all('/api/*', (c) => c.json({ message: 'Không tìm thấy' }, 404));
 

@@ -17,6 +17,17 @@ input {
   background: var(--bg); font-size: 17px; /* ≥16px so iOS does not zoom on focus */
 }
 input:focus { border-color: var(--ink); outline: none; }
+.bank-field { display: grid; gap: 6px; min-width: 0; }
+[role=listbox] {
+  list-style: none; padding: 4px; margin: 0; max-height: min(220px, 28dvh); overflow: auto;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+}
+[role=option] {
+  display: flex; align-items: center; gap: 10px; min-height: var(--tap);
+  padding: 6px 8px; cursor: pointer; border-radius: var(--radius-sm);
+}
+[role=option]:hover, [role=option][aria-selected=true] { background: var(--bg); outline: 1px solid var(--line); }
+[role=option] small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 input[name=last4] { letter-spacing: 0.3em; font-variant-numeric: tabular-nums; }
 .days { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
 .error { margin: 0; color: var(--overdue); font-weight: 500; }
