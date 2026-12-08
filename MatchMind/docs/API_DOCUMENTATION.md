@@ -15,13 +15,20 @@ Every signed-in user (ADMIN or VIEWER) keeps their own parlays; another user's p
 | Method and path | Input and result |
 |---|---|
 | `POST /parlays` | `{pickIds: [2..20 pick IDs], stake?: positive decimal}`. `201 {id}`. One pick per match: `400 SAME_MATCH`; a pick twice `400 DUPLICATE_PICK`; an unknown pick `404 PICK_NOT_FOUND`; a pick whose odds have no price `400 NO_PRICE`. |
-| `GET /parlays?page=0&size=25` | Newest first. Each parlay: `id, createdAt, stake, legs[], totalOdds` (product of the leg prices), `result, payout, profit`. A leg: `pickId, predictionId, matchId, homeTeam, awayTeam, league, startTime, market, pick, line, lineDisplay, price, result`. |
+| `POST /parlays/ai` | "Get prompt parlay". `{stake?: positive decimal}` (send `{}` for none). `201 {id, closesAt, prompt}`: an AI parlay that takes legs until `closesAt` (creation + 3 h), and the **AI Parlay Prompt** (`AI_PARLAY`) rendered with that parlay's id, the sheet link and the prompt version (never an API key). `404 PROMPT_NOT_FOUND` if the template was deleted. |
+| `GET /parlays?page=0&size=25` | Newest first. Each parlay: `id, createdAt, stake, closesAt` (null for a hand-built parlay), `open` (an AI parlay still taking legs), `legs[], totalOdds` (product of the leg prices), `result, payout, profit`. A leg: `kind` (`PICK` or `AI`), `legId` (AI), `pickId, predictionId` (PICK), `matchId, homeTeam, awayTeam, league, startTime, market, pick, line, lineDisplay, price, stage, basis, probability` (AI), `result`. |
 | `DELETE /parlays/{id}` | `204`. |
 
 `result` is worked out on every read from the legs' current pick results: any `LOSS` makes it `LOSS`; otherwise any
 `PENDING` keeps it `PENDING`; otherwise each leg multiplies the return, `WIN` by its price, `HALF_WIN` by
 (1 + price) / 2, `PUSH` and `VOID` by 1, `HALF_LOSS` by 0.5, and the parlay is `WIN` above 1, `PUSH` at 1, `LOSS` below.
 `payout` = stake x that factor and `profit` = payout - stake, both `null` without a stake or while `PENDING`.
+
+AI legs (from [`POST /external/parlays/legs`](#4-post-apiv1externalparlayslegs)) are never predictions: they are not
+in any list, report, TRACK RECORD or prompt tuning. Each is settled on read from its match row with the engine below. An
+AI parlay is `PENDING` (no payout) while `open`, whatever its legs did so far; once closed it settles like any parlay,
+except that **one leg or none** makes it `VOID`: `payout` = stake, `profit` = 0. A leg whose match was postponed and then
+rescheduled after the leg was sent stays `VOID` (it was for the old date), as prediction picks do.
 
 ## Account Management
 
@@ -328,8 +335,9 @@ that changed (`[]` when none).
 
 ### 2b. `GET /api/v1/external/matches/unsettled`
 
-Lists up to 500 matches of every provider that still have pending picks and kicked off more than 2 hours ago (not
-archived, not `CANCELLED`), oldest first. Only a per-provider key with the `RESULTS` scope (`403 SCOPE_REQUIRED`
+Lists up to 500 matches of every provider that still have pending picks or AI parlay legs (a leg is pending until its
+match is `FINISHED`, `CANCELLED` or `POSTPONED`, and a corner leg until the final corners are in) and kicked off more than 2 hours ago (not archived, not `CANCELLED`),
+oldest first, one row per match; `pendingPicks` counts both. Only a per-provider key with the `RESULTS` scope (`403 SCOPE_REQUIRED`
 otherwise, the legacy shared key included). The Google Sheet script copies them into its `SETTLE` tab; an agent fills in
 the results (prompt `AI_SHEET_SETTLEMENT`) and the script posts each filled row to `/external/matches/results` by
 `matchId`.
@@ -359,9 +367,30 @@ If the match is not `FINISHED` or `CANCELLED`, picks stay pending (`pending` cou
 `needsReview` counts already-settled picks whose fresh calculation now differs from the stored result, for example
 after a corrected score. An admin resolves them with recalculate or override; they are never changed silently.
 
-### Settlement rules (engine `settle-v2`)
+### 4. `POST /api/v1/external/parlays/legs`
+
+Adds 1-2 legs of ONE match to an open AI parlay. Scope `PREDICTIONS`. Agents do not call it directly: the AI Parlay
+Prompt has them append a row to the Google Sheet's MatchMind tab (path `/api/v1/external/parlays/legs`), and the sheet
+script sends it, so the parlay id is in the body. Example: [`samples/parlay-ai-legs.json`](samples/parlay-ai-legs.json).
+
+| Field | Rules |
+|---|---|
+| `parlayId` | Required. Unknown: `404 PARLAY_NOT_FOUND`. A hand-built parlay or one past its `closesAt`: `409 PARLAY_CLOSED` |
+| `match` | As in the predictions API (`externalMatchId?`, `league?`, `homeTeam`, `awayTeam`, `startTime?`, `status?`). Found or created the same way, so a final match is `409 MATCH_ALREADY_FINAL` |
+| `stage` | `PRE_MATCH` or `LIVE`. LIVE requires `matchMinute` and `currentScore`; a live `CORNER_AH` also `currentCorners`. A PRE_MATCH leg whose `match.startTime` has passed is `400` (send it as LIVE); `startTime` must be within 2000..now + 2 years |
+| `legs[]` | 1-2 items, at most one goal leg (`1X2`, `AH`, `OU`, `BTTS`, `DC`) and one corner leg (`CORNER_AH`, `CORNER_OU`): `{market, pick, line?, price, probability?, reasoning?}`. `price` ≥ 1.30. `line` only for AH / OU / corner markets (a multiple of 0.25, totals ≥ 0). Picks: BTTS `YES`/`NO`, DC `1X`/`12`/`X2`, others as in predictions |
+
+The basis is derived: a LIVE `AH` / `CORNER_AH` settles on the goals (corners) after capture (`REMAINING_MATCH`); every
+other leg on the full match. `201 {parlayId, matchId, externalMatchId, legIds, totalOdds, closesAt, duplicate}`.
+Re-sending an identical leg returns its id (`200`, `duplicate: true` when nothing was new); a different leg of the same
+group for that match, or for the same game under another provider's match row (one fixture), is `409 LEG_EXISTS`.
+`price` and `probability` are stored with 4 decimals, so a converted price (1.333333) re-sent is still the same leg. Unknown fields: `400 UNKNOWN_FIELD`.
+
+### Settlement rules (engine `settle-v3`)
 
 - **1X2:** WIN or LOSS on the final score.
+- **BTTS** (AI parlay legs only): YES wins when both teams scored, NO when at least one did not.
+- **DC** (AI parlay legs only): 1X wins on a home win or a draw, 12 on any winner, X2 on an away win or a draw.
 - **AH:** the line is applied to the home margin, with the sign flipped for an AWAY pick.
   - Margin + line > 0 is WIN, < 0 is LOSS, = 0 is PUSH.
   - Quarter lines (±0.25, ±0.75, …) split the stake across the two neighbouring half-point lines. The outcomes are

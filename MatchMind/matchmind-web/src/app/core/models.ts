@@ -427,12 +427,25 @@ export interface PromptVersionSummary {
 }
 export interface PromptVersion extends PromptVersionSummary { content: string; }
 
+/** Parlay legs may also use the AI-parlay-only markets BTTS (YES/NO) and DC (1X/12/X2). */
+export type ParlayMarket = Market | 'BTTS' | 'DC';
+/**
+ * kind PICK: a prediction pick of a hand-built parlay (pickId, predictionId set); AI: a leg an agent posted to an AI
+ * parlay (legId, stage, basis, probability set).
+ */
 export interface ParlayLeg {
-  pickId: string; predictionId: string; matchId: string; homeTeam: string; awayTeam: string; league: string; startTime: string;
-  market: Market; pick: string; line: number | null; lineDisplay: string | null; price: number; result: SettlementResult;
+  kind: 'PICK' | 'AI'; legId: string | null; pickId: string | null; predictionId: string | null; matchId: string;
+  homeTeam: string; awayTeam: string; league: string; startTime: string; market: ParlayMarket; pick: string;
+  line: number | null; lineDisplay: string | null; price: number; stage: 'PRE_MATCH' | 'LIVE' | null; basis: string | null;
+  probability: number | null; result: SettlementResult;
 }
-/** result: WIN, LOSS, PUSH or PENDING; payout and profit only with a stake and once every leg is settled (or one lost). */
+/**
+ * result: WIN, LOSS, PUSH, PENDING, or VOID for an AI parlay that closed with at most one leg; payout and profit only
+ * with a stake and once settled. closesAt: null for a hand-built parlay; an AI parlay takes legs while open.
+ */
 export interface Parlay {
-  id: string; createdAt: string; stake: number | null; legs: ParlayLeg[]; totalOdds: number; result: SettlementResult;
-  payout: number | null; profit: number | null;
+  id: string; createdAt: string; stake: number | null; closesAt: string | null; open: boolean; legs: ParlayLeg[];
+  totalOdds: number; result: SettlementResult; payout: number | null; profit: number | null;
 }
+/** POST /parlays/ai: the new AI parlay and the prompt to paste into an agent. */
+export interface AiParlayCreated { id: string; closesAt: string; prompt: string; }

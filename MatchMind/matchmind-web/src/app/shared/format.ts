@@ -214,7 +214,7 @@ export function lineSplit(market: string | null | undefined, v: number | null | 
 /** "AH HOME -0.25", "1X2 · HOME": a pick with the UX-008 line convention; pair it with `lineSplit` as the tooltip. */
 export function pickText(market: string | null | undefined, pick: string | null | undefined, l?: number | null, display?: string | null): string {
   if (!market || !pick) return '—';
-  return market === '1X2' ? `1X2 · ${pick}` : `${market.replace('_', ' ')} ${pick} ${lineText(market, l, display)}`;
+  return market === '1X2' || market === 'BTTS' || market === 'DC' ? `${market} · ${pick}` : `${market.replace('_', ' ')} ${pick} ${lineText(market, l, display)}`;
 }
 
 /** UX-095: a REMAINING_MATCH pick counts only what happens after the odds were captured. '' for full-match picks. */

@@ -229,22 +229,34 @@ public class SettlementService {
     }
 
     /**
-     * Matches of every provider with at least one pending pick whose kick-off was over 2 hours ago (so the game is
+     * Matches of every provider with at least one pending pick or AI parlay leg whose kick-off was over 2 hours ago (so the game is
      * normally over), oldest first. Cancelled and archived matches are left out.
      */
     @Transactional(readOnly = true)
     public List<UnsettledMatch> unsettledMatches() {
         // ponytail: fixed cap of 500 rows; page it if the backlog ever grows past that.
         return jdbc.query("""
-            SELECT m.id, p.code, m.league, m.home_team, m.away_team, m.start_time, m.status, count(*) AS pending
+            WITH pending AS (
+                SELECT pr.match_id, count(*) AS n
+                FROM predictions pr
+                JOIN prediction_picks k ON k.prediction_id = pr.id
+                LEFT JOIN prediction_pick_results r ON r.pick_id = k.id AND r.is_current
+                WHERE r.id IS NULL OR r.result = 'PENDING'
+                GROUP BY pr.match_id
+                UNION ALL
+                -- AI parlay legs (V47) are settled on read: pending until their match has a final status, and a
+                -- corner leg also until the final corners are in.
+                SELECT l.match_id, count(*)
+                FROM parlay_ai_legs l JOIN matches lm ON lm.id = l.match_id
+                WHERE lm.status NOT IN ('FINISHED', 'CANCELLED', 'POSTPONED')
+                   OR (lm.status = 'FINISHED' AND l.market_group = 'CORNER' AND lm.final_home_corners IS NULL)
+                GROUP BY l.match_id)
+            SELECT m.id, p.code, m.league, m.home_team, m.away_team, m.start_time, m.status, sum(x.n) AS pending
             FROM matches m
             JOIN providers p ON p.id = m.provider_id
-            JOIN predictions pr ON pr.match_id = m.id
-            JOIN prediction_picks k ON k.prediction_id = pr.id
-            LEFT JOIN prediction_pick_results r ON r.pick_id = k.id AND r.is_current
+            JOIN pending x ON x.match_id = m.id
             WHERE m.archived_at IS NULL AND p.archived_at IS NULL AND m.status <> 'CANCELLED'
               AND m.start_time < now() - interval '2 hours'
-              AND (r.id IS NULL OR r.result = 'PENDING')
             GROUP BY m.id, p.code
             ORDER BY m.start_time, m.id
             LIMIT 500""", Map.of(), (rs, i) -> new UnsettledMatch(rs.getObject("id", UUID.class), rs.getString("code"),

@@ -14,6 +14,8 @@ public interface PromptTemplateRepository extends JpaRepository<PromptTemplate, 
 
     boolean existsByName(String name);
 
+    Optional<PromptTemplate> findFirstByTemplateTypeOrderByCreatedAtAsc(String templateType);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from PromptTemplate t where t.id = ?1")
     Optional<PromptTemplate> lockById(UUID id);

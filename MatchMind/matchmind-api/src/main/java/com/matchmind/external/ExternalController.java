@@ -12,6 +12,9 @@ import com.matchmind.account.AccountTransactions;
 import com.matchmind.external.ExternalDtos.ModelRef;
 import com.matchmind.external.ExternalDtos.PredictionRequest;
 import com.matchmind.external.ExternalDtos.PredictionResponse;
+import com.matchmind.external.ExternalDtos.ParlayLegsRequest;
+import com.matchmind.external.ExternalDtos.ParlayLegsResponse;
+import com.matchmind.parlay.ParlayAiService;
 import com.matchmind.external.ExternalDtos.ResultRequest;
 import com.matchmind.external.ExternalDtos.SettleRequest;
 import com.matchmind.match.MatchResultService;
@@ -80,6 +83,7 @@ public class ExternalController {
     private final ObjectMapper mapper;
     private final ProviderService providers;
     private final AccountTransactions accounts;
+    private final ParlayAiService parlays;
 
     @PostMapping("/account/transactions")
     @Operation(summary = "Import transactions from an account image")
@@ -158,6 +162,22 @@ public class ExternalController {
             // Only a per-provider key (it holds RESULTS here) is trusted to share across providers; the legacy key is not.
             return ResponseEntity.ok(resultService.apply(caller.providerId(), r, ExternalAuditService.requestId(http),
                 caller.apiKeyId() != null));
+        });
+    }
+
+    @PostMapping("/parlays/legs")
+    @Operation(summary = "Add 1-2 legs of one match to an open AI parlay (idempotent for an identical leg)")
+    public ResponseEntity<ParlayLegsResponse> parlayLegs(@AuthenticationPrincipal ProviderPrincipal caller,
+                                                         @RequestBody String body, HttpServletRequest http) {
+        Instant received = Instant.now();
+        JsonNode raw = parse(body, caller, http, received, null);
+        String parlayRef = raw.path("parlayId").isTextual() ? raw.path("parlayId").asText() : null;
+        return audited(caller, http, received, parlayRef, () -> {
+            requireScope(caller, ProviderKeyService.PREDICTIONS);
+            providers.requireEnabled(caller.providerId());
+            ParlayLegsResponse response = parlays.addLegs(caller.providerId(), caller.providerCode(),
+                bind(raw, ParlayLegsRequest.class));
+            return ResponseEntity.status(response.duplicate() ? HttpStatus.OK : HttpStatus.CREATED).body(response);
         });
     }
 

@@ -57,4 +57,16 @@ class ParlayControllerTest {
         assertThat(o.profit()).isNull();
         assertThat(o.totalOdds()).isEqualByComparingTo("3.60");
     }
+
+    @Test
+    void aClosedAiParlayWithAtMostOneLegIsVoidAndRefundsTheStake() {
+        var one = ParlayController.settle(java.util.List.of(new ParlayController.Priced(new BigDecimal("1.40"), "WIN")),
+            new BigDecimal("100"), true);
+        assertThat(one.result()).isEqualTo("VOID");
+        assertThat(one.payout()).isEqualByComparingTo("100");
+        assertThat(one.profit()).isEqualByComparingTo("0");
+        var none = ParlayController.settle(java.util.List.of(), null, true);
+        assertThat(none.result()).isEqualTo("VOID");
+        assertThat(none.payout()).isNull();
+    }
 }
