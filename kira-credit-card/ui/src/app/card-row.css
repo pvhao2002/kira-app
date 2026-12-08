@@ -1,0 +1,41 @@
+:host {
+  --state: var(--waiting);
+  --state-soft: var(--waiting-soft);
+  display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--gap); row-gap: 6px;
+  padding: 14px 14px 14px 16px; border-radius: var(--radius); background: var(--surface);
+  border-left: 6px solid var(--state); box-shadow: var(--shadow);
+}
+:host(.state-overdue) { --state: var(--overdue); --state-soft: var(--overdue-soft); }
+:host(.state-paid) { --state: var(--paid); --state-soft: var(--paid-soft); }
+
+.info {
+  display: flex; align-items: center; gap: 12px; min-height: var(--tap); min-width: 0;
+  padding: 0; border: 0; background: none; text-align: left;
+}
+.chip {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-sm);
+  background: hsl(var(--hue) 55% var(--chip-l)); color: #fff; font-weight: 700;
+}
+.ident { display: grid; min-width: 0; }
+.bank { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.last4 { color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+
+.badge {
+  justify-self: end; padding: 4px 10px; border: 0; border-radius: 999px;
+  background: var(--state-soft); color: var(--state); font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+button.badge { min-height: var(--tap); padding: 0 14px; }
+
+.due { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+:host(.state-overdue) .due { color: var(--overdue); font-weight: 600; }
+
+.pay {
+  justify-self: end; min-height: var(--tap); padding: 0 18px; border: 0; border-radius: 999px;
+  background: var(--state); color: var(--surface); font-weight: 700; white-space: nowrap;
+}
+.older {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--gap);
+  margin-top: 4px; padding: 8px 8px 8px 12px; border-radius: var(--radius-sm);
+  background: var(--overdue-soft); color: var(--overdue); font-weight: 500;
+}
+.older .pay { background: var(--overdue); }

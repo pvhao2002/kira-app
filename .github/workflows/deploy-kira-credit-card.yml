@@ -1,0 +1,89 @@
+name: CI/CD kira-credit-card
+
+on:
+  push:
+    branches: [master]
+    paths: ['kira-credit-card/**', '.github/workflows/deploy-kira-credit-card.yml']
+  pull_request:
+    paths: ['kira-credit-card/**', '.github/workflows/deploy-kira-credit-card.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: kira-credit-card-${{ github.ref }}
+  # Never cancel a deploy halfway through its D1 migrations.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test-worker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kira-credit-card/worker
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: kira-credit-card/worker/package-lock.json
+      - run: npm ci
+      - run: npx vitest run
+      - run: npx tsc --noEmit -p .
+
+  test-ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kira-credit-card/ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: kira-credit-card/ui/package-lock.json
+      - run: npm ci
+      - run: npx ng test --watch=false
+
+  # One Worker serves the API and the built UI, so the UI is built here and uploaded with the Worker.
+  deploy:
+    needs: [test-worker, test-ui]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            kira-credit-card/ui/package-lock.json
+            kira-credit-card/worker/package-lock.json
+      - name: Build UI
+        working-directory: kira-credit-card/ui
+        run: npm ci && npx ng build
+      - name: Install Worker
+        working-directory: kira-credit-card/worker
+        run: npm ci
+      # Migrations are additive, so applying them before the new code ships keeps the old Worker working.
+      - name: Apply D1 migrations
+        working-directory: kira-credit-card/worker
+        run: npx wrangler d1 migrations apply kira-credit-card --remote
+      - name: Deploy
+        working-directory: kira-credit-card/worker
+        run: npx wrangler deploy
+      # Access must still guard the app: anything but a redirect to the Access login is a failed deploy.
+      - name: Check Access still guards the API
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://card.kira.id.vn/api/cards)
+          echo "api: $code"
+          [ "$code" = 302 ] || [ "$code" = 401 ] || { echo "::error::/api/cards answered $code without a session"; exit 1; }

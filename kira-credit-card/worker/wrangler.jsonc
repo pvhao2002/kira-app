@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kira-credit-card",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Only the custom domain serves the app; it is the hostname the Cloudflare Access app guards.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "card.kira.id.vn", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kira-credit-card",
+      "database_id": "07781149-41d9-4fb3-9b14-80671dedde7e",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "assets": {
+    "directory": "../ui/dist/ui/browser",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // ACCESS_TEAM_DOMAIN and ACCESS_AUD are Worker secrets (wrangler secret put), from the Cloudflare Access app.
+  // Until both are set every /api call is refused (accessGuard fails closed).
+  "observability": { "enabled": true }
+}

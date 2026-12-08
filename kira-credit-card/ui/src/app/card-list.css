@@ -1,0 +1,17 @@
+:host { display: block; }
+header { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); margin: 8px 0 20px; }
+h1 { margin: 0; font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; }
+.summary { margin: 4px 0 0; color: var(--muted); font-weight: 500; }
+.add {
+  flex: none; width: 52px; height: 52px; border: 0; border-radius: 50%;
+  background: var(--primary); color: var(--on-primary); font-size: 28px; line-height: 1; box-shadow: var(--shadow);
+}
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--gap); }
+.error, .expired {
+  margin: 0 0 var(--gap); padding: 12px 14px; border-radius: var(--radius-sm);
+  background: var(--overdue-soft); color: var(--overdue); font-weight: 500;
+}
+.expired { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.loading { color: var(--muted); text-align: center; margin-top: 48px; }
+.empty { text-align: center; margin-top: 64px; color: var(--muted); }
+.empty p { margin: 0 0 16px; font-size: 18px; }

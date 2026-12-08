@@ -1,0 +1,24 @@
+dialog {
+  width: 100%; max-width: 560px; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 0;
+  border-radius: var(--radius) var(--radius) 0 0; background: var(--surface); color: var(--ink);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog[open] { animation: rise 180ms ease-out; }
+@keyframes rise { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+
+form { display: grid; gap: 16px; padding: 10px 20px max(20px, env(safe-area-inset-bottom)); }
+.grip { justify-self: center; width: 40px; height: 4px; border-radius: 999px; background: var(--line); }
+h2 { margin: 0; font-size: 20px; }
+label { display: grid; gap: 6px; font-weight: 600; }
+label span { font-size: 14px; color: var(--muted); }
+input {
+  min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--bg); font-size: 17px; /* ≥16px so iOS does not zoom on focus */
+}
+input:focus { border-color: var(--ink); outline: none; }
+input[name=last4] { letter-spacing: 0.3em; font-variant-numeric: tabular-nums; }
+.days { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); }
+.error { margin: 0; color: var(--overdue); font-weight: 500; }
+.actions { display: flex; align-items: center; gap: 8px; }
+.spacer { flex: 1; }
