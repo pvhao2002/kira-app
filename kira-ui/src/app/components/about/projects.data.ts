@@ -1,9 +1,5 @@
 // Projects shown in the About page "Projects" section. Every fact here comes from the module's README,
 // AGENTS.override.md, docs or package files in this monorepo. Edit this file only; the page renders from it.
-//
-// PLACEHOLDERS to fill in: `liveUrl` (leave '' until the site is public) and `screenshots`
-// (paths under `public/assets/...`, e.g. 'assets/images/projects/kira-memory-1.png'). Empty values render a
-// "coming soon" placeholder on the page.
 
 export interface DiagramNode {
   name: string;
@@ -24,10 +20,6 @@ export interface Project {
   folder: string;
   tagline: string;
   description: string;
-  /** PLACEHOLDER: public domain / live URL, '' until available. */
-  liveUrl: string;
-  /** PLACEHOLDER: demo screenshot paths, [] until available. */
-  screenshots: string[];
   diagram: DiagramLayer[];
   stack: string[];
   features: string[];
@@ -56,8 +48,6 @@ export const PROJECTS: Project[] = [
       + 'website behind Cloudflare bot protection. A scheduler publishes crawl jobs to RabbitMQ, '
       + 'horizontally scaled workers fetch the data through warm browser sessions, and the results '
       + 'land in MySQL.',
-    liveUrl: '',
-    screenshots: [],
     challenges: [
       {
         icon: 'shield',
@@ -183,8 +173,6 @@ export const PROJECTS: Project[] = [
     description:
       'A public, no-login tool that renders Google Drive and Scribd documents to PDF. A standalone rewrite '
       + 'that replaces the legacy kira-tool-service and the /tool page of kira-ui.',
-    liveUrl: '',
-    screenshots: [],
     diagram: [
       {nodes: [{name: 'kira-tool-ui', detail: 'Angular 22 · Signals'}]},
       {via: 'same origin', nodes: [{name: 'nginx', detail: '/tool-service/ proxy'}]},
@@ -217,8 +205,6 @@ export const PROJECTS: Project[] = [
     description:
       'A knowledge library for developers and interview preparation, running as one Cloudflare Worker: '
       + 'a Hono API and a React SPA served as static assets, with Cloudflare D1 as the database.',
-    liveUrl: '',
-    screenshots: [],
     diagram: [
       {nodes: [{name: 'React SPA', detail: 'library · articles · admin'}, {name: 'External agent', detail: 'bearer token'}]},
       {via: '/api/*', nodes: [{name: 'Cloudflare Worker', detail: 'Hono API + static assets'}]},
@@ -250,8 +236,6 @@ export const PROJECTS: Project[] = [
     description:
       'A Docker Compose deployment of two open-source images: a Microsoft Rewards script with a control API, '
       + 'and a web dashboard that manages its schedule and configuration.',
-    liveUrl: '',
-    screenshots: [],
     diagram: [
       {nodes: [{name: 'Browser', detail: 'dashboard login'}]},
       {nodes: [{name: 'rewards-dashboard', detail: 'port 8890'}]},
@@ -275,8 +259,6 @@ export const PROJECTS: Project[] = [
     description:
       'A Vietnamese news website. An AI agent (ChatGPT Codex with computer use) writes drafts every day through '
       + 'the admin pages; the owner approves them or leaves comments for the AI to fix.',
-    liveUrl: '',
-    screenshots: [],
     diagram: [
       {nodes: [{name: 'Reader browser'}, {name: 'AI agent', detail: 'Codex, computer use'}, {name: 'ipinfo.io', detail: 'read enrichment'}]},
       {via: 'HTML (SSR)', nodes: [{name: 'Express SSR', detail: 'Angular 21 · :4300'}]},
@@ -303,8 +285,6 @@ export const PROJECTS: Project[] = [
     description:
       'A private site for two fixed accounts to keep photos, videos and messages. Media is stored on Hugging Face '
       + 'or Cloudflare R2 and served through signed, Cloudflare-cacheable URLs.',
-    liveUrl: '',
-    screenshots: [],
     diagram: [
       {nodes: [{name: 'kira-memory-ui', detail: 'Angular 22 · zoneless'}]},
       {via: '/api · /m (same origin)', nodes: [{name: 'Cloudflare cache', detail: 'caches /m/* media'}]},
@@ -338,8 +318,6 @@ export const PROJECTS: Project[] = [
     description:
       'A platform for Shopee affiliates: link conversion, order and commission tracking, reports, product and '
       + 'campaign lookup, guides, and tax/legal reference content.',
-    liveUrl: '',
-    screenshots: [],
     diagram: [
       {nodes: [{name: 'kira-affilate-ui', detail: 'Angular 22 · Chart.js'}]},
       {via: '/api', nodes: [{name: 'kira-affilate-service', detail: 'Spring Boot · :8082'}]},
@@ -371,8 +349,6 @@ export const PROJECTS: Project[] = [
     description:
       'Manages credit cards, statements, payments and investment account history imported from images by AI, '
       + 'plus Health, Travel and Personal modules. One modular-monolith API serves web, mobile and desktop clients.',
-    liveUrl: '',
-    screenshots: [],
     diagram: [
       {
         nodes: [
@@ -412,8 +388,6 @@ export const PROJECTS: Project[] = [
     description:
       'An online shop for a farm business selling eggs, animal feed, breeding stock and blog content. Customers '
       + 'order from the nearest branch; staff and admins manage orders, stock and promotions per branch.',
-    liveUrl: '',
-    screenshots: [],
     diagram: [
       {nodes: [{name: 'farm-market-ui', detail: 'Angular 22 · shop + admin'}, {name: 'Admin desktop', detail: 'Tauri v2 shell'}]},
       {via: '/api/v1 · JWT + TOTP', nodes: [{name: 'farm-market-service', detail: 'Spring Boot modular monolith'}]},

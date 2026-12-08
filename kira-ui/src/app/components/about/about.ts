@@ -49,7 +49,7 @@ interface Experience {
 interface InfraNode {
   icon: string;
   name: string;
-  detail: string;
+  detail?: string;
   /** Label on the arrow coming into this node from the one before it. */
   via?: string;
 }
@@ -61,6 +61,8 @@ interface InfraStep {
   detail?: string;
   /** Label on the arrow coming into this step. */
   via?: string;
+  /** Side-by-side peers (a grid without arrows) instead of a chain. */
+  fleet?: boolean;
   nodes: InfraNode[];
 }
 
@@ -123,7 +125,7 @@ export class About implements OnInit, AfterViewInit {
     },
   ];
 
-  // Deployment of the self-hosted apps, as checked on the server. Names no specific app on purpose.
+  // Deployment of the self-hosted apps. Names hosts by role/size only (no IPs) and no specific app on purpose.
   readonly infraSteps: InfraStep[] = [
     {nodes: [{icon: 'language', name: 'kira.id.vn', detail: 'One subdomain per app: *.kira.id.vn'}]},
     {
@@ -137,10 +139,24 @@ export class About implements OnInit, AfterViewInit {
       ],
     },
     {
-      name: 'Oracle Cloud VPS',
-      icon: 'computer',
-      detail: 'Always Free · Ampere A1 (ARM64) · 4 OCPU · 24 GB RAM · Ubuntu · firewall: 22, 80, 443',
+      name: 'VPS fleet',
+      icon: 'dns',
+      detail: 'Apps are spread across these hosts · monitored with Beszel',
       via: 'HTTPS · Full (strict)',
+      fleet: true,
+      nodes: [
+        {icon: 'computer', name: 'VPS 1', detail: '8 GB RAM'},
+        {icon: 'computer', name: 'VPS 2', detail: '24 GB RAM'},
+        {icon: 'computer', name: 'VPS 3', detail: '20 GB RAM'},
+        {icon: 'computer', name: 'VPS 4', detail: '4 GB RAM'},
+        {icon: 'computer', name: 'VPS 5', detail: '1 GB RAM'},
+        {icon: 'computer', name: 'VPS 6', detail: '1 GB RAM'},
+      ],
+    },
+    {
+      name: 'On each host',
+      icon: 'layers',
+      detail: 'Ubuntu · firewall: 22, 80, 443',
       nodes: [
         {icon: 'router', name: 'nginx (host)', detail: 'TLS, HTTP → HTTPS, HSTS; routes each subdomain'},
         {icon: 'web', name: 'Angular', detail: 'nginx web container serving the build', via: '127.0.0.1 only'},
@@ -165,7 +181,7 @@ export class About implements OnInit, AfterViewInit {
     {icon: 'my_location', text: 'nginx trusts CF-Connecting-IP only from Cloudflare\'s published IP ranges'},
     {icon: 'block', text: 'Every container port is bound to 127.0.0.1; databases are never published publicly'},
     {icon: 'cached', text: 'Hashed bundles are cached for a year; index.html is never cached'},
-    {icon: 'monitor_heart', text: 'Docker health checks and restart policies; Grafana + Loki + Alloy for logs'},
+    {icon: 'monitor_heart', text: 'Docker health checks and restart policies; Beszel for host metrics, Grafana + Loki + Alloy for logs'},
     {icon: 'perm_media', text: 'Object storage on Cloudflare R2 (S3 API) and Hugging Face private datasets'},
   ];
 
@@ -189,7 +205,7 @@ export class About implements OnInit, AfterViewInit {
 
   readonly performancePoints = [
     'Cloudflare\'s edge serves cached static bundles and immutable media, so the VPS mostly answers API calls.',
-    'ARM cores and 24 GB of RAM fit every app, its database and the log stack on one host.',
+    'Apps are spread across several hosts, so a heavy job on one does not slow the others.',
     'Spring Boot runs on Java virtual threads, with capped JVM memory.',
     'Same-origin /api proxying: no CORS preflights, and SameSite=Strict cookies work.',
   ];
@@ -311,6 +327,10 @@ export class About implements OnInit, AfterViewInit {
         this.charIndex++;
 
         if (this.charIndex === currentRole.length) {
+          // One role: type it once and rest, instead of erasing it forever.
+          if (this.roles.length === 1) {
+            return;
+          }
           this.isDeleting = true;
           this.typingTimer = setTimeout(type, 2000);
           return;
