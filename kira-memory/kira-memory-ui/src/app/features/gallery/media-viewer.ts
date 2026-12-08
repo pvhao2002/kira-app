@@ -54,8 +54,14 @@ export function swipeStep(dx: number, dy: number): -1 | 0 | 1 {
                 <a class="btn" [href]="m.url" [attr.download]="fileName(m)">Tải về</a>
                 @if (auth.isAdmin()) {
                   <button class="btn" type="button" (click)="startEdit(m)">Sửa lời nhắn, nhóm</button>
-                  @if (m.kind === 'IMAGE') { <button class="btn" type="button" (click)="banner(m)">Đặt làm ảnh trang đăng nhập</button> }
-                  <button class="btn danger" type="button" [disabled]="busy()" (click)="remove(m)">Xoá</button>
+                  <button class="btn icon" type="button" popovertarget="viewer-menu" aria-label="Thêm tuỳ chọn">
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                  </button>
+                  <div id="viewer-menu" class="menu" popover #viewerMenu>
+                    @if (m.kind === 'IMAGE') { <button type="button" (click)="viewerMenu.hidePopover(); banner(m)">Làm ảnh bìa trang đăng nhập</button> }
+                    <hr>
+                    <button type="button" class="danger" [disabled]="busy()" (click)="viewerMenu.hidePopover(); remove(m)">Bỏ vào thùng rác</button>
+                  </div>
                 }
               </div>
             }
@@ -203,13 +209,13 @@ export class MediaViewer {
 
   protected banner(m: Media) {
     this.api.updateSettings({bannerMediaId: m.id}).subscribe({
-      next: () => this.notice.set('Đã đặt làm ảnh trang đăng nhập'),
+      next: () => this.notice.set('Đã làm ảnh bìa trang đăng nhập'),
       error: err => this.error.set(errorMessage(err))
     });
   }
 
   protected remove(m: Media) {
-    if (!confirm('Xoá kỷ niệm này? Ảnh hoặc video sẽ bị xoá khỏi nơi lưu trữ và không khôi phục được.')) return;
+    // Into the trash: the gallery offers "Hoàn tác", so no question first.
     this.busy.set(true);
     this.api.deleteMedia(m.id).subscribe({
       next: () => this.deleted.emit(m.id),

@@ -12,7 +12,7 @@ import {fmt, together, todayInVietnam} from '../../core/since';
     <main class="page">
       <section class="banner" [class.has-photo]="photo()" [style.background-image]="photo() ? 'url(' + photo() + ')' : null">
         <div class="note">
-          <h1>Đã bao nhiêu ngày, tuần, tháng, năm kể từ ngày 14/06/2018</h1>
+          <h1>Từ 14/06/2018 đến hôm nay, mình đã bên nhau</h1>
           <dl class="counts">
             <div><dt>ngày</dt><dd class="script">{{ fmt(t.totalDays) }}</dd></div>
             <div><dt>tuần</dt><dd class="script">{{ fmt(t.totalWeeks) }}</dd></div>
@@ -55,7 +55,7 @@ import {fmt, together, todayInVietnam} from '../../core/since';
     .counts div { display: flex; flex-direction: column-reverse; }
     dt { font-size: 14px; color: var(--blush); }
     dd { margin: 0; font-size: clamp(44px, 6vw, 80px); line-height: 1; }
-    .exact { margin: 18px 0 0; font-size: 16px; color: var(--blush); }
+    .exact { margin: 18px 0 0; font-size: 16px; color: var(--blush); text-wrap: pretty; }
     .form-side { display: grid; place-items: center; padding: 32px 20px; }
     form { width: min(360px, 100%); display: grid; gap: 16px; }
     h2 { margin: 0; font-size: 44px; line-height: 1.1; color: var(--rose-deep); }
@@ -69,6 +69,7 @@ import {fmt, together, todayInVietnam} from '../../core/since';
     @media (max-width: 560px) {
       .banner { min-height: 46vh; }
       h2 { font-size: 38px; }
+      .counts { display: grid; grid-template-columns: repeat(2, max-content); gap: 10px 36px; }
     }
   `
 })

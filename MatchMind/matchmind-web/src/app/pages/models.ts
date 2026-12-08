@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../core/api.service';
 import { keepPrevious, viewState } from '../core/resource';
-import { ROI_DEF, fmtDateTime, pct, units } from '../shared/format';
+import { ROI_DEF, WIN_RATE_DEF, fmtDateTime, pct, units } from '../shared/format';
 import { Paginator, Sort, SortHeader, sortParam, sortRows } from '../shared/kit';
 import { listError } from '../shared/paged-list';
 import { SmallSample, StateView } from '../shared/ui';
@@ -23,7 +23,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
     <div class="stack">
       <p class="page-note">Models are added automatically the first time an agent sends a prediction with them
         (<code>X-Model-Name</code> header). Providers and their keys are managed on <a routerLink="/providers">Providers</a>.</p>
-      <p class="page-note" data-testid="definitions">Win rate: (win + half win) divided by settled picks; push and void are left out. {{ roiDef }}</p>
+      <p class="page-note" data-testid="definitions">{{ winRateDef }} {{ roiDef }}</p>
       <div class="filter-bar">
         <input class="input f-search" type="search" [value]="search()" (input)="setSearch($any($event.target).value)"
           placeholder="Model, version or provider" aria-label="Search models" />
@@ -94,6 +94,7 @@ export class ModelsPage {
   readonly pct = pct;
   readonly units = units;
   readonly roiDef = ROI_DEF;
+  readonly winRateDef = WIN_RATE_DEF;
   readonly fmt = fmtDateTime;
 
   // The list is small and arrives whole, so search, sort and paging run here; the URL keeps them (UX-010, UX-016).

@@ -9,19 +9,19 @@ import { PageTitle } from '../core/page-title';
 import { errorMessage, safeValue, viewState } from '../core/resource';
 import { PickDetail, PickResultRow, PredictionDetail } from '../core/models';
 import {
-  basisNote, bidiSafe, extraStatRows, fmtDateTime, humanize, lineSplit, lineText, num, pct, pickText, probabilityTables, score, settlementSentence, statRows,
+  APP_LOCALE, EDGE_DEF, basisNote, bidiSafe, edge, implausibleEdge, kickoffIn, signedPct, extraStatRows, fmtDateTime, humanize, lineSplit, lineText, num, pct, pickText, probabilityTables, score, settlementSentence, statRows,
 } from '../shared/format';
 import { Dialog, Expansion, Tabs, ToastService } from '../shared/kit';
 import { Select, SelectOption } from '../shared/select';
 import { ParlaySlip } from '../shared/parlay-slip';
-import { JsonView, ResultTag, ScoreChip, StateView } from '../shared/ui';
+import { JsonView, ResultTag, ScoreChip, SmallSample, StateView } from '../shared/ui';
 
 type Action = { kind: 'recalculate' | 'override'; pick: PickDetail };
 const MIN_REASON = 5;
 
 @Component({
   selector: 'mm-prediction-detail',
-  imports: [FormsModule, RouterLink, Dialog, Tabs, JsonView, ResultTag, ScoreChip, StateView, Select],
+  imports: [FormsModule, RouterLink, Dialog, Tabs, JsonView, ResultTag, ScoreChip, StateView, Select, SmallSample],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [`
     h2, .sub, .hist-item { overflow-wrap: anywhere; min-width: 0; }
@@ -40,21 +40,37 @@ const MIN_REASON = 5;
     .similar { list-style: none; margin: 0; padding: 0; }
     .similar li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
     .sub-h.first { margin-top: 0; }
+    .kickoff { margin: .2rem 0 0; font-size: var(--fs-sm); }
+    details[data-testid="similar"] > summary { cursor: pointer; }
+    details[data-testid="similar"][open] > summary { margin-bottom: .6rem; }
   `],
   template: `
     <div class="stack">
       <a routerLink="/predictions" class="back-link"><i class="pi pi-arrow-left" aria-hidden="true"></i> Predictions</a>
-      <mm-state [state]="state()" [message]="error()" retryable (retry)="resource.reload()" />
+      @if (notFound()) {
+        <div class="state-box" role="alert" data-testid="not-found"><i class="pi pi-search" aria-hidden="true"></i>
+          <div><strong>This prediction doesn't exist.</strong><p>It may have been deleted, or the link is wrong. <a routerLink="/predictions">Back to predictions</a></p></div></div>
+      } @else {
+        <mm-state [state]="state()" [message]="error()" retryable (retry)="resource.reload()" />
+      }
       @if (detail(); as d) {
         <section class="panel">
           <header>
             <div>
               <h2><a [routerLink]="['/matches', d.match.id]">{{ bidi(d.match.homeTeam) }} – {{ bidi(d.match.awayTeam) }}</a></h2>
               <p class="muted-text sub">{{ bidi(d.match.league) }} · @if (d.model) { {{ bidi(d.model.name) }} {{ bidi(d.model.version) }} · }predicted {{ fmt(d.predictedAt) }} · event {{ d.eventId }}</p>
+              <p class="kickoff" data-testid="kickoff">Kick-off <b>{{ fmt(d.match.startTime) }}</b>
+                @if (d.match.status === 'SCHEDULED' || d.match.status === 'LIVE') { <span class="muted-text">({{ kickoffIn(d.match.startTime, now) }})</span> }</p>
             </div>
             <mm-result [value]="d.match.status" kind="status" />
           </header>
           <div class="facts">
+            <div class="fact" data-testid="model-record"><span class="fact-label">Model record</span>
+              @if (record(); as m) {
+                <a [routerLink]="['/models', m.id]">{{ pct(m.winRate) }} · ROI {{ signedPct(m.roi) }}</a>
+                <span class="cell-sub">{{ m.wins + m.losses }} decided picks <mm-small-sample [n]="m.wins + m.losses" /></span>
+              } @else { — }
+            </div>
             <div class="fact"><span class="fact-label">Type</span>{{ humanize(d.predictionType) }}{{ d.matchMinute !== null ? ' · ' + d.matchMinute + "'" : '' }}</div>
             @if (d.predictionType === 'LIVE') {
               <div class="fact"><span class="fact-label">Score at prediction</span><mm-score [home]="d.currentHomeScore" [away]="d.currentAwayScore" [muted]="true" /></div>
@@ -89,31 +105,18 @@ const MIN_REASON = 5;
               @else { a later prediction } of the same match, model, type and minute.</span>
           </div>
         }
-        @if (d.similar?.length) {
-          <section class="panel" aria-label="Similar predictions" data-testid="similar">
-            <header><h2>Similar predictions</h2><span class="muted-text">Same match, model, type and minute; reports count only the latest.</span></header>
-            <ul class="similar">
-              @for (s of d.similar; track s.predictionId) {
-                <li class="hist-item"><a [routerLink]="['/predictions', s.predictionId]">{{ fmt(s.predictedAt) }}</a>
-                  @if (s.exact) { <span class="tag tag-warn" title="Same content apart from eventId, predictedAt and metadata">same content</span> }
-                  @if (s.counted) { <span class="tag tag-success">counted</span> } @else { <span class="tag tag-secondary">not counted</span> }</li>
-              }
-            </ul>
-          </section>
-        }
-
         <section class="panel">
         <mm-tabs controls="prediction-panel" [tabs]="tabList()" [(value)]="tab" />
         <div class="tabpanel" id="prediction-panel" role="tabpanel" [attr.aria-labelledby]="'tab-' + tab()">
           @switch (tab()) {
             @case ('picks') {
-              @if (auth.isAdmin() && !isFinal()) {
+              @if (auth.isAdmin() && !isFinal() && !allPending()) {
                 <p class="page-note mb-2" id="pick-actions-note" data-testid="actions-note">Override needs a Finished or Cancelled match: enter the final result first. Recalculate waits for it too while a pick is pending.</p>
               }
               <div class="table-wrap"><table class="dt compact-sm" aria-label="Picks">
                 <thead>
-                  <tr><th class="th-icon"><span class="sr-only">Details</span></th><th class="num hide-sm">#</th><th class="hide-sm">Market</th><th>Pick</th><th class="num">Line</th><th class="hide-sm">Stage</th>
-                    <th class="num hide-sm">Prob.</th><th class="num hide-sm">Price</th><th>Result</th><th class="hide-sm">Settled by</th><th><span class="sr-only">Parlay</span></th>@if (auth.isAdmin()) { <th><span class="sr-only">Actions</span></th> }</tr>
+                  <tr><th class="th-icon"><span class="sr-only">Details</span></th><th class="num hide-sm">#</th><th class="hide-sm">Market</th><th>Pick</th><th class="num hide-sm">Line</th><th class="hide-sm">Stage</th>
+                    <th class="num">Prob.</th><th class="num">Price</th><th class="num"><abbr [title]="edgeDef">Edge</abbr></th><th>Result</th><th class="hide-sm">Settled by</th><th><span class="sr-only">Parlay</span></th>@if (auth.isAdmin()) { <th><span class="sr-only">Actions</span></th> }</tr>
                 </thead>
                 <tbody>
                   @for (p of d.picks; track p.id) {
@@ -123,12 +126,14 @@ const MIN_REASON = 5;
                       <i class="pi" [class.pi-chevron-down]="expanded.has(p.id)" [class.pi-chevron-right]="!expanded.has(p.id)"></i></button></td>
                     <td class="num hide-sm">{{ p.rank }}</td>
                     <td class="hide-sm">{{ p.market }}</td>
-                    <td><span class="show-sm">{{ p.market }} </span>{{ p.pick }}
+                    <td><span class="show-sm">{{ p.market }} </span>{{ p.pick }}<span class="show-sm"> {{ lineText(p.market, p.line) }}</span>
                       @if (noteOf(p); as n) { <span class="cell-sub" [title]="'Settles on the remaining match: only what happens after the odds were captured counts'">{{ n }}</span> }</td>
-                    <td class="num" [title]="lineSplit(p.market, p.line)">{{ lineText(p.market, p.line) }}</td>
+                    <td class="num hide-sm" [title]="lineSplit(p.market, p.line)">{{ lineText(p.market, p.line) }}</td>
                     <td class="hide-sm">{{ humanize(p.stage) }}</td>
-                    <td class="num hide-sm">{{ pct(p.probability) }}</td>
-                    <td class="num hide-sm">{{ num(p.price) }}</td>
+                    <td class="num">{{ pct(p.probability) }}</td>
+                    <td class="num">{{ num(p.price) }}</td>
+                    <td class="num nowrap" data-testid="pick-edge">{{ signedPct(edge(p.probability, p.price)) }}
+                      @if (implausibleEdge(edge(p.probability, p.price))) { <span class="tag tag-warn" title="Far above what markets usually allow: the agent's probability is the likely error.">check</span> }</td>
                     <td>
                       @if (reviewOf(p.id); as r) {
                         <span class="tag tag-warn" data-testid="pick-review" [title]="'Stored ' + humanize(r.currentResult) + ', the corrected result gives ' + humanize(r.newResult)">Needs review</span>
@@ -144,14 +149,16 @@ const MIN_REASON = 5;
                     }</td>
                     @if (auth.isAdmin()) {
                       <td class="actions">
+                        @if (isFinal() || p.settlementStatus !== 'PENDING') {
                         <button type="button" class="btn btn-text btn-sm" data-testid="recalculate" [attr.aria-describedby]="isFinal() ? null : 'pick-actions-note'" (click)="open('recalculate', p)" [disabled]="!isFinal() && p.settlementStatus === 'PENDING'">Recalculate</button>
                         <button type="button" class="btn btn-text btn-sm quiet" data-testid="override" [attr.aria-describedby]="isFinal() ? null : 'pick-actions-note'" (click)="open('override', p)" [disabled]="!isFinal()"
                           [title]="isFinal() ? 'Set the result by hand, with a reason' : 'Enter the final result of the match first: overrides need a Finished or Cancelled match'">Override</button>
+                        }
                       </td>
                     }
                   </tr>
                   @if (expanded.has(p.id)) {
-                  <tr class="expanded" [id]="'pick-hist-' + p.id"><td [attr.colspan]="auth.isAdmin() ? 12 : 11">
+                  <tr class="expanded" [id]="'pick-hist-' + p.id"><td [attr.colspan]="auth.isAdmin() ? 13 : 12">
                     @for (r of p.results; track r.id; let i = $index) {
                       <div class="hist-item">
                         <mm-result [value]="r.result" /> <strong>{{ humanize(r.source) }}</strong>@if (actedBy(r)) { by {{ actedBy(r) }} } · {{ fmt(r.settledAt) }} · {{ r.calculationVersion }}
@@ -164,7 +171,7 @@ const MIN_REASON = 5;
                     } @empty { <p class="muted-text">Not settled yet. It settles automatically when the match result arrives.</p> }
                   </td></tr>
                   }
-                  } @empty { <tr><td [attr.colspan]="auth.isAdmin() ? 12 : 11" class="empty">No picks.</td></tr> }
+                  } @empty { <tr><td [attr.colspan]="auth.isAdmin() ? 13 : 12" class="empty">No picks.</td></tr> }
                 </tbody>
               </table></div>
             }
@@ -259,6 +266,20 @@ const MIN_REASON = 5;
           }
         </div>
         </section>
+
+        @if (d.similar?.length) {
+          <details class="panel" data-testid="similar">
+            <summary><b>Similar predictions ({{ d.similar.length }})</b> <span class="muted-text">Same match, model, type and minute; reports count only the latest.</span></summary>
+            <ul class="similar">
+              @for (s of d.similar; track s.predictionId) {
+                <li class="hist-item"><a [routerLink]="['/predictions', s.predictionId]">{{ fmtSeconds(s.predictedAt) }}</a>
+                  @if (s.exact) { <span class="tag tag-warn" title="Same content apart from eventId, predictedAt and metadata">same content</span> }
+                  @if (s.counted) { <span class="tag tag-success">counted</span> } @else { <span class="tag tag-secondary">not counted</span> }</li>
+              }
+            </ul>
+          </details>
+        }
+
       }
     </div>
 
@@ -324,6 +345,19 @@ export class PredictionDetailPage {
   readonly humanize = humanize;
   readonly pct = pct;
   readonly num = num;
+  readonly signedPct = signedPct;
+  readonly edge = edge;
+  readonly implausibleEdge = implausibleEdge;
+  readonly edgeDef = EDGE_DEF;
+  readonly kickoffIn = kickoffIn;
+  readonly now = Date.now();
+  readonly fmtSeconds = (iso: string) => new Intl.DateTimeFormat(APP_LOCALE, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso));
+  /** A 404 is not something Retry can fix (F21). */
+  readonly notFound = computed(() => !!this.resource.error() && apiError(this.resource.error()).status === 404);
+  private readonly models = this.api.modelsResource();
+  /** The model's all-time settled record, so the pick is judged against it without leaving the page (F4). */
+  readonly record = computed(() => { const id = this.detail()?.model?.id; return id && this.models.hasValue() ? this.models.value().find(m => m.id === id) : undefined; });
+  readonly allPending = computed(() => (this.detail()?.picks ?? []).every(p => p.settlementStatus === 'PENDING'));
   readonly slip = inject(ParlaySlip);
 
   /** Adds the pick to the draft parlay (replacing another pick of this match), or takes it out again. */

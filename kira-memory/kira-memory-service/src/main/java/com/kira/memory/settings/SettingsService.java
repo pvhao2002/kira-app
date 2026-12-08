@@ -68,7 +68,7 @@ public class SettingsService {
         if (Boolean.TRUE.equals(req.clearBanner())) {
             jdbc.sql("DELETE FROM app_setting WHERE name = 'banner_media_id'").update();
         } else if (req.bannerMediaId() != null) {
-            boolean exists = jdbc.sql("SELECT COUNT(*) FROM media WHERE id = ? AND kind = 'IMAGE'")
+            boolean exists = jdbc.sql("SELECT COUNT(*) FROM media WHERE id = ? AND kind = 'IMAGE' AND deleted_at IS NULL")
                 .param(req.bannerMediaId()).query(Integer.class).single() > 0;
             if (!exists) throw ApiException.badRequest("INVALID_BANNER", "Ảnh bìa phải là một ảnh đã tải lên");
             put("banner_media_id", req.bannerMediaId().toString());

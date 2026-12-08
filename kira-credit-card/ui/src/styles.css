@@ -1,0 +1,67 @@
+/* kira-credit-card theme: every colour, radius and size the components use lives here. */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f3ee;
+  --surface: #ffffff;
+  --ink: #1c1a16;
+  --muted: #6b665b;
+  --line: #e6e1d6;
+  --overdue: #b42318;
+  --overdue-soft: #fdecea;
+  --waiting: #9a5b00;
+  --waiting-soft: #fff1d6;
+  --paid: #2e7044;
+  --paid-soft: #e6f3e9;
+  --primary: #1c1a16;
+  --on-primary: #ffffff;
+  --chip-l: 40%;
+  --radius: 18px;
+  --radius-sm: 12px;
+  --tap: 44px;
+  --gap: 12px;
+  --shadow: 0 1px 2px rgb(28 26 22 / 0.06), 0 8px 24px -16px rgb(28 26 22 / 0.35);
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121110;
+    --surface: #1d1c1a;
+    --ink: #f2efe8;
+    --muted: #a39d91;
+    --line: #2f2d29;
+    --overdue: #ff8a7a;
+    --overdue-soft: #3a1714;
+    --waiting: #f3b552;
+    --waiting-soft: #33250c;
+    --paid: #7fcf98;
+    --paid-soft: #15291c;
+    --primary: #f2efe8;
+    --on-primary: #121110;
+    --chip-l: 55%;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent; }
+body { margin: 0; min-width: 320px; font-size: 16px; line-height: 1.45; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+main {
+  max-width: 560px; margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.primary {
+  min-height: var(--tap); padding: 0 20px; border: 0; border-radius: 999px;
+  background: var(--primary); color: var(--on-primary); font-weight: 600;
+}
+.primary:disabled { opacity: .4; cursor: not-allowed; }
+.ghost { min-height: var(--tap); padding: 0 16px; border: 0; border-radius: 999px; background: transparent; font-weight: 600; }
+.danger { color: var(--overdue); }

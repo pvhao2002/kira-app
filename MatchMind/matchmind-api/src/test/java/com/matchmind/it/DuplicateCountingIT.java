@@ -85,7 +85,11 @@ class DuplicateCountingIT extends IntegrationTestBase {
         assertThat(older.get("similar").get(0).get("predictionId").asText()).isEqualTo(second.get("predictionId").asText());
         assertThat(older.get("similar").get(0).get("exact").asBoolean()).isTrue();
         assertThat(older.get("similar").get(0).get("counted").asBoolean()).isTrue();
-        assertThat(adminGet("/api/v1/predictions/" + second.get("predictionId").asText()).get("counted").asBoolean()).isTrue();
+        JsonNode newer = adminGet("/api/v1/predictions/" + second.get("predictionId").asText());
+        assertThat(newer.get("counted").asBoolean()).isTrue();
+        // Stats.counted("q") must not be shadowed by its own subquery alias: the superseded sibling is not counted.
+        assertThat(newer.get("similar").get(0).get("predictionId").asText()).isEqualTo(first.get("predictionId").asText());
+        assertThat(newer.get("similar").get(0).get("counted").asBoolean()).isFalse();
     }
 
     @Test
@@ -141,6 +145,27 @@ class DuplicateCountingIT extends IntegrationTestBase {
         JsonNode perf = adminGet("/api/v1/reports/model-performance?providerId=" + providerId(c.in()));
         assertThat(perf).hasSize(1);
         assertThat(perf.get(0).get("predictions").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void laterPredictionOnSiblingMatchOfSameFixtureSupersedesUntilArchived() throws Exception {
+        Case c = newCase();
+        Case sibling = new Case(c.in(), c.matchId() + "-b", c.home(), c.away()); // same game, second external match id
+        JsonNode older = post(c, c.send("e1-" + c.matchId()));
+        JsonNode newer = post(sibling, sibling.send("e2-" + c.matchId()).replace("\"predictedAt\": \""
+            + KICK_OFF.plusSeconds(55 * 60), "\"predictedAt\": \"" + KICK_OFF.plusSeconds(56 * 60)));
+        UUID siblingMatch = UUID.fromString(newer.get("matchId").asText());
+        assertThat(siblingMatch.toString()).isNotEqualTo(older.get("matchId").asText());
+        assertThat(db.queryForObject("SELECT count(DISTINCT fixture_id) FROM matches WHERE id IN (?, ?)", Integer.class,
+            UUID.fromString(older.get("matchId").asText()), siblingMatch)).isEqualTo(1);
+
+        String perf = "/api/v1/reports/model-performance?providerId=" + providerId(c.in());
+        assertThat(adminGet(perf).get(0).get("predictions").asInt()).isEqualTo(1);
+        assertThat(adminGet("/api/v1/predictions/" + older.get("predictionId").asText()).get("counted").asBoolean()).isFalse();
+
+        // An archived sibling match never supersedes: the older prediction counts again.
+        db.update("UPDATE matches SET archived_at = now() WHERE id = ?", siblingMatch);
+        assertThat(adminGet("/api/v1/predictions/" + older.get("predictionId").asText()).get("counted").asBoolean()).isTrue();
     }
 
     @Test

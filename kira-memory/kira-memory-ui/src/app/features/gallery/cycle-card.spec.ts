@@ -41,6 +41,30 @@ describe('CycleCard', () => {
     expect(added).toEqual(['2026-11-28']);
   });
 
+  it('stays a quiet summary until "Ghi ngày" is pressed', () => {
+    const fixture = open(['2026-11-10']);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Còn');
+    expect(el.querySelector('button.primary')).toBeNull();
+    const toggle = el.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('button.primary')).not.toBeNull();
+  });
+
+  it('logs yesterday from a quick chip and names the day on the button', () => {
+    const added: string[] = [];
+    const fixture = open(['2026-11-10'], added);
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click();
+    fixture.detectChanges();
+    const chip = [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === 'Hôm qua')!;
+    chip.click();
+    expect(added).toEqual(['2026-11-26']);
+  });
+
   it('moves the count on when the tab comes back the next day', () => {
     const fixture = open(['2026-11-27']);
     expect(fixture.nativeElement.textContent).toContain('ngày 1');

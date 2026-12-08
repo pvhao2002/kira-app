@@ -9,7 +9,7 @@ import { AiModel } from '../core/models';
 import { PageTitle } from '../core/page-title';
 import { errorMessage, safeValue, viewState } from '../core/resource';
 import { ChartView, SERIES } from '../shared/chart';
-import { APP_LOCALE, ROI_DEF, bidiSafe, fmtDateTime, humanize, lineSplit, pct, pickText, units } from '../shared/format';
+import { APP_LOCALE, ROI_DEF, WIN_RATE_DEF, bidiSafe, fmtDateTime, humanize, lineSplit, pct, pickText, units } from '../shared/format';
 import { Select, SelectOption } from '../shared/select';
 import { ReasonAction, ReasonDialog, ResultTag, ScoreChip, SmallSample, StateView } from '../shared/ui';
 
@@ -59,7 +59,7 @@ const DAY_LABEL = new Intl.DateTimeFormat(APP_LOCALE, { day: 'numeric', month: '
             <div class="kpi"><span>Wins / losses</span><strong><span class="win">{{ m.wins }}</span> / <span class="loss">{{ m.losses }}</span></strong></div>
             <div class="kpi"><span>Pending</span><strong class="pending">{{ m.pendingPicks }}</strong></div>
           </div>
-          <p class="page-note mt-2" data-testid="definitions">Win rate: (win + half win) divided by settled picks; push and void are left out. {{ roiDef }}</p>
+          <p class="page-note mt-2" data-testid="definitions">{{ winRateDef }} {{ roiDef }}</p>
         </section>
         <section class="panel">
           <header><h2>Win rate over time</h2><span class="muted-text">Daily, settled picks only</span></header>
@@ -167,6 +167,7 @@ export class ModelDetailPage {
   };
   readonly units = units;
   readonly roiDef = ROI_DEF;
+  readonly winRateDef = WIN_RATE_DEF;
   readonly fmt = fmtDateTime;
   readonly pct = pct;
   readonly humanize = humanize;

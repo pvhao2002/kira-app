@@ -63,6 +63,7 @@ async function flushLoads(f: { whenStable(): Promise<unknown>; detectChanges(): 
   TestBed.tick();
   http.expectOne('/api/v1/predictions/p1').flush(d);
   http.expectOne(r => r.url === '/api/v1/settlements/needs-review' && r.params.get('predictionId') === 'p1').flush(items);
+  http.match(r => r.url === '/api/v1/models').forEach(r => r.flush([]));
   await f.whenStable();
   f.detectChanges();
 }
@@ -243,6 +244,19 @@ describe('PredictionDetailPage UI review fixes', () => {
     expect(f.nativeElement.querySelector('table[aria-label="Odds"]')!.classList.contains('compact-sm')).toBe(true);
   });
 
+  it('says a missing prediction does not exist, with no Retry (F21)', async () => {
+    const f = TestBed.createComponent(PredictionDetailPage);
+    f.componentRef.setInput('id', 'p1');
+    f.detectChanges();
+    TestBed.tick();
+    http.expectOne('/api/v1/predictions/p1').flush({ status: 404, code: 'NOT_FOUND', message: 'Prediction not found' }, { status: 404, statusText: 'Not Found' });
+    http.match(() => true).forEach(r => r.flush([]));
+    await f.whenStable();
+    f.detectChanges();
+    expect(text(q(f, 'not-found'))).toContain("This prediction doesn't exist.");
+    expect(q(f, 'state-retry')).toBeNull();
+  });
+
   it('retries a failed load and warns when the review check fails (PDET-5, PDET-12)', async () => {
     const f = TestBed.createComponent(PredictionDetailPage);
     f.componentRef.setInput('id', 'p1');
@@ -250,6 +264,7 @@ describe('PredictionDetailPage UI review fixes', () => {
     TestBed.tick();
     http.expectOne('/api/v1/predictions/p1').flush({ status: 503, code: 'DOWN', message: 'Database unavailable' }, { status: 503, statusText: 'Down' });
     http.expectOne(r => r.url === '/api/v1/settlements/needs-review').flush({ status: 500, code: 'X', message: 'nope' }, { status: 500, statusText: 'Err' });
+    http.match(r => r.url === '/api/v1/models').forEach(r => r.flush([]));
     await f.whenStable();
     f.detectChanges();
     expect(text(f.nativeElement)).toContain('Database unavailable');

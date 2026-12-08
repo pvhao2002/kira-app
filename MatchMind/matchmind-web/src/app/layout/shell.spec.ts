@@ -57,11 +57,11 @@ describe('routing', () => {
     expect(TestBed.inject(Router).url).toBe('/predictions');
   });
 
-  it('gives every menu icon its own colour', async () => {
+  it('groups the menu by job, deciding first (F27)', async () => {
     const h = await start('ADMIN', '/no-such-page');
-    const colours = [...root(h).querySelectorAll<HTMLElement>('.nav-link')].map(a => a.style.getPropertyValue('--nav-c'));
-    expect(colours.every(c => /^#[0-9a-f]{6}$/.test(c))).toBe(true);
-    expect(new Set(colours).size).toBe(colours.length);
+    const groups = [...root(h).querySelectorAll<HTMLElement>('.nav-group')].map(g => g.textContent?.trim());
+    expect(groups).toEqual(['Decide', 'Analyse', 'Operate']);
+    expect(navLabels(h)[0]).toBe('Dashboard');
   });
 
   it('admins see API Logs', async () => {

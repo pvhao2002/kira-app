@@ -49,6 +49,10 @@ Frontend / mobile:
   and verify commands: `kira-game/AGENTS.override.md`; design: `kira-game/docs/design.md`; build plan:
   `kira-game/docs/plan.md`; story drafts: `kira-game/docs/story/`.
 
+`kira-credit-card` is a personal mobile-first PWA to track whether each credit card statement is paid (tracked in this
+repo): one Cloudflare Worker (Hono + D1, behind Cloudflare Access) serving an Angular 22 PWA from `kira-credit-card/ui`.
+Rules and verify commands: `kira-credit-card/AGENTS.override.md`; API contract: `kira-credit-card/docs/api.md`.
+
 Other modules, each with its own `AGENTS.override.md` (scope and verify command): `farm-market` (also has its own
 `CLAUDE.md`), `kira-queue-v2`, `kira-tool`, `kira-news-247`, `kira-crawl-extension`, `kira_extension`, `know-stack`,
 `MatchMind`.

@@ -33,6 +33,28 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .btn.primary:hover { background: #9f1239; border-color: #9f1239; }
 .btn.ghost { background: transparent; border-color: transparent; }
 .btn.danger { color: var(--danger); }
+.btn.icon { width: 40px; padding: 0; }
+.btn.icon svg { width: 20px; height: 20px; }
+
+/* Small action menus: a native popover (closes on Escape and outside clicks), under the button that opens it.
+   Without CSS anchor positioning it becomes a sheet at the bottom of the screen. */
+.menu[popover] {
+  margin: 6px 0 0; padding: 6px; min-width: 210px; border: 1px solid var(--blush); border-radius: 16px;
+  background: var(--paper); color: var(--wine); box-shadow: var(--shadow);
+  position-area: bottom span-left; position-try-fallbacks: flip-block, flip-inline;
+}
+.menu[popover] > :is(a, button) {
+  display: flex; align-items: center; width: 100%; min-height: 42px; padding: 0 14px; border: 0; border-radius: 10px;
+  background: transparent; color: inherit; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer;
+}
+.menu[popover] > :is(a, button):is(:hover, :focus-visible) { background: var(--petal); }
+.menu[popover] > .danger { color: var(--danger); }
+.menu[popover] > hr { margin: 6px 8px; border: 0; border-top: 1px solid var(--blush); }
+@supports not (position-area: bottom) {
+  .menu[popover] { position: fixed; inset: auto 12px 12px; margin: 0; }
+}
+
+::selection { background: var(--blush); color: var(--wine); }
 
 .field { display: grid; gap: 6px; font-size: 14px; font-weight: 500; }
 .input {

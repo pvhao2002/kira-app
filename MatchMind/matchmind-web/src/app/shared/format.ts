@@ -43,8 +43,39 @@ export function num(v: number | null | undefined, digits = 2): string {
   return v === null || v === undefined ? '—' : Number(v).toFixed(digits);
 }
 
+/** "+5.2%" / "−3.0%" with a real minus sign, for figures where the sign is the point (edge); null stays a dash. */
+export function signedPct(v: number | null | undefined, digits = 1): string {
+  if (v === null || v === undefined) return '—';
+  const n = Number(v) * 100;
+  return `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}%`;
+}
+
+/** Derived, not stored: what the pick returns per unit at the agent's stated probability against the offered price,
+ *  bookmaker margin included (prob × price − 1). Advisory only: it is the agent's own number, not a settled result. */
+export const EDGE_DEF = 'Edge = stated probability × price − 1: the return per unit staked if the agent\'s probability is right, against the offered price (bookmaker margin included). Derived from the agent\'s numbers, not a settled result.';
+export function edge(probability: number | null | undefined, price: number | null | undefined): number | null {
+  return probability === null || probability === undefined || price === null || price === undefined ? null : Number(probability) * Number(price) - 1;
+}
+
+/** True when an edge is too good to take at face value: the agent's probability, not the market, is the likely error. */
+export function implausibleEdge(e: number | null): boolean {
+  // TODO(human): decide when a derived edge should be flagged as implausible.
+  return false;
+}
+
+/** Kick-off relative to `now`: "in 45m", "in 3h 10m", "in 2d 4h", "started 25m ago". */
+export function kickoffIn(iso: string | null | undefined, now: number): string {
+  if (!iso) return '—';
+  const mins = Math.round((new Date(iso).getTime() - now) / 60_000);
+  const span = (m: number) => m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
+  return mins >= 0 ? `in ${span(mins)}` : `started ${span(-mins)} ago`;
+}
+
 /** UX-018: a win rate (n = wins + losses) or ROI (n = staked) over fewer picks than this gets a "small sample" badge. */
 export const SMALL_SAMPLE = 30;
+
+/** One win-rate definition for every page (F13); matches the API's counters. */
+export const WIN_RATE_DEF = 'Win rate = (W + ½W) / (W + ½W + L + ½L): a half win counts as a win, a half loss as a loss. Push, void and pending picks are left out.';
 
 /** Matches API_DOCUMENTATION.md, "ROI / units"; shown on the Units and ROI headers and tiles. */
 export const ROI_DEF = 'Stake 1 per pick at its stored odds: win = odds − 1, half win = (odds − 1) / 2, push = 0, half loss = −0.5, loss = −1; void and pending are left out. ROI = units / staked (push counts as staked).';

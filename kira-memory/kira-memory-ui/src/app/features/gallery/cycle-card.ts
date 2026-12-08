@@ -2,40 +2,54 @@ import {Component, computed, HostListener, inject, signal} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {Observable} from 'rxjs';
 import {Api, Cycle, errorMessage} from '../../core/api';
+import {AuthStore} from '../../core/auth';
+import {Confirm} from '../../shared/confirm';
 import {cycleState} from '../../core/cycle';
-import {isoDay, parseDay, todayInVietnam, viDay} from '../../core/since';
+import {addDays, isoDay, parseDay, todayInVietnam, viDay} from '../../core/since';
 
 /** "Ngày dâu của Em": counts down to her next period from the start days either of us logs. */
 @Component({
   selector: 'app-cycle-card',
   imports: [FormsModule],
   template: `
-    <h2><span aria-hidden="true">🍓</span> Ngày dâu của Em</h2>
+    <div class="top">
+      <h2><span aria-hidden="true">🍓</span> Ngày dâu của {{ auth.isAdmin() ? 'Em' : 'mình' }}</h2>
+      @if (starts() && state().kind !== 'none') {
+        <button class="btn ghost toggle" type="button" aria-controls="cycle-log" [attr.aria-expanded]="expanded()"
+                (click)="open.update(v => !v)">{{ expanded() ? 'Thu gọn' : 'Ghi ngày' }}</button>
+      }
+    </div>
     @if (starts(); as list) {
       <p class="head script">{{ text().head }}</p>
-      <p class="muted">{{ text().detail }}</p>
+      <p class="muted detail">{{ text().detail }}</p>
       @if (soon()) { <p class="note">Sắp tới rồi, nhớ giữ ấm nha ❤</p> }
-      <div class="actions">
-        @if (state().kind !== 'during') {
-          <button class="btn primary" type="button" [disabled]="busy()" (click)="logToday()">Hôm nay đến rồi</button>
-        }
-        <form (ngSubmit)="log(other)">
-          <label class="sr-only" for="cycle-day">Ngày bắt đầu kỳ</label>
-          <input id="cycle-day" class="input" type="date" name="day" min="2018-06-14" [max]="today()" [(ngModel)]="other">
-          <button class="btn" type="submit" [disabled]="busy() || !other">Ghi ngày khác</button>
-        </form>
-      </div>
-      @if (list.length) {
-        <details>
-          <summary>Các lần đã ghi</summary>
-          <ul>
-            @for (d of list; track d) {
-              <li>{{ day(d) }}
-                <button class="btn ghost" type="button" [disabled]="busy()" (click)="remove(d)" [attr.aria-label]="'Xoá ngày ' + day(d)">✕</button>
-              </li>
+      @if (expanded()) {
+        <div id="cycle-log" class="log">
+          <div class="actions">
+            @if (state().kind !== 'during') {
+              <button class="btn primary" type="button" [disabled]="busy()" (click)="logToday()">Hôm nay đến rồi</button>
             }
-          </ul>
-        </details>
+            <button class="btn" type="button" [disabled]="busy()" (click)="logDaysAgo(1)">Hôm qua</button>
+            <button class="btn" type="button" [disabled]="busy()" (click)="logDaysAgo(2)">2 ngày trước</button>
+          </div>
+          <form (ngSubmit)="log(other)">
+            <label class="sr-only" for="cycle-day">Ngày bắt đầu kỳ</label>
+            <input id="cycle-day" class="input" type="date" name="day" min="2018-06-14" [max]="today()" [(ngModel)]="other">
+            <button class="btn" type="submit" [disabled]="busy() || !other">{{ other ? 'Ghi ngày ' + day(other) : 'Ghi ngày khác' }}</button>
+          </form>
+          @if (list.length) {
+            <details>
+              <summary>Các lần đã ghi</summary>
+              <ul>
+                @for (d of list; track d) {
+                  <li>{{ day(d) }}
+                    <button class="btn ghost" type="button" [disabled]="busy()" (click)="remove(d)" [attr.aria-label]="'Xoá ngày ' + day(d)">✕</button>
+                  </li>
+                }
+              </ul>
+            </details>
+          }
+        </div>
       }
     } @else if (!error()) {
       <p class="muted">Đang mở lịch…</p>
@@ -43,14 +57,18 @@ import {isoDay, parseDay, todayInVietnam, viDay} from '../../core/since';
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   `,
   styles: `
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--mauve); }
     p { margin: 0; }
-    .head { font-size: 34px; line-height: 1.15; color: var(--rose-deep); }
+    .toggle { min-height: 32px; padding: 0 12px; font-size: 14px; color: var(--rose-deep); }
+    .head { font-size: 28px; line-height: 1.15; color: var(--wine); }
+    .detail { font-size: 14px; }
     .note { color: var(--rose-deep); font-weight: 600; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    form { display: flex; gap: 8px; }
+    .log { display: grid; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px dashed var(--blush); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    form { display: flex; flex-wrap: wrap; gap: 8px; }
     .input { width: auto; padding: 6px 10px; }
-    details { margin-top: 6px; font-size: 14px; }
+    details { font-size: 14px; }
     summary { cursor: pointer; color: var(--mauve); }
     ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
     li { display: flex; align-items: center; }
@@ -59,6 +77,8 @@ import {isoDay, parseDay, todayInVietnam, viDay} from '../../core/since';
 })
 export class CycleCard {
   private api = inject(Api);
+  private confirm = inject(Confirm);
+  protected auth = inject(AuthStore);
   protected today = signal(isoDay(todayInVietnam()));
   protected starts = signal<string[] | null>(null);
   protected state = computed(() => cycleState(this.starts() ?? [], parseDay(this.today())));
@@ -79,6 +99,9 @@ export class CycleCard {
         return {head: `Trễ ${s.lateBy} ngày`, detail: `Dự kiến ${viDay(s.next)} · chu kỳ ~${s.length} ngày`};
     }
   });
+  /** The logging controls; open from the start while nothing is logged yet. */
+  protected open = signal(false);
+  protected expanded = computed(() => this.open() || this.state().kind === 'none');
   protected other = '';
   protected busy = signal(false);
   protected error = signal('');
@@ -98,12 +121,22 @@ export class CycleCard {
     this.log(this.today());
   }
 
-  protected log(day: string) {
-    this.save(this.api.addCycleStart(day), () => (this.other = ''));
+  protected logDaysAgo(n: number) {
+    this.refreshDay();
+    this.log(isoDay(addDays(parseDay(this.today()), -n)));
   }
 
-  protected remove(day: string) {
-    if (confirm(`Xoá ngày ${this.day(day)} khỏi lịch?`)) this.save(this.api.deleteCycleStart(day));
+  protected log(day: string) {
+    this.save(this.api.addCycleStart(day), () => {
+      this.other = '';
+      this.open.set(false);
+    });
+  }
+
+  protected async remove(day: string) {
+    if (await this.confirm.ask({title: `Xoá ngày ${this.day(day)} khỏi lịch?`, action: 'Xoá ngày'})) {
+      this.save(this.api.deleteCycleStart(day));
+    }
   }
 
   protected day = (iso: string) => viDay(parseDay(iso), true);
