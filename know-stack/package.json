@@ -13,7 +13,7 @@
     "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.16",
     "marked": "^18.1.2",
@@ -23,7 +23,7 @@
     "react-router": "^8.5.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.66.0",
+    "@cloudflare/vite-plugin": "^1.72.1",
     "@cloudflare/workers-types": "^5.20261031.1",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.3.0",
@@ -32,8 +32,8 @@
     "drizzle-kit": "^0.31.11",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8",
+    "vite": "^8.4.2",
     "vitest": "^5.0.5",
-    "wrangler": "^4.156.0"
+    "wrangler": "^4.171.0"
   }
 }

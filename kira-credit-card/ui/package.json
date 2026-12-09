@@ -21,10 +21,10 @@
     "tslib": "^2.3.0"
   },
   "devDependencies": {
-    "@angular/build": "22.2.1",
-    "@angular/cli": "22.2.1",
+    "@angular/build": "22.3.0",
+    "@angular/cli": "22.3.0",
     "@angular/compiler-cli": "22.2.1",
-    "happy-dom": "^20.0.0",
+    "happy-dom": "^21.0.4",
     "typescript": "~6.0.2",
     "vitest": "^5.0.0"
   }
