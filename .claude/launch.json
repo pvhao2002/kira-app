@@ -27,6 +27,24 @@
         "cd kira-credit-card/worker && npx wrangler dev --port 8787"
       ],
       "port": 8787
+    },
+    {
+      "name": "kira-share",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd kira-share && npm run dev"
+      ],
+      "port": 4210
+    },
+    {
+      "name": "kira-travel",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd kira-travel/worker && npx wrangler dev --port 8788"
+      ],
+      "port": 8788
     }
   ]
 }

@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "kira-travel/worker/public/index.html"
+        ],
+        "createdAt": "2026-12-11T04:53:39.390Z",
+        "reason": "Deliberate: reuses kira-credit-card theme tokens so the Kira PWAs share one look"
+      }
+    ]
+  }
+}

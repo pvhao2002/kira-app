@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kira-travel",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // No login by design: anyone with the URL can read and edit. Trip ids are random so trips are not guessable.
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [{ "pattern": "travel.kira.id.vn", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kira-travel",
+      "database_id": "4e580bcd-3382-4188-9004-c4440deec72e",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // One Durable Object per trip holds that trip's WebSockets and fans every change out to them.
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "TripRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TripRoom"] }],
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true }
+}

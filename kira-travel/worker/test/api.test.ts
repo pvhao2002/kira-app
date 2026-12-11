@@ -1,0 +1,128 @@
+import { SELF } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+
+function api(path: string, init: RequestInit & { json?: unknown } = {}) {
+  const { json, ...rest } = init;
+  return SELF.fetch(`https://travel.test${path}`, {
+    ...rest,
+    headers: json === undefined ? rest.headers : { 'content-type': 'application/json' },
+    body: json === undefined ? rest.body : JSON.stringify(json),
+  });
+}
+
+async function newTrip(name = 'Đà Lạt') {
+  const res = await api('/api/trips', { method: 'POST', json: { name, startDate: '2027-01-02', endDate: '2027-01-05' } });
+  expect(res.status).toBe(201);
+  return res.json<{ id: string }>();
+}
+
+describe('trips', () => {
+  it('creates, lists and loads a trip with an unguessable id', async () => {
+    const { id } = await newTrip();
+    expect(id).toMatch(/^[a-z2-9]{16}$/);
+    const list = await (await api('/api/trips')).json<{ id: string }[]>();
+    expect(list.map((t) => t.id)).toContain(id);
+    const full = await (await api(`/api/trips/${id}`)).json<{ trip: { name: string }; items: unknown[]; messages: unknown[] }>();
+    expect(full).toMatchObject({ trip: { name: 'Đà Lạt' }, items: [], messages: [] });
+  });
+
+  it('rejects a blank name and a return before departure', async () => {
+    expect((await api('/api/trips', { method: 'POST', json: { name: '  ' } })).status).toBe(400);
+    const res = await api('/api/trips', { method: 'POST', json: { name: 'x', startDate: '2027-01-05', endDate: '2027-01-01' } });
+    expect(res.status).toBe(400);
+    expect((await res.json<{ message: string }>()).message).toContain('Ngày về');
+  });
+
+  it('answers 404 for an unknown trip', async () => {
+    expect((await api('/api/trips/nope')).status).toBe(404);
+  });
+});
+
+describe('plan items', () => {
+  it('adds, updates, orders by day/time and deletes', async () => {
+    const { id } = await newTrip();
+    const base = { kind: 'food', title: 'Bánh căn', day: '2027-01-03', time: '19:00', cost: 120000 };
+    const a = await (await api(`/api/trips/${id}/items`, { method: 'POST', json: base })).json<{ id: number }>();
+    await api(`/api/trips/${id}/items`, { method: 'POST', json: { kind: 'transport', title: 'Xe giường nằm', day: '2027-01-02', time: '22:00' } });
+
+    const upd = await api(`/api/trips/${id}/items/${a.id}`, { method: 'PUT', json: { ...base, done: true } });
+    expect(await upd.json()).toMatchObject({ id: a.id, done: 1, cost: 120000 });
+
+    const { items } = await (await api(`/api/trips/${id}`)).json<{ items: { title: string }[] }>();
+    expect(items.map((i) => i.title)).toEqual(['Xe giường nằm', 'Bánh căn']);
+
+    expect((await api(`/api/trips/${id}/items/${a.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await api(`/api/trips/${id}/items/${a.id}`, { method: 'DELETE' })).status).toBe(404);
+  });
+
+  it('rejects bad kinds, fractional money and javascript: links', async () => {
+    const { id } = await newTrip();
+    const bad = [
+      { kind: 'spa', title: 'x' },
+      { kind: 'food', title: 'x', cost: 10.5 },
+      { kind: 'food', title: 'x', link: 'javascript:alert(1)' },
+      { kind: 'food', title: 'x', time: '25:00' },
+    ];
+    for (const json of bad) expect((await api(`/api/trips/${id}/items`, { method: 'POST', json })).status).toBe(400);
+  });
+
+  it('cannot touch an item through another trip', async () => {
+    const t1 = await newTrip();
+    const t2 = await newTrip();
+    const item = await (await api(`/api/trips/${t1.id}/items`, { method: 'POST', json: { kind: 'play', title: 'Hồ Tuyền Lâm' } })).json<{ id: number }>();
+    expect((await api(`/api/trips/${t2.id}/items/${item.id}`, { method: 'DELETE' })).status).toBe(404);
+  });
+});
+
+describe('board', () => {
+  it('posts a photo message, serves the photo, and deletes both', async () => {
+    const { id } = await newTrip();
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const up = await api(`/api/trips/${id}/images`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: png });
+    expect(up.status).toBe(201);
+    const { id: imageId } = await up.json<{ id: string }>();
+
+    const msg = await (await api(`/api/trips/${id}/messages`, {
+      method: 'POST', json: { author: 'Kira', text: 'Quán này ngon', link: 'https://maps.app.goo.gl/abc', imageId },
+    })).json<{ id: number; imageId: string }>();
+    expect(msg.imageId).toBe(imageId);
+
+    const img = await api(`/api/images/${imageId}`);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(png);
+
+    expect((await api(`/api/trips/${id}/messages/${msg.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await api(`/api/images/${imageId}`)).status).toBe(404);
+  });
+
+  it('rejects empty messages, non-images and another trip\'s photo', async () => {
+    const t1 = await newTrip();
+    const t2 = await newTrip();
+    expect((await api(`/api/trips/${t1.id}/messages`, { method: 'POST', json: { author: 'Kira' } })).status).toBe(400);
+    expect((await api(`/api/trips/${t1.id}/images`, { method: 'POST', headers: { 'content-type': 'text/html' }, body: '<b>' })).status).toBe(400);
+    const { id: imageId } = await (await api(`/api/trips/${t2.id}/images`, {
+      method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: new Uint8Array([1]),
+    })).json<{ id: string }>();
+    expect((await api(`/api/trips/${t1.id}/messages`, { method: 'POST', json: { author: 'Kira', imageId } })).status).toBe(400);
+  });
+});
+
+describe('realtime', () => {
+  it('pushes a new message to an open WebSocket on the same trip', async () => {
+    const { id } = await newTrip();
+    const res = await api(`/api/trips/${id}/ws`, { headers: { Upgrade: 'websocket' } });
+    expect(res.status).toBe(101);
+    const ws = res.webSocket!;
+    ws.accept();
+    const received = new Promise<{ type: string; data: { text: string } }>((resolve) => {
+      ws.addEventListener('message', (e) => resolve(JSON.parse(e.data as string)));
+    });
+    await api(`/api/trips/${id}/messages`, { method: 'POST', json: { author: 'Kira', text: 'Đi thôi' } });
+    expect(await received).toMatchObject({ type: 'message', data: { text: 'Đi thôi' } });
+    ws.close();
+  });
+
+  it('refuses a socket for an unknown trip', async () => {
+    expect((await api('/api/trips/nope/ws', { headers: { Upgrade: 'websocket' } })).status).toBe(404);
+  });
+});

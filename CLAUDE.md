@@ -53,6 +53,15 @@ Frontend / mobile:
 repo): one Cloudflare Worker (Hono + D1, behind Cloudflare Access) serving an Angular 22 PWA from `kira-credit-card/ui`.
 Rules and verify commands: `kira-credit-card/AGENTS.override.md`; API contract: `kira-credit-card/docs/api.md`.
 
+`kira-travel` is a no-login, realtime group trip planner in Vietnamese (tracked in this repo): one Cloudflare Worker
+(Hono + D1 + a Durable Object per trip for WebSockets) serving plain static UI from `kira-travel/worker/public` — a plan
+page (transport, stay, food, play, tickets by day, with VND costs) and a group-chat board of links/notes/photos.
+Rules and verify commands: `kira-travel/AGENTS.override.md`; API contract: `kira-travel/docs/api.md`.
+
+`kira-share` is a static Vietnamese knowledge-sharing site (tracked in this repo): cooking recipes, English idioms and
+quick phrases, tips & tricks, and Java problems with runnable solutions. Vite + TypeScript + plain DOM, typed content in
+`kira-share/src/content`, no backend. Rules and verify commands: `kira-share/AGENTS.override.md`.
+
 Other modules, each with its own `AGENTS.override.md` (scope and verify command): `farm-market` (also has its own
 `CLAUDE.md`), `kira-queue-v2`, `kira-tool`, `kira-news-247`, `kira-crawl-extension`, `kira_extension`, `know-stack`,
 `MatchMind`.
