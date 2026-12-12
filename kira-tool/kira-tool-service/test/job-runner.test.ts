@@ -10,6 +10,8 @@ import {JobRunner, sanitize, type Deadline, type Extracted, type Extractor} from
 import {FileStore} from '../src/file-store.ts';
 import {ToolError} from '../src/errors.ts';
 
+const IP = '10.0.0.1';
+
 const D1 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS1/view';
 const D2 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS2/view';
 const D3 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS3/view';
@@ -44,7 +46,7 @@ function setup(t: {after: (fn: () => void) => void}) {
   return s;
 }
 
-const newJob = (svc: JobService, url: string) => svc.submit('alice', url).job.id;
+const newJob = (svc: JobService, url: string) => svc.submit('alice', url, IP).job.id;
 
 test('navigation URL follows redirects, survives failure and resets on retry', async (t) => {
   const s = setup(t);

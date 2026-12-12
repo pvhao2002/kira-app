@@ -4,6 +4,8 @@ import {request} from 'node:http';
 import {as, owner, startApp} from './helpers.ts';
 import {transition} from '../src/jobs.ts';
 
+const IP = '10.0.0.1';
+
 const D1 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS1/view';
 const D2 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS2/view';
 const D3 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS3/view';
@@ -14,7 +16,7 @@ const json = {'content-type': 'application/json'};
 
 test('current URL is owner-only and terminal jobs keep the last URL', async (t) => {
   const {base, jobs} = await startApp(t);
-  const id = jobs.submit(owner('owner'), D1).job.id;
+  const id = jobs.submit(owner('owner'), D1, IP).job.id;
   jobs.markRunning(id);
   jobs.navigation(id, D1);
   for (const unsafe of ['javascript:alert(1)', 'data:text/html,test', 'https://secret:password@scribd.com/', 'bad url']) {
@@ -59,7 +61,7 @@ test('invalid url is 400 problem detail without stack trace', async (t) => {
 
 test("other owner's job is 404", async (t) => {
   const {base, jobs} = await startApp(t);
-  const id = jobs.submit(owner('owner'), D1).job.id;
+  const id = jobs.submit(owner('owner'), D1, IP).job.id;
   const get = await fetch(`${base}/api/v1/jobs/${id}`, {headers: as('intruder')});
   assert.equal(get.status, 404);
   assert.equal((await get.json()).code, 'JOB_NOT_FOUND');
@@ -71,7 +73,7 @@ test("other owner's job is 404", async (t) => {
 
 test('only the owner can preview a failed job screenshot, which is removed with the job', async (t) => {
   const {base, jobs, files} = await startApp(t);
-  const id = jobs.submit(owner('owner'), D1).job.id;
+  const id = jobs.submit(owner('owner'), D1, IP).job.id;
   const url = `${base}/api/v1/jobs/${id}/screenshot`;
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
   jobs.markRunning(id);
@@ -117,6 +119,17 @@ test('fourth active job is 429', async (t) => {
   const res = await submit(base, 'capped', D4);
   assert.equal(res.status, 429);
   assert.equal((await res.json()).code, 'TOO_MANY_ACTIVE_JOBS');
+});
+
+test('active job cap is per client address, not per cookie', async (t) => {
+  const {base} = await startApp(t);
+  for (const user of ['ip-a', 'ip-b']) {
+    for (const url of [D1, D2, D3]) assert.equal((await submit(base, user, url, '10.8.8.8')).status, 202);
+  }
+  const res = await submit(base, 'ip-c', D4, '10.8.8.8');
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).code, 'TOO_MANY_ACTIVE_JOBS');
+  assert.equal((await submit(base, 'ip-c', D4, '10.8.8.9')).status, 202);
 });
 
 test('oversized body is 413', async (t) => {
@@ -184,7 +197,7 @@ test('malformed id and bad json are invalid request without stack trace', async 
 
 test('download of queued job is 404', async (t) => {
   const {base, jobs} = await startApp(t);
-  const id = jobs.submit(owner('q'), D1).job.id;
+  const id = jobs.submit(owner('q'), D1, IP).job.id;
   const res = await fetch(`${base}/api/v1/jobs/${id}/file`, {headers: as('q')});
   assert.equal(res.status, 404);
   assert.equal((await res.json()).code, 'JOB_NOT_FOUND');
@@ -192,7 +205,7 @@ test('download of queued job is 404', async (t) => {
 
 test('download of expired job is 410', async (t) => {
   const {base, jobs, files, repo} = await startApp(t);
-  const id = jobs.submit(owner('exp'), D1).job.id;
+  const id = jobs.submit(owner('exp'), D1, IP).job.id;
   jobs.markRunning(id);
   jobs.succeed(id, 'report', await files.write(id, PDF));
   assert.equal(repo.cas(transition(jobs.get(owner('exp'), id), 'EXPIRED', new Date()), 'SUCCEEDED'), true);
@@ -203,7 +216,7 @@ test('download of expired job is 410', async (t) => {
 
 test('download headers are safe for quotes, control chars and unicode', async (t) => {
   const {base, jobs, files} = await startApp(t);
-  const id = jobs.submit(owner('dl'), D1).job.id;
+  const id = jobs.submit(owner('dl'), D1, IP).job.id;
   jobs.markRunning(id);
   jobs.succeed(id, 're"port\r\nX-Evil: 1 é日本', await files.write(id, PDF));
   const res = await fetch(`${base}/api/v1/jobs/${id}/file`, {headers: as('dl')});
@@ -222,7 +235,7 @@ test('download headers are safe for quotes, control chars and unicode', async (t
 
 test('download of succeeded job with missing file is 410', async (t) => {
   const {base, jobs, files} = await startApp(t);
-  const id = jobs.submit(owner('gone'), D1).job.id;
+  const id = jobs.submit(owner('gone'), D1, IP).job.id;
   jobs.markRunning(id);
   jobs.succeed(id, 'report', await files.write(id, PDF));
   files.delete(id);
@@ -233,7 +246,7 @@ test('download of succeeded job with missing file is 410', async (t) => {
 
 test('cancel then delete', async (t) => {
   const {base, jobs} = await startApp(t);
-  const id = jobs.submit(owner('cd'), D1).job.id;
+  const id = jobs.submit(owner('cd'), D1, IP).job.id;
   const del = () => fetch(`${base}/api/v1/jobs/${id}`, {method: 'DELETE', headers: as('cd', {csrf: true})});
   assert.equal((await del()).status, 204);
   assert.equal((await (await fetch(`${base}/api/v1/jobs/${id}`, {headers: as('cd')})).json()).status, 'CANCELLED');
@@ -243,7 +256,7 @@ test('cancel then delete', async (t) => {
 
 test('retry on queued job is 409', async (t) => {
   const {base, jobs} = await startApp(t);
-  const id = jobs.submit(owner('rt'), D1).job.id;
+  const id = jobs.submit(owner('rt'), D1, IP).job.id;
   const res = await fetch(`${base}/api/v1/jobs/${id}/retry`, {method: 'POST', headers: {...as('rt', {csrf: true}), ...json}, body: '{}'});
   assert.equal(res.status, 409);
   assert.equal((await res.json()).code, 'JOB_NOT_RETRYABLE');
@@ -251,7 +264,7 @@ test('retry on queued job is 409', async (t) => {
 
 test('retry of failed job is 202 and uppercase id resolves', async (t) => {
   const {base, jobs} = await startApp(t);
-  const id = jobs.submit(owner('rt2'), D1).job.id;
+  const id = jobs.submit(owner('rt2'), D1, IP).job.id;
   jobs.markRunning(id);
   jobs.fail(id, 'PROVIDER_BLOCKED');
   const view = await (await fetch(`${base}/api/v1/jobs/${id.toUpperCase()}`, {headers: as('rt2')})).json();

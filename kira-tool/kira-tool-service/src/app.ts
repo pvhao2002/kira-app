@@ -37,8 +37,7 @@ export function createApp({jobs, files, cookieSecure, forwardHeaders}: Deps) {
   app.set('trust proxy', forwardHeaders === 'native' ? 'loopback, linklocal, uniquelocal' : false);
 
   // 10 submits/min per client address, not per owner cookie: anyone can drop cookies on a public tool.
-  // ponytail: the per-owner active-job cap is cookie-based too; the bounded queue (QUEUE_FULL) is the global
-  // backstop. Store the client address on the job and cap active jobs per address if one client hogs the queue.
+  // Active jobs are capped per owner and per address (JobService); the bounded queue (QUEUE_FULL) is the backstop.
   const submitLimiter = new RateLimiter(10, 60_000);
 
   const api = express.Router();
@@ -58,7 +57,7 @@ export function createApp({jobs, files, cookieSecure, forwardHeaders}: Deps) {
       const url = submitUrl(req);
       // Behind nginx the real client address comes from 'trust proxy' (trusted proxies only).
       if (!submitLimiter.tryAcquire(req.ip ?? '')) throw new ToolError('RATE_LIMITED');
-      const r = jobs.submit(owner(res), url);
+      const r = jobs.submit(owner(res), url, req.ip ?? '');
       res.status(r.created ? 202 : 200).json(jobView(r.job));
     })
     .all(methodNotAllowed('GET, POST'));

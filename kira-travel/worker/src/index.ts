@@ -4,7 +4,7 @@ import { BadRequest, parseItem, parseMessage, parseTrip } from './validate';
 
 export { TripRoom } from './room';
 
-const MAX_IMAGE_BYTES = 1_500_000; // D1 caps a row at 2 MB; the UI shrinks photos well below this
+const MAX_IMAGE_BYTES = 1_500_000; // the UI shrinks photos well below this
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 const ITEM_COLS = `id, kind, day, time, title, note, link, cost, done = 1 AS done, created_at AS createdAt`;
@@ -83,8 +83,10 @@ app.put('/api/trips/:id', async (c) => {
 app.delete('/api/trips/:id', async (c) => {
   const tripId = c.req.param('id');
   await requireTrip(c.env, tripId);
-  // D1 enforces foreign keys, so the cascade removes items, messages and photos.
+  const { results: photos } = await c.env.DB.prepare('SELECT id FROM images WHERE trip_id = ?').bind(tripId).all<{ id: string }>();
+  // D1 enforces foreign keys, so the cascade removes items, messages and photo rows; R2 needs its own delete.
   await c.env.DB.prepare('DELETE FROM trips WHERE id = ?').bind(tripId).run();
+  for (let i = 0; i < photos.length; i += 1000) await c.env.PHOTOS.delete(photos.slice(i, i + 1000).map((p) => p.id)); // R2 takes ≤1000 keys per call
   publish(c, tripId, { type: 'trip-deleted', data: { id: tripId } });
   return c.body(null, 204);
 });
@@ -130,16 +132,30 @@ app.post('/api/trips/:id/images', async (c) => {
   const data = await c.req.arrayBuffer();
   if (data.byteLength === 0 || data.byteLength > MAX_IMAGE_BYTES) throw new BadRequest('Ảnh tối đa 1,5 MB');
   const id = randomId();
-  await c.env.DB.prepare('INSERT INTO images (id, trip_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(id, tripId, mime, data, now()).run();
+  await c.env.PHOTOS.put(id, data, { httpMetadata: { contentType: mime } });
+  // An empty data blob means the bytes are in R2 (data is NOT NULL from the D1-only days).
+  await c.env.DB.prepare("INSERT INTO images (id, trip_id, mime, data, created_at) VALUES (?, ?, ?, x'', ?)")
+    .bind(id, tripId, mime, now()).run();
   return c.json({ id }, 201);
 });
 
 app.get('/api/images/:imageId', async (c) => {
-  const img = await c.env.DB.prepare('SELECT mime, data FROM images WHERE id = ?')
-    .bind(c.req.param('imageId')).first<{ mime: string; data: number[] | ArrayBuffer }>();
+  const id = c.req.param('imageId');
+  const img = await c.env.DB.prepare('SELECT mime, data FROM images WHERE id = ?').bind(id).first<{ mime: string; data: ArrayBuffer | number[] }>();
   if (!img) throw new NotFound();
-  return c.body(new Uint8Array(img.data as ArrayBuffer), 200, {
+  let bytes: ArrayBuffer | ReadableStream;
+  const legacy = new Uint8Array(img.data as ArrayBuffer);
+  if (legacy.byteLength) {
+    // Photo from before R2: move it over on first view, then drop the D1 copy.
+    await c.env.PHOTOS.put(id, legacy, { httpMetadata: { contentType: img.mime } });
+    await c.env.DB.prepare("UPDATE images SET data = x'' WHERE id = ?").bind(id).run();
+    bytes = legacy.buffer as ArrayBuffer;
+  } else {
+    const obj = await c.env.PHOTOS.get(id);
+    if (!obj) throw new NotFound();
+    bytes = obj.body;
+  }
+  return c.body(bytes, 200, {
     'Content-Type': img.mime,
     // Ids are random and photos are never edited in place.
     'Cache-Control': 'public, max-age=31536000, immutable',
@@ -172,7 +188,9 @@ app.delete('/api/trips/:id/messages/:messageId', async (c) => {
     .bind(id, tripId).first<{ imageIds: string | null }>();
   if (!msg) throw new NotFound();
   if (msg.imageIds) {
-    await c.env.DB.prepare('DELETE FROM images WHERE trip_id = ? AND id IN (SELECT value FROM json_each(?))').bind(tripId, msg.imageIds).run();
+    const { results } = await c.env.DB.prepare('DELETE FROM images WHERE trip_id = ? AND id IN (SELECT value FROM json_each(?)) RETURNING id')
+      .bind(tripId, msg.imageIds).all<{ id: string }>();
+    if (results.length) await c.env.PHOTOS.delete(results.map((r) => r.id));
   }
   publish(c, tripId, { type: 'message-deleted', data: { id } });
   return c.body(null, 204);

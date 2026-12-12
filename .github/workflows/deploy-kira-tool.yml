@@ -1,0 +1,130 @@
+name: CI/CD kira-tool
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "kira-tool/kira-tool-service/**"
+      - "kira-tool/kira-tool-ui/**"
+      - "kira-tool/deploy/**"
+      - ".github/workflows/deploy-kira-tool.yml"
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "kira-tool/kira-tool-service/**"
+      - "kira-tool/kira-tool-ui/**"
+      - "kira-tool/deploy/**"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-kira-tool-${{ github.ref }}
+  # Never cancel a deploy halfway through swapping files on the VPS.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            kira-tool/kira-tool-service/package-lock.json
+            kira-tool/kira-tool-ui/package-lock.json
+
+      - name: Test service
+        working-directory: kira-tool/kira-tool-service
+        run: |
+          npm ci
+          npm test
+          npm run typecheck
+
+      - name: Test and build UI
+        working-directory: kira-tool/kira-tool-ui
+        run: |
+          npm ci
+          npx ng test --watch=false
+          npx ng build
+
+      # Same layout as /opt/kira-tool on the VPS (see kira-tool/deploy/README.md).
+      - name: Pack release
+        if: github.event_name != 'pull_request'
+        run: |
+          rel="$RUNNER_TEMP/release"
+          mkdir -p "$rel/app" "$rel/ui" "$rel/deploy"
+          cp -r kira-tool/kira-tool-service/{package.json,package-lock.json,src} "$rel/app/"
+          cp -r kira-tool/kira-tool-ui/dist/kira-tool-ui/browser/. "$rel/ui/"
+          cp kira-tool/deploy/{Dockerfile,Dockerfile.dockerignore,compose.yaml,patch-chrome-installer.mjs} "$rel/deploy/"
+          tar czf "$RUNNER_TEMP/kira-tool-${{ github.sha }}.tgz" -C "$rel" app ui deploy
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: kira-tool-release
+          path: ${{ runner.temp }}/kira-tool-${{ github.sha }}.tgz
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kira-tool-release
+      - uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: kira-tool-${{ github.sha }}.tgz
+          target: /tmp
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 30m
+          script: |
+            set -e
+            SHA=${{ github.sha }}
+            REL=/tmp/kira-tool-$SHA.tgz
+            STAGE=$(mktemp -d)
+            trap 'rm -rf "$STAGE" "$REL"' EXIT
+            tar xzf "$REL" -C "$STAGE"
+
+            cd /opt/kira-tool
+            # Code-only backup for rollback; data/ and storage/ are never touched by a deploy.
+            sudo -n mkdir -p /opt/kira-tool-backups
+            sudo -n tar czf "/opt/kira-tool-backups/$(date +%Y%m%d-%H%M%S)-before-$SHA.tgz" app ui deploy
+            ls -1t /opt/kira-tool-backups/*.tgz | tail -n +6 | xargs -r sudo -n rm --
+
+            sudo -n rsync -a --no-owner --no-group --delete "$STAGE/app/src/" app/src/
+            sudo -n cp "$STAGE"/app/package.json "$STAGE"/app/package-lock.json app/
+            sudo -n rsync -a --no-owner --no-group --delete "$STAGE/ui/" ui/
+            # No --delete: deploy/ also holds VPS-only files (dozzle stack, nginx migration files).
+            sudo -n rsync -a --no-owner --no-group "$STAGE/deploy/" deploy/
+
+            cd deploy
+            sudo -n docker compose config -q
+            # Builds on the VPS (native arch for Chrome); the old container keeps serving until the build finishes.
+            sudo -n docker compose up -d --build
+            sudo -n docker image prune -f
+
+            for i in $(seq 1 20); do
+              if curl -fsS -o /dev/null http://127.0.0.1:1407/tool-service/api/v1/jobs \
+                && curl -fsS -o /dev/null http://127.0.0.1:4202/; then
+                echo "kira-tool: ok"; exit 0
+              fi
+              sleep 3
+            done
+            sudo -n docker compose ps
+            sudo -n docker compose logs --tail=50 service
+            echo "kira-tool: health check FAIL" && exit 1

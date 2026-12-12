@@ -1,4 +1,4 @@
-import { SELF } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 function api(path: string, init: RequestInit & { json?: unknown } = {}) {
@@ -124,6 +124,48 @@ describe('board', () => {
     expect((await post([mine, mine])).status).toBe(400);
     expect((await post(Array.from({ length: 11 }, () => mine))).status).toBe(400);
     expect((await post('nope')).status).toBe(400);
+  });
+});
+
+describe('photo storage (R2)', () => {
+  const upload = async (tripId: string, body = new Uint8Array([7, 8, 9])) =>
+    (await (await api(`/api/trips/${tripId}/images`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body })).json<{ id: string }>()).id;
+  const d1Bytes = (id: string) => env.DB.prepare('SELECT length(data) AS n FROM images WHERE id = ?').bind(id).first<number>('n');
+
+  it('stores new photo bytes in R2, not in D1', async () => {
+    const { id } = await newTrip();
+    const imageId = await upload(id);
+    const obj = await env.PHOTOS.get(imageId);
+    expect(new Uint8Array(await obj!.arrayBuffer())).toEqual(new Uint8Array([7, 8, 9]));
+    expect(obj!.httpMetadata?.contentType).toBe('image/jpeg');
+    expect(await d1Bytes(imageId)).toBe(0);
+    const img = await api(`/api/images/${imageId}`);
+    expect(img.headers.get('content-type')).toBe('image/jpeg');
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(new Uint8Array([7, 8, 9]));
+  });
+
+  it('serves a photo still in D1 and moves it to R2', async () => {
+    const { id } = await newTrip();
+    await env.DB.prepare('INSERT INTO images (id, trip_id, mime, data, created_at) VALUES (?, ?, ?, ?, ?)')
+      .bind('legacyphoto00001', id, 'image/png', new Uint8Array([1, 2, 3]), 'n').run();
+    const img = await api('/api/images/legacyphoto00001');
+    expect(img.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(new Uint8Array(await (await env.PHOTOS.get('legacyphoto00001'))!.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(await d1Bytes('legacyphoto00001')).toBe(0);
+    expect(new Uint8Array(await (await api('/api/images/legacyphoto00001')).arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it('removes R2 objects when their message or trip is deleted', async () => {
+    const { id } = await newTrip();
+    const a = await upload(id);
+    const b = await upload(id);
+    const msg = await (await api(`/api/trips/${id}/messages`, { method: 'POST', json: { author: 'Kira', imageIds: [a] } })).json<{ id: number }>();
+    await api(`/api/trips/${id}/messages/${msg.id}`, { method: 'DELETE' });
+    expect(await env.PHOTOS.head(a)).toBeNull();
+    expect(await env.PHOTOS.head(b)).not.toBeNull();
+    expect((await api(`/api/trips/${id}`, { method: 'DELETE' })).status).toBe(204);
+    expect(await env.PHOTOS.head(b)).toBeNull();
   });
 });
 

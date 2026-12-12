@@ -7,7 +7,7 @@ into plan items). Every change is pushed live to every open tab.
 Live at `https://travel.kira.id.vn` (Worker custom domain; `workers.dev` also on).
 Deploys from `.github/workflows/deploy-kira-travel.yml` on push to `master`. API contract: `docs/api.md`.
 
-- `worker/` — one Cloudflare Worker: Hono on `/api/*`, D1 (`DB`), one Durable Object per trip (`ROOM`, class
+- `worker/` — one Cloudflare Worker: Hono on `/api/*`, D1 (`DB`), R2 (`PHOTOS`), one Durable Object per trip (`ROOM`, class
   `TripRoom`) holding hibernating WebSockets, and Workers Static Assets serving `worker/public` (plain HTML/CSS/JS,
   no build step).
 - Writes go to D1 first; the Worker then calls `TripRoom.broadcast` with `{type, data}`. The DO stores nothing.
@@ -21,7 +21,10 @@ Deploys from `.github/workflows/deploy-kira-travel.yml` on push to `master`. API
   nodes (`h()` in `public/app.js`), never `innerHTML`.
 - Chat links are found by `public/links.js` (`findLinks`, unit-tested in `test/links.test.ts`): http(s), `www.` and
   bare domains on a known TLD, all opened in a new tab with `rel="noopener noreferrer"`.
-- Photos are shrunk in the browser (≤1600px JPEG) and stored as D1 BLOBs, capped at 1.5 MB (D1 row limit is 2 MB).
+- Photos are shrunk in the browser (≤1600px JPEG), capped at 1.5 MB, and stored in R2 (`PHOTOS`, bucket
+  `kira-travel-photos`, key = image id). D1's `images` row keeps id/trip/mime for ownership checks and cascades;
+  its `data` is empty for R2 photos. Older photos still in D1 are moved to R2 the first time they are served.
+  Deleting a message or trip must also delete its R2 objects.
 - SQL uses bound parameters only. Schema changes are new files in `worker/migrations/`; never edit an applied one.
 - Change the API and `docs/api.md` together.
 

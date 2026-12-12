@@ -27,6 +27,8 @@ export interface Job {
   canonicalUrl: string;
   currentUrl?: string | null;
   dedupeKey: string;
+  /** SHA-256 of the client address that submitted the job; null for rows from before the column existed. */
+  clientKey: string | null;
   status: JobStatus;
   stage: string | null;
   progress: number;
@@ -53,6 +55,10 @@ export function openDb(path: string): DatabaseSync {
   if (!columns.some((column) => column.name === 'current_url')) {
     db.exec('ALTER TABLE tool_job ADD COLUMN current_url TEXT');
   }
+  if (!columns.some((column) => column.name === 'client_key')) {
+    db.exec('ALTER TABLE tool_job ADD COLUMN client_key TEXT');
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_tool_job_client_status ON tool_job (client_key, status)');
   return db;
 }
 
@@ -69,11 +75,11 @@ export class JobRepository {
 
   insert(j: Job): void {
     this.db.prepare(`INSERT INTO tool_job (id, owner, provider, source_id, canonical_url, idempotency_key, status, stage,
-        progress, error_code, attempts, display_name, file_size, created_at, updated_at, finished_at, expires_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        progress, error_code, attempts, display_name, file_size, created_at, updated_at, finished_at, expires_at, client_key)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(j.id, j.owner, j.provider, j.sourceId, j.canonicalUrl, j.dedupeKey, j.status, j.stage, j.progress,
         j.errorCode, j.attempts, j.displayName, j.fileSize, iso(j.createdAt), iso(j.updatedAt), iso(j.finishedAt),
-        iso(j.expiresAt));
+        iso(j.expiresAt), j.clientKey);
   }
 
   /** Compare-and-set: writes the mutable columns only if the row is still in `expected`. */
@@ -105,6 +111,12 @@ export class JobRepository {
     return row.n;
   }
 
+  countActiveByClient(clientKey: string): number {
+    const row = this.db.prepare(
+      "SELECT COUNT(*) AS n FROM tool_job WHERE client_key=? AND status IN ('QUEUED','RUNNING')").get(clientKey) as {n: number};
+    return row.n;
+  }
+
   findByStatus(s: JobStatus): Job[] {
     return this.all('SELECT * FROM tool_job WHERE status=?', s);
   }
@@ -125,7 +137,8 @@ export class JobRepository {
 function map(r: Row): Job {
   return {
     id: String(r.id), owner: String(r.owner), provider: r.provider as Provider, sourceId: String(r.source_id),
-    canonicalUrl: String(r.canonical_url), dedupeKey: String(r.idempotency_key), status: r.status as JobStatus,
+    canonicalUrl: String(r.canonical_url), dedupeKey: String(r.idempotency_key),
+    clientKey: r.client_key as string | null, status: r.status as JobStatus,
     currentUrl: r.current_url as string | null,
     stage: r.stage as string | null, progress: Number(r.progress), errorCode: r.error_code as ErrorCode | null,
     attempts: Number(r.attempts), displayName: r.display_name as string | null,
@@ -140,6 +153,10 @@ export interface JobQueue {
 }
 
 export const MAX_ACTIVE_PER_USER = 3;
+// Cookies are free to drop, so the owner cap alone lets one client fill the shared queue. Two owners' worth leaves
+// room for people sharing one NAT address. shortcut: IPv6 clients that rotate addresses within their /64 are not
+// grouped; key on the /64 prefix if nginx starts listening on IPv6.
+export const MAX_ACTIVE_PER_ADDRESS = 6;
 export const MAX_ATTEMPTS = 3;
 const LIST_LIMIT = 50;
 const DAY_MS = 86_400_000;
@@ -164,16 +181,18 @@ export class JobService {
   }
 
   // ponytail: single instance - in-process dedupe is only correct in one process; use a DB lock/unique key when scaling out
-  submit(owner: string, rawUrl: unknown): {job: Job; created: boolean} {
+  submit(owner: string, rawUrl: unknown, address: string): {job: Job; created: boolean} {
     const p = parseProviderUrl(rawUrl);
     const key = createHash('sha256').update(`${p.provider}:${p.sourceId}`, 'utf8').digest('hex');
     const dup = this.repo.findDuplicate(owner, key);
     if (dup) return {job: dup, created: false};
     if (this.repo.countActive(owner) >= MAX_ACTIVE_PER_USER) throw new ToolError('TOO_MANY_ACTIVE_JOBS');
+    const clientKey = hashAddress(address);
+    if (this.repo.countActiveByClient(clientKey) >= MAX_ACTIVE_PER_ADDRESS) throw new ToolError('TOO_MANY_ACTIVE_JOBS');
     const now = this.clock();
     const job: Job = {
       id: randomUUID(), owner, provider: p.provider, sourceId: p.sourceId, canonicalUrl: p.canonicalUrl,
-      dedupeKey: key, status: 'QUEUED', stage: 'QUEUED', progress: 0, errorCode: null, attempts: 0, currentUrl: null,
+      dedupeKey: key, clientKey, status: 'QUEUED', stage: 'QUEUED', progress: 0, errorCode: null, attempts: 0, currentUrl: null,
       displayName: null, fileSize: null, createdAt: now, updatedAt: now, finishedAt: null, expiresAt: null,
     };
     this.repo.insert(job);
@@ -200,6 +219,10 @@ export class JobService {
     const job = this.get(owner, id);
     if (job.status !== 'FAILED' || job.attempts >= MAX_ATTEMPTS) throw new ToolError('JOB_NOT_RETRYABLE');
     if (this.repo.countActive(owner) >= MAX_ACTIVE_PER_USER) throw new ToolError('TOO_MANY_ACTIVE_JOBS');
+    // The retried job counts against the address that submitted it, so that is the address checked.
+    if (job.clientKey !== null && this.repo.countActiveByClient(job.clientKey) >= MAX_ACTIVE_PER_ADDRESS) {
+      throw new ToolError('TOO_MANY_ACTIVE_JOBS');
+    }
     const now = this.clock();
     const next: Job = {...transition(job, 'QUEUED', now), stage: 'QUEUED', progress: 0, errorCode: null, currentUrl: null};
     if (!this.repo.cas(next, 'FAILED')) throw new ToolError('JOB_NOT_RETRYABLE');
@@ -298,4 +321,9 @@ export class JobService {
     }
     this.files.expireScreenshots(now.getTime());
   }
+}
+
+/** Only the hash is stored, so the database never keeps raw client addresses. */
+function hashAddress(address: string): string {
+  return createHash('sha256').update(address, 'utf8').digest('hex');
 }

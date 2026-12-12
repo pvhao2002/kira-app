@@ -23,6 +23,7 @@ test('opening an old database adds current URL without losing jobs and is repeat
     const repo = new JobRepository(db);
     assert.equal(repo.find('old')?.owner, 'alice');
     assert.equal(repo.find('old')?.currentUrl, null);
+    assert.equal(repo.find('old')?.clientKey, null);
     db.close();
   }
 });
@@ -32,6 +33,7 @@ const D2 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS2/view';
 const D3 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS3/view';
 const D4 = 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrS4/view';
 const DAY = 86_400_000;
+const IP = '10.0.0.1';
 
 function setup(t: {after: (fn: () => void) => void}) {
   const dir = mkdtempSync(join(tmpdir(), 'tool-svc-'));
@@ -61,13 +63,13 @@ test('illegal transitions throw', (t) => {
   assert.equal(canTransitionTo('QUEUED', 'SUCCEEDED'), false);
   assert.equal(canTransitionTo('CANCELLED', 'QUEUED'), false);
   assert.equal(canTransitionTo('FAILED', 'QUEUED'), true);
-  const job = svc.submit('alice', D1).job;
+  const job = svc.submit('alice', D1, IP).job;
   assert.throws(() => transition(job, 'SUCCEEDED', now), /QUEUED -> SUCCEEDED/);
 });
 
 test('submit creates queued and enqueues', (t) => {
   const {svc, enqueued} = setup(t);
-  const r = svc.submit('alice', D1);
+  const r = svc.submit('alice', D1, IP);
   assert.equal(r.created, true);
   assert.equal(r.job.status, 'QUEUED');
   assert.deepEqual(enqueued, [r.job.id]);
@@ -75,41 +77,41 @@ test('submit creates queued and enqueues', (t) => {
 
 test('duplicate submit returns same job without enqueueing again', (t) => {
   const {svc, enqueued} = setup(t);
-  const a = svc.submit('alice', D1);
-  const b = svc.submit('alice', D1 + '?usp=sharing');
+  const a = svc.submit('alice', D1, IP);
+  const b = svc.submit('alice', D1 + '?usp=sharing', IP);
   assert.equal(b.created, false);
   assert.equal(b.job.id, a.job.id);
   assert.equal(enqueued.length, 1);
-  assert.notEqual(svc.submit('bob', D1).job.id, a.job.id);
+  assert.notEqual(svc.submit('bob', D1, IP).job.id, a.job.id);
 });
 
 test('resubmit after failure creates new job', (t) => {
   const {svc} = setup(t);
-  const a = svc.submit('alice', D1).job;
+  const a = svc.submit('alice', D1, IP).job;
   svc.markRunning(a.id);
   svc.fail(a.id, 'PROVIDER_TIMEOUT');
-  assert.notEqual(svc.submit('alice', D1).job.id, a.id);
+  assert.notEqual(svc.submit('alice', D1, IP).job.id, a.id);
 });
 
 test('active job cap enforced', (t) => {
   const {svc} = setup(t);
-  svc.submit('alice', D1);
-  svc.submit('alice', D2);
-  svc.submit('alice', D3);
-  assertCode(() => svc.submit('alice', D4), 'TOO_MANY_ACTIVE_JOBS');
-  assert.equal(svc.submit('bob', D4).created, true);
+  svc.submit('alice', D1, IP);
+  svc.submit('alice', D2, IP);
+  svc.submit('alice', D3, IP);
+  assertCode(() => svc.submit('alice', D4, IP), 'TOO_MANY_ACTIVE_JOBS');
+  assert.equal(svc.submit('bob', D4, IP).created, true);
 });
 
 test('queue full removes job and rethrows', (t) => {
   const s = setup(t);
   s.queueFull = true;
-  assertCode(() => s.svc.submit('alice', D1), 'QUEUE_FULL');
+  assertCode(() => s.svc.submit('alice', D1, IP), 'QUEUE_FULL');
   assert.deepEqual(s.svc.list('alice'), []);
 });
 
 test('retry only from failed and capped at three attempts', (t) => {
   const {svc} = setup(t);
-  const id = svc.submit('alice', D1).job.id;
+  const id = svc.submit('alice', D1, IP).job.id;
   assertCode(() => svc.retry('alice', id), 'JOB_NOT_RETRYABLE');
   for (let i = 0; i < 3; i++) {
     svc.markRunning(id);
@@ -122,7 +124,7 @@ test('retry only from failed and capped at three attempts', (t) => {
 
 test('retry queue full rolls back to failed', (t) => {
   const s = setup(t);
-  const id = s.svc.submit('alice', D1).job.id;
+  const id = s.svc.submit('alice', D1, IP).job.id;
   s.svc.markRunning(id);
   s.svc.fail(id, 'PROVIDER_TIMEOUT');
   s.queueFull = true;
@@ -135,7 +137,7 @@ test('retry queue full rolls back to failed', (t) => {
 
 test("other owner's job is not found", (t) => {
   const {svc} = setup(t);
-  const id = svc.submit('alice', D1).job.id;
+  const id = svc.submit('alice', D1, IP).job.id;
   assertCode(() => svc.get('bob', id), 'JOB_NOT_FOUND');
   assertCode(() => svc.retry('bob', id), 'JOB_NOT_FOUND');
   assertCode(() => svc.remove('bob', id), 'JOB_NOT_FOUND');
@@ -143,9 +145,9 @@ test("other owner's job is not found", (t) => {
 
 test('recovery requeues running under cap else fails', (t) => {
   const {svc, enqueued} = setup(t);
-  const a = svc.submit('alice', D1).job.id;
+  const a = svc.submit('alice', D1, IP).job.id;
   svc.markRunning(a);
-  const b = svc.submit('alice', D2).job.id;
+  const b = svc.submit('alice', D2, IP).job.id;
   svc.markRunning(b);
   svc.fail(b, 'INTERNAL_ERROR');
   svc.retry('alice', b);
@@ -166,7 +168,7 @@ test('recovery requeues running under cap else fails', (t) => {
 
 test('recovery re-enqueues queued rows', (t) => {
   const {svc, enqueued} = setup(t);
-  const q = svc.submit('alice', D1).job.id;
+  const q = svc.submit('alice', D1, IP).job.id;
   enqueued.length = 0; // executor queue lost on restart
   svc.recover();
   assert.deepEqual(enqueued, [q]);
@@ -175,38 +177,38 @@ test('recovery re-enqueues queued rows', (t) => {
 
 test('recovery cancels queued when queue saturated', (t) => {
   const s = setup(t);
-  const q = s.svc.submit('alice', D1).job.id;
-  const r = s.svc.submit('alice', D2).job.id;
+  const q = s.svc.submit('alice', D1, IP).job.id;
+  const r = s.svc.submit('alice', D2, IP).job.id;
   s.svc.markRunning(r);
   s.queueFull = true;
   s.svc.recover();
   assert.equal(s.svc.get('alice', q).status, 'CANCELLED');
   assert.equal(s.svc.get('alice', r).status, 'CANCELLED');
   s.queueFull = false;
-  assert.equal(s.svc.submit('alice', D1).created, true); // not stuck behind dedupe/active cap
+  assert.equal(s.svc.submit('alice', D1, IP).created, true); // not stuck behind dedupe/active cap
 });
 
 test('retry respects active cap', (t) => {
   const {svc} = setup(t);
-  const id = svc.submit('alice', D1).job.id;
+  const id = svc.submit('alice', D1, IP).job.id;
   svc.markRunning(id);
   svc.fail(id, 'PROVIDER_TIMEOUT');
-  svc.submit('alice', D2);
-  svc.submit('alice', D3);
-  svc.submit('alice', D4);
+  svc.submit('alice', D2, IP);
+  svc.submit('alice', D3, IP);
+  svc.submit('alice', D4, IP);
   assertCode(() => svc.retry('alice', id), 'TOO_MANY_ACTIVE_JOBS');
   assert.equal(svc.get('alice', id).status, 'FAILED');
 });
 
 test('remove cancels queued, deletes terminal, rejects running', async (t) => {
   const {svc, files} = setup(t);
-  const q = svc.submit('alice', D1).job.id;
+  const q = svc.submit('alice', D1, IP).job.id;
   svc.remove('alice', q);
   assert.equal(svc.get('alice', q).status, 'CANCELLED');
   svc.remove('alice', q);
   assertCode(() => svc.get('alice', q), 'JOB_NOT_FOUND');
 
-  const r = svc.submit('alice', D2).job.id;
+  const r = svc.submit('alice', D2, IP).job.id;
   svc.markRunning(r);
   assertCode(() => svc.remove('alice', r), 'JOB_RUNNING');
 
@@ -217,14 +219,14 @@ test('remove cancels queued, deletes terminal, rejects running', async (t) => {
 
 test('markRunning skips cancelled job', (t) => {
   const {svc} = setup(t);
-  const q = svc.submit('alice', D1).job.id;
+  const q = svc.submit('alice', D1, IP).job.id;
   svc.remove('alice', q);
   assert.equal(svc.markRunning(q), null);
 });
 
 test('expire removes file and marks expired', async (t) => {
   const s = setup(t);
-  const id = s.svc.submit('alice', D1).job.id;
+  const id = s.svc.submit('alice', D1, IP).job.id;
   s.svc.markRunning(id);
   s.svc.succeed(id, 'doc', await s.files.write(id, new Uint8Array(5)));
   s.now = new Date(s.now.getTime() + 6 * DAY);
@@ -234,4 +236,34 @@ test('expire removes file and marks expired', async (t) => {
   s.svc.expire();
   assert.equal(s.svc.get('alice', id).status, 'EXPIRED');
   assert.equal(s.files.find(id), null);
+});
+
+test('active job cap per client address, across owners', (t) => {
+  // Clearing cookies gives a new owner id; the address cap still holds.
+  const {svc} = setup(t);
+  const first = svc.submit('alice', D1, IP).job.id;
+  for (const url of [D2, D3]) svc.submit('alice', url, IP);
+  for (const url of [D1, D2, D3]) svc.submit('bob', url, IP);
+  assertCode(() => svc.submit('carol', D4, IP), 'TOO_MANY_ACTIVE_JOBS');
+  assert.equal(svc.submit('carol', D4, '10.0.0.2').created, true);
+  svc.markRunning(first);
+  svc.succeed(first, 'doc', 10);
+  assert.equal(svc.submit('dave', D4, IP).created, true);
+});
+
+test('retry respects the address cap of the job', (t) => {
+  const {svc} = setup(t);
+  const id = svc.submit('alice', D1, IP).job.id;
+  svc.markRunning(id);
+  svc.fail(id, 'PROVIDER_TIMEOUT');
+  for (const user of ['bob', 'carol']) for (const url of [D2, D3, D4]) svc.submit(user, url, IP);
+  assertCode(() => svc.retry('alice', id), 'TOO_MANY_ACTIVE_JOBS');
+  assert.equal(svc.get('alice', id).status, 'FAILED');
+});
+
+test('client address is stored hashed, never raw', (t) => {
+  const {svc, repo} = setup(t);
+  const job = svc.submit('alice', D1, IP).job;
+  assert.match(repo.find(job.id)?.clientKey ?? '', /^[0-9a-f]{64}$/);
+  assert.equal(JSON.stringify(repo.find(job.id)).includes(IP), false);
 });
