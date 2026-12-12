@@ -7,6 +7,7 @@ describe('detectProvider', () => {
     expect(detectProvider(`https://drive.google.com/file/d/${id}/view?usp=sharing`).provider).toBe('DRIVE');
     expect(detectProvider('https://www.scribd.com/document/123456789/Title').provider).toBe('SCRIBD');
     expect(detectProvider('https://vi.scribd.com/doc/123456789/Title').provider).toBe('SCRIBD');
+    expect(detectProvider('https://scribd.com/presentation/123456789/Deck?x=1#p2').provider).toBe('SCRIBD');
   });
 
   it('is empty for blank input', () => {

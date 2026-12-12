@@ -322,7 +322,7 @@ function refresh(first = false) {
   const { trip } = state;
   document.getElementById('trip-name').textContent = trip.name;
   const st = tripStatus(trip);
-  document.getElementById('trip-sub').replaceChildren(h('span', {}, dateRange(trip)), st && h('span', { class: 'pill' }, st.text));
+  document.getElementById('trip-sub').replaceChildren(h('span', {}, dateRange(trip)), st ? h('span', { class: 'pill' }, st.text) : '');
   document.getElementById('count-plan').textContent = state.items.length;
   document.getElementById('count-board').textContent = state.messages.length;
   document.title = `${trip.name} · Kira Travel`;
@@ -526,8 +526,9 @@ function boardView() {
       h('div', { class: 'msg' + (mine ? ' mine' : '') + (first ? ' first' : '') },
         h('span', { class: 'avatar' + (first ? '' : ' ghost'), style: `--h:${hue(m.author)}`, 'aria-hidden': 'true' }, [...m.author][0]?.toUpperCase()),
         h('div', { class: 'bubble' },
-          m.imageId && h('button', { class: 'photo-btn', 'aria-label': 'Xem ảnh lớn', onclick: () => showPhoto(m.imageId) },
-            h('img', { src: `/api/images/${m.imageId}`, alt: m.text ? `Ảnh: ${m.text.slice(0, 60)}` : 'Ảnh tham khảo', loading: 'lazy', decoding: 'async' })),
+          m.imageIds.length > 0 && h('div', { class: 'photos' + (m.imageIds.length > 1 ? ' multi' : ''), style: `--cols:${gridCols(m.imageIds.length)}` },
+            m.imageIds.map((id, n) => h('button', { class: 'photo-btn', 'aria-label': `Xem ảnh ${n + 1} / ${m.imageIds.length}`, onclick: () => showPhoto(id) },
+              h('img', { src: `/api/images/${id}`, alt: m.text ? `Ảnh: ${m.text.slice(0, 60)}` : 'Ảnh tham khảo', loading: 'lazy', decoding: 'async' })))),
           m.text && h('div', { class: 'note' }, linkify(m.text)),
           card && h('a', { class: 'linkcard', href: safeLink(card), target: '_blank', rel: 'noopener noreferrer' },
             icon('external', 'sm'), h('span', {}, host(card))))),
@@ -540,18 +541,21 @@ function boardView() {
   return h('div', { class: 'board' }, out);
 }
 
+/** 1 photo full width, 2 or 4 in two columns, otherwise three. */
+const gridCols = (n) => (n === 1 ? 1 : n === 2 || n === 4 ? 2 : 3);
+
 /** Full-screen viewer over every photo on the board: arrows, ←/→ keys or swipe to move, Esc / ✕ / tap outside to close. */
 function showPhoto(imageId) {
-  const photos = state.messages.filter((m) => m.imageId);
-  let i = Math.max(0, photos.findIndex((m) => m.imageId === imageId));
+  const photos = state.messages.flatMap((m) => m.imageIds.map((id) => ({ m, id })));
+  let i = Math.max(0, photos.findIndex((p) => p.id === imageId));
   const img = h('img', { alt: '', decoding: 'async' });
   const counter = h('span', { class: 'lb-count', 'aria-live': 'polite' });
   const original = h('a', { class: 'btn icon ghost', target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'Mở ảnh gốc trong tab mới' }, icon('external'));
   const caption = h('div', { class: 'lb-caption' });
   const show = (n) => {
     i = (n + photos.length) % photos.length;
-    const m = photos[i];
-    img.src = original.href = `/api/images/${m.imageId}`;
+    const { m, id } = photos[i];
+    img.src = original.href = `/api/images/${id}`;
     img.alt = m.text ? `Ảnh: ${m.text.slice(0, 80)}` : `Ảnh của ${m.author}`;
     counter.textContent = photos.length > 1 ? `${i + 1} / ${photos.length}` : '';
     caption.replaceChildren(h('div', { class: 'muted' }, `${m.author} · ${fmtTime(m.createdAt)}`), m.text && h('div', { class: 'note' }, linkify(m.text)));
@@ -616,56 +620,67 @@ async function shrink(file) {
   throw new Error('Ảnh quá lớn');
 }
 
+const MAX_PHOTOS = 10; // server cap per message
+
 function composer() {
-  let photo = null; // Blob waiting to be sent
+  let photos = []; // { blob, url, id? } waiting to be sent; id is set once uploaded, so a retry does not upload twice
   let sending = false;
-  const preview = h('div', { hidden: true });
+  const preview = h('div', { class: 'previews', hidden: true });
   const text = h('textarea', { rows: 1, placeholder: 'Dán link, ghi chú hoặc ảnh…', 'aria-label': 'Nội dung tin nhắn', maxlength: 4000 });
-  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => { if (file.files[0]) attach(file.files[0]); file.value = ''; } });
+  const file = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { attach([...file.files]); file.value = ''; } });
   const send = h('button', { class: 'btn primary icon', 'aria-label': 'Gửi', disabled: true, onclick: submit }, icon('send'));
   const sync = () => {
-    send.disabled = sending || (!text.value.trim() && !photo);
+    send.disabled = sending || (!text.value.trim() && !photos.length);
     text.style.height = 'auto';
     text.style.height = `${Math.min(text.scrollHeight + 2, 160)}px`;
   };
 
-  function clearPhoto() {
-    photo = null;
-    preview.hidden = true;
-    preview.replaceChildren();
+  function drawPreview() {
+    preview.hidden = !photos.length;
+    preview.replaceChildren(...photos.map((p, n) => h('div', { class: 'preview' },
+      h('img', { src: p.url, alt: `Ảnh sắp gửi ${n + 1}` }),
+      h('button', { class: 'btn icon', 'aria-label': `Bỏ ảnh ${n + 1}`, onclick: () => remove(p) }, icon('x', 'sm')))));
     sync();
   }
 
-  async function attach(f) {
-    try {
-      photo = await shrink(f);
-      const url = URL.createObjectURL(photo);
-      preview.replaceChildren(h('div', { class: 'preview' },
-        h('img', { src: url, alt: 'Ảnh sắp gửi' }),
-        h('button', { class: 'btn icon', 'aria-label': 'Bỏ ảnh', onclick: () => { URL.revokeObjectURL(url); clearPhoto(); } }, icon('x', 'sm'))));
-      preview.hidden = false;
-      sync();
-    } catch (err) { toast(err.message || 'Không đọc được ảnh'); }
+  function remove(p) {
+    URL.revokeObjectURL(p.url);
+    photos = photos.filter((x) => x !== p);
+    drawPreview();
+  }
+
+  async function attach(files) {
+    const room = MAX_PHOTOS - photos.length;
+    if (files.length > room) toast(`Mỗi tin tối đa ${MAX_PHOTOS} ảnh`);
+    for (const f of files.slice(0, Math.max(0, room))) {
+      try {
+        const blob = await shrink(f);
+        photos.push({ blob, url: URL.createObjectURL(blob) });
+        drawPreview();
+      } catch (err) { toast(err.message || 'Không đọc được ảnh'); }
+    }
   }
 
   async function submit() {
     const body = text.value.trim();
-    if (!body && !photo) return;
+    if (!body && !photos.length) return;
     const author = myName() || (await askName());
     if (!author) return;
     sending = true;
     sync();
     try {
       const tripId = state.trip.id;
-      const imageId = photo
-        ? (await api(`/trips/${tripId}/images`, { method: 'POST', headers: { 'content-type': photo.type }, body: photo })).id
-        : null;
+      for (const p of photos) {
+        p.id ??= (await api(`/trips/${tripId}/images`, { method: 'POST', headers: { 'content-type': p.blob.type }, body: p.blob })).id;
+      }
       const msg = await api(`/trips/${tripId}/messages`, {
         method: 'POST',
-        json: { author, text: body || null, link: findLinks(body)[0]?.href ?? null, imageId },
+        json: { author, text: body || null, link: findLinks(body)[0]?.href ?? null, imageIds: photos.map((p) => p.id) },
       });
       text.value = '';
-      clearPhoto();
+      photos.forEach((p) => URL.revokeObjectURL(p.url));
+      photos = [];
+      drawPreview();
       apply({ type: 'message', data: msg });
       scrollTo(0, document.body.scrollHeight);
     } catch (err) { toast(err.message); } finally { sending = false; sync(); text.focus(); }
@@ -676,8 +691,8 @@ function composer() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); submit(); }
   });
   text.addEventListener('paste', (e) => {
-    const img = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'));
-    if (img) { e.preventDefault(); attach(img); }
+    const imgs = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'));
+    if (imgs.length) { e.preventDefault(); attach(imgs); }
   });
 
   return h('div', { class: 'composer' }, h('div', {},

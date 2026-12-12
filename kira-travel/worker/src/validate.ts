@@ -85,14 +85,21 @@ export function parseItem(body: unknown): ItemInput {
   };
 }
 
+export const MAX_MESSAGE_IMAGES = 10;
+
 export function parseMessage(body: unknown) {
   const b = obj(body);
+  const ids = b.imageIds ?? [];
+  if (!Array.isArray(ids) || ids.length > MAX_MESSAGE_IMAGES || ids.some((id) => typeof id !== 'string' || !id || id.length > 40)) {
+    throw new BadRequest(`Tối đa ${MAX_MESSAGE_IMAGES} ảnh mỗi tin`);
+  }
+  if (new Set(ids).size !== ids.length) throw new BadRequest('Ảnh bị trùng');
   const msg = {
     author: text(b.author, 'Tên người gửi', 40),
     text: optText(b.text, 'Nội dung', 4000),
     link: optLink(b.link),
-    imageId: optText(b.imageId, 'Ảnh', 40),
+    imageIds: ids as string[],
   };
-  if (!msg.text && !msg.link && !msg.imageId) throw new BadRequest('Cần nội dung, link hoặc ảnh');
+  if (!msg.text && !msg.link && !msg.imageIds.length) throw new BadRequest('Cần nội dung, link hoặc ảnh');
   return msg;
 }

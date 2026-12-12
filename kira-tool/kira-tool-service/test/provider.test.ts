@@ -15,7 +15,9 @@ test('drive file url', () => {
 });
 
 test('scribd document and doc urls', () => {
-  for (const path of ['/document/123456789/Some-Title', '/doc/123456789/Some-Title']) {
+  for (const path of ['/document/123456789/Some-Title', '/doc/123456789/Some-Title',
+    '/presentation/123456789/Some-Deck', '/document/123456789/Some-Title?secret_password=x#page=3',
+    '/embeds/123456789/content']) {
     const p = parseProviderUrl('https://www.scribd.com' + path);
     assert.equal(p.provider, 'SCRIBD');
     assert.equal(p.sourceId, '123456789');
@@ -23,6 +25,7 @@ test('scribd document and doc urls', () => {
   }
   assert.equal(parseProviderUrl('https://scribd.com/document/123456789/x').sourceId, '123456789');
   assert.equal(parseProviderUrl('https://vi.scribd.com/document/123456789/x').provider, 'SCRIBD');
+  code(() => parseProviderUrl('https://www.scribd.com/presentation/abc/x'), 'INVALID_URL');
 });
 
 for (const url of [

@@ -45,6 +45,15 @@
         "cd kira-travel/worker && npx wrangler dev --port 8788"
       ],
       "port": 8788
+    },
+    {
+      "name": "kira-travel-mac",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd kira-travel/worker && npx wrangler dev --port 8788"
+      ],
+      "port": 8788
     }
   ]
 }

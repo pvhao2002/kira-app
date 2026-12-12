@@ -8,7 +8,7 @@ export interface Detection {
 
 const MAX_LENGTH = 2048;
 const DRIVE_PATH = /^\/file\/d\/[A-Za-z0-9_-]{10,100}(\/.*)?$/;
-const SCRIBD_PATH = /^\/(document|doc|embeds)\/\d{3,15}(\/.*)?$/;
+const SCRIBD_PATH = /^\/(document|doc|presentation|embeds)\/\d{3,15}(\/.*)?$/;
 const SCRIBD_HOST = /^(www\.|[a-z]{2}\.)?scribd\.com$/;
 
 /**

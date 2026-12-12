@@ -8,7 +8,10 @@ const MAX_IMAGE_BYTES = 1_500_000; // D1 caps a row at 2 MB; the UI shrinks phot
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 const ITEM_COLS = `id, kind, day, time, title, note, link, cost, done = 1 AS done, created_at AS createdAt`;
-const MSG_COLS = `id, author, text, link, image_id AS imageId, created_at AS createdAt`;
+const MSG_COLS = `id, author, text, link, image_ids AS imageIds, created_at AS createdAt`;
+
+/** D1 hands back image_ids as JSON text (or null for text-only messages). */
+const toMessage = (row: Record<string, unknown>) => ({ ...row, imageIds: JSON.parse((row.imageIds as string | null) ?? '[]') as string[] });
 const TRIP_COLS = `id, name, start_date AS startDate, end_date AS endDate, created_at AS createdAt`;
 
 const now = () => new Date().toISOString();
@@ -63,7 +66,7 @@ app.get('/api/trips/:id', async (c) => {
     c.env.DB.prepare(`SELECT ${ITEM_COLS} FROM plan_items WHERE trip_id = ? ORDER BY day IS NULL, day, time IS NULL, time, id`).bind(tripId),
     c.env.DB.prepare(`SELECT ${MSG_COLS} FROM messages WHERE trip_id = ? ORDER BY id`).bind(tripId),
   ]);
-  return c.json({ trip, items: items.results, messages: messages.results });
+  return c.json({ trip, items: items.results, messages: (messages.results as Record<string, unknown>[]).map(toMessage) });
 });
 
 app.put('/api/trips/:id', async (c) => {
@@ -148,13 +151,16 @@ app.post('/api/trips/:id/messages', async (c) => {
   const tripId = c.req.param('id');
   await requireTrip(c.env, tripId);
   const m = parseMessage(await json(c));
-  if (m.imageId) {
-    const img = await c.env.DB.prepare('SELECT 1 FROM images WHERE id = ? AND trip_id = ?').bind(m.imageId, tripId).first();
-    if (!img) throw new BadRequest('Ảnh không tồn tại');
+  const ids = JSON.stringify(m.imageIds);
+  if (m.imageIds.length) {
+    const found = await c.env.DB.prepare('SELECT count(*) AS n FROM images WHERE trip_id = ? AND id IN (SELECT value FROM json_each(?))')
+      .bind(tripId, ids).first<number>('n');
+    if (found !== m.imageIds.length) throw new BadRequest('Ảnh không tồn tại');
   }
-  const message = await c.env.DB.prepare(
-    `INSERT INTO messages (trip_id, author, text, link, image_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${MSG_COLS}`,
-  ).bind(tripId, m.author, m.text, m.link, m.imageId, now()).first();
+  const row = await c.env.DB.prepare(
+    `INSERT INTO messages (trip_id, author, text, link, image_ids, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${MSG_COLS}`,
+  ).bind(tripId, m.author, m.text, m.link, m.imageIds.length ? ids : null, now()).first();
+  const message = toMessage(row!);
   publish(c, tripId, { type: 'message', data: message });
   return c.json(message, 201);
 });
@@ -162,10 +168,12 @@ app.post('/api/trips/:id/messages', async (c) => {
 app.delete('/api/trips/:id/messages/:messageId', async (c) => {
   const tripId = c.req.param('id');
   const id = Number(c.req.param('messageId'));
-  const msg = await c.env.DB.prepare('DELETE FROM messages WHERE id = ? AND trip_id = ? RETURNING image_id AS imageId')
-    .bind(id, tripId).first<{ imageId: string | null }>();
+  const msg = await c.env.DB.prepare('DELETE FROM messages WHERE id = ? AND trip_id = ? RETURNING image_ids AS imageIds')
+    .bind(id, tripId).first<{ imageIds: string | null }>();
   if (!msg) throw new NotFound();
-  if (msg.imageId) await c.env.DB.prepare('DELETE FROM images WHERE id = ?').bind(msg.imageId).run();
+  if (msg.imageIds) {
+    await c.env.DB.prepare('DELETE FROM images WHERE trip_id = ? AND id IN (SELECT value FROM json_each(?))').bind(tripId, msg.imageIds).run();
+  }
   publish(c, tripId, { type: 'message-deleted', data: { id } });
   return c.body(null, 204);
 });

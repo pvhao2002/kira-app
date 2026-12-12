@@ -75,35 +75,55 @@ describe('plan items', () => {
 });
 
 describe('board', () => {
-  it('posts a photo message, serves the photo, and deletes both', async () => {
+  it('posts a message with several photos, text and link, serves them, and deletes all', async () => {
     const { id } = await newTrip();
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
     const up = await api(`/api/trips/${id}/images`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: png });
     expect(up.status).toBe(201);
-    const { id: imageId } = await up.json<{ id: string }>();
+    const { id: a } = await up.json<{ id: string }>();
+    const { id: b } = await (await api(`/api/trips/${id}/images`, {
+      method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: new Uint8Array([1]),
+    })).json<{ id: string }>();
 
     const msg = await (await api(`/api/trips/${id}/messages`, {
-      method: 'POST', json: { author: 'Kira', text: 'Quán này ngon', link: 'https://maps.app.goo.gl/abc', imageId },
-    })).json<{ id: number; imageId: string }>();
-    expect(msg.imageId).toBe(imageId);
+      method: 'POST', json: { author: 'Kira', text: 'Quán này ngon', link: 'https://maps.app.goo.gl/abc', imageIds: [a, b] },
+    })).json<{ id: number; imageIds: string[]; link: string }>();
+    expect(msg).toMatchObject({ imageIds: [a, b], link: 'https://maps.app.goo.gl/abc' });
 
-    const img = await api(`/api/images/${imageId}`);
+    const full = await (await api(`/api/trips/${id}`)).json<{ messages: { imageIds: string[] }[] }>();
+    expect(full.messages[0].imageIds).toEqual([a, b]);
+
+    const img = await api(`/api/images/${a}`);
     expect(img.headers.get('content-type')).toBe('image/png');
     expect(new Uint8Array(await img.arrayBuffer())).toEqual(png);
 
     expect((await api(`/api/trips/${id}/messages/${msg.id}`, { method: 'DELETE' })).status).toBe(204);
-    expect((await api(`/api/images/${imageId}`)).status).toBe(404);
+    expect((await api(`/api/images/${a}`)).status).toBe(404);
+    expect((await api(`/api/images/${b}`)).status).toBe(404);
   });
 
-  it('rejects empty messages, non-images and another trip\'s photo', async () => {
+  it('gives a text-only message an empty photo list', async () => {
+    const { id } = await newTrip();
+    const msg = await (await api(`/api/trips/${id}/messages`, { method: 'POST', json: { author: 'Kira', text: 'Hi' } }))
+      .json<{ imageIds: string[] }>();
+    expect(msg.imageIds).toEqual([]);
+  });
+
+  it('rejects empty messages, non-images, another trip\'s photo, duplicates and too many photos', async () => {
     const t1 = await newTrip();
     const t2 = await newTrip();
+    const post = (imageIds: unknown) => api(`/api/trips/${t1.id}/messages`, { method: 'POST', json: { author: 'Kira', imageIds } });
     expect((await api(`/api/trips/${t1.id}/messages`, { method: 'POST', json: { author: 'Kira' } })).status).toBe(400);
+    expect((await post([])).status).toBe(400);
     expect((await api(`/api/trips/${t1.id}/images`, { method: 'POST', headers: { 'content-type': 'text/html' }, body: '<b>' })).status).toBe(400);
-    const { id: imageId } = await (await api(`/api/trips/${t2.id}/images`, {
+    const upload = async (tripId: string) => (await (await api(`/api/trips/${tripId}/images`, {
       method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: new Uint8Array([1]),
-    })).json<{ id: string }>();
-    expect((await api(`/api/trips/${t1.id}/messages`, { method: 'POST', json: { author: 'Kira', imageId } })).status).toBe(400);
+    })).json<{ id: string }>()).id;
+    const mine = await upload(t1.id);
+    expect((await post([mine, await upload(t2.id)])).status).toBe(400);
+    expect((await post([mine, mine])).status).toBe(400);
+    expect((await post(Array.from({ length: 11 }, () => mine))).status).toBe(400);
+    expect((await post('nope')).status).toBe(400);
   });
 });
 

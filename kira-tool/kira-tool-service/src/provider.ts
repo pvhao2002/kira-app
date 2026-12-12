@@ -11,7 +11,7 @@ export interface ParsedUrl {
 
 const MAX_LENGTH = 2048;
 const DRIVE_PATH = /^\/file\/d\/([A-Za-z0-9_-]{10,100})(?:\/.*)?$/s;
-const SCRIBD_PATH = /^\/(?:document|doc|embeds)\/([0-9]{3,15})(?:\/.*)?$/s;
+const SCRIBD_PATH = /^\/(?:document|doc|presentation|embeds)\/([0-9]{3,15})(?:\/.*)?$/s;
 const SCRIBD_HOST = /^(?:www[.]|[a-z]{2}[.])?scribd[.]com$/;
 
 // java.net.URI-compatible parsing (strict RFC 2396): WHATWG URL normalizes too much (drops tabs/newlines, decodes
