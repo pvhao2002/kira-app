@@ -3,7 +3,7 @@
 Predicts the matches the admin picked on MatchMind's **Watchlist** page: once about 10 minutes before kick-off
 (`PRE_MATCH`) and once in play after minute 20 (`LIVE`), and stores each prediction in MatchMind. It also sends the
 results of picked matches that ended, so the picks settle. Run it every 5 minutes (Claude desktop: scheduled task
-`matchmind-aiscore-predict`). The matches come from the daily fetch ([aiscore-odds-feed.md](aiscore-odds-feed.md)).
+`matchmind-aiscore-predict`). The matches come from the fetch job ([aiscore-odds-feed.md](aiscore-odds-feed.md)).
 Each run starts fresh: follow this file from the top, finish within 4 minutes, and do nothing when nothing is due.
 
 ## 0. Setup and rules

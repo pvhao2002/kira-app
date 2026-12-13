@@ -1,10 +1,13 @@
-# AiScore daily fetch: tomorrow's matches with odds (any browser agent: Claude, Codex, Gemini, ...)
+# AiScore fetch: one day's matches with odds (any browser agent: Claude, Codex, Gemini, ...)
 
 For an AI agent that controls the user's Chrome (Claude in Chrome, Codex with a browser tool attached to the user's
 Chrome, Gemini in Chrome, ...). Run it once a day (Claude desktop: scheduled task `matchmind-aiscore-feed`, 20:00), or by
-hand. It loads tomorrow's matches that have odds into MatchMind, where the admin picks the leagues and matches to
+hand. It loads one day's matches that have odds into MatchMind, where the admin picks the leagues and matches to
 predict (Watchlist page). Predicting is another job: [aiscore-predict.md](aiscore-predict.md). Each run starts fresh:
 follow this file from the top. Finish within 60 minutes; skip what does not fit and say so in the report.
+
+**Which day (`DAY`).** The day the request names: "today" / "hôm nay", "tomorrow" / "ngày mai", or a date. When it
+names none, `DAY` is tomorrow. Days are in GMT+7.
 
 ## 0. Setup (once, by the user)
 
@@ -27,9 +30,9 @@ No API key. The agent works in the user's own Chrome:
 
 ## 2. Collect from AiScore (Football)
 
-Open tomorrow's football page, https://www.aiscore.com/YYYYMMDD with tomorrow's date (GMT+7), e.g.
-https://www.aiscore.com/20261214. Take every match of that day that shows odds and has not been postponed or
-cancelled. A match without odds is skipped (MatchMind refuses a new match without odds).
+Open the football page of `DAY`, https://www.aiscore.com/YYYYMMDD, e.g. https://www.aiscore.com/20261214. Take every
+match of that day that shows odds and has not been postponed or cancelled. When `DAY` is today, also skip the matches
+that have already finished. A match without odds is skipped (MatchMind refuses a new match without odds).
 
 For each match:
 - `externalMatchId`: `aiscore:` + the last part of the match link
@@ -37,7 +40,7 @@ For each match:
 - `league`, `homeTeam` (listed first), `awayTeam`.
 - `startTime`: kick-off in UTC, ISO-8601 ending in `Z`. AiScore shows the browser's time zone (GMT+7 here):
   subtract 7 hours (21:00 on 14 Dec GMT+7 → `2026-12-14T14:00:00Z`).
-- `status`: `SCHEDULED` (before kick-off; `LIVE` only when the match is already in play).
+- `status`: `SCHEDULED` before kick-off, `LIVE` if it is already in play (possible when `DAY` is today).
 - `odds`: the current main line of each market shown, at most one item per market, Bet365 if listed, otherwise the
   first bookmaker (always the same one for a match):
   - `1X2`: `homeOdds`, `drawOdds`, `awayOdds` (no `line`).
@@ -97,5 +100,5 @@ report it.
 
 ## 4. Report
 
-End with one short block: matches sent, created, updated, odds snapshots added, leagues seen, and
+End with one short block: `DAY`, matches sent, created, updated, odds snapshots added, leagues seen, and
 every rejection or problem (`NOT_SIGNED_IN`, `BLOCKED`, rejected matches with their code). Close the Chrome tabs you opened.
