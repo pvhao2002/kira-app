@@ -16,12 +16,20 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
@@ -49,6 +57,10 @@ public class AccountTransactions {
                       @NotNull @Positive @Digits(integer = 16, fraction = 4) BigDecimal amount, @NotNull Instant occurredAt) {}
     public record Batch(@NotNull UUID importId, @NotEmpty @Size(max = 500) List<@NotNull @Valid Row> transactions) {}
     public record Entry(String reference, Type type, BigDecimal amount, Instant occurredAt) {}
+    public record NewEntry(@NotBlank @Size(max = 160) String reference, @NotNull Type type,
+                           @NotNull @Positive @Digits(integer = 16, fraction = 4) BigDecimal amount, @NotNull Instant occurredAt) {}
+    public record Change(@NotBlank @Size(max = 160) String reference,
+                         @NotNull @Positive @Digits(integer = 16, fraction = 4) BigDecimal amount, @NotNull Instant occurredAt) {}
     public record Summary(BigDecimal deposits, BigDecimal withdrawals, long depositCount, long withdrawalCount) {
         @JsonProperty
         public BigDecimal profit() { return withdrawals.subtract(deposits); }
@@ -101,7 +113,7 @@ public class AccountTransactions {
         return List.copyOf(unique.values());
     }
 
-    @GetMapping("/api/v1/account/transactions")
+    @GetMapping(PATH)
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Ledger list(@AuthenticationPrincipal UserPrincipal user, @RequestParam(required = false) Integer page,
                        @RequestParam(required = false) Integer size) {
@@ -139,6 +151,53 @@ public class AccountTransactions {
         }
         return new Ledger(entries, new Reports(total.summary(), weekly, monthly),
             Paging.response(entries, pageNumber, pageSize, total.count()).meta());
+    }
+
+    private static final String PATH = "/api/v1/account/transactions";
+
+    /** Manual corrections by the signed-in admin, on their own ledger only. Manual rows have no import. */
+    @PostMapping(PATH)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public Entry add(@AuthenticationPrincipal UserPrincipal user, @Valid @RequestBody NewEntry entry) {
+        int added = db.update("""
+            INSERT INTO account_transactions(user_id,reference,type,amount,occurred_at) VALUES (?,?,?,?,?)
+            ON CONFLICT (user_id,type,reference) DO NOTHING
+            """, user.id(), entry.reference(), entry.type().name(), entry.amount(), Timestamp.from(entry.occurredAt()));
+        if (added == 0) throw exists(entry.reference());
+        return new Entry(entry.reference(), entry.type(), entry.amount(), entry.occurredAt());
+    }
+
+    @PutMapping(PATH + "/{type}/{reference}")
+    @Transactional
+    public Entry update(@AuthenticationPrincipal UserPrincipal user, @PathVariable Type type, @PathVariable String reference,
+                        @Valid @RequestBody Change change) {
+        int updated;
+        try {
+            updated = db.update("UPDATE account_transactions SET reference=?, amount=?, occurred_at=? "
+                    + "WHERE user_id=? AND type=? AND reference=?", change.reference(), change.amount(),
+                Timestamp.from(change.occurredAt()), user.id(), type.name(), reference);
+        } catch (DuplicateKeyException e) {
+            throw exists(change.reference());
+        }
+        if (updated == 0) throw notFound(reference);
+        return new Entry(change.reference(), type, change.amount(), change.occurredAt());
+    }
+
+    @DeleteMapping(PATH + "/{type}/{reference}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
+    public void delete(@AuthenticationPrincipal UserPrincipal user, @PathVariable Type type, @PathVariable String reference) {
+        if (db.update("DELETE FROM account_transactions WHERE user_id=? AND type=? AND reference=?",
+            user.id(), type.name(), reference) == 0) throw notFound(reference);
+    }
+
+    private static ApiException exists(String reference) {
+        return ApiException.conflict("TRANSACTION_EXISTS", "A transaction of this type already has reference " + reference);
+    }
+
+    private static ApiException notFound(String reference) {
+        return ApiException.notFound("TRANSACTION_NOT_FOUND", "No transaction with reference " + reference);
     }
 
     private record Group(LocalDate week, LocalDate month, long count, Summary summary) {}

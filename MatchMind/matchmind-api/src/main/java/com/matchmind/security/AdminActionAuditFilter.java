@@ -16,7 +16,7 @@ import java.io.IOException;
 import java.time.Instant;
 
 /**
- * Settle, recalculate and override from the dashboard leave an API-log row naming the signed-in user (no body, no
+ * Settle, recalculate and override, and manual account-transaction edits, from the dashboard leave an API-log row naming the signed-in user (no body, no
  * secrets), like the import does, so a manual change can be traced to a person.
  */
 @Component
@@ -26,7 +26,9 @@ public class AdminActionAuditFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"POST".equals(request.getMethod()) || !request.getRequestURI().startsWith("/api/v1/settlements/");
+        String uri = request.getRequestURI();
+        if (uri.startsWith("/api/v1/account/transactions")) return "GET".equals(request.getMethod());
+        return !"POST".equals(request.getMethod()) || !uri.startsWith("/api/v1/settlements/");
     }
 
     @Override

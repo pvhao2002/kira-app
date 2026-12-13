@@ -5,7 +5,10 @@ import java.util.Map;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 class AccountTransactionsIT extends IntegrationTestBase {
     @Test void sheetRetriesAreAtomicAndTheReportStaysWithTheImageOwner() throws Exception {
@@ -57,6 +60,50 @@ class AccountTransactionsIT extends IntegrationTestBase {
         assertThat(other.path("transactions").size()).isZero();
         assertThat(other.at("/reports/allTime/profit").asInt()).isZero();
         assertThat(other.at("/reports/allTime/withdrawalCount").asInt()).isZero();
+    }
+
+    @Test void adminsAddUpdateAndDeleteTheirOwnTransactions() throws Exception {
+        String ref = "manual-" + UUID.randomUUID();
+        String base = "/api/v1/account/transactions";
+        String body = """
+            {"reference":"%s","type":"CREDIT","amount":1500000,"occurredAt":"2025-11-25T02:25:00+07:00"}""".formatted(ref);
+        var added = send(post(base), body);
+        assertThat(added.getStatus()).isEqualTo(201);
+        assertThat(json.readTree(added.getContentAsString()).path("amount").asInt()).isEqualTo(1500000);
+        assertThat(send(post(base), body).getStatus()).isEqualTo(409);
+        assertThat(send(post(base), body.replace("CREDIT", "REWARD")).getStatus()).isEqualTo(400);
+        assertThat(send(post(base), body.replace("1500000", "0")).getStatus()).isEqualTo(400);
+
+        String fixed = ref + "-fixed";
+        var updated = send(put(base + "/CREDIT/" + ref), """
+            {"reference":"%s","amount":1000000,"occurredAt":"2025-11-25T03:25:00+07:00"}""".formatted(fixed));
+        assertThat(updated.getStatus()).isEqualTo(200);
+        assertThat(db.queryForMap("SELECT amount, occurred_at, import_id FROM account_transactions WHERE reference=?", fixed))
+            .containsEntry("amount", new java.math.BigDecimal("1000000.0000"))
+            .containsEntry("import_id", null);
+        assertThat(db.queryForObject("SELECT occurred_at FROM account_transactions WHERE reference=?", java.time.OffsetDateTime.class, fixed)
+            .toInstant()).isEqualTo(java.time.Instant.parse("2025-11-24T20:25:00Z"));
+        assertThat(send(put(base + "/CREDIT/" + ref), updated.getContentAsString()).getStatus()).isEqualTo(404);
+        assertThat(send(put(base + "/DEBIT/" + fixed), updated.getContentAsString()).getStatus()).isEqualTo(404);
+
+        // Another user's transaction is invisible: same path, not found.
+        adminPost("/api/v1/users", Map.of("username","ledgerviewer","password","viewer-password-987","role","VIEWER"));
+        String viewer = login("ledgerviewer","viewer-password-987");
+        assertThat(mvc.perform(delete(base + "/CREDIT/" + fixed).header("Authorization","Bearer " + viewer))
+            .andReturn().getResponse().getStatus()).isEqualTo(403);
+
+        assertThat(send(delete(base + "/CREDIT/" + fixed), null).getStatus()).isEqualTo(204);
+        assertThat(send(delete(base + "/CREDIT/" + fixed), null).getStatus()).isEqualTo(404);
+        assertThat(db.queryForObject("SELECT count(*) FROM account_transactions WHERE reference LIKE ?", Integer.class, ref + "%")).isZero();
+        // Every manual change is traceable to the admin.
+        assertThat(db.queryForObject("SELECT count(*) FROM external_api_requests WHERE actor = 'admin' "
+            + "AND endpoint LIKE ? AND http_status = 204", Integer.class, "/api/v1/account/transactions/CREDIT/" + ref + "%")).isOne();
+    }
+
+    private org.springframework.mock.web.MockHttpServletResponse send(
+        org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request, String body) throws Exception {
+        if (body != null) request.contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(body);
+        return mvc.perform(asAdmin(request)).andReturn().getResponse();
     }
 
     @Test void signedInUsersCreateImportsAndAnonymousCannot() throws Exception {

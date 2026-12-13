@@ -37,6 +37,9 @@ rescheduled after the leg was sent stays `VOID` (it was for the old date), as pr
 | `POST /account/imports` | Signed-in user, no body. `201 {importId, prompt}`: a new import owned by the caller and the prompt to paste, with the transaction screenshots attached, into an AI chat. The screenshots never reach the API. The AI writes all their transactions, overlaps listed once, into one `ACCOUNT` row. `503 ACCOUNT_IMPORT_UNAVAILABLE` while `MATCHMIND_SHEET_URL` is unset. |
 | `POST /external/account/transactions` | The Sheet sender submits one import. The server resolves the owner from the import ID. See the [example request](samples/account-import.json). |
 | `GET /account/transactions?page=0&size=25` | Returns `transactions`, pagination `meta` and `reports` for the signed-in user. Reports cover all pages. |
+| `POST /account/transactions` | Admin, own ledger. Body `{reference, type, amount, occurredAt}` (`type` `CREDIT` or `DEBIT`). `201` with the transaction. `409 TRANSACTION_EXISTS` when that type already has the reference. A manual row has no import. |
+| `PUT /account/transactions/{type}/{reference}` | Admin, own ledger. Body `{reference, amount, occurredAt}` replaces those fields. `200` with the transaction. `404 TRANSACTION_NOT_FOUND`; `409 TRANSACTION_EXISTS` when the new reference is taken. |
+| `DELETE /account/transactions/{type}/{reference}` | Admin, own ledger. `204`, or `404 TRANSACTION_NOT_FOUND`. URL-encode the reference in the path. Each add, update and delete leaves an API-log row naming the user. |
 
 The existing spreadsheet gains an `ACCOUNT` tab when its owner installs the updated Apps Script and reruns `setup()`.
 The agent appends one row per import, copies the import ID into `importId` and writes the JSON array into `transactions`.
