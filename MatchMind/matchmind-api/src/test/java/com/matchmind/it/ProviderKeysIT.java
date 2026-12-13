@@ -179,8 +179,9 @@ class ProviderKeysIT extends IntegrationTestBase {
     @Test
     void promptCopyForAPerProviderKeyNeverCarriesTheSharedKey() throws Exception {
         // Own template: the seeded prompts no longer carry the placeholder since they deliver through the Sheet (V31).
+        // Its own type, so it never makes a second AI_PREDICTION for the ITs that read the seeded one.
         String id = db.queryForObject("INSERT INTO prompt_templates (name, template_type, content) "
-            + "VALUES ('Key placeholder', 'AI_PREDICTION', 'Send with X-Api-Key: {{EXTERNAL_API_KEY}}') RETURNING id::text",
+            + "VALUES ('Key placeholder', 'TEST_KEY_PLACEHOLDER', 'Send with X-Api-Key: {{EXTERNAL_API_KEY}}') RETURNING id::text",
             String.class);
         JsonNode copy = adminGet("/api/v1/prompts/" + id + "/for-agent?sharedKey=false");
         assertThat(copy.get("keyRendered").asBoolean()).isFalse();
