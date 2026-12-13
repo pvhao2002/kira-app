@@ -10,7 +10,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** Per-provider keys (mmk_...): the provider comes from the key, scopes gate the endpoints, disable stops a provider. */
 class ProviderKeysIT extends IntegrationTestBase {
@@ -174,6 +176,19 @@ class ProviderKeysIT extends IntegrationTestBase {
         String key = issue(p.providerId(), List.of("RESULTS")).get("apiKey").asText();
         assertCode(call(key, "predictions", Payloads.livePrediction(id("e"), id("m"), "x")), 403, "SCOPE_REQUIRED");
         assertCode(call(key, "predictions/settle", "{\"externalMatchId\":\"nope\"}"), 403, "SCOPE_REQUIRED");
+    }
+
+    @Test
+    void anyoneReadsThePredictionPromptAsPlainTextWithoutAKey() throws Exception {
+        // A scheduled agent fetches the prompt with curl: the browser tools withhold long pages of it.
+        MvcResult ok = mvc.perform(get("/api/v1/external/prompts/prediction")).andReturn();
+        assertThat(ok.getResponse().getStatus()).as(ok.getResponse().getContentAsString()).isEqualTo(200);
+        assertThat(ok.getResponse().getContentType()).startsWith("text/plain");
+        assertThat(ok.getResponse().getContentAsString())
+            .contains("Google Sheet: " + SHEET_URL + "\n", "/api/v1/external/predictions")
+            .doesNotContain("{{MATCHMIND_SHEET_URL}}", "{{API_BASE_URL}}", "{{PROMPT_VERSION}}", EXTERNAL_KEY);
+        // Only GET is public.
+        assertThat(mvc.perform(post("/api/v1/external/prompts/prediction")).andReturn().getResponse().getStatus()).isEqualTo(401);
     }
 
     @Test

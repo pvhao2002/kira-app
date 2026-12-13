@@ -229,6 +229,13 @@ key.
 { "status": "ok", "serverTime": "2026-11-19T13:05:00Z" }
 ```
 
+### `GET /api/v1/external/prompts/prediction` (public)
+
+The `AI_PREDICTION` prompt as an agent gets it (the same text as `GET /api/v1/prompts/{id}/for-agent?sharedKey=false`:
+base URL, sheet link without its query string, prompt version and track record filled in; never a key), as
+`text/plain`. No headers needed, like the ping; only `GET` is public. For scheduled agents that fetch it with curl,
+since browser tools withhold long pages of it. Not audited.
+
 ### 1. `POST /api/v1/external/predictions`
 
 Agents that cannot set custom headers (e.g. a ChatGPT Custom GPT Action, see [`chatgpt-action.yaml`](chatgpt-action.yaml))

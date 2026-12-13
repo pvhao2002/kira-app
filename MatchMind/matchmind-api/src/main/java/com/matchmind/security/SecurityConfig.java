@@ -2,6 +2,7 @@ package com.matchmind.security;
 
 import com.matchmind.external.ExternalController;
 import com.matchmind.external.ExternalPingController;
+import com.matchmind.prompt.ExternalPromptController;
 import jakarta.servlet.DispatcherType;
 import com.matchmind.shared.ApiErrors;
 import lombok.RequiredArgsConstructor;
@@ -66,7 +67,7 @@ public class SecurityConfig {
                 // Signed-out visitors log their visit from the login page; reading the log is ADMIN only.
                 .requestMatchers(HttpMethod.POST, "/api/v1/visits").permitAll()
                 .requestMatchers("/api/v1/visits", "/api/v1/visits/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.GET, ExternalPingController.PATH).permitAll()
+                .requestMatchers(HttpMethod.GET, ExternalPingController.PATH, ExternalPromptController.PATH).permitAll()
                 .requestMatchers("/api/v1/external/**").hasRole("PROVIDER")
                 .requestMatchers("/api/v1/auth/monitor-session", MonitorController.CHECK_PATH, MonitorController.SHEET_PATH).hasRole("ADMIN")
                 .requestMatchers("/api/v1/auth/**").hasAnyRole("ADMIN", "VIEWER")

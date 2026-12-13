@@ -57,10 +57,14 @@ https://www.aiscore.com/YYYYMMDD of its kick-off day, GMT+7.
 
 ## 3. Predict and store
 
-1. Get the current prediction prompt: `GET /api/v1/prompts`, take the item whose `templateType` is `AI_PREDICTION`,
-   then `GET /api/v1/prompts/<its id>/for-agent?sharedKey=false` and use its `content` (no JavaScript: open the AI
-   prediction prompt on the Prompt Notes page and read its text; never press **Copy for: …**, it rotates that
-   provider's key). Read it again on every run: the admin tunes it.
+1. Get the current prediction prompt. Read it again on every run: the admin tunes it.
+   - **With a shell** (Claude desktop on the user's Mac): save it to a file and read that file:
+     `curl -sSf https://match.kira.id.vn/api/v1/external/prompts/prediction -o <temp dir>/prompt.txt` (public, no key).
+     Browser tools withhold long pages of this prompt, so do not read it through the browser when you can do this.
+   - **Otherwise:** `GET /api/v1/prompts`, take the item whose `templateType` is `AI_PREDICTION`, then
+     `GET /api/v1/prompts/<its id>/for-agent?sharedKey=false` and use its `content` (no JavaScript: open the AI
+     prediction prompt on the Prompt Notes page and read its text; never press **Copy for: …**, it rotates that
+     provider's key).
 2. Follow that prompt to make ONE prediction of this stage from what you read on AiScore: its analysis, selection
    rules and JSON format. **Ignore its DELIVERY section** (the Google Sheet): deliver as below instead.
    In the JSON: `match.externalMatchId` = the due item's `externalMatchId`, `match.startTime` = its `startTime`,

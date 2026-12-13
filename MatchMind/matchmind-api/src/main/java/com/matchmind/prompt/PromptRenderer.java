@@ -60,6 +60,15 @@ public class PromptRenderer {
             .replace(PROMPT_VERSION_PLACEHOLDER, String.valueOf(prompt.version())), keyRendered);
     }
 
+    /** The oldest template of a type as an agent gets it, for a public read. Never carries the shared key. */
+    public String renderForProvider(String templateType, HttpServletRequest http) {
+        UUID id = templates.findFirstByTemplateTypeOrderByCreatedAtAsc(templateType)
+            .orElseThrow(() -> ApiException.notFound("PROMPT_NOT_FOUND", "There is no " + templateType + " prompt"))
+            .getId();
+        // No user: sharedKey=false never reads it.
+        return render(service.get(id), null, http, false).content();
+    }
+
     /** The AI Parlay Prompt for one open parlay. Never carries the shared key. */
     public String renderParlay(UUID parlayId, UserPrincipal me, HttpServletRequest http) {
         UUID id = templates.findFirstByTemplateTypeOrderByCreatedAtAsc(PARLAY_TYPE)

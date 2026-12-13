@@ -2,6 +2,7 @@ package com.matchmind.security;
 
 import com.matchmind.external.ExternalAuditService;
 import com.matchmind.external.ExternalPingController;
+import com.matchmind.prompt.ExternalPromptController;
 import com.matchmind.provider.ProviderKeyService;
 import com.matchmind.provider.ProviderKeyService.KeyMatch;
 import com.matchmind.provider.ProviderService;
@@ -69,9 +70,11 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String uri = request.getRequestURI();
-        // Only GET on the ping is public (SecurityConfig); any other method there still goes through the key check.
+        // Only GET on the ping and the prediction prompt is public (SecurityConfig); any other method there still goes
+        // through the key check.
         return !uri.startsWith("/api/v1/external/")
-            || ("GET".equals(request.getMethod()) && uri.equals(ExternalPingController.PATH));
+            || ("GET".equals(request.getMethod())
+                && (uri.equals(ExternalPingController.PATH) || uri.equals(ExternalPromptController.PATH)));
     }
 
     @Override
