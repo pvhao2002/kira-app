@@ -4,7 +4,7 @@ Predicts the matches the admin picked on MatchMind's **Watchlist** page: once ab
 (`PRE_MATCH`) and once in play after minute 20 (`LIVE`), and stores each prediction in MatchMind. The main agent also
 sends the odds it read and the results of picked matches that ended, so the picks settle. Run it every 5 minutes (Claude desktop: scheduled task
 `matchmind-aiscore-predict`). The matches come from the fetch job ([aiscore-odds-feed.md](aiscore-odds-feed.md)).
-Each run starts fresh: follow this file from the top, finish within 4 minutes, and do nothing when nothing is due.
+Each run starts fresh: follow this file from the top, finish within 10 minutes, and do nothing when nothing is due.
 
 ## 0. Setup and rules
 
@@ -42,6 +42,10 @@ Agents that cannot run JavaScript use the pages named in each step instead.
 `AGENT`, press **Load**). Each item: `matchId`, `externalMatchId`, `league`, `homeTeam`, `awayTeam`, `startTime`,
 `stage` (`PRE_MATCH` or `LIVE`). A match stays due until this agent has stored a prediction of that stage for it.
 Empty list: go to step 4.
+
+Take **at most 2 matches per run**: `PRE_MATCH` first (they expire at kick-off), then `LIVE`, each by the earliest
+`startTime`. Leave the rest: they are still due next run. A match you skip (LIVE before minute 20, postponed, not
+found) does not count toward the 2.
 
 ## 2. Read the match on AiScore
 
