@@ -14,7 +14,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const isApi = req.url.startsWith(API);
   const request = isApi && token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
   return next(request).pipe(catchError((err: HttpErrorResponse) => {
-    if (isApi && err.status === 401 && !req.url.endsWith('/auth/login')) auth.expire();
+    if (isApi && err.status === 401 && !req.url.endsWith('/auth/login') && !req.url.endsWith('/auth/resume')) auth.expire();
     else if (isApi && err.status === 403 && apiError(err).code === 'PASSWORD_CHANGE_REQUIRED') auth.requirePasswordChange();
     return throwError(() => err);
   }));
@@ -66,17 +66,17 @@ export function safeReturnUrl(target: string | null | undefined): string {
     ? target : '/';
 }
 
-/** No session in this tab: borrow one from another open tab (Ctrl+click) before sending the user to login. */
+/** No session in this tab: borrow one from another open tab (Ctrl+click), or resume a remembered sign-in, before login. */
 export const authGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  return auth.isAuthenticated() || await auth.fromOtherTab() ? true : router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
+  return auth.isAuthenticated() || await auth.restore() ? true : router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
 };
 
 /** Signed in already (here or in another tab): go where `returnUrl` points instead of showing the login form. */
 export const guestGuard: CanActivateFn = async route => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  return auth.isAuthenticated() || await auth.fromOtherTab()
+  return auth.isAuthenticated() || await auth.restore()
     ? router.parseUrl(safeReturnUrl(route.queryParamMap?.get('returnUrl'))) : true;
 };

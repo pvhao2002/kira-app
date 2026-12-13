@@ -60,6 +60,11 @@ Who changed which account: `actor_id`/`actor_username`, `target_id`/`target_user
 `ROLE_CHANGED`, `STATUS_CHANGED`, `PASSWORD_RESET`, `PASSWORD_CHANGED`, `LOGIN_UNLOCKED`), `old_value`, `new_value`,
 `client_ip`, `at`. No FK to `users`, so history outlives the account.
 
+### remember_tokens (V53)
+Remember-me sign-ins: `token_hash` BYTEA PK (SHA-256 of the cookie token; the token itself is never stored), `user_id`
+-> users (cascade), `token_version` (valid only while it equals `users.token_version`), `created_at`, `last_used_at`.
+Rows are deleted on Sign out and whenever every session of the user is revoked.
+
 ### revoked_tokens (V21)
 `jti` (PK) and `expires_at`. `POST /auth/logout` revokes only the current token's `jti`; rows can be purged once
 `expires_at` has passed.

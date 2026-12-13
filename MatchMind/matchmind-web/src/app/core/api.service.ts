@@ -128,8 +128,8 @@ export class ApiService {
   }
 
   // Auth & users
-  login(username: string, password: string) {
-    return this.http.post<LoginResponse>(`${API}/auth/login`, { username, password });
+  login(username: string, password: string, remember = false) {
+    return this.http.post<LoginResponse>(`${API}/auth/login`, { username, password, remember });
   }
   logout() { return this.http.post<void>(`${API}/auth/logout`, {}); }
   me() { return this.http.get<User>(`${API}/auth/me`); }
@@ -146,6 +146,8 @@ export class ApiService {
   /** Ends every session of the user on every device; `logout()` ends only this one. */
   logoutAll() { return this.http.post<void>(`${API}/auth/logout-all`, {}); }
   /** Sliding renewal: swap the stored token for the new one before `expiresAt`. A 401 means the session is over. */
+  /** Remember me: a new session from the HttpOnly mm_remember cookie (401 when this browser is not remembered). */
+  resume() { return this.http.post<LoginResponse>(`${API}/auth/resume`, {}); }
   refreshToken() { return this.http.post<LoginResponse>(`${API}/auth/refresh`, {}); }
   /** Admin: sets the HttpOnly cookie that signs this session in to /monitor (Grafana). */
   /** Admin: the shared Google Sheet link; 404 SHEET_NOT_CONFIGURED when MATCHMIND_SHEET_URL is unset. */

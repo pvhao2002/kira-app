@@ -28,9 +28,12 @@ public class AuthService {
     private final RevokedTokens revoked;
     private final UserAudit audit;
     private final ApplicationEventPublisher events;
+    private final RememberMe remember;
     private volatile String dummyHash;
 
-    public record LoginRequest(@NotBlank @Size(max = 64) String username, @NotBlank @Size(max = 128) String password) {
+    /** {@code remember}: also keep this browser signed in until Sign out (a remember-me cookie, see {@link RememberMe}). */
+    public record LoginRequest(@NotBlank @Size(max = 64) String username, @NotBlank @Size(max = 128) String password,
+                               Boolean remember) {
     }
 
     public record LoginResponse(String accessToken, Instant expiresAt, UserView user) {
@@ -91,9 +94,26 @@ public class AuthService {
         return new LoginResponse(issued.token(), issued.expiresAt(), UserView.of(user));
     }
 
-    /** Ends only the session that made this request. A token without an id (issued before ids existed) ends them all. */
+    /** A remember-me token for a user who just signed in with the password. */
+    public String remember(UUID userId) {
+        return remember.create(require(userId));
+    }
+
+    /** A fresh session from a remember-me token (a new max-session window starts now). Not transactional: a stale token is deleted even though the call fails. */
+    public LoginResponse resume(String rememberToken) {
+        User user = remember.use(rememberToken).orElseThrow(() ->
+            new ApiException(HttpStatus.UNAUTHORIZED, "REMEMBER_INVALID", "Sign in again"));
+        JwtService.Issued issued = jwt.issue(user);
+        return new LoginResponse(issued.token(), issued.expiresAt(), UserView.of(user));
+    }
+
+    /**
+     * Ends only the session that made this request, and this browser's remember-me token. A token without an id (issued
+     * before ids existed) ends them all.
+     */
     @Transactional
-    public void logout(UserPrincipal me) {
+    public void logout(UserPrincipal me, String rememberToken) {
+        remember.forget(rememberToken);
         if (me.tokenId() == null || me.tokenExpiresAt() == null) {
             logoutEverywhere(me.id());
             return;

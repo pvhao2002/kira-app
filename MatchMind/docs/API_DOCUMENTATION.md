@@ -414,8 +414,9 @@ group for that match, or for the same game under another provider's match row (o
 ### Auth and users
 | Method | Path | Role | Notes |
 |---|---|---|---|
-| POST | `/auth/login` | public | `{username, password}` → `{accessToken, expiresAt, user}`. Only failures count: 5 per (username, client IP) lock that pair for 15 min, 30 per IP in 5 min block the IP (`429`, `Retry-After`). A stranger cannot lock `admin` out from another IP |
-| POST | `/auth/logout` | any | 204. Ends this session only |
+| POST | `/auth/login` | public | `{username, password, remember?}` → `{accessToken, expiresAt, user}`. `remember: true` also sets the `mm_remember` cookie (HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth, 400 days, renewed on use). Only failures count: 5 per (username, client IP) lock that pair for 15 min, 30 per IP in 5 min block the IP (`429`, `Retry-After`). A stranger cannot lock `admin` out from another IP |
+| POST | `/auth/resume` | public (cookie) | Remember me: the `mm_remember` cookie → `{accessToken, expiresAt, user}`, a new 24 h window. `401 REMEMBER_INVALID` (and the cookie cleared) when it is unknown, signed out, or the user's sessions were revoked (logout-all, password change or reset, disabled) |
+| POST | `/auth/logout` | any | 204. Ends this session only, and this browser's remember-me sign-in (cookie cleared) |
 | POST | `/auth/logout-all` | any | 204. Ends every session of the user (all devices) |
 | POST | `/auth/refresh` | any | → `{accessToken, expiresAt, user}`. New token (sliding); never later than 24 h after the password sign-in. The old token stays valid until it expires. Call it before `expiresAt`; a 401 means sign in again |
 | GET | `/auth/me` | any | Current user (`mustChangePassword`) |

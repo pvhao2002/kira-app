@@ -40,7 +40,7 @@ describe('LoginPage', () => {
   it('shows a clear message on wrong credentials', async () => {
     const f = TestBed.createComponent(LoginPage);
     await f.whenStable();
-    f.componentInstance.form.setValue({ username: 'admin', password: 'wrong-password' });
+    f.componentInstance.form.patchValue({ username: 'admin', password: 'wrong-password' });
     f.componentInstance.submit();
     http.expectOne('/api/v1/auth/login').flush({ status: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid username or password' }, { status: 401, statusText: 'Unauthorized' });
     await f.whenStable();
@@ -52,7 +52,7 @@ describe('LoginPage', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const f = TestBed.createComponent(LoginPage);
     await f.whenStable();
-    f.componentInstance.form.setValue({ username: ' admin ', password: 'right-password' });
+    f.componentInstance.form.patchValue({ username: ' admin ', password: 'right-password' });
     f.componentInstance.submit();
     const req = http.expectOne('/api/v1/auth/login');
     expect(req.request.body.username).toBe('admin');

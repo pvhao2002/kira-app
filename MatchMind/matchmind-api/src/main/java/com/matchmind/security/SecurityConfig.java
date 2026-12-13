@@ -62,7 +62,7 @@ public class SecurityConfig {
                 .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 // /swagger/** is reached only through nginx, which lets admins in (auth_request); the API port is localhost only.
                 .requestMatchers("/actuator/health/**", "/actuator/health", "/swagger/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/resume").permitAll()
                 // Signed-out visitors log their visit from the login page; reading the log is ADMIN only.
                 .requestMatchers(HttpMethod.POST, "/api/v1/visits").permitAll()
                 .requestMatchers("/api/v1/visits", "/api/v1/visits/**").hasRole("ADMIN")

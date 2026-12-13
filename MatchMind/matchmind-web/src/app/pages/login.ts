@@ -60,6 +60,8 @@ export async function recordVisit(): Promise<void> {
             </div>
             @if (invalid('password')) { <div class="field-error" id="password-error">{{ message('password') }}</div> }
           </div>
+          <label class="remember"><input type="checkbox" formControlName="remember" data-testid="login-remember" />
+            Keep me signed in on this browser until I sign out</label>
           <button type="submit" class="btn btn-primary w-full" [disabled]="busy()">
             @if (busy()) { <i class="pi pi-spinner pi-spin" aria-hidden="true"></i> } Sign in
           </button>
@@ -70,7 +72,8 @@ export async function recordVisit(): Promise<void> {
   styles: `
     .art-copy { margin-block: auto; }
     .art-title { font-family: var(--mm-display); font-size: 3.2rem; font-weight: 600; letter-spacing: -.03em; line-height: 1.02; max-width: 13ch; color: inherit; margin: 0; }
-    .login-form h1 { font-size: 1.6rem; }`,
+    .login-form h1 { font-size: 1.6rem; }
+    .remember { display: flex; gap: .5rem; align-items: center; font-weight: 400; }`,
 })
 export class LoginPage {
   private readonly auth = inject(AuthService);
@@ -87,6 +90,7 @@ export class LoginPage {
   readonly form = inject(FormBuilder).nonNullable.group({
     username: ['', [Validators.required, Validators.maxLength(64)]],
     password: ['', [Validators.required, Validators.maxLength(72)]],
+    remember: [true],
   });
 
   invalid(name: 'username' | 'password'): boolean {
@@ -113,8 +117,8 @@ export class LoginPage {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set(null);
-    const { username, password } = this.form.getRawValue();
-    this.auth.login(username.trim(), password).subscribe({
+    const { username, password, remember } = this.form.getRawValue();
+    this.auth.login(username.trim(), password, remember).subscribe({
       next: res => {
         // A temporary password must be changed first (every other call is 403 PASSWORD_CHANGE_REQUIRED).
         const target = res.user.mustChangePassword ? '/settings' : safeReturnUrl(this.route.snapshot.queryParamMap.get('returnUrl'));

@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { CanActivateChildFn, Router } from '@angular/router';
-import { Observable, finalize, tap } from 'rxjs';
+import { Observable, finalize, firstValueFrom, tap } from 'rxjs';
 import { ToastService } from '../shared/kit';
 import { ApiService } from './api.service';
 import { LoginResponse, User } from './models';
@@ -22,6 +22,8 @@ type TabMessage = { type: 'ask' } | { type: 'session'; session: Session } | { ty
  * Trade-off: any script of this origin can ask for the token, which is no more than what it could already read from
  * sessionStorage; the token never reaches localStorage, so it does not outlive the browser session.
  * The token is renewed 30 min before it expires, up to the server's 24 h cap; 5 min before the cap a warning shows.
+ * Remember me: a sign-in with `remember` also gets an HttpOnly cookie (only sent to /api/v1/auth, unreadable here) that
+ * `resume()` trades for a new session when no tab has one, and when the 24 h cap is reached; it lasts until Sign out.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -35,6 +37,7 @@ export class AuthService {
   /** The last renewal did not move `expiresAt`: the 24 h cap is reached, so stop asking. */
   private capped = false;
   private warnedFor = '';
+  private resuming: Promise<boolean> | null = null;
 
   readonly user = computed(() => this.session()?.user ?? null);
   readonly isAuthenticated = computed(() => this.session() !== null);
@@ -59,8 +62,8 @@ export class AuthService {
     return this.session()?.token ?? null;
   }
 
-  login(username: string, password: string): Observable<LoginResponse> {
-    return this.api.login(username, password).pipe(tap(res => {
+  login(username: string, password: string, remember = false): Observable<LoginResponse> {
+    return this.api.login(username, password, remember).pipe(tap(res => {
       this.capped = false;
       this.set({ token: res.accessToken, expiresAt: res.expiresAt, user: res.user });
     }));
@@ -102,6 +105,21 @@ export class AuthService {
       this.waiters.push(done);
       this.post({ type: 'ask' });
     });
+  }
+
+  /** No session here: another tab's, else a remembered sign-in. */
+  async restore(): Promise<boolean> {
+    return this.session() !== null || await this.fromOtherTab() || await this.resume();
+  }
+
+  /** Trades the remember-me cookie for a new session; false when this browser is not remembered (or offline). */
+  resume(): Promise<boolean> {
+    this.resuming ??= firstValueFrom(this.api.resume()).then(res => {
+      this.capped = false;
+      this.set({ token: res.accessToken, expiresAt: res.expiresAt, user: res.user });
+      return true;
+    }, () => false).finally(() => { this.resuming = null; });
+    return this.resuming;
   }
 
   private onTabMessage(m: TabMessage): void {
@@ -171,6 +189,8 @@ export class AuthService {
       next: res => {
         this.capped = new Date(res.expiresAt).getTime() < new Date(before).getTime() + MIN;
         this.set({ token: res.accessToken, expiresAt: res.expiresAt, user: res.user });
+        // The 24 h cap is reached: a remembered browser starts a new window instead of signing out.
+        if (this.capped) void this.resume();
       },
       // 401 is handled by the interceptor (expire); otherwise try again in a minute while the token still lives.
       error: e => { if (e?.status !== 401 && this.session()) this.timers.push(setTimeout(() => this.refresh(), MIN)); },

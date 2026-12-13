@@ -35,6 +35,8 @@ public class UserActivity extends OncePerRequestFilter {
     /** The login endpoint sets the typed username here; the row keeps it only when it names a real user. */
     static final String ATTEMPTED_USERNAME = UserActivity.class.getName() + ".username";
     private static final String LOGIN = "/api/v1/auth/login";
+    /** A remember-me sign-in; recorded like a login (the controller names the user on success). */
+    private static final String RESUME = "/api/v1/auth/resume";
     private static final Logger log = LoggerFactory.getLogger(UserActivity.class);
     private final NamedParameterJdbcTemplate jdbc;
     private final ClientIpResolver ips;
@@ -54,7 +56,7 @@ public class UserActivity extends OncePerRequestFilter {
         try {
             chain.doFilter(req, res);
         } finally {
-            if (me != null || LOGIN.equals(req.getRequestURI())) record(req, res.getStatus(), me);
+            if (me != null || LOGIN.equals(req.getRequestURI()) || RESUME.equals(req.getRequestURI())) record(req, res.getStatus(), me);
         }
     }
 

@@ -15,8 +15,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import com.matchmind.shared.ApiException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,25 +44,47 @@ public class AuthController {
     private final UserAudit audit;
     private final UserActivity activity;
     private final ClientIpResolver ips;
+    private final RememberMe remember;
 
     @PostMapping("/auth/login")
-    public LoginResponse login(@Valid @RequestBody LoginRequest r, HttpServletRequest request) {
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest r, HttpServletRequest request) {
         request.setAttribute(UserActivity.ATTEMPTED_USERNAME, r.username());
-        return auth.login(r, ips.resolve(request));
+        LoginResponse res = auth.login(r, ips.resolve(request));
+        if (!Boolean.TRUE.equals(r.remember())) return ResponseEntity.ok(res);
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, remember.cookie(auth.remember(res.user().id()))).body(res);
     }
 
-    /** Ends this session only. */
+    /**
+     * Remember me: a new session from the {@code mm_remember} cookie (HttpOnly, SameSite=Strict, only sent to
+     * /api/v1/auth). 401 REMEMBER_INVALID clears the cookie.
+     */
+    @PostMapping("/auth/resume")
+    public ResponseEntity<LoginResponse> resume(@CookieValue(name = RememberMe.COOKIE, required = false) String token,
+                                                HttpServletRequest request) {
+        try {
+            LoginResponse res = auth.resume(token);
+            request.setAttribute(UserActivity.ATTEMPTED_USERNAME, res.user().username());
+            return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, remember.cookie(token)).body(res);
+        } catch (ApiException e) {
+            HttpHeaders clear = new HttpHeaders();
+            clear.add(HttpHeaders.SET_COOKIE, remember.clearCookie());
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "REMEMBER_INVALID", "Sign in again", clear);
+        }
+    }
+
+    /** Ends this session only, and this browser's remember-me sign-in. */
     @PostMapping("/auth/logout")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@AuthenticationPrincipal UserPrincipal me) {
-        auth.logout(me);
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal UserPrincipal me,
+                                       @CookieValue(name = RememberMe.COOKIE, required = false) String token) {
+        auth.logout(me, token);
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, remember.clearCookie()).build();
     }
 
-    /** Ends every session of the user, on every device. */
+    /** Ends every session of the user, on every device (remember-me sign-ins too). */
     @PostMapping("/auth/logout-all")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logoutAll(@AuthenticationPrincipal UserPrincipal me) {
+    public ResponseEntity<Void> logoutAll(@AuthenticationPrincipal UserPrincipal me) {
         auth.logoutEverywhere(me.id());
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, remember.clearCookie()).build();
     }
 
     /** Sliding renewal: a new token for the signed-in user, capped by the maximum session length. */

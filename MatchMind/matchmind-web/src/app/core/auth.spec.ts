@@ -118,6 +118,8 @@ describe('AuthService session', () => {
     const expiresAt = JSON.parse(sessionStorage.getItem('matchmind.session')!).expiresAt;
     vi.advanceTimersByTime(1); // less than 30 min left: renew at once
     http.expectOne('/api/v1/auth/refresh').flush({ accessToken: 'jwt-2', expiresAt, user }); // no later than before: capped
+    // Not remembered: resume is refused and the session runs out as before (no sign-out from the 401 itself).
+    http.expectOne('/api/v1/auth/resume').flush({ code: 'REMEMBER_INVALID' }, { status: 401, statusText: 'Unauthorized' });
     vi.advanceTimersByTime(14 * MIN);
     http.expectNone('/api/v1/auth/refresh');
     expect(auth.expiringSoon()).toBe(false);
@@ -150,6 +152,33 @@ describe('AuthService session', () => {
     peer.onmessage = e => { if (e.data?.type === 'ask') peer.postMessage({ type: 'session', session: { token: 'jwt-peer', expiresAt: inMs(3_600_000), user } }); };
     const res = await TestBed.runInInjectionContext(() => authGuard(route, state('/matches')));
     expect(res).toBe(true);
+  });
+
+  it('a remembered browser gets a new session when no tab has one', async () => {
+    const auth = TestBed.inject(AuthService);
+    const guarded = TestBed.runInInjectionContext(() => authGuard(route, state('/matches')));
+    await new Promise(r => setTimeout(r, 350)); // no other tab answers
+    http.expectOne('/api/v1/auth/resume').flush({ accessToken: 'jwt-r', expiresAt: inMs(8 * 60 * MIN), user });
+    expect(await guarded).toBe(true);
+    expect(auth.token()).toBe('jwt-r');
+  });
+
+  it('at the 24 h cap a remembered browser starts a new session instead of warning', async () => {
+    vi.useFakeTimers();
+    store(20 * MIN);
+    const auth = TestBed.inject(AuthService);
+    const expiresAt = JSON.parse(sessionStorage.getItem('matchmind.session')!).expiresAt;
+    vi.advanceTimersByTime(1);
+    http.expectOne('/api/v1/auth/refresh').flush({ accessToken: 'jwt-capped', expiresAt, user });
+    http.expectOne('/api/v1/auth/resume').flush({ accessToken: 'jwt-new', expiresAt: inMs(8 * 60 * MIN), user });
+    await vi.waitFor(() => expect(auth.token()).toBe('jwt-new'));
+  });
+
+  it('without a remembered sign-in the guard sends the user to login', async () => {
+    const guarded = TestBed.runInInjectionContext(() => authGuard(route, state('/matches')));
+    await new Promise(r => setTimeout(r, 350));
+    http.expectOne('/api/v1/auth/resume').flush({ code: 'REMEMBER_INVALID' }, { status: 401, statusText: 'Unauthorized' });
+    expect(String(await guarded)).toBe('/login?returnUrl=%2Fmatches');
   });
 
   it('a signed-in user opening /login?returnUrl=… goes to that page (UX-070)', async () => {

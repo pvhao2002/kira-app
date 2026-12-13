@@ -50,7 +50,7 @@ describe('LoginPage redirects', () => {
   async function signIn(u: object) {
     const f = TestBed.createComponent(LoginPage);
     await f.whenStable();
-    f.componentInstance.form.setValue({ username: 'kim', password: 'temporary-pass' });
+    f.componentInstance.form.patchValue({ username: 'kim', password: 'temporary-pass' });
     f.componentInstance.submit();
     http.expectOne('/api/v1/auth/login').flush({ accessToken: 'jwt', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), user: u });
   }
@@ -90,7 +90,7 @@ describe('LoginPage validation (LOGIN-1..3)', () => {
   it('says "too long", not "required", for an over-long username or password', async () => {
     const f = create();
     await f.whenStable();
-    f.componentInstance.form.setValue({ username: 'a'.repeat(65), password: 'b'.repeat(73) });
+    f.componentInstance.form.patchValue({ username: 'a'.repeat(65), password: 'b'.repeat(73) });
     f.componentInstance.submit();
     await f.whenStable();
     const el = f.nativeElement as HTMLElement;

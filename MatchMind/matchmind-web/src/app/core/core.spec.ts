@@ -43,7 +43,7 @@ describe('ApiService + interceptors', () => {
     const auth = TestBed.inject(AuthService);
     auth.login('admin', 'secret-pass').subscribe();
     const login = http.expectOne('/api/v1/auth/login');
-    expect(login.request.body).toEqual({ username: 'admin', password: 'secret-pass' });
+    expect(login.request.body).toEqual({ username: 'admin', password: 'secret-pass', remember: false });
     expect(login.request.headers.has('Authorization')).toBe(false);
     login.flush({ accessToken: 'jwt-1', expiresAt: future(), user });
 
