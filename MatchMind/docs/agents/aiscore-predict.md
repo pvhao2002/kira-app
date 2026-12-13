@@ -43,6 +43,12 @@ Agents that cannot run JavaScript use the pages named in each step instead.
 `stage` (`PRE_MATCH` or `LIVE`). A match stays due until this agent has stored a prediction of that stage for it.
 Empty list: go to step 4.
 
+**Already handled:** an agent with a shell keeps `~/.matchmind/<AGENT>-done.txt`, one line `<externalMatchId> <stage>`
+per match it finished: a stored prediction, or a full analysis that ended in `NO_PICK_NO_EDGE` or
+`NO_PICK_PRICE_OUT_OF_RANGE`. Skip every due item listed there; append the line as soon as you finish a match. A match
+you could not analyse (LIVE before minute 20, no odds on AiScore, page not found) is not finished: it stays due.
+(A stored prediction already drops the match from the due list; the file is for the no-picks, which store nothing.)
+
 Take **up to 5 matches per run** (all of them when 5 or fewer are due): `PRE_MATCH` first (they expire at kick-off), then `LIVE`, each by the earliest
 `startTime`. Leave the rest: they are still due next run. A match you skip (LIVE before minute 20, postponed, not
 found) does not count toward the 5. Keep each match short: screenshots, then the prompt.
