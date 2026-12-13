@@ -53,10 +53,15 @@ Open https://www.aiscore.com/match-m/ID with ID the part of `externalMatchId` af
 `aiscore:wv78xi1dpmriokr` → https://www.aiscore.com/match-m/wv78xi1dpmriokr (AiScore takes any word after `match-`;
 `/match/ID` without it is a 404). If that page does not open, find the match by its teams on
 https://www.aiscore.com/YYYYMMDD of its kick-off day, GMT+7.
-- `PRE_MATCH`: read the odds (as in section 2 of the daily fetch: Bet365, main lines of 1X2, AH, OU, corners if
-  shown), the line-ups if published, and anything the prediction prompt asks for.
+Take screenshots instead of reading the page as text: they are what the prediction prompt expects as its input
+("the odds screenshot", "the Stats screenshot") and they are much faster. Zoom the page out (e.g. 67%) so one
+screenshot holds the whole block, and scroll only when a block does not fit.
+- `PRE_MATCH`: one screenshot of the odds block (Bet365: 1X2, Asian Handicap, Goals, Corners, opening and pre-match
+  rows), plus the line-ups if published.
 - `LIVE`: only when the match is in play and past minute 20 (half-time counts). Before minute 20, skip it: it is due
-  again next run. Read the minute, score, live odds and the stats (possession, shots, shots on target, corners, cards).
+  again next run. Screenshots of the odds block (live row included) and of the **Stats** panel (minute, score,
+  possession, shots, shots on target, corners, cards).
+Read the numbers you send in section 3 (odds, live stats) off those screenshots.
 - Postponed, cancelled or not found: skip it and say so in the report.
 
 ## 3. Predict and store
