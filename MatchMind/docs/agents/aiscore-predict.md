@@ -43,9 +43,9 @@ Agents that cannot run JavaScript use the pages named in each step instead.
 `stage` (`PRE_MATCH` or `LIVE`). A match stays due until this agent has stored a prediction of that stage for it.
 Empty list: go to step 4.
 
-Take **at most 2 matches per run**: `PRE_MATCH` first (they expire at kick-off), then `LIVE`, each by the earliest
+Take **up to 5 matches per run** (all of them when 5 or fewer are due): `PRE_MATCH` first (they expire at kick-off), then `LIVE`, each by the earliest
 `startTime`. Leave the rest: they are still due next run. A match you skip (LIVE before minute 20, postponed, not
-found) does not count toward the 2.
+found) does not count toward the 5. Keep each match short: screenshots, then the prompt.
 
 ## 2. Read the match on AiScore
 
