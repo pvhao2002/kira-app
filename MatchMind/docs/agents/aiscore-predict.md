@@ -4,7 +4,7 @@ Predicts the matches the admin picked on MatchMind's **Watchlist** page: once ab
 (`PRE_MATCH`) and once in play after minute 20 (`LIVE`), and stores each prediction in MatchMind. The main agent also
 sends the odds it read and the results of picked matches that ended, so the picks settle. Run it every 5 minutes (Claude desktop: scheduled task
 `matchmind-aiscore-predict`). The matches come from the fetch job ([aiscore-odds-feed.md](aiscore-odds-feed.md)).
-Each run starts fresh: follow this file from the top, finish within 10 minutes, and do nothing when nothing is due.
+Each run starts fresh: follow this file from the top, finish within 20 minutes, and do nothing when nothing is due.
 
 ## 0. Setup and rules
 
@@ -62,6 +62,14 @@ screenshot holds the whole block, and scroll only when a block does not fit.
   again next run. Screenshots of the odds block (live row included) and of the **Stats** panel (minute, score,
   possession, shots, shots on target, corners, cards).
 Read the numbers you send in section 3 (odds, live stats) off those screenshots.
+
+**Research (the prompt's RESEARCH section):**
+- `PRE_MATCH`: always do it, about 2-3 minutes a match. Search the web for the confirmed (or predicted) line-ups,
+  injured, suspended and rested players and whether they are first-choice, and what each team plays for. Note each
+  fact's source and publication time. Without such a sourced fact the prompt gives edge 0 and no pick, so do not
+  skip this step to save time: take fewer matches instead.
+- `LIVE`: skip the web search unless a red card or an early substitution needs explaining; the Stats screenshot is
+  the input.
 - Postponed, cancelled or not found: skip it and say so in the report.
 
 ## 3. Predict and store
