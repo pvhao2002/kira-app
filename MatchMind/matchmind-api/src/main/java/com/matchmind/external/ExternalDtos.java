@@ -208,7 +208,14 @@ public final class ExternalDtos {
                             @NotNull Instant startTime,
                             @NotNull @Pattern(regexp = "SCHEDULED|LIVE") String status,
                             @Size(max = 5) List<@NotNull @Valid FeedOdds> odds,
-                            @Valid FeedLive live) {
+                            @Valid FeedLive live,
+                            String leagueLogo, String homeLogo, String awayLogo) {
+        /**
+         * A logo is a link to the AiScore image server (the web page's CSP allows only that host). Checked per match by
+         * MatchFeedService, so a bad link rejects that match only.
+         */
+        public static final String LOGO = "https://img[0-9]{0,2}\\.aiscore\\.com/[A-Za-z0-9/._!-]{1,250}";
+
         public List<FeedOdds> oddsOrEmpty() {
             return odds == null ? List.of() : odds;
         }

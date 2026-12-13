@@ -145,7 +145,8 @@ import { ReasonAction, ReasonDialog, ResultTag, ScoreChip, StateView } from '../
                   }
                   <td class="nowrap hide-sm">{{ fmt(m.startTime) }}</td>
                   <td class="hide-sm league"><span class="truncate" [title]="m.league">{{ m.league }}</span></td>
-                  <td><a class="truncate" [routerLink]="['/matches', m.id]" [title]="m.homeTeam + ' – ' + m.awayTeam">{{ m.homeTeam }} – {{ m.awayTeam }}</a><span class="cell-sub hide-sm">{{ m.externalMatchId }}</span><span class="cell-sub show-sm">{{ m.league }} · {{ fmt(m.startTime) }}</span></td>
+                  <td><a class="truncate" [routerLink]="['/matches', m.id]" [title]="m.homeTeam + ' – ' + m.awayTeam">@if (m.homeLogo) { <img class="logo" [src]="m.homeLogo" alt="" loading="lazy" /> }{{ m.homeTeam }} –
+                    @if (m.awayLogo) { <img class="logo" [src]="m.awayLogo" alt="" loading="lazy" /> }{{ m.awayTeam }}</a><span class="cell-sub hide-sm">{{ m.externalMatchId }}</span><span class="cell-sub show-sm">{{ m.league }} · {{ fmt(m.startTime) }}</span></td>
                   <td><mm-score [home]="m.finalHomeScore" [away]="m.finalAwayScore" [muted]="m.status !== 'FINISHED'" /></td>
                   <td class="hide-sm"><mm-score [home]="m.htHomeScore" [away]="m.htAwayScore" [muted]="true" /></td>
                   <td class="hide-sm"><mm-score [home]="m.finalHomeCorners" [away]="m.finalAwayCorners" [muted]="true" /></td>

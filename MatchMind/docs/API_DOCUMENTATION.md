@@ -537,6 +537,7 @@ first accepted match). Not audited in API Logs. Agents that cannot run JavaScrip
 | `matches[].externalMatchId` | Required, `^[A-Za-z0-9._:-]{1,128}$`, e.g. `aiscore:ndkz6i3lxd0bxq6`. Scoped per provider, like a prediction's match |
 | `league?`, `homeTeam`, `awayTeam` | As in the predictions API. The teams must differ |
 | `startTime` | Required, ISO-8601 UTC |
+| `leagueLogo?`, `homeLogo?`, `awayLogo?` | Image links on the AiScore image server, `https://imgN.aiscore.com/...` (any other link: the match is rejected with a field error). Stored as links, not copied; one left out keeps the stored one. Returned on the matches list, match detail and watchlist (`leagueLogo`, `homeLogo`, `awayLogo`, null when unknown) |
 | `status` | Required, `SCHEDULED` or `LIVE`. Final statuses go through the results API |
 | `odds[]` | 0-5 items, at most one per market: `{market, line?, homeOdds?, drawOdds?, awayOdds?, overOdds?, underOdds?}`. Markets and price/line rules as in the predictions API (`1X2` no line; `AH`/`CORNER_AH` home-side line + home/away; `OU`/`CORNER_OU` line ≥ 0 + over/under; lines in 0.25 steps; prices > 1). A **new** match without odds is rejected (`ODDS_REQUIRED`); a known one may be resent without them (odds suspended in play) |
 | `live?` | LIVE matches only: `{minute?, score?, possession?, shots?, shotsOnTarget?, corners?, yellowCards?, redCards?}`, each pair `{home, away}` (possession in percent). Replaces the match's stored live state as a whole |

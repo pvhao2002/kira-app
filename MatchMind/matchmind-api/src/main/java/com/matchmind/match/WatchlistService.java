@@ -28,7 +28,8 @@ public class WatchlistService {
     private final ProviderService providers;
 
     public record WatchMatch(UUID id, String externalMatchId, String league, String homeTeam, String awayTeam,
-                             Instant startTime, String status, boolean leagueWatched, Boolean override, boolean watched) {
+                             Instant startTime, String status, boolean leagueWatched, Boolean override, boolean watched,
+                             String leagueLogo, String homeLogo, String awayLogo) {
     }
 
     public record Watchlist(List<String> leagues, List<WatchMatch> matches) {
@@ -52,13 +53,14 @@ public class WatchlistService {
             throw ApiException.badRequest("INVALID_RANGE", "to must be after from, at most 3 days later");
         }
         List<WatchMatch> matches = jdbc.query("SELECT m.id, m.external_match_id, m.league, m.home_team, m.away_team, "
-            + "m.start_time, m.status, wl.league IS NOT NULL AS league_watched, wm.watched AS override, " + WATCHED + " AS watched "
+            + "m.start_time, m.status, m.league_logo, m.home_logo, m.away_logo, wl.league IS NOT NULL AS league_watched, wm.watched AS override, " + WATCHED + " AS watched "
             + FROM + " AND m.start_time >= :from AND m.start_time < :to ORDER BY m.league, m.start_time, m.home_team",
             feed().addValue("from", from.atOffset(ZoneOffset.UTC)).addValue("to", to.atOffset(ZoneOffset.UTC)),
             (rs, i) -> new WatchMatch(rs.getObject("id", UUID.class), rs.getString("external_match_id"),
                 rs.getString("league"), rs.getString("home_team"), rs.getString("away_team"),
                 rs.getTimestamp("start_time").toInstant(), rs.getString("status"), rs.getBoolean("league_watched"),
-                (Boolean) rs.getObject("override"), rs.getBoolean("watched")));
+                (Boolean) rs.getObject("override"), rs.getBoolean("watched"),
+                rs.getString("league_logo"), rs.getString("home_logo"), rs.getString("away_logo")));
         List<String> leagues = jdbc.queryForList("SELECT league FROM watch_leagues ORDER BY league",
             new MapSqlParameterSource(), String.class);
         return new Watchlist(leagues, matches);
@@ -112,7 +114,7 @@ public class WatchlistService {
               AND NOT EXISTS (SELECT 1 FROM predictions p
                   JOIN matches pm ON pm.id = p.match_id JOIN providers pr ON pr.id = p.provider_id
                   WHERE pm.external_match_id = m.external_match_id AND pr.code = :agent AND p.prediction_type = s.stage)
-            ORDER BY m.start_time
+            ORDER BY m.start_time, m.external_match_id
             """, p, (rs, i) -> new DueMatch(rs.getObject("id", UUID.class), rs.getString("external_match_id"),
                 rs.getString("league"), rs.getString("home_team"), rs.getString("away_team"),
                 rs.getTimestamp("start_time").toInstant(), rs.getString("stage")));

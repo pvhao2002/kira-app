@@ -97,6 +97,8 @@ export interface MatchRow {
   overdue: boolean;
   /** The fixture (one real game across providers) this match is linked to; null before the backfill. */
   fixtureId?: string | null;
+  /** AiScore image links (AiScore feed matches only). */
+  leagueLogo?: string | null; homeLogo?: string | null; awayLogo?: string | null;
 }
 
 /** One match row of a fixture. */
@@ -409,6 +411,7 @@ export interface ResultResponse {
 /** GET /watchlist: AiScore feed matches of a time range and the watched leagues (admin). */
 export interface WatchMatch {
   id: string; externalMatchId: string; league: string; homeTeam: string; awayTeam: string; startTime: string;
+  leagueLogo?: string | null; homeLogo?: string | null; awayLogo?: string | null;
   status: MatchStatus;
   leagueWatched: boolean;
   /** true / false override the league; null follows it. */

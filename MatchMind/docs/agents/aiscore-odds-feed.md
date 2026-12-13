@@ -38,6 +38,8 @@ For each match:
 - `externalMatchId`: `aiscore:` + the last part of the match link
   (`https://www.aiscore.com/match-arsenal-chelsea/ndkz6i3lxd0bxq6` → `aiscore:ndkz6i3lxd0bxq6`).
 - `league`, `homeTeam` (listed first), `awayTeam`.
+- `leagueLogo`, `homeLogo`, `awayLogo` (optional): the image links AiScore shows for the league and the teams, as they
+  are (`https://img0.aiscore.com/football/team/....png!w80`). Only `https://imgN.aiscore.com/` links are accepted.
 - `startTime`: kick-off in UTC, ISO-8601 ending in `Z`. AiScore shows the browser's time zone (GMT+7 here):
   subtract 7 hours (21:00 on 14 Dec GMT+7 → `2026-12-14T14:00:00Z`).
 - `status`: `SCHEDULED` before kick-off, `LIVE` if it is already in play (possible when `DAY` is today).

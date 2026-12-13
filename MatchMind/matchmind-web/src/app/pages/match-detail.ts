@@ -50,8 +50,10 @@ const MIN_REASON = 5;
         <section class="panel">
           <header>
             <div>
-              <h2>{{ bidi(d.match.homeTeam) }} <span class="muted-text">–</span> {{ bidi(d.match.awayTeam) }}</h2>
-              <p class="muted-text sub">{{ bidi(d.match.league) }} · kick-off {{ fmt(d.match.startTime) }}@if (auth.isAdmin()) { · {{ bidi(d.match.providerName) }} · {{ bidi(d.match.externalMatchId) }} }</p>
+              <h2>@if (d.match.homeLogo) { <img class="logo" [src]="d.match.homeLogo" alt="" /> }{{ bidi(d.match.homeTeam) }}
+                <span class="muted-text">–</span>
+                @if (d.match.awayLogo) { <img class="logo" [src]="d.match.awayLogo" alt="" /> }{{ bidi(d.match.awayTeam) }}</h2>
+              <p class="muted-text sub">@if (d.match.leagueLogo) { <img class="logo" [src]="d.match.leagueLogo" alt="" /> }{{ bidi(d.match.league) }} · kick-off {{ fmt(d.match.startTime) }}@if (auth.isAdmin()) { · {{ bidi(d.match.providerName) }} · {{ bidi(d.match.externalMatchId) }} }</p>
             </div>
             <div class="row head-actions">
               <mm-result [value]="d.match.status" kind="status" />

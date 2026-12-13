@@ -54,6 +54,7 @@ const DAYS = [{ offset: 0, label: 'Today' }, { offset: 1, label: 'Tomorrow' }, {
         <div class="league" [attr.data-league]="g.league">
           <label class="league-head">
             <input type="checkbox" [checked]="g.watched" [disabled]="busy()" (change)="toggleLeague(g)" />
+            @if (g.matches[0].leagueLogo) { <img class="logo" [src]="g.matches[0].leagueLogo" alt="" loading="lazy" /> }
             <strong>{{ g.league }}</strong> <span class="muted-text">{{ g.matches.length }} matches · watch whole league</span>
           </label>
           <div class="table-wrap"><table class="dt compact-sm">
@@ -64,7 +65,8 @@ const DAYS = [{ offset: 0, label: 'Today' }, { offset: 1, label: 'Tomorrow' }, {
                 <td><input type="checkbox" [checked]="m.watched" [disabled]="busy()" (change)="toggleMatch(m)"
                            [attr.aria-label]="'Predict ' + m.homeTeam + ' v ' + m.awayTeam" /></td>
                 <td>{{ fmt(m.startTime) }}</td>
-                <td>{{ m.homeTeam }} v {{ m.awayTeam }}</td>
+                <td>@if (m.homeLogo) { <img class="logo" [src]="m.homeLogo" alt="" loading="lazy" /> }{{ m.homeTeam }} v
+                  @if (m.awayLogo) { <img class="logo" [src]="m.awayLogo" alt="" loading="lazy" /> }{{ m.awayTeam }}</td>
                 <td class="hide-sm">{{ m.status }}</td>
                 <td>@if (m.override !== null) {
                   <button type="button" class="btn btn-text btn-sm" [disabled]="busy()" (click)="follow(m)">Follow league</button>

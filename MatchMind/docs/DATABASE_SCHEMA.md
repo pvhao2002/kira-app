@@ -200,6 +200,10 @@ The latest live state of a match from the odds feed, one row per match (`match_i
 `corners_*`, `yellow_cards_*`, `red_cards_*`, `updated_at`. `ck_match_live_stats_pairs`: each home/away pair is both set
 or both NULL. Final results stay on `matches`.
 
+### Match logos (V52)
+`matches.league_logo`, `home_logo`, `away_logo` VARCHAR(300) NULL: links to the AiScore image server sent by the feed;
+`ck_matches_logos` allows only `https://imgN.aiscore.com/` links (the web CSP's `img-src` allows `*.aiscore.com`).
+
 ### watch_leagues, watch_matches (V51)
 What the prediction job predicts. `watch_leagues (league PK, created_by, created_at)`: a watched league picks all its
 feed matches. `watch_matches (match_id PK -> matches, watched, created_by, created_at)`: a per-match override, `true`

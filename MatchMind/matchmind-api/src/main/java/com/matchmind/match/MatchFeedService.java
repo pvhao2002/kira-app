@@ -81,6 +81,13 @@ public class MatchFeedService {
         int added = 0;
         for (FeedOdds o : m.oddsOrEmpty()) added += appendIfMoved(match.getId(), live ? "LIVE" : "PRE_MATCH", o);
         if (m.live() != null) saveLive(match.getId(), m.live());
+        if (m.leagueLogo() != null || m.homeLogo() != null || m.awayLogo() != null) {
+            jdbc.update("""
+                UPDATE matches SET league_logo = COALESCE(:league, league_logo), home_logo = COALESCE(:home, home_logo),
+                       away_logo = COALESCE(:away, away_logo)
+                WHERE id = :id""", new MapSqlParameterSource("id", match.getId()).addValue("league", m.leagueLogo())
+                .addValue("home", m.homeLogo()).addValue("away", m.awayLogo()));
+        }
         return new Stored(!existed, added, m.live() != null);
     }
 
@@ -153,6 +160,13 @@ public class MatchFeedService {
             errors.put("awayTeam", "must differ from homeTeam");
         }
         if (m.live() != null && !"LIVE".equals(m.status())) errors.put("live", "only for a LIVE match");
+        Map<String, String> logos = new LinkedHashMap<>();
+        logos.put("leagueLogo", m.leagueLogo());
+        logos.put("homeLogo", m.homeLogo());
+        logos.put("awayLogo", m.awayLogo());
+        logos.forEach((field, url) -> {
+            if (url != null && !url.matches(FeedMatch.LOGO)) errors.put(field, "must be an https://imgN.aiscore.com/ image link");
+        });
         Set<String> markets = new HashSet<>();
         for (int i = 0; i < m.oddsOrEmpty().size(); i++) {
             FeedOdds o = m.odds().get(i);

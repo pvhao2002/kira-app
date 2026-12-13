@@ -48,6 +48,7 @@ public class MatchQueryService {
                m.ht_home_corners AS "htHomeCorners", m.ht_away_corners AS "htAwayCorners",
                m.result_updated_at AS "resultUpdatedAt", m.created_at AS "createdAt", m.updated_at AS "updatedAt",
                m.archived_at AS "archivedAt", m.fixture_id AS "fixtureId", %s AS "overdue",
+               m.league_logo AS "leagueLogo", m.home_logo AS "homeLogo", m.away_logo AS "awayLogo",
                (SELECT count(*) FROM predictions p WHERE p.match_id = m.id) AS "predictionCount",
                (SELECT count(DISTINCT COALESCE(a.merged_into_id, a.id)) FROM predictions p
                 JOIN ai_models a ON a.id = p.ai_model_id WHERE p.match_id = m.id) AS "modelCount"

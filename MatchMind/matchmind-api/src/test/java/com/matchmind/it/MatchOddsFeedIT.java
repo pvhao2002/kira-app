@@ -120,6 +120,26 @@ class MatchOddsFeedIT extends IntegrationTestBase {
     }
 
     @Test
+    void logosAreAiScoreLinksKeptUntilANewOneComes() throws Exception {
+        String s = UUID.randomUUID().toString().substring(0, 8);
+        String ext = "aiscore:l" + s, logo = "https://img0.aiscore.com/football/team/a7d8df44.png!w80";
+        String withLogos = match(ext, "Arsenal", "Chelsea", ODDS).replace("\"odds\":",
+            "\"leagueLogo\": \"https://img0.aiscore.com/football/competition/9fb7.png\", \"homeLogo\": \"" + logo + "\", \"odds\":");
+        ok(feed(withLogos));
+        ok(feed(match(ext, "Arsenal", "Chelsea", "[]"))); // no logos sent: the stored ones stay
+        assertThat(db.queryForMap("SELECT league_logo, home_logo, away_logo FROM matches WHERE external_match_id = ?", ext))
+            .containsEntry("home_logo", logo).containsEntry("away_logo", null)
+            .containsEntry("league_logo", "https://img0.aiscore.com/football/competition/9fb7.png");
+        JsonNode listed = read(mvc.perform(asAdmin(MockMvcRequestBuilders.get("/api/v1/matches").param("search", ext))).andReturn());
+        assertThat(listed.get("data").get(0).get("homeLogo").asText()).isEqualTo(logo);
+
+        String bad = match("aiscore:x" + s, "Leeds", "Burnley", ODDS).replace("\"odds\":", "\"awayLogo\": \"https://evil.example/a.png\", \"odds\":");
+        JsonNode res = ok(feed(bad, match("aiscore:y" + s, "Everton", "Fulham", ODDS)));
+        assertThat(res.get("created").asInt()).isEqualTo(1);
+        assertThat(res.get("rejected").get(0).get("fieldErrors").has("awayLogo")).isTrue();
+    }
+
+    @Test
     void liveStatsKeepOnlyTheLatestStateOfALiveMatch() throws Exception {
         String ext = "aiscore:l" + UUID.randomUUID().toString().substring(0, 8);
         String live = """
