@@ -239,7 +239,8 @@ class PromptTemplatesIT extends IntegrationTestBase {
             assertThat(stored).as(e.getKey()).contains("Google Sheet: {{MATCHMIND_SHEET_URL}}",
                 "Columns in this order: " + columns + ".", e.getValue(), "QUEUED_IN_SHEET").doesNotContain(SHEET_URL);
             String forAgent = adminGet("/api/v1/prompts/" + id + "/for-agent").get("content").asText();
-            assertThat(forAgent).as(e.getKey()).contains("Google Sheet: " + SHEET_URL).doesNotContain("{{MATCHMIND_SHEET_URL}}");
+            // No query string: Claude in Chrome withholds page text that carries one, so the agent could not read the prompt.
+            assertThat(forAgent).as(e.getKey()).contains("Google Sheet: " + SHEET_URL + "\n").doesNotContain("{{MATCHMIND_SHEET_URL}}", "?gid=");
         }
     }
 

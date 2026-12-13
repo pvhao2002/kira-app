@@ -54,7 +54,9 @@ public class PromptRenderer {
         if (keyRendered) content = content.replace(API_KEY_PLACEHOLDER, externalApiKey);
         // Today's settled results, so each copy of the prompt carries the latest lessons.
         if (content.contains(TrackRecord.PLACEHOLDER)) content = content.replace(TrackRecord.PLACEHOLDER, trackRecord.text());
-        return new AgentPrompt(content.replace(SHEET_URL_PLACEHOLDER, sheetUrl).replace(BASE_URL_PLACEHOLDER, baseUrl(http))
+        // Without "?gid=0#gid=0": the sheet still opens, and Claude in Chrome withholds page text that carries a query string.
+        String sheet = sheetUrl.replaceAll("[?#].*$", "");
+        return new AgentPrompt(content.replace(SHEET_URL_PLACEHOLDER, sheet).replace(BASE_URL_PLACEHOLDER, baseUrl(http))
             .replace(PROMPT_VERSION_PLACEHOLDER, String.valueOf(prompt.version())), keyRendered);
     }
 

@@ -46,7 +46,8 @@ public abstract class IntegrationTestBase {
         r.add("app.bootstrap-admin.password", () -> ADMIN_PASSWORD);
         r.add("app.login-rate-limit.max-attempts-per-ip", () -> "1000");
         r.add("app.external-api-key", () -> EXTERNAL_KEY);
-        r.add("app.matchmind-sheet-url", () -> SHEET_URL);
+        // The link as Google's share box gives it; agents get it without "?gid=0#gid=0" (see PromptTemplatesIT).
+        r.add("app.matchmind-sheet-url", () -> SHEET_URL + "?gid=0#gid=0");
     }
 
     @Autowired
