@@ -1,18 +1,25 @@
-# AiScore prediction job (any browser agent: Claude, Codex, Gemini, ...)
+# AiScore prediction job (any browser agent: Claude, ChatGPT, Codex, Gemini, ...)
 
 Predicts the matches the admin picked on MatchMind's **Watchlist** page: once about 10 minutes before kick-off
-(`PRE_MATCH`) and once in play after minute 20 (`LIVE`), and stores each prediction in MatchMind. It also sends the
-results of picked matches that ended, so the picks settle. Run it every 5 minutes (Claude desktop: scheduled task
+(`PRE_MATCH`) and once in play after minute 20 (`LIVE`), and stores each prediction in MatchMind. The main agent also
+sends the odds it read and the results of picked matches that ended, so the picks settle. Run it every 5 minutes (Claude desktop: scheduled task
 `matchmind-aiscore-predict`). The matches come from the fetch job ([aiscore-odds-feed.md](aiscore-odds-feed.md)).
 Each run starts fresh: follow this file from the top, finish within 4 minutes, and do nothing when nothing is due.
 
 ## 0. Setup and rules
 
-Same as sections 0 and 1 of [aiscore-odds-feed.md](aiscore-odds-feed.md): the user's Chrome, a signed-in admin tab of
-https://match.kira.id.vn, no API key, never print or store the session token, never solve a Cloudflare check, never
+Same as sections 0 and 1 of [aiscore-odds-feed.md](aiscore-odds-feed.md): a browser with a signed-in admin tab of
+https://match.kira.id.vn (the user's Chrome, or the agent's own browser where the user signed in once), no API key, never print or store the session token, never solve a Cloudflare check, never
 invent data. Report `NOT_SIGNED_IN` or `BLOCKED` and stop when that applies.
 
-**Your agent name** (`AGENT`): `claude`, `codex` or `gemini`, always the same one. **Your model** (`MODEL`): the model
+**Your agent name** (`AGENT`): `claude`, `chatgpt`, `codex` or `gemini`, always the same one; never another agent's
+name (each agent predicts each match once under its own name).
+
+**Your role** (`ROLE`): `main` for `claude`, `helper` for every other agent, unless the request says otherwise. Both
+predict (sections 1-3). Only the main agent sends odds and live stats (section 3, step 4) and results (section 4); a
+helper skips them, so the same data is not sent twice.
+
+**Your model** (`MODEL`): the model
 you are, e.g. `claude-opus-5-5`, `gpt-5.1`, `gemini-3-pro`.
 
 **Calling MatchMind.** Agents that can run JavaScript in a tab use this in a tab of https://match.kira.id.vn
@@ -60,10 +67,12 @@ open, find the match by its teams on https://www.aiscore.com/YYYYMMDD of its kic
    (no JavaScript: Import page, Provider `AGENT`, Model `MODEL`, paste `CANNOT_CALL_API`, a line
    `X-Model-Name: MODEL` and the JSON, press **Send**). `201` (or `200` duplicate) means stored. On `400`, fix what
    the field errors name and send once more; otherwise report it.
-4. Also send the match's current odds (and for LIVE its `live` stats), with `league`, `homeTeam` and `awayTeam` exactly as the due list gives them, to `POST /api/v1/matches/feed` as in section 3 of
+4. Main agent only (a helper skips this step): also send the match's current odds (and for LIVE its `live` stats), with `league`, `homeTeam` and `awayTeam` exactly as the due list gives them, to `POST /api/v1/matches/feed` as in section 3 of
    the daily fetch, so MatchMind keeps the odds history.
 
-## 4. Results of picked matches that ended
+## 4. Results of picked matches that ended (main agent only)
+
+A helper skips this section.
 
 `GET /api/v1/watchlist?from=<now − 24 h>&to=<now − 2 h>` (ISO-8601 UTC). For each match with `watched: true` and
 `status` `SCHEDULED` or `LIVE`, look it up on AiScore. If it finished, was postponed or cancelled, send its result to
