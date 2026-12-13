@@ -60,7 +60,7 @@ open, find the match by its teams on https://www.aiscore.com/YYYYMMDD of its kic
    (no JavaScript: Import page, Provider `AGENT`, Model `MODEL`, paste `CANNOT_CALL_API`, a line
    `X-Model-Name: MODEL` and the JSON, press **Send**). `201` (or `200` duplicate) means stored. On `400`, fix what
    the field errors name and send once more; otherwise report it.
-4. Also send the match's current odds (and for LIVE its `live` stats) to `POST /api/v1/matches/feed` as in section 3 of
+4. Also send the match's current odds (and for LIVE its `live` stats), with `league`, `homeTeam` and `awayTeam` exactly as the due list gives them, to `POST /api/v1/matches/feed` as in section 3 of
    the daily fetch, so MatchMind keeps the odds history.
 
 ## 4. Results of picked matches that ended

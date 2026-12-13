@@ -37,7 +37,10 @@ that have already finished. A match without odds is skipped (MatchMind refuses a
 For each match:
 - `externalMatchId`: `aiscore:` + the last part of the match link
   (`https://www.aiscore.com/match-arsenal-chelsea/ndkz6i3lxd0bxq6` → `aiscore:ndkz6i3lxd0bxq6`).
-- `league`, `homeTeam` (listed first), `awayTeam`.
+- `league`: the place and the name, as the league's header row shows them: `<country or region>: <league name>`
+  (`Italy: Serie C`, `England: Premier League`, `International: International Friendly`). Always this form: the
+  Watchlist follows a league by this exact name.
+- `homeTeam` (listed first), `awayTeam`.
 - `leagueLogo`, `homeLogo`, `awayLogo` (optional): the image links AiScore shows for the league and the teams, as they
   are (`https://img0.aiscore.com/football/team/....png!w80`). Only `https://imgN.aiscore.com/` links are accepted.
 - `startTime`: kick-off in UTC, ISO-8601 ending in `Z`. AiScore shows the browser's time zone (GMT+7 here):
@@ -86,7 +89,7 @@ Request body example (the integration test `MatchOddsFeedIT` posts this exact ex
 ```json
 {
   "matches": [
-    {"externalMatchId": "aiscore:ndkz6i3lxd0bxq6", "league": "English Premier League",
+    {"externalMatchId": "aiscore:ndkz6i3lxd0bxq6", "league": "England: Premier League",
      "homeTeam": "Arsenal", "awayTeam": "Chelsea", "startTime": "2026-12-14T14:00:00Z", "status": "SCHEDULED",
      "odds": [
        {"market": "1X2", "homeOdds": 2.10, "drawOdds": 3.40, "awayOdds": 3.50},
