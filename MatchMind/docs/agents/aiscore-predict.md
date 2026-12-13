@@ -45,8 +45,10 @@ Empty list: go to step 4.
 
 ## 2. Read the match on AiScore
 
-Open https://www.aiscore.com/match/ID with ID the part of `externalMatchId` after `aiscore:` (if that page does not
-open, find the match by its teams on https://www.aiscore.com/YYYYMMDD of its kick-off day, GMT+7).
+Open https://www.aiscore.com/match-m/ID with ID the part of `externalMatchId` after `aiscore:`, e.g.
+`aiscore:wv78xi1dpmriokr` → https://www.aiscore.com/match-m/wv78xi1dpmriokr (AiScore takes any word after `match-`;
+`/match/ID` without it is a 404). If that page does not open, find the match by its teams on
+https://www.aiscore.com/YYYYMMDD of its kick-off day, GMT+7.
 - `PRE_MATCH`: read the odds (as in section 2 of the daily fetch: Bet365, main lines of 1X2, AH, OU, corners if
   shown), the line-ups if published, and anything the prediction prompt asks for.
 - `LIVE`: only when the match is in play and past minute 20 (half-time counts). Before minute 20, skip it: it is due
