@@ -12,7 +12,7 @@ import { APP_LOCALE, fmtDateTime } from '../shared/format';
 import { Paginator } from '../shared/kit';
 import { StateView } from '../shared/ui';
 
-const ZERO = { deposits: 0, withdrawals: 0, rewards: 0, profit: 0, depositCount: 0, withdrawalCount: 0, cancelledWithdrawalCount: 0, cancelledWithdrawals: 0 };
+const ZERO = { deposits: 0, withdrawals: 0, profit: 0, depositCount: 0, withdrawalCount: 0 };
 
 /** `YYYY-MM-DD` moved by whole days or months; date-only values step exactly in UTC (Vietnam has no DST). */
 function shift(day: string, days: number, months = 0): string {
@@ -83,10 +83,6 @@ const dayLabel = new Intl.DateTimeFormat(APP_LOCALE, { weekday: 'short', day: 'n
             <div class="kpi"><span>Deposited</span><strong>{{ money(k?.deposits) }}</strong><span class="kpi-sub">successful deposits</span></div>
             <div class="kpi"><span>Withdrawn</span><strong>{{ money(k?.withdrawals) }}</strong><span class="kpi-sub">successful withdrawals</span></div>
             <div class="kpi"><span>Profit / loss</span><strong [class.win]="(k?.profit ?? 0) > 0" [class.loss]="(k?.profit ?? 0) < 0">{{ money(k?.profit) }}</strong><span class="kpi-sub">withdrawals − deposits</span></div>
-            <div class="kpi"><span>Bonuses</span><strong>{{ money(k?.rewards) }}</strong><span class="kpi-sub">tracked separately</span></div>
-            <div class="kpi"><span>Net incl. bonuses</span><strong>{{ money(k?.net) }}</strong><span class="kpi-sub">profit + bonuses</span></div>
-            <div class="kpi"><span>Cancelled withdrawals</span><strong>{{ money(k?.cancelledWithdrawals) }}</strong>
-              <span class="kpi-sub">{{ k ? k.cancelledWithdrawalCount + (k.cancelledWithdrawalCount === 1 ? ' request' : ' requests') : '—' }}</span></div>
             <div class="kpi"><span>This month</span><strong [class.win]="(m?.current ?? 0) > 0" [class.loss]="(m?.current ?? 0) < 0">{{ money(m?.current) }}</strong>
               <span class="kpi-sub">last month {{ money(m?.previous) }}</span></div>
           </section>
@@ -105,33 +101,31 @@ const dayLabel = new Intl.DateTimeFormat(APP_LOCALE, { weekday: 'short', day: 'n
           <div class="table-wrap"><table class="dt" aria-label="Cash flow report">
             <thead><tr><th>Period</th><th class="num">Deposits</th><th class="num">Deposits #</th><th class="num">Avg deposit</th>
               <th class="num">Withdrawals</th><th class="num">Withdrawals #</th><th class="num">Avg withdrawal</th>
-              <th class="num">Cancelled withdrawals</th><th class="num">Bonuses</th><th class="num">Profit / loss</th></tr></thead>
+              <th class="num">Profit / loss</th></tr></thead>
             <tbody>@for (row of reportRows(); track row.periodStart) {
               <tr><th scope="row">{{ row.label }}</th><td class="num">{{ row.deposits | number:'1.0-4' }}</td>
                 <td class="num">{{ row.depositCount }}</td><td class="num">{{ avg(row.deposits, row.depositCount) }}</td>
                 <td class="num">{{ row.withdrawals | number:'1.0-4' }}</td><td class="num">{{ row.withdrawalCount }}</td>
                 <td class="num">{{ avg(row.withdrawals, row.withdrawalCount) }}</td>
-                <td class="num" [title]="row.cancelledWithdrawalCount + ' cancelled'">{{ row.cancelledWithdrawals | number:'1.0-4' }}</td>
-                <td class="num">{{ row.rewards | number:'1.0-4' }}</td>
                 <td class="num" [class.win]="row.profit > 0" [class.loss]="row.profit < 0">{{ row.profit | number:'1.0-4' }}</td></tr>
-            } @empty { <tr><td colspan="10" class="empty">No transactions in this report.</td></tr> }</tbody>
+            } @empty { <tr><td colspan="8" class="empty">No transactions in this report.</td></tr> }</tbody>
           </table></div>
         </section>
         <section class="panel stack">
           <div class="filter-bar"><h2>Transactions</h2><button class="btn btn-sm" type="button" [disabled]="resource.isLoading()" (click)="resource.reload()">Refresh transactions</button></div>
           <div class="table-wrap"><table class="dt" aria-label="Transactions">
-            <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Reference</th><th>Status</th></tr></thead>
+            <thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th>Reference</th></tr></thead>
             @for (day of days(); track day.key) {
               @let shown = expanded().has(day.key);
-              <tbody><tr><th colspan="5" scope="rowgroup">
+              <tbody><tr><th colspan="4" scope="rowgroup">
                 <button type="button" class="btn btn-sm btn-text" [attr.aria-expanded]="shown" (click)="toggle(day.key)">
                   <i class="pi" [class.pi-chevron-down]="shown" [class.pi-chevron-right]="!shown" aria-hidden="true"></i>
                   {{ day.label }} · {{ day.rows.length }} {{ day.rows.length === 1 ? 'transaction' : 'transactions' }}</button></th></tr>
               @if (shown) { @for (txn of day.rows; track txn) {
                 <tr><td>{{ fmt(txn.occurredAt) }}</td><td><span class="tag" [class]="tags[txn.type]">{{ labels[txn.type] }}</span></td>
-                  <td class="num">{{ txn.amount | number:'1.0-4' }}</td><td>{{ txn.reference }}</td><td>{{ statuses[txn.status] }}</td></tr>
+                  <td class="num">{{ txn.amount | number:'1.0-4' }}</td><td>{{ txn.reference }}</td></tr>
               } }</tbody>
-            } @empty { <tbody><tr><td colspan="5" class="empty">No imported transactions yet.</td></tr></tbody> }
+            } @empty { <tbody><tr><td colspan="4" class="empty">No imported transactions yet.</td></tr></tbody> }
           </table></div>
           @if (ledger.meta.totalElements > ledger.meta.size) {
             <mm-paginator [page]="ledger.meta.page" [size]="ledger.meta.size" [total]="ledger.meta.totalElements"
@@ -159,9 +153,8 @@ export class AccountPage {
   readonly prompt = signal('');
   readonly period = signal<keyof AccountLedger['reports']>('allTime');
   readonly periods = [{ key: 'allTime', label: 'All time' }, { key: 'weekly', label: 'Weekly' }, { key: 'monthly', label: 'Monthly' }] as const;
-  readonly labels = { CREDIT: 'Deposit', DEBIT: 'Withdrawal', REWARD: 'Bonus' };
-  readonly tags = { CREDIT: 'tag-danger', DEBIT: 'tag-success', REWARD: 'tag-warn' };
-  readonly statuses = { SUCCESS: 'Successful', CANCELLED: 'Cancelled' };
+  readonly labels = { CREDIT: 'Deposit', DEBIT: 'Withdrawal' };
+  readonly tags = { CREDIT: 'tag-danger', DEBIT: 'tag-success' };
   readonly fmt = fmtDateTime;
   readonly expanded = signal(new Set<string>());
   /** This page's transactions grouped by GMT+7 day, newest first as the API sends them; every day starts collapsed. */
@@ -188,11 +181,7 @@ export class AccountPage {
     return reports[period].map(r => ({ ...r, label: label.format(new Date(r.periodStart)) }));
   });
   /** All-time tiles; null on an empty ledger so every tile prints '—'. */
-  readonly kpis = computed(() => {
-    const t = this.data()?.reports.allTime;
-    if (!t || !this.hasData()) return null;
-    return { ...t, net: Number(t.profit) + Number(t.rewards) };   // display-only sum; the server owns the money
-  });
+  readonly kpis = computed(() => this.hasData() ? this.data()?.reports.allTime ?? null : null);
   /** Profit of this GMT+7 calendar month and the one before; a month without rows is a measured 0. */
   readonly month = computed(() => {
     const monthly = this.data()?.reports.monthly;

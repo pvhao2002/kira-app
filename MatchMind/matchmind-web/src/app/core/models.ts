@@ -14,15 +14,13 @@ export interface PageMeta { page: number; size: number; totalElements: number; t
 export interface Page<T> { data: T[]; meta: PageMeta; }
 
 export interface AccountTotals {
-  deposits: number; withdrawals: number; rewards: number; profit: number;
-  depositCount: number; withdrawalCount: number; cancelledWithdrawalCount: number; cancelledWithdrawals: number;
+  deposits: number; withdrawals: number; profit: number; depositCount: number; withdrawalCount: number;
 }
 export interface AccountPeriod extends AccountTotals { periodStart: string; }
 export interface AccountLedger {
   meta: PageMeta;
   transactions: {
-    reference: string; type: 'CREDIT' | 'DEBIT' | 'REWARD';
-    status: 'SUCCESS' | 'CANCELLED'; amount: number; occurredAt: string;
+    reference: string; type: 'CREDIT' | 'DEBIT'; amount: number; occurredAt: string;
   }[];
   reports: { allTime: AccountTotals; weekly: AccountPeriod[]; monthly: AccountPeriod[] };
 }

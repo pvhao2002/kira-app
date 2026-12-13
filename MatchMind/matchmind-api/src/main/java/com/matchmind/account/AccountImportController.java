@@ -43,11 +43,12 @@ public class AccountImportController {
             importId: %s
             transactions: a single JSON array in one cell with the transactions from all screenshots. Leave sync and syncedAt empty.
             The screenshots can overlap: list a transaction that appears in more than one screenshot once.
-            Each item has reference (source transaction ID), type (Deposit=CREDIT, Withdrawal=DEBIT, Bonus=REWARD),
+            List only deposits and withdrawals: skip bonuses, rewards and every other entry.
+            Each item has reference (source transaction ID), type (Deposit=CREDIT, Withdrawal=DEBIT),
             status (PENDING, SUCCESS or CANCELLED), amount (positive decimal, no separators), and occurredAt
             (ISO 8601 timestamp with offset; use +07:00 if local time has no zone). Use the transaction amount, not the balance.
-            For withdrawals keep only the success or cancelled result. For one bonus keep its only row or, when paired,
-            the second row. Never merge unrelated transactions with equal amounts.
+            A withdrawal shows a request row and a result row: list it once, with the status and time of its result.
+            Only SUCCESS rows are kept. Never merge unrelated transactions with equal amounts.
             If a source ID is absent, use a stable reference based on visible date, time, type, amount and details.
             If no screenshot is attached, any transaction cannot be identified unambiguously or a required value is unreadable,
             ask the user to clarify before writing. Never guess. Confirm success only after writing the row.

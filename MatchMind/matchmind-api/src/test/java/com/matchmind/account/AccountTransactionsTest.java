@@ -12,13 +12,11 @@ class AccountTransactionsTest {
         return new Row(reference, type, status, new BigDecimal(value), Instant.parse("2026-11-01T18:00:00Z"));
     }
 
-    @Test void keepsFinalWithdrawalsAndSecondReward() {
+    @Test void keepsOnlySuccessfulDepositsAndWithdrawals() {
         var deposit = row("1", Type.CREDIT, Status.SUCCESS, "100");
         var withdrawal = row("2", Type.DEBIT, Status.SUCCESS, "140");
-        var bonus = row("3", Type.REWARD, Status.SUCCESS, "5");
-        var cancelled = row("4", Type.DEBIT, Status.CANCELLED, "80");
-        var kept = canonical(List.of(deposit, withdrawal, row("2", Type.DEBIT, Status.PENDING, "140"),
-            row("3", Type.REWARD, Status.SUCCESS, "15"), bonus, cancelled));
-        assertThat(kept).containsExactly(deposit, withdrawal, bonus, cancelled);
+        var kept = canonical(List.of(deposit, row("2", Type.DEBIT, Status.PENDING, "140"), withdrawal,
+            row("4", Type.DEBIT, Status.CANCELLED, "80"), row("5", Type.DEBIT, Status.PENDING, "60"), deposit));
+        assertThat(kept).containsExactly(deposit, withdrawal);
     }
 }

@@ -7,8 +7,8 @@ import { SERIES } from '../shared/chart';
 import { CopyService } from '../shared/copy';
 import { AccountPage, periodSeries } from './account';
 
-const zero = { deposits: 0, withdrawals: 0, rewards: 0, profit: 0, depositCount: 0, withdrawalCount: 0, cancelledWithdrawalCount: 0, cancelledWithdrawals: 0 };
-const totals: AccountTotals = { deposits: 100, withdrawals: 80, rewards: 5, profit: -20, depositCount: 2, withdrawalCount: 1, cancelledWithdrawalCount: 1, cancelledWithdrawals: 80 };
+const zero = { deposits: 0, withdrawals: 0, profit: 0, depositCount: 0, withdrawalCount: 0 };
+const totals: AccountTotals = { deposits: 100, withdrawals: 80, profit: -20, depositCount: 2, withdrawalCount: 1 };
 const at = (periodStart: string, over: Partial<AccountTotals> = {}): AccountPeriod => ({ periodStart, ...zero, ...over });
 const text = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
@@ -19,7 +19,7 @@ async function open(reports: AccountLedger['reports'], totalElements = 1) {
   fixture.detectChanges();
   http.expectOne('/api/v1/account/transactions?page=0&size=25').flush({
     meta: { page: 0, size: 25, totalElements, totalPages: totalElements ? 1 : 0 },
-    transactions: totalElements ? [{ reference: 'WD-17', type: 'DEBIT', status: 'CANCELLED', amount: 80, occurredAt: '2026-11-19T12:00:00Z' }] : [],
+    transactions: totalElements ? [{ reference: 'WD-17', type: 'DEBIT', amount: 80, occurredAt: '2026-11-19T12:00:00Z' }] : [],
     reports,
   });
   await fixture.whenStable();
@@ -52,7 +52,7 @@ describe('Account Management', () => {
   it('renders the ledger and changes the report period without reloading transactions', async () => {
     const { el, http, choose, fixture } = await open({ allTime: totals, weekly: [at('2026-11-16', totals)], monthly: [] });
     const table = el.querySelector('table[aria-label="Transactions"]')!;
-    expect([...table.querySelectorAll('thead th')].map(text)).toEqual(['Date', 'Type', 'Amount', 'Reference', 'Status']);
+    expect([...table.querySelectorAll('thead th')].map(text)).toEqual(['Date', 'Type', 'Amount', 'Reference']);
     const day = table.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
     expect(text(day)).toContain('19 Nov 2026');   // grouped by GMT+7 day, collapsed by default
     expect(day.getAttribute('aria-expanded')).toBe('false');
@@ -61,7 +61,7 @@ describe('Account Management', () => {
     fixture.detectChanges();
     expect(day.getAttribute('aria-expanded')).toBe('true');
     expect(el.textContent).toContain('WD-17');
-    expect(el.textContent).toContain('Cancelled');
+    expect(el.textContent).toContain('Withdrawal');
     expect(el.textContent).toContain('-20');
     expect(el.querySelector('table[aria-label="Transactions"] .tag')!.className).toContain('tag-success');   // withdrawal green
     choose('weekly');
@@ -69,18 +69,15 @@ describe('Account Management', () => {
     http.verify();
   });
 
-  it('shows all-time KPI tiles, including net, cancelled withdrawals and loss colour', async () => {
+  it('shows only deposit, withdrawal and profit tiles, with the loss colour', async () => {
     const { el } = await open({ allTime: totals, weekly: [], monthly: [] });
     const tile = (label: string) => [...el.querySelectorAll('.kpi')].find(k => text(k.querySelector('span')) === label)!;
     expect(text(tile('Deposited').querySelector('strong'))).toBe('100');
     expect(text(tile('Withdrawn').querySelector('strong'))).toBe('80');
-    expect(text(tile('Bonuses').querySelector('strong'))).toBe('5');
-    expect(text(tile('Net incl. bonuses').querySelector('strong'))).toBe('-15');
     const profit = tile('Profit / loss').querySelector('strong')!;
     expect(text(profit)).toBe('-20');
     expect(profit.classList).toContain('loss');
-    expect(text(tile('Cancelled withdrawals'))).toContain('80');
-    expect(text(tile('Cancelled withdrawals'))).toContain('1 request');
+    expect([...el.querySelectorAll('.kpi > span:first-child')].map(text)).toEqual(['Deposited', 'Withdrawn', 'Profit / loss', 'This month']);
   });
 
   it('shows dashes, the empty row and no chart on an empty ledger', async () => {
@@ -119,7 +116,8 @@ describe('Account Management', () => {
     const col = (name: string) => head.indexOf(name);
     expect(rows[0][col('Deposits #')]).toBe('2');
     expect(rows[0][col('Avg deposit')]).toBe('50');
-    expect(rows[0][col('Cancelled withdrawals')]).toBe('80');
+    expect(col('Cancelled withdrawals')).toBe(-1);
+    expect(col('Bonuses')).toBe(-1);
     expect(rows[1][col('Avg deposit')]).toBe('—');
     expect(rows[1][col('Avg withdrawal')]).toBe('20');
   });
