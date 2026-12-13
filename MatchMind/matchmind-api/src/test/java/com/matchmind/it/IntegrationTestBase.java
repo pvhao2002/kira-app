@@ -29,6 +29,8 @@ public abstract class IntegrationTestBase {
     static final String ADMIN_PASSWORD = "admin-password-123";
     static final String EXTERNAL_KEY = "test-external-key-0123456789-abcdefghij";
     static final String SHEET_URL = "https://docs.google.com/spreadsheets/d/test-sheet/edit";
+    /** The link as Google's share box gives it; agents get it without "?gid=0#gid=0" (see PromptTemplatesIT). */
+    static final String SHEET_URL_AS_SET = SHEET_URL + "?gid=0#gid=0";
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine")
         .withDatabaseName("matchmind_db");
 
@@ -46,8 +48,7 @@ public abstract class IntegrationTestBase {
         r.add("app.bootstrap-admin.password", () -> ADMIN_PASSWORD);
         r.add("app.login-rate-limit.max-attempts-per-ip", () -> "1000");
         r.add("app.external-api-key", () -> EXTERNAL_KEY);
-        // The link as Google's share box gives it; agents get it without "?gid=0#gid=0" (see PromptTemplatesIT).
-        r.add("app.matchmind-sheet-url", () -> SHEET_URL + "?gid=0#gid=0");
+        r.add("app.matchmind-sheet-url", () -> SHEET_URL_AS_SET);
     }
 
     @Autowired

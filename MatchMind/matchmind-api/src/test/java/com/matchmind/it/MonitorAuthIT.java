@@ -59,7 +59,7 @@ class MonitorAuthIT extends IntegrationTestBase {
     void onlyAdminsReadTheSheetLink() throws Exception {
         MockHttpServletResponse admin = mvc.perform(asAdmin(get("/api/v1/auth/sheet"))).andReturn().getResponse();
         assertThat(admin.getStatus()).isEqualTo(200);
-        assertThat(admin.getContentAsString()).isEqualTo("{\"url\":\"" + SHEET_URL + "\"}");
+        assertThat(admin.getContentAsString()).isEqualTo("{\"url\":\"" + SHEET_URL_AS_SET + "\"}");
         adminPost("/api/v1/users", Map.of("username", "sheetviewer", "password", "viewer-password-12", "role", "VIEWER"));
         String viewer = login("sheetviewer", "viewer-password-12");
         assertThat(mvc.perform(get("/api/v1/auth/sheet").header("Authorization", "Bearer " + viewer))
