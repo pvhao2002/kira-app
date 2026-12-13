@@ -30,6 +30,8 @@ export const routes: Routes = [
       { path: 'account', title: 'Account Management', loadComponent: () => import('./pages/account').then(m => m.AccountPage) },
       { path: 'prompts', title: 'Prompt Notes', canActivate: [adminGuard], loadComponent: () => import('./pages/prompts').then(m => m.PromptsPage),
         canDeactivate: [(page: { canLeave(): boolean | Promise<boolean> }) => page.canLeave()] },
+      { path: 'watchlist', title: 'Watchlist', canActivate: [adminGuard], loadComponent: () => import('./pages/watchlist').then(m => m.WatchlistPage) },
+      { path: 'feed', title: 'AiScore feed', canActivate: [adminGuard], loadComponent: () => import('./pages/feed').then(m => m.FeedPage) },
       { path: 'import', title: 'Import prediction', canActivate: [adminGuard], loadComponent: () => import('./pages/import').then(m => m.ImportPage) },
       { path: 'visitors', title: 'Visitors', canActivate: [adminGuard], loadComponent: () => import('./pages/visitors').then(m => m.VisitorsPage) },
       { path: 'api-logs', title: 'API Logs', canActivate: [adminGuard], loadComponent: () => import('./pages/api-logs').then(m => m.ApiLogsPage) },

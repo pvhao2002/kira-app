@@ -522,6 +522,50 @@ See [league alias examples](samples/league-aliases.json).
 | `POST /matches/{id}/unlink` (admin) | `{reason}`. Takes the match out of its fixture into a fresh fixture of its own (no-op when it is already alone). Returns the match detail |
 | `GET /predictions/{id}` | Full record: match, model, odds snapshots, stats, simulation, picks with full settlement history, correct scores, metadata and the original **payload**. `counted`: whether reports count it under `latest`. `similar`: `[{predictionId, predictedAt, exact, counted}]`, the other predictions of the same counting key, oldest first (max 50); `exact` = same content apart from `eventId`, `predictedAt` and `metadata` |
 
+### AiScore feed (admin): `POST /api/v1/matches/feed`, `POST /api/v1/matches/feed/results`
+
+Up to 30 AiScore matches that have odds, with the live state of the ones in play. Sent every 10 minutes by Claude
+desktop driving Chrome on aiscore.com ([`agents/aiscore-odds-feed.md`](agents/aiscore-odds-feed.md)) from the admin's
+signed-in MatchMind tab: JWT, `ADMIN` only, no API key. Every match belongs to the provider `aiscore` (created on its
+first accepted match). Not audited in API Logs. Agents that cannot run JavaScript paste the body into the admin page
+`/feed` of the web app, which sends it with the same session. Example:
+[`samples/match-odds-feed.json`](samples/match-odds-feed.json).
+
+| Field | Rules |
+|---|---|
+| `matches[]` | 1-30 items. Each is stored or rejected in its own transaction |
+| `matches[].externalMatchId` | Required, `^[A-Za-z0-9._:-]{1,128}$`, e.g. `aiscore:ndkz6i3lxd0bxq6`. Scoped per provider, like a prediction's match |
+| `league?`, `homeTeam`, `awayTeam` | As in the predictions API. The teams must differ |
+| `startTime` | Required, ISO-8601 UTC |
+| `status` | Required, `SCHEDULED` or `LIVE`. Final statuses go through the results API |
+| `odds[]` | 0-5 items, at most one per market: `{market, line?, homeOdds?, drawOdds?, awayOdds?, overOdds?, underOdds?}`. Markets and price/line rules as in the predictions API (`1X2` no line; `AH`/`CORNER_AH` home-side line + home/away; `OU`/`CORNER_OU` line ≥ 0 + over/under; lines in 0.25 steps; prices > 1). A **new** match without odds is rejected (`ODDS_REQUIRED`); a known one may be resent without them (odds suspended in play) |
+| `live?` | LIVE matches only: `{minute?, score?, possession?, shots?, shotsOnTarget?, corners?, yellowCards?, redCards?}`, each pair `{home, away}` (possession in percent). Replaces the match's stored live state as a whole |
+
+The match is found or created like a prediction's match (fixture link included; a known id with other teams is
+`MATCH_MISMATCH`, a final match `MATCH_ALREADY_FINAL`). Results are never touched. For each market an odds snapshot is
+appended to `match_odds` only when the line or a price differs from that market's latest snapshot (`odds_stage` is
+`LIVE` for a LIVE match, else `PRE_MATCH`).
+
+`200 {received, created, updated, oddsAdded, liveUpdated, rejected: [{index, externalMatchId, code, message,
+fieldErrors}]}`. A malformed body rejects the whole request with `400`.
+
+`POST /api/v1/matches/feed/results` takes the body of the [results API](#2-post-apiv1externalmatchesresults) with
+`externalMatchId` only (no `matchId`/`predictionId`: `400`) for a match of the `aiscore` provider (`404
+MATCH_NOT_FOUND` otherwise). The admin is a trusted source: the result is shared across the fixture and settles pending
+picks, exactly like a per-provider `RESULTS` key.
+
+### Watchlist (admin): what the prediction job predicts
+
+The admin picks AiScore feed matches (provider `aiscore`) for the prediction job
+([`agents/aiscore-predict.md`](agents/aiscore-predict.md)); web page **Watchlist**.
+
+| Endpoint | Rules |
+|---|---|
+| `GET /watchlist?from&to` | Feed matches kicking off in `[from, to)` (ISO-8601, at most 3 days: `400 INVALID_RANGE`) and the watched leagues: `{leagues: [..], matches: [{id, externalMatchId, league, homeTeam, awayTeam, startTime, status, leagueWatched, override, watched}]}` |
+| `PUT /watchlist/leagues` | `{league, watched}`: watch a whole league (its matches today and later) or stop |
+| `PUT /watchlist/matches/{id}` | `{watched}`: `true` adds a match, `false` leaves it out of a watched league, `null` follows the league again. A match that is not a feed match: `404 MATCH_NOT_FOUND` |
+| `GET /watchlist/due?provider` | Watched matches the agent `provider` (a provider code) still has to predict now: `[{matchId, externalMatchId, league, homeTeam, awayTeam, startTime, stage}]`. `PRE_MATCH` when the kick-off is within 20 minutes; `LIVE` when it kicked off 20-110 minutes ago (the agent checks the real minute). A match leaves the list once this provider stored a prediction of that stage for the same `externalMatchId`, or once it has a result |
+
 ### Settlement (admin)
 | Path | Body | Notes |
 |---|---|---|

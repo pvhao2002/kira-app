@@ -9,7 +9,7 @@ import {
   AiParlayCreated, Page, Parlay, PickSettlement, ReviewItem, PredictionDetail, PredictionRow, PromptTemplate, Provider, User, UserAuditRow,
   AdminResultRequest, AgentPrompt, PromptVersion, PromptVersionSummary, ResultResponse, SettlementPromptInput,
   PredictionIngestResponse, IssuedKey, KeyScope, ProviderKey, FixtureMergeRequest, FixtureBackfillResult, LeagueAlias, LeagueAliasRequest, AdminReasonRequest,
-  FixtureSuggestion, FixtureView, PatternsReport, TypeCompareBy, TypeComparisonRow, PromptTuningReport,
+  FixtureSuggestion, FixtureView, PatternsReport, TypeCompareBy, TypeComparisonRow, PromptTuningReport, MatchFeedResponse, Watchlist, DueMatch,
 } from './models';
 
 export const API = '/api/v1';
@@ -279,6 +279,22 @@ export class ApiService {
     return this.http.post<PredictionIngestResponse>(`${API}/predictions/import`, json, {
       params: toParams({ provider, model, modelVersion }), headers: { 'Content-Type': 'application/json' },
     });
+  }
+
+  /** Admin only: an AiScore feed body pasted by a browser agent, sent as is (docs/agents/aiscore-odds-feed.md). */
+  matchFeed(json: string) {
+    return this.http.post<MatchFeedResponse>(`${API}/matches/feed`, json, { headers: { 'Content-Type': 'application/json' } });
+  }
+  matchFeedResult(json: string) {
+    return this.http.post<ResultResponse>(`${API}/matches/feed/results`, json, { headers: { 'Content-Type': 'application/json' } });
+  }
+
+  /** Admin only: the prediction job's watched leagues and matches. */
+  watchlist(from: string, to: string) { return this.http.get<Watchlist>(`${API}/watchlist`, { params: { from, to } }); }
+  watchDue(provider: string) { return this.http.get<DueMatch[]>(`${API}/watchlist/due`, { params: { provider } }); }
+  watchLeague(league: string, watched: boolean) { return this.http.put<void>(`${API}/watchlist/leagues`, { league, watched }); }
+  watchMatch(id: string, watched: boolean | null) {
+    return this.http.put<void>(`${API}/watchlist/matches/${encodeURIComponent(id)}`, { watched });
   }
 
   // Prompts

@@ -131,7 +131,7 @@ public final class PredictionValidator {
             String f = "odds[" + i + "].";
             if (byRef.put(o.ref(), o) != null) errors.put(f + "ref", "duplicate odds ref '" + o.ref() + "'");
             if (!live && "LIVE".equals(o.stage())) errors.put(f + "stage", "LIVE odds are not allowed in a PRE_MATCH prediction");
-            validatePrices(o, f, errors);
+            validatePrices(o.market(), o.line(), o.homeOdds(), o.drawOdds(), o.awayOdds(), o.overOdds(), o.underOdds(), f, errors);
             if (o.settlementBasis() == null && "LIVE".equals(o.stage())) {
                 errors.put(f + "settlementBasis", "required for LIVE odds (FULL_MATCH or REMAINING_MATCH)");
             }
@@ -195,32 +195,34 @@ public final class PredictionValidator {
         return n.canConvertToInt() && n.asInt() >= 0;
     }
 
-    /** Fields that do not belong to the market are rejected rather than silently dropped. */
-    private static void validatePrices(OddsInput o, String f, Map<String, String> errors) {
-        switch (o.market()) {
+    /** Also used by the match odds feed. Fields that do not belong to the market are rejected rather than silently dropped. */
+    public static void validatePrices(String market, BigDecimal line, BigDecimal homeOdds, BigDecimal drawOdds,
+                                      BigDecimal awayOdds, BigDecimal overOdds, BigDecimal underOdds, String f,
+                                      Map<String, String> errors) {
+        switch (market) {
             case "1X2" -> {
-                if (o.line() != null) errors.put(f + "line", "must be absent for 1X2");
-                require(o.homeOdds(), f + "homeOdds", errors);
-                require(o.drawOdds(), f + "drawOdds", errors);
-                require(o.awayOdds(), f + "awayOdds", errors);
-                forbid(o.overOdds(), f + "overOdds", errors);
-                forbid(o.underOdds(), f + "underOdds", errors);
+                if (line != null) errors.put(f + "line", "must be absent for 1X2");
+                require(homeOdds, f + "homeOdds", errors);
+                require(drawOdds, f + "drawOdds", errors);
+                require(awayOdds, f + "awayOdds", errors);
+                forbid(overOdds, f + "overOdds", errors);
+                forbid(underOdds, f + "underOdds", errors);
             }
             case "AH", "CORNER_AH" -> {
-                checkLine(o.line(), f, false, errors);
-                require(o.homeOdds(), f + "homeOdds", errors);
-                require(o.awayOdds(), f + "awayOdds", errors);
-                forbid(o.drawOdds(), f + "drawOdds", errors);
-                forbid(o.overOdds(), f + "overOdds", errors);
-                forbid(o.underOdds(), f + "underOdds", errors);
+                checkLine(line, f, false, errors);
+                require(homeOdds, f + "homeOdds", errors);
+                require(awayOdds, f + "awayOdds", errors);
+                forbid(drawOdds, f + "drawOdds", errors);
+                forbid(overOdds, f + "overOdds", errors);
+                forbid(underOdds, f + "underOdds", errors);
             }
             default -> {
-                checkLine(o.line(), f, true, errors);
-                require(o.overOdds(), f + "overOdds", errors);
-                require(o.underOdds(), f + "underOdds", errors);
-                forbid(o.homeOdds(), f + "homeOdds", errors);
-                forbid(o.drawOdds(), f + "drawOdds", errors);
-                forbid(o.awayOdds(), f + "awayOdds", errors);
+                checkLine(line, f, true, errors);
+                require(overOdds, f + "overOdds", errors);
+                require(underOdds, f + "underOdds", errors);
+                forbid(homeOdds, f + "homeOdds", errors);
+                forbid(drawOdds, f + "drawOdds", errors);
+                forbid(awayOdds, f + "awayOdds", errors);
             }
         }
     }

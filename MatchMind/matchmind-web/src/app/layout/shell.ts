@@ -19,6 +19,7 @@ const NAV: NavItem[] = [
   { path: '/predictions', label: 'Predictions', icon: 'pi-bolt', group: 'Decide' },
   { path: '/matches', label: 'Matches', icon: 'pi-calendar', group: 'Decide' },
   { path: '/parlays', label: 'Parlays', icon: 'pi-ticket', group: 'Decide' },
+  { path: '/watchlist', label: 'Watchlist', icon: 'pi-eye', group: 'Decide', adminOnly: true },
   { path: '/models', label: 'AI Models', icon: 'pi-microchip-ai', group: 'Analyse', adminOnly: true },
   { path: '/reports', label: 'Reports', icon: 'pi-chart-bar', group: 'Analyse', adminOnly: true },
   { path: '/account', label: 'Account Management', icon: 'pi-wallet', group: 'Analyse' },

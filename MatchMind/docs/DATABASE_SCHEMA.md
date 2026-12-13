@@ -187,6 +187,24 @@ agent posts to an open AI parlay, kept apart from `predictions` so they never re
 `market_group` (`GOAL|CORNER`) with `UNIQUE (parlay_id, match_id, market_group)`. No result is stored: legs are settled
 on read from their match row.
 
+### match_odds (V50)
+The AiScore feed (`POST /matches/feed`). Append-only (`trg_match_odds_immutable`, `trg_match_odds_no_truncate`): one
+row per change of a match's market. `market` (`1X2, AH, OU, CORNER_AH, CORNER_OU`), `odds_stage` (`PRE_MATCH|LIVE`, the
+match status when received), `line` NUMERIC(6,2) and `home/draw/away/over/under_odds` NUMERIC(8,3) > 1 with the same
+line and price checks as `prediction_odds` (`ck_match_odds_line`, `ck_match_odds_ou_line`, `ck_match_odds_prices`, which
+also forbids prices of other markets), `received_at`. Index `(match_id, market, received_at DESC)`.
+
+### match_live_stats (V50)
+The latest live state of a match from the odds feed, one row per match (`match_id` PK), replaced on every feed call:
+`match_minute` (0-150), `home/away_score`, `possession_home/away` NUMERIC(5,2), `shots_*`, `shots_on_target_*`,
+`corners_*`, `yellow_cards_*`, `red_cards_*`, `updated_at`. `ck_match_live_stats_pairs`: each home/away pair is both set
+or both NULL. Final results stay on `matches`.
+
+### watch_leagues, watch_matches (V51)
+What the prediction job predicts. `watch_leagues (league PK, created_by, created_at)`: a watched league picks all its
+feed matches. `watch_matches (match_id PK -> matches, watched, created_by, created_at)`: a per-match override, `true`
+adds a match, `false` leaves one out of a watched league.
+
 ### Archive, rename and merge (V24)
 - `providers`, `ai_models` and `matches` get `archived_at TIMESTAMPTZ` (NULL = visible) and a partial index
   `ix_<table>_active ... WHERE archived_at IS NULL`. Nothing is deleted.

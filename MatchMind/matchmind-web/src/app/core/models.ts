@@ -406,6 +406,26 @@ export interface ResultResponse {
   /** Other members of the match's fixture that took this result. */
   propagatedTo?: string[];
 }
+/** GET /watchlist: AiScore feed matches of a time range and the watched leagues (admin). */
+export interface WatchMatch {
+  id: string; externalMatchId: string; league: string; homeTeam: string; awayTeam: string; startTime: string;
+  status: MatchStatus;
+  leagueWatched: boolean;
+  /** true / false override the league; null follows it. */
+  override: boolean | null;
+  watched: boolean;
+}
+export interface Watchlist { leagues: string[]; matches: WatchMatch[]; }
+/** GET /watchlist/due: what the prediction job still has to predict for one agent. */
+export interface DueMatch {
+  matchId: string; externalMatchId: string; league: string; homeTeam: string; awayTeam: string; startTime: string;
+  stage: 'PRE_MATCH' | 'LIVE';
+}
+/** POST /matches/feed: the AiScore feed (admin). */
+export interface MatchFeedResponse {
+  received: number; created: number; updated: number; oddsAdded: number; liveUpdated: number;
+  rejected: { index: number; externalMatchId: string; code: string; message: string; fieldErrors: Record<string, string> | null }[];
+}
 /** GET /settlements/matches/{id}/prompt-input: what the settlement prompt needs, with the pick ids. */
 export interface SettlementPromptInput {
   matchId: string; externalMatchId: string; provider: string; league: string; homeTeam: string; awayTeam: string; startTime: string;

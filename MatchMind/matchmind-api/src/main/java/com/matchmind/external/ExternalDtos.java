@@ -192,4 +192,48 @@ public final class ExternalDtos {
     public record ParlayLegsResponse(UUID parlayId, UUID matchId, String externalMatchId, List<UUID> legIds,
                                      BigDecimal totalOdds, Instant closesAt, boolean duplicate) {
     }
+
+    /** POST /api/v1/matches/feed (admin): the AiScore feed, at most 30 matches per call. */
+    public record MatchFeedRequest(@NotEmpty @Size(max = 30) List<@NotNull @Valid FeedMatch> matches) {
+    }
+
+    /**
+     * A new match is only created with odds; a known one may come back without them (odds suspended in play), e.g. to
+     * update its status and {@code live} stats. At most one odds item per market.
+     */
+    public record FeedMatch(@NotBlank @Pattern(regexp = ID) String externalMatchId,
+                            @Size(max = 160) String league,
+                            @NotBlank @Size(max = 160) String homeTeam,
+                            @NotBlank @Size(max = 160) String awayTeam,
+                            @NotNull Instant startTime,
+                            @NotNull @Pattern(regexp = "SCHEDULED|LIVE") String status,
+                            @Size(max = 5) List<@NotNull @Valid FeedOdds> odds,
+                            @Valid FeedLive live) {
+        public List<FeedOdds> oddsOrEmpty() {
+            return odds == null ? List.of() : odds;
+        }
+    }
+
+    /** The latest in-play state of a LIVE match; it replaces the stored one. */
+    public record FeedLive(@Min(0) @Max(150) Integer minute, @Valid Pair score, @Valid PossessionPair possession,
+                           @Valid Pair shots, @Valid Pair shotsOnTarget, @Valid Pair corners,
+                           @Valid Pair yellowCards, @Valid Pair redCards) {
+    }
+
+    public record FeedOdds(@NotBlank @Pattern(regexp = MARKETS) String market,
+                           @DecimalMin("-20") @DecimalMax("50") BigDecimal line,
+                           @DecimalMin(value = "1", inclusive = false) @DecimalMax("1000") BigDecimal homeOdds,
+                           @DecimalMin(value = "1", inclusive = false) @DecimalMax("1000") BigDecimal drawOdds,
+                           @DecimalMin(value = "1", inclusive = false) @DecimalMax("1000") BigDecimal awayOdds,
+                           @DecimalMin(value = "1", inclusive = false) @DecimalMax("1000") BigDecimal overOdds,
+                           @DecimalMin(value = "1", inclusive = false) @DecimalMax("1000") BigDecimal underOdds) {
+    }
+
+    /** Each match is stored or rejected on its own: one bad match never drops the rest of the batch. */
+    public record MatchFeedResponse(int received, int created, int updated, int oddsAdded, int liveUpdated,
+                                    List<FeedRejection> rejected) {
+    }
+
+    public record FeedRejection(int index, String externalMatchId, String code, String message, Map<String, String> fieldErrors) {
+    }
 }

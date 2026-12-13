@@ -1,0 +1,78 @@
+{
+  "request": {
+    "matches": [
+      {
+        "externalMatchId": "aiscore:ndkz6i3lxd0bxq6",
+        "league": "English Premier League",
+        "homeTeam": "Arsenal",
+        "awayTeam": "Chelsea",
+        "startTime": "2026-12-14T14:00:00Z",
+        "status": "LIVE",
+        "odds": [
+          {
+            "market": "1X2",
+            "homeOdds": 2.1,
+            "drawOdds": 3.4,
+            "awayOdds": 3.5
+          },
+          {
+            "market": "AH",
+            "line": -0.25,
+            "homeOdds": 1.95,
+            "awayOdds": 1.95
+          },
+          {
+            "market": "OU",
+            "line": 2.5,
+            "overOdds": 1.9,
+            "underOdds": 2.0
+          }
+        ],
+        "live": {
+          "minute": 55,
+          "score": {
+            "home": 1,
+            "away": 0
+          },
+          "possession": {
+            "home": 58,
+            "away": 42
+          },
+          "shots": {
+            "home": 9,
+            "away": 4
+          },
+          "corners": {
+            "home": 5,
+            "away": 2
+          }
+        }
+      },
+      {
+        "externalMatchId": "aiscore:3glrw7hq0dwyqdo",
+        "league": "Spanish La Liga",
+        "homeTeam": "Sevilla",
+        "awayTeam": "Valencia",
+        "startTime": "2026-12-14T20:00:00Z",
+        "status": "SCHEDULED",
+        "odds": []
+      }
+    ]
+  },
+  "response": {
+    "received": 2,
+    "created": 1,
+    "updated": 0,
+    "oddsAdded": 3,
+    "liveUpdated": 1,
+    "rejected": [
+      {
+        "index": 1,
+        "externalMatchId": "aiscore:3glrw7hq0dwyqdo",
+        "code": "ODDS_REQUIRED",
+        "message": "A new match must be sent with its odds",
+        "fieldErrors": {}
+      }
+    ]
+  }
+}
