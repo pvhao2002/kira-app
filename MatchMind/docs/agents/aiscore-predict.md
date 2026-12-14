@@ -65,11 +65,10 @@ screenshot holds the whole block, and scroll only when a block does not fit.
 One screenshot of the odds block (Bet365: 1X2, Asian Handicap, Goals, Corners, opening and pre-match rows), plus the
 line-ups if published. Read the odds you send in section 3 off that screenshot.
 
-**Research (the prompt's RESEARCH section):**
-- Always do it, about 2-3 minutes a match. Search the web for the confirmed (or predicted) line-ups,
-  injured, suspended and rested players and whether they are first-choice, and what each team plays for. Note each
-  fact's source and publication time. Without such a sourced fact the prompt gives edge 0 and no pick, so do not
-  skip this step to save time.
+**Research (the prompt's BƯỚC 2):** always, about 2-3 minutes a match. Search the web for each team's last 4-5
+matches (scores, home/away, goals for and against), the head-to-head, the table positions, and the confirmed or
+predicted line-ups and absentees. Note each fact's source. The prompt builds its expected goals from this form, so do
+not skip it to save time.
 - Postponed, cancelled or not found: skip it and say so in the report.
 
 ## 3. Predict and store
