@@ -1,10 +1,11 @@
 # AiScore prediction job (any browser agent: Claude, ChatGPT, Codex, Gemini, ...)
 
-Predicts the matches the admin picked on MatchMind's **Watchlist** page: once about 10 minutes before kick-off
-(`PRE_MATCH`) and once in play after minute 20 (`LIVE`), and stores each prediction in MatchMind. The main agent also
-sends the odds it read. Results are another job: [aiscore-results.md](aiscore-results.md). Run it every 10 minutes
-(Claude desktop: scheduled task `matchmind-aiscore-predict`). The matches come from the fetch job ([aiscore-odds-feed.md](aiscore-odds-feed.md)).
-Each run starts fresh: follow this file from the top, finish within 20 minutes, and do nothing when nothing is due.
+Predicts the matches the admin picked on MatchMind's **Watchlist** page **before kick-off only** (`PRE_MATCH`), once
+per match, and stores each prediction in MatchMind. The main agent also sends the odds it read. Run it **every hour**
+(Claude desktop: scheduled task `matchmind-aiscore-predict`): each run predicts every picked match that kicks off before
+the next run. Results are another job: [aiscore-results.md](aiscore-results.md). The matches come from the fetch job
+([aiscore-odds-feed.md](aiscore-odds-feed.md)). Each run starts fresh: follow this file from the top, finish within
+50 minutes, and do nothing when nothing is due.
 
 ## 0. Setup and rules
 
@@ -38,21 +39,19 @@ Agents that cannot run JavaScript use the pages named in each step instead.
 
 ## 1. What is due
 
-`GET /api/v1/watchlist/due?provider=AGENT` (no JavaScript: page https://match.kira.id.vn/feed, box **Due now**, type
-`AGENT`, press **Load**). Each item: `matchId`, `externalMatchId`, `league`, `homeTeam`, `awayTeam`, `startTime`,
-`stage` (`PRE_MATCH` or `LIVE`). A match stays due until this agent has stored a prediction of that stage for it.
-Empty list, or every item already handled (below): end at once with the one line "Không có trận nào cần dự đoán."
-Check this first, before anything else in a run, so an idle run costs almost nothing.
+`GET /api/v1/watchlist?from=<now>&to=<now + 75 minutes>` (ISO-8601 UTC). Due: every match with `watched: true` and
+`status` `SCHEDULED` (each has `externalMatchId`, `league`, `homeTeam`, `awayTeam`, `startTime`); its stage is always
+`PRE_MATCH`. The 75 minutes overlap the next hourly run by 15, so a late run misses nothing; the done list below keeps
+the overlap from being predicted twice.
 
-**Already handled:** an agent with a shell keeps `~/.matchmind/<AGENT>-done.txt`, one line `<externalMatchId> <stage>`
+**Predict once:** an agent with a shell keeps `~/.matchmind/<AGENT>-done.txt`, one line `<externalMatchId> PRE_MATCH`
 per match it finished: a stored prediction, or a full analysis that ended in `NO_PICK_NO_EDGE` or
-`NO_PICK_PRICE_OUT_OF_RANGE`. Skip every due item listed there; append the line as soon as you finish a match. A match
-you could not analyse (LIVE before minute 20, no odds on AiScore, page not found) is not finished: it stays due.
-(A stored prediction already drops the match from the due list; the file is for the no-picks, which store nothing.)
+`NO_PICK_PRICE_OUT_OF_RANGE`. Skip every match listed there; append the line as soon as you finish a match. A match you
+could not analyse (no odds on AiScore, page not found, postponed) is not written there.
 
-Take **up to 5 matches per run** (all of them when 5 or fewer are due): `PRE_MATCH` first (they expire at kick-off), then `LIVE`, each by the earliest
-`startTime`. Leave the rest: they are still due next run. A match you skip (LIVE before minute 20, postponed, not
-found) does not count toward the 5. Keep each match short: screenshots, then the prompt.
+Nothing left: end at once with the one line "Không có trận nào cần dự đoán." Check this first, before anything else
+in a run, so an idle run costs almost nothing. Otherwise take **all** of them, the earliest kick-off first. If 50
+minutes are not enough, stop there and list the matches left in the report (they kick off before the next run).
 
 ## 2. Read the match on AiScore
 
@@ -63,20 +62,14 @@ https://www.aiscore.com/YYYYMMDD of its kick-off day, GMT+7.
 Take screenshots instead of reading the page as text: they are what the prediction prompt expects as its input
 ("the odds screenshot", "the Stats screenshot") and they are much faster. Zoom the page out (e.g. 67%) so one
 screenshot holds the whole block, and scroll only when a block does not fit.
-- `PRE_MATCH`: one screenshot of the odds block (Bet365: 1X2, Asian Handicap, Goals, Corners, opening and pre-match
-  rows), plus the line-ups if published.
-- `LIVE`: only when the match is in play and past minute 20 (half-time counts). Before minute 20, skip it: it is due
-  again next run. Screenshots of the odds block (live row included) and of the **Stats** panel (minute, score,
-  possession, shots, shots on target, corners, cards).
-Read the numbers you send in section 3 (odds, live stats) off those screenshots.
+One screenshot of the odds block (Bet365: 1X2, Asian Handicap, Goals, Corners, opening and pre-match rows), plus the
+line-ups if published. Read the odds you send in section 3 off that screenshot.
 
 **Research (the prompt's RESEARCH section):**
-- `PRE_MATCH`: always do it, about 2-3 minutes a match. Search the web for the confirmed (or predicted) line-ups,
+- Always do it, about 2-3 minutes a match. Search the web for the confirmed (or predicted) line-ups,
   injured, suspended and rested players and whether they are first-choice, and what each team plays for. Note each
   fact's source and publication time. Without such a sourced fact the prompt gives edge 0 and no pick, so do not
-  skip this step to save time: take fewer matches instead.
-- `LIVE`: skip the web search unless a red card or an early substitution needs explaining; the Stats screenshot is
-  the input.
+  skip this step to save time.
 - Postponed, cancelled or not found: skip it and say so in the report.
 
 ## 3. Predict and store
@@ -97,7 +90,7 @@ Read the numbers you send in section 3 (odds, live stats) off those screenshots.
    (no JavaScript: Import page, Provider `AGENT`, Model `MODEL`, paste `CANNOT_CALL_API`, a line
    `X-Model-Name: MODEL` and the JSON, press **Send**). `201` (or `200` duplicate) means stored. On `400`, fix what
    the field errors name and send once more; otherwise report it.
-4. Main agent only (a helper skips this step): also send the match's current odds (and for LIVE its `live` stats), with `league`, `homeTeam` and `awayTeam` exactly as the due list gives them, to `POST /api/v1/matches/feed` as in section 3 of
+4. Main agent only (a helper skips this step): also send the match's current odds with `league`, `homeTeam` and `awayTeam` exactly as the due list gives them, to `POST /api/v1/matches/feed` as in section 3 of
    the daily fetch, so MatchMind keeps the odds history.
 
 ## 4. Results
