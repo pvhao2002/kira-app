@@ -2,8 +2,8 @@
 
 Predicts the matches the admin picked on MatchMind's **Watchlist** page: once about 10 minutes before kick-off
 (`PRE_MATCH`) and once in play after minute 20 (`LIVE`), and stores each prediction in MatchMind. The main agent also
-sends the odds it read and the results of picked matches that ended, so the picks settle. Run it every 5 minutes (Claude desktop: scheduled task
-`matchmind-aiscore-predict`). The matches come from the fetch job ([aiscore-odds-feed.md](aiscore-odds-feed.md)).
+sends the odds it read. Results are another job: [aiscore-results.md](aiscore-results.md). Run it every 10 minutes
+(Claude desktop: scheduled task `matchmind-aiscore-predict`). The matches come from the fetch job ([aiscore-odds-feed.md](aiscore-odds-feed.md)).
 Each run starts fresh: follow this file from the top, finish within 20 minutes, and do nothing when nothing is due.
 
 ## 0. Setup and rules
@@ -16,8 +16,8 @@ invent data. Report `NOT_SIGNED_IN` or `BLOCKED` and stop when that applies.
 name (each agent predicts each match once under its own name).
 
 **Your role** (`ROLE`): `main` for `claude`, `helper` for every other agent, unless the request says otherwise. Both
-predict (sections 1-3). Only the main agent sends odds and live stats (section 3, step 4) and results (section 4); a
-helper skips them, so the same data is not sent twice.
+predict (sections 1-3). Only the main agent sends odds and live stats (section 3, step 4); a helper skips them, so the
+same data is not sent twice.
 
 **Your model** (`MODEL`): the model
 you are, e.g. `claude-opus-5-5`, `gpt-5.1`, `gemini-3-pro`.
@@ -41,7 +41,8 @@ Agents that cannot run JavaScript use the pages named in each step instead.
 `GET /api/v1/watchlist/due?provider=AGENT` (no JavaScript: page https://match.kira.id.vn/feed, box **Due now**, type
 `AGENT`, press **Load**). Each item: `matchId`, `externalMatchId`, `league`, `homeTeam`, `awayTeam`, `startTime`,
 `stage` (`PRE_MATCH` or `LIVE`). A match stays due until this agent has stored a prediction of that stage for it.
-Empty list: go to step 4.
+Empty list, or every item already handled (below): end at once with the one line "Không có trận nào cần dự đoán."
+Check this first, before anything else in a run, so an idle run costs almost nothing.
 
 **Already handled:** an agent with a shell keeps `~/.matchmind/<AGENT>-done.txt`, one line `<externalMatchId> <stage>`
 per match it finished: a stored prediction, or a full analysis that ended in `NO_PICK_NO_EDGE` or
@@ -99,26 +100,12 @@ Read the numbers you send in section 3 (odds, live stats) off those screenshots.
 4. Main agent only (a helper skips this step): also send the match's current odds (and for LIVE its `live` stats), with `league`, `homeTeam` and `awayTeam` exactly as the due list gives them, to `POST /api/v1/matches/feed` as in section 3 of
    the daily fetch, so MatchMind keeps the odds history.
 
-## 4. Results of picked matches that ended (main agent only)
+## 4. Results
 
-A helper skips this section.
-
-`GET /api/v1/watchlist?from=<now − 24 h>&to=<now − 2 h>` (ISO-8601 UTC). For each match with `watched: true` and
-`status` `SCHEDULED` or `LIVE`, look it up on AiScore. If it finished, was postponed or cancelled, send its result to
-`POST /api/v1/matches/feed/results` exactly as in the example below (no JavaScript: paste it into
-https://match.kira.id.vn/feed and press **Send**):
-
-```json
-{"externalMatchId": "aiscore:ndkz6i3lxd0bxq6", "status": "FINISHED", "finalScore": {"home": 2, "away": 1},
- "finalCorners": {"home": 7, "away": 3}, "halfTimeScore": {"home": 1, "away": 0}, "resultAt": "2026-12-14T15:55:00Z"}
-```
-
-`status`: `FINISHED` (needs `finalScore`), `POSTPONED` or `CANCELLED` (no scores). `finalCorners`, `halfTimeScore`,
-`halfTimeCorners` only when shown; `resultAt` is now in UTC. A result settles the picks, so send only a final score you
-read on the page.
+Not this job: [aiscore-results.md](aiscore-results.md) sends the results of every overdue match twice a day.
 
 ## 5. Report
 
-One short block, in the user's language: predictions stored (match, stage, main pick), matches skipped and why, results
-sent, and any problem (`NOT_SIGNED_IN`, `BLOCKED`, rejected requests with their code). Close the AiScore tabs you
+One short block, in the user's language: predictions stored (match, stage, main pick), matches skipped and why, and any
+problem (`NOT_SIGNED_IN`, `BLOCKED`, rejected requests with their code). Close the AiScore tabs you
 opened; never close the user's MatchMind tab.
