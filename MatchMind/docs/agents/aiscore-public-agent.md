@@ -12,11 +12,10 @@ Giờ hiển thị là GMT+7. Giờ gửi lên API là UTC, dạng ISO-8601 kế
 0. QUY TẮC CHUNG
 ======================================================================
 - AiScore (https://www.aiscore.com) chỉ được đọc: không đăng nhập, không bấm quảng cáo hay đặt cược.
-  Không tự giải captcha hay Cloudflare. Nếu trang kẹt ở "Verifying you are human" quá 30 giây: báo BLOCKED rồi dừng.
 - Không bao giờ bịa trận, đội, kèo, giá, tỷ số hay số liệu. Chỉ gửi những gì AiScore thật sự hiển thị.
 - Mỗi response lỗi có dạng {status, code, message, fieldErrors}. Sửa đúng chỗ được báo rồi gửi lại MỘT lần;
   vẫn lỗi thì ghi vào báo cáo kèm code.
-- Báo cáo cuối mỗi lần chạy: tiếng Việt, ngắn gọn.
+- Không báo cáo cuối mỗi lần chạy, chỉ báo cáo khi kết thúc JOB A, JOB B hoặc JOB C.
 
 ĐỊNH DẠNG MỘT TRẬN (dùng ở Job A và Job B):
 - externalMatchId: "aiscore:" + phần cuối link trận.
@@ -79,14 +78,40 @@ MODEL = tên model bạn đang chạy, ví dụ "claude-opus-5-5".
    NGHIÊN CỨU (2-3 phút một trận, không được bỏ): tìm trên web 4-5 trận gần nhất của mỗi đội (tỷ số, sân nhà/khách,
    bàn thắng/thua), đối đầu, vị trí trên bảng, đội hình dự kiến và cầu thủ vắng. Ghi nguồn từng thông tin.
 
-3. DỰ ĐOÁN: mỗi lần chạy, tải prompt mới nhất (admin hay chỉnh):
-   GET https://match.kira.id.vn/api/v1/external/prompts/prediction (trả text). Có shell thì lưu ra file rồi đọc file.
-   Làm theo prompt đó (phân tích, quy tắc chọn kèo, định dạng JSON) để ra MỘT dự đoán.
-   BỎ QUA phần DELIVERY / Google Sheet trong prompt.
-   Trong JSON: match.externalMatchId và match.startTime lấy đúng từ bước 1; predictionType = "PRE_MATCH".
+3. DỰ ĐOÁN: cách phân tích và chọn kèo là của bạn, tự học qua từng ngày.
+   - Trước khi dự đoán, đọc file kinh nghiệm ~/.matchmind/<PROVIDER>-lessons.md (chưa có thì tạo rỗng).
+     File này do chính bạn viết ở JOB C: các bài học rút ra từ những pick đã thắng hoặc thua.
+     Áp dụng các bài học đó cho trận này.
+   - Chọn 1 hoặc 2 pick mà bạn tin có lợi thế so với giá nhà cái. Không thấy lợi thế thì KHÔNG gửi dự đoán:
+     ghi trận vào done.txt và ghi lý do vào báo cáo.
 
-4. LƯU: POST BASE/predictions?provider=<PROVIDER>&model=<MODEL>, body là JSON dự đoán.
-   201 (hoặc 200 khi trùng) là đã lưu. 400 UNKNOWN_PROVIDER: báo admin tạo provider rồi dừng.
+4. LƯU: POST BASE/predictions?provider=<PROVIDER>&model=<MODEL>, body là JSON dự đoán theo đúng định dạng sau:
+   {"eventId":"<PROVIDER>-<ID sau aiscore:>-pre",
+    "match":{"externalMatchId":"<từ bước 1>","league":"<từ bước 1>","homeTeam":"<từ bước 1>",
+             "awayTeam":"<từ bước 1>","startTime":"<từ bước 1>"},
+    "predictionType":"PRE_MATCH",
+    "predictedAt":"<now UTC>",
+    "odds":[
+      {"ref":"1x2","market":"1X2","stage":"PRE_MATCH","homeOdds":2.40,"drawOdds":3.30,"awayOdds":2.90},
+      {"ref":"ah","market":"AH","stage":"PRE_MATCH","line":-0.25,"homeOdds":1.98,"awayOdds":1.88},
+      {"ref":"ou","market":"OU","stage":"PRE_MATCH","line":2.75,"overOdds":1.92,"underOdds":1.94}],
+    "picks":[
+      {"oddsRef":"ah","market":"AH","pick":"HOME","probability":0.56,"rank":1},
+      {"oddsRef":"ou","market":"OU","pick":"OVER","probability":0.55,"rank":2}],
+    "correctScore":{"home":2,"away":1,"probability":0.11},
+    "metadata":{"reasoning":"<tóm tắt ngắn lý do chọn, các nguồn đã dùng>"}}
+   Quy tắc:
+   - odds: các kèo bạn đọc được (stage "OPENING" cho dòng mở kèo, "PRE_MATCH" cho kèo hiện tại); mỗi ref không trùng.
+     Thị trường và cách ghi line, giá giống ĐỊNH DẠNG MỘT TRẬN ở mục 0 (giá > 1, line là bội số của 0.25).
+   - picks: 1-2 pick, rank 1 là pick chính. oddsRef trỏ tới một ref trong odds, market phải trùng market của ref đó.
+     pick: 1X2 → HOME, DRAW, AWAY; AH và CORNER_AH → HOME, AWAY; OU và CORNER_OU → OVER, UNDER.
+     probability là xác suất bạn ước tính, từ 0 đến 1.
+   - correctScore: tỷ số bạn cho là dễ xảy ra nhất. predictedAt phải trước giờ đá.
+   - Không thêm field nào khác ngoài các field trên (field lạ sẽ bị từ chối 400).
+   Kết quả: 201 (hoặc 200 khi trùng) là đã lưu, trả về {predictionId, matchId, externalMatchId,
+   picks:[{pickId, rank, market, pick, oddsId}], ...}. 400 UNKNOWN_PROVIDER: báo admin tạo provider rồi dừng.
+   Ghi lại từng pick vào ~/.matchmind/<PROVIDER>-journal.md, mỗi pick một dòng:
+   "<pickId> | <externalMatchId> | <đội nhà - đội khách> | <market line pick @giá> | <probability> | <lý do ngắn>".
    Sau đó gửi kèo hiện tại của trận lên POST BASE/matches/feed (league, homeTeam, awayTeam đúng như bước 1),
    để MatchMind giữ lịch sử kèo.
 
@@ -116,5 +141,13 @@ JOB C: LẤY KẾT QUẢ (tối đa 20 phút)
     "halfTimeScore":{"home":1,"away":0},"finalCorners":{"home":7,"away":3},"resultAt":"<now UTC>"}
    Trận hoãn: "status":"POSTPONED"; hủy: "status":"CANCELLED"; hai loại này không có tỷ số.
    200 là xong. Chỉ gửi tỷ số đọc được trên AiScore cho đúng trận đó: kết quả quyết định thắng thua của các pick.
+   Response 200 có settlement.picks:[{pickId, market, pick, result, status, reason}], với result là
+   WIN, HALF_WIN, PUSH, HALF_LOSS, LOSS hoặc VOID.
+4. TỰ HỌC: với mỗi pickId trong settlement.picks mà có trong ~/.matchmind/<PROVIDER>-journal.md, ghi result vào
+   cuối dòng đó. Sau đó đọc lại toàn bộ journal (các pick đã có kết quả) và cập nhật ~/.matchmind/<PROVIDER>-lessons.md:
+   - Tỷ lệ thắng và lời/lỗ (đặt 1 đơn vị mỗi pick, tính theo giá) theo từng market, theo khoảng giá, theo giải.
+   - Những kiểu chọn đang lỗ thì ghi là nên tránh; kiểu đang lời thì ghi là nên giữ. Chỉ kết luận khi có từ 10 pick
+     cùng kiểu trở lên; ít hơn thì ghi là "chưa đủ dữ liệu".
+   - Giữ file ngắn (tối đa khoảng 60 dòng): sửa hoặc xóa bài học cũ khi dữ liệu mới cho thấy nó sai, không chỉ ghi thêm.
 Báo cáo: số trận quá hạn, số kết quả đã gửi (FINISHED, POSTPONED, CANCELLED), các trận còn lại kèm lý do,
 các request bị từ chối kèm code.
