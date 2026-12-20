@@ -1,0 +1,126 @@
+<div class="page">
+  <header>
+    <h1 data-testid="page-heading">Media</h1>
+    <p class="muted mt-0.5">Ảnh dùng trong bài viết và sản phẩm. Mỗi ảnh cần ghi rõ nguồn và quyền sử dụng.</p>
+  </header>
+
+  <div class="grid min-w-0 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+    <div class="flex flex-col gap-4 self-start">
+      <form #uploadForm class="card card-pad flex flex-col gap-3" (ngSubmit)="upload(uploadForm)" novalidate>
+        <h2>Tải ảnh lên</h2>
+        <div>
+          <label class="label" for="md-file">Ảnh (JPEG, PNG, WebP; tối đa 15 MB)</label>
+          <input id="md-file" class="input" type="file" accept="image/jpeg,image/png,image/webp" (change)="choose($event)"
+                 [attr.aria-invalid]="submitted() && !!errors().file" aria-describedby="md-file-error" data-testid="media-file">
+          @if (submitted() && errors().file) { <p id="md-file-error" class="field-error">{{ errors().file }}</p> }
+        </div>
+        <div>
+          <label class="label" for="md-alt">Mô tả ảnh (alt)</label>
+          <input id="md-alt" name="alt" class="input" type="text" maxlength="300" placeholder="Đèn bàn trắng trên bàn học" [(ngModel)]="alt">
+        </div>
+        <div>
+          <label class="label" for="md-rights">Nguồn và quyền sử dụng</label>
+          <textarea id="md-rights" name="rights" class="input" rows="2" maxlength="500" placeholder="Ảnh tự chụp" [(ngModel)]="rights"
+                    [attr.aria-invalid]="submitted() && !!errors().rights" aria-describedby="md-rights-error" data-testid="media-rights"></textarea>
+          @if (submitted() && errors().rights) { <p id="md-rights-error" class="field-error">{{ errors().rights }}</p> }
+        </div>
+        <div>
+          <label class="label" for="md-expire">Quyền hết hạn (không bắt buộc)</label>
+          <input id="md-expire" name="rightsExpireAt" class="input" type="datetime-local" [(ngModel)]="rightsExpireAt">
+        </div>
+        @if (uploadError()) { <p class="field-error" role="alert">{{ uploadError() }}</p> }
+        <button type="submit" class="btn btn-primary" [disabled]="uploading()" data-testid="media-upload">{{ uploading() ? 'Đang tải lên…' : 'Tải lên' }}</button>
+        @if (lastUploaded(); as a) {
+          <p class="muted" data-testid="media-last">Ảnh vừa tải có mã <strong class="font-mono text-ink">{{ a.id }}</strong>, dùng mã này trong khối ảnh của bài viết.</p>
+        }
+      </form>
+
+      @if (editing(); as a) {
+        <form class="card card-pad flex flex-col gap-3" (ngSubmit)="saveMeta()" novalidate aria-labelledby="md-edit-title">
+          <h2 id="md-edit-title">Ảnh #{{ a.id }}</h2>
+          <p class="muted font-mono text-xs break-all">{{ a.objectKey }}</p>
+          <div>
+            <label class="label" for="md-ealt">Mô tả ảnh (alt)</label>
+            <input id="md-ealt" name="eAlt" class="input" type="text" maxlength="300" [(ngModel)]="eAlt">
+          </div>
+          <div>
+            <label class="label" for="md-erights">Nguồn và quyền sử dụng</label>
+            <textarea id="md-erights" name="eRights" class="input" rows="2" maxlength="500" [(ngModel)]="eRights"></textarea>
+          </div>
+          <div>
+            <label class="label" for="md-eexpire">Quyền hết hạn</label>
+            <input id="md-eexpire" name="eExpire" class="input" type="datetime-local" [(ngModel)]="eExpire">
+          </div>
+          @if (editError()) { <p class="field-error" role="alert">{{ editError() }}</p> }
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary" [disabled]="busy()" data-testid="media-save">Lưu</button>
+            @if (!confirmDelete()) {
+              <button type="button" class="btn btn-danger" [disabled]="busy()" (click)="confirmDelete.set(true)" data-testid="media-delete">Xóa ảnh</button>
+            }
+            <button type="button" class="btn" (click)="edit(null)">Đóng</button>
+          </div>
+          @if (confirmDelete()) {
+            <div class="flex flex-col gap-2 border-t border-line pt-3" role="alert">
+              <p>Xóa hẳn ảnh #{{ a.id }}? Tệp ảnh sẽ bị xóa và không khôi phục được.</p>
+              <div class="flex gap-2">
+                <button type="button" class="btn btn-danger" [disabled]="busy()" (click)="remove()" data-testid="media-delete-confirm">Xóa vĩnh viễn</button>
+                <button type="button" class="btn" (click)="confirmDelete.set(false)">Không xóa</button>
+              </div>
+            </div>
+          }
+          @if (isAdmin() && a.status === 'READY') {
+            <div class="flex flex-col gap-2 border-t border-line pt-3">
+              <label class="label" for="md-revoke">Thu hồi (gỡ khỏi mọi trang, cần lý do)</label>
+              <input id="md-revoke" name="revokeReason" class="input" type="text" maxlength="500" [(ngModel)]="revokeReason">
+              <button type="button" class="btn btn-danger self-start" [disabled]="busy()" (click)="revoke()" data-testid="media-revoke">Thu hồi ảnh</button>
+            </div>
+          }
+        </form>
+      }
+    </div>
+
+    <section class="card min-w-0" aria-label="Danh sách ảnh">
+      <div class="card-pad pb-0">
+        <label class="label" for="md-status">Trạng thái</label>
+        <select id="md-status" class="input sm:max-w-[200px]" [(ngModel)]="status" data-testid="media-status">
+          <option value="">Tất cả</option>
+          <option value="READY">Sẵn sàng</option>
+          <option value="PENDING">Đang xử lý</option>
+          <option value="REVOKED">Đã thu hồi</option>
+          <option value="DELETED">Đã xóa</option>
+        </select>
+      </div>
+      <app-state-box [loading]="res.isLoading()" [error]="res.error()" [empty]="!rows().length" (retry)="res.reload()" [rows]="5"
+                     emptyTitle="Chưa có ảnh" emptyText="Tải ảnh lên ở khung bên cạnh.">
+        <div class="table-wrap">
+          <table class="tbl" data-testid="media-table">
+            <thead><tr><th scope="col" class="num">Mã</th><th scope="col">Ảnh</th><th scope="col">Kích thước</th><th scope="col">Quyền sử dụng</th><th scope="col">Trạng thái</th><th scope="col"><span class="sr-only">Thao tác</span></th></tr></thead>
+            <tbody>
+              @for (a of rows(); track a.id) {
+                <tr>
+                  <td class="num font-mono">{{ a.id }}</td>
+                  <td class="min-w-[180px]">{{ a.alt || '(chưa có mô tả)' }}<p class="muted text-xs">{{ a.mimeType }} · {{ size(a) }}</p></td>
+                  <td class="whitespace-nowrap">{{ a.width && a.height ? a.width + ' × ' + a.height : '—' }}</td>
+                  <td class="min-w-[160px]">
+                    {{ a.rights || '—' }}
+                    @if (a.rightsExpireAt) { <p class="muted text-xs">Hết hạn {{ formatVn(a.rightsExpireAt) }}</p> }
+                    @if (warning(a); as w) { <p class="field-error">{{ w }}</p> }
+                  </td>
+                  <td><app-status-badge [status]="a.status"/></td>
+                  <td><div class="flex justify-end">
+                    @if (a.status === 'READY' || a.status === 'PENDING') {
+                      <button type="button" class="btn btn-sm" (click)="edit(a)" [attr.data-testid]="'media-edit-' + a.id">Sửa</button>
+                    }
+                  </div></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </app-state-box>
+      <app-page-nav [page]="page()" [full]="hasNext()" (pageChange)="page.set($event)"/>
+    </section>
+  </div>
+</div>
+
+<app-conflict-dialog subject="Ảnh" [error]="conflict()" (reload)="reloadFromServer()" (overwrite)="overwrite($event)"/>

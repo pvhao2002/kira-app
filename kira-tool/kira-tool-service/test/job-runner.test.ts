@@ -184,6 +184,26 @@ test('cooperative deadline gives provider timeout', async (t) => {
   assert.equal(job.errorCode, 'PROVIDER_TIMEOUT');
 });
 
+test('a hung browser call is cut off at the job timeout', async (t) => {
+  const s = setup(t);
+  s.runner.shutdown();
+  s.runner = s.make([{provider: 'DRIVE', extract: (_j, d) => s.behavior(d)}], 1, 1, 30);
+  // Like page.pdf() with no timeout: it settles only when withPage closes the browser on the deadline's abort.
+  // The interval stands in for the open browser connection: AbortSignal.timeout alone does not keep Node alive.
+  s.behavior = (d) => new Promise((_, reject) => {
+    const browserConnection = setInterval(() => {}, 1000);
+    d.signal.addEventListener('abort', () => {
+      clearInterval(browserConnection);
+      reject(new Error('Target page, context or browser has been closed'));
+    });
+  });
+  const id = newJob(s.svc, D1);
+  await s.runner.run(id);
+  const job = s.svc.get('alice', id);
+  assert.equal(job.status, 'FAILED');
+  assert.equal(job.errorCode, 'PROVIDER_TIMEOUT');
+});
+
 test('playwright timeout gives provider timeout', async (t) => {
   const s = setup(t);
   s.behavior = async () => { throw new errors.TimeoutError('nav'); };

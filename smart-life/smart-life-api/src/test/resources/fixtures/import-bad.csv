@@ -1,0 +1,6 @@
+external_ref,product_slug,variant_code,shop_ref,offer_ref,price_vnd,checked_at,stock,affiliate_url,campaign_code,expires_at
+BAD-1,den-ban-led-chong-can,default,007,,449000,2026-12-18T09:00:00+07:00,IN_STOCK,https://s.shopee.vn/ok,,
+BAD-2,den-ban-led-chong-can,default,007,,449000,2026-12-18T09:00:00,IN_STOCK,https://s.shopee.vn/ok,,
+BAD-3,den-ban-led-chong-can,default,007,,449000,2026-12-18T09:00:00+07:00,IN_STOCK,http://s.shopee.vn/x,,
+BAD-4,den-ban-led-chong-can,default,007,,449000,2026-12-18T09:00:00+07:00,IN_STOCK,https://evil.example.com/x,,
+BAD-5,khong-ton-tai,default,007,,-5,2026-12-18T09:00:00+07:00,MAYBE,https://s.shopee.vn/ok,,

@@ -1,0 +1,37 @@
+<main class="grid min-h-dvh place-items-center p-4">
+  <div class="w-full max-w-sm">
+    <div class="mb-5 flex items-center justify-center gap-2.5">
+      <span aria-hidden="true" class="grid h-8 w-8 place-items-center rounded-lg bg-brand text-xs font-bold text-white">SL</span>
+      <span class="text-base font-semibold">Smart Life · Quản trị</span>
+    </div>
+    <div class="card p-6">
+      <h1 data-testid="auth-heading">Đăng nhập</h1>
+      <p class="muted mt-1">Đăng nhập để quản lý bài viết, danh mục và bộ sưu tập.</p>
+
+      <form class="mt-5 flex flex-col gap-4" (ngSubmit)="submit()" novalidate>
+        <div>
+          <label class="label" for="auth-email">Email</label>
+          <input id="auth-email" name="email" class="input" type="email" autocomplete="email" inputmode="email" [(ngModel)]="email"
+                 [attr.aria-invalid]="submitted() && !!errors().email" aria-describedby="auth-email-error" data-testid="auth-email">
+          @if (submitted() && errors().email) {
+            <p id="auth-email-error" class="field-error">{{ errors().email }}</p>
+          }
+        </div>
+        <div>
+          <label class="label" for="auth-password">Mật khẩu</label>
+          <input id="auth-password" name="password" class="input" type="password" maxlength="200" autocomplete="current-password" [(ngModel)]="password"
+                 [attr.aria-invalid]="submitted() && !!errors().password" aria-describedby="auth-password-error" data-testid="auth-password">
+          @if (submitted() && errors().password) {
+            <p id="auth-password-error" class="field-error">{{ errors().password }}</p>
+          }
+        </div>
+
+        @if (serverError()) {
+          <p class="rounded-lg bg-danger-soft px-3 py-2 text-[13px] font-medium text-danger" role="alert" data-testid="auth-server-error">{{ serverError() }}</p>
+        }
+
+        <button type="submit" class="btn btn-primary w-full" [disabled]="busy()" data-testid="auth-submit">{{ busy() ? 'Đang xử lý…' : 'Đăng nhập' }}</button>
+      </form>
+    </div>
+  </div>
+</main>

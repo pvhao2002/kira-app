@@ -1,0 +1,175 @@
+<div class="page">
+  <header class="flex flex-col gap-1">
+    <a class="link self-start text-[13px]" routerLink="/articles">← Bài viết</a>
+    <div class="flex flex-wrap items-center gap-2">
+      <h1 data-testid="page-heading">{{ isNew() ? 'Bài viết mới' : (article()?.revision?.title || 'Sửa bài viết') }}</h1>
+      @if (article(); as a) {
+        @if (a.state !== 'DRAFT') { <app-status-badge [status]="a.state"/> }
+        @if (a.revision.workflowState !== 'PUBLISHED') { <app-status-badge [status]="a.revision.workflowState"/> }
+      }
+    </div>
+    @if (article(); as a) {
+      <p class="muted">
+        Phiên bản {{ a.revision.seq }} · sửa lúc {{ formatVn(a.revision.updatedAt) }}
+        @if (a.publishedAt) { · xuất bản lúc {{ formatVn(a.publishedAt) }} }
+        @if (a.revision.scheduledAt) { · hẹn xuất bản lúc {{ formatVn(a.revision.scheduledAt) }} }
+      </p>
+    }
+  </header>
+
+  <app-state-box [loading]="loading() && !article()" [error]="loadError()" [empty]="false" (retry)="load()" [rows]="8">
+    @if (article(); as a) {
+      <section class="card card-pad flex flex-col gap-3" aria-labelledby="workflow-title" data-testid="workflow">
+        <h2 id="workflow-title">Quy trình duyệt</h2>
+        @if (actions().length) {
+          <div class="flex flex-wrap gap-2">
+            @for (b of actions(); track b.action) {
+              @if (b.action !== 'schedule') {
+                <button type="button" class="btn" [class.btn-primary]="b.primary" [class.btn-danger]="b.danger" [disabled]="!!acting()"
+                        (click)="click(b)" [attr.data-testid]="'action-' + b.action">{{ acting() === b.action ? 'Đang xử lý…' : b.label }}</button>
+              }
+            }
+          </div>
+        } @else {
+          <p class="muted">Không có thao tác nào cho bạn ở trạng thái này.</p>
+        }
+        @if (reasonFor(); as action) {
+          <form class="flex flex-col gap-2 rounded-lg bg-canvas p-3" (ngSubmit)="confirmReason()" novalidate>
+            <label class="label !mb-0" for="action-reason">{{ action === 'unpublish' ? 'Lý do gỡ bài' : 'Lý do trả lại (không bắt buộc)' }}</label>
+            <textarea id="action-reason" name="reason" class="input" rows="2" maxlength="500" [(ngModel)]="reason"
+                      [attr.aria-invalid]="!!reasonError()" aria-describedby="action-reason-error" data-testid="action-reason"></textarea>
+            @if (reasonError()) {
+              <p id="action-reason-error" class="field-error !mt-0" role="alert">{{ reasonError() }}</p>
+            }
+            <div class="flex gap-2">
+              <button type="submit" class="btn" [class.btn-danger]="action === 'unpublish'" [class.btn-primary]="action === 'reject'" [disabled]="!!acting()"
+                      data-testid="action-reason-confirm">{{ action === 'unpublish' ? 'Xác nhận gỡ bài' : 'Xác nhận trả lại' }}</button>
+              <button type="button" class="btn" (click)="reasonFor.set(null)">Hủy</button>
+            </div>
+          </form>
+        }
+        @if (canSchedule()) {
+          <app-schedule-form class="sm:max-w-md" [busy]="acting() === 'schedule'" (schedule)="act('schedule', {scheduledAt: $event})"/>
+        }
+      </section>
+    }
+
+    <div class="tabs" role="tablist" aria-label="Bài viết">
+      <button type="button" role="tab" class="tab" id="tab-content" aria-controls="panel-content" [attr.aria-selected]="tab() === 'content'" (click)="tab.set('content')" data-testid="tab-content">Nội dung</button>
+      <button type="button" role="tab" class="tab" id="tab-preview" aria-controls="panel-preview" [attr.aria-selected]="tab() === 'preview'" (click)="tab.set('preview')" [disabled]="isNew()" data-testid="tab-preview">Xem trước</button>
+    </div>
+
+    @if (tab() === 'content') {
+      <form id="panel-content" role="tabpanel" aria-labelledby="tab-content" class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]" (ngSubmit)="save()" novalidate>
+        <div class="flex min-w-0 flex-col gap-4">
+          @if (editStartsDraft()) {
+            <p class="rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn" role="note">Lưu thay đổi sẽ tạo bản nháp mới cần duyệt lại{{ revision()?.workflowState === 'SCHEDULED' ? ' và hủy giờ hẹn xuất bản' : '' }}. Bản đang xuất bản vẫn giữ nguyên.</p>
+          }
+          <section class="card card-pad flex flex-col gap-3" aria-labelledby="basics-title">
+            <h2 id="basics-title">Thông tin bài</h2>
+            <div>
+              <label class="label" for="art-title">Tiêu đề</label>
+              <input id="art-title" name="title" class="input" type="text" maxlength="200" [(ngModel)]="title"
+                     [attr.aria-invalid]="submitted() && !!errors().title" aria-describedby="art-title-error" data-testid="article-title">
+              @if (submitted() && errors().title) { <p id="art-title-error" class="field-error">{{ errors().title }}</p> }
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label class="label" for="art-type">Loại bài</label>
+                <select id="art-type" name="type" class="input" [(ngModel)]="type" data-testid="article-type">
+                  <option value="GUIDE">Hướng dẫn</option>
+                  <option value="LIST">Danh sách</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" for="art-author">Tác giả</label>
+                <select id="art-author" name="authorId" class="input" [(ngModel)]="authorId"
+                        [attr.aria-invalid]="submitted() && !!errors().authorId" aria-describedby="art-author-error" data-testid="article-author">
+                  <option value="">Chọn tác giả</option>
+                  @for (au of authors(); track au.id) { <option [value]="au.id">{{ au.displayName }}</option> }
+                </select>
+                @if (submitted() && errors().authorId) { <p id="art-author-error" class="field-error">{{ errors().authorId }}</p> }
+              </div>
+            </div>
+            <div>
+              <label class="label" for="art-slug">Slug</label>
+              <input id="art-slug" name="slug" class="input font-mono" type="text" maxlength="120" autocapitalize="off" spellcheck="false" [(ngModel)]="slug"
+                     [placeholder]="isNew() ? 'Để trống để tạo từ tiêu đề' : ''" [attr.aria-invalid]="!!errors().slug" aria-describedby="art-slug-help" data-testid="article-slug">
+              <p id="art-slug-help" [class]="errors().slug ? 'field-error' : 'muted mt-1'">{{ errors().slug || 'Đổi slug của bài đã xuất bản sẽ tự tạo chuyển hướng từ đường dẫn cũ.' }}</p>
+            </div>
+            <div>
+              <label class="label" for="art-summary">Tóm tắt</label>
+              <textarea id="art-summary" name="summary" class="input" rows="3" maxlength="500" [(ngModel)]="summary"
+                        [attr.aria-invalid]="!!errors().summary" aria-describedby="art-summary-error"></textarea>
+              @if (errors().summary) { <p id="art-summary-error" class="field-error">{{ errors().summary }}</p> }
+            </div>
+          </section>
+
+          <section class="card card-pad flex flex-col gap-3" aria-labelledby="blocks-title">
+            <h2 id="blocks-title">Nội dung</h2>
+            <app-block-editor [(blocks)]="blocks" [errors]="serverFields()"/>
+          </section>
+        </div>
+
+        <div class="flex min-w-0 flex-col gap-4">
+          <section class="card card-pad flex flex-col gap-3" aria-labelledby="cat-title">
+            <h2 id="cat-title">Danh mục</h2>
+            <div>
+              <label class="label" for="art-primary">Danh mục chính</label>
+              <select id="art-primary" name="primaryCategoryId" class="input" [(ngModel)]="primaryCategoryId" aria-describedby="art-primary-help" data-testid="article-primary">
+                <option value="">Chưa chọn</option>
+                @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+              </select>
+              <p id="art-primary-help" class="muted mt-1">Bắt buộc khi xuất bản.</p>
+            </div>
+            <fieldset>
+              <legend class="label">Danh mục phụ</legend>
+              <div class="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
+                @for (c of categories(); track c.id) {
+                  <label class="flex items-center gap-2 text-[13px]">
+                    <input type="checkbox" class="h-4 w-4 accent-brand" [checked]="categoryIds().has(c.id)" (change)="toggleCategory(c.id)"> {{ c.name }}
+                  </label>
+                } @empty {
+                  <p class="muted">Chưa có danh mục nào.</p>
+                }
+              </div>
+            </fieldset>
+          </section>
+
+          <section class="card card-pad flex flex-col gap-3" aria-labelledby="seo-title">
+            <h2 id="seo-title">SEO</h2>
+            <div>
+              <label class="label" for="art-seo-title">Tiêu đề SEO <span class="muted font-normal">({{ seoTitle().length }}/70)</span></label>
+              <input id="art-seo-title" name="seoTitle" class="input" type="text" maxlength="70" [(ngModel)]="seoTitle"
+                     [attr.aria-invalid]="!!errors().seoTitle" aria-describedby="art-seo-title-error">
+              @if (errors().seoTitle) { <p id="art-seo-title-error" class="field-error">{{ errors().seoTitle }}</p> }
+            </div>
+            <div>
+              <label class="label" for="art-seo-desc">Mô tả <span class="muted font-normal">({{ seoDescription().length }}/170)</span></label>
+              <textarea id="art-seo-desc" name="seoDescription" class="input" rows="3" maxlength="170" [(ngModel)]="seoDescription"
+                        [attr.aria-invalid]="!!errors().seoDescription" aria-describedby="art-seo-desc-error"></textarea>
+              @if (errors().seoDescription) { <p id="art-seo-desc-error" class="field-error">{{ errors().seoDescription }}</p> }
+            </div>
+            <div>
+              <label class="label" for="art-og">Mã ảnh chia sẻ</label>
+              <input id="art-og" name="ogImage" class="input" type="number" min="1" [(ngModel)]="ogImage"
+                     [attr.aria-invalid]="!!errors().ogImage" aria-describedby="art-og-error">
+              @if (errors().ogImage) { <p id="art-og-error" class="field-error">{{ errors().ogImage }}</p> }
+            </div>
+          </section>
+
+          <div class="flex gap-2 lg:sticky lg:bottom-4">
+            <button type="submit" class="btn btn-primary flex-1" [disabled]="saving()" data-testid="article-save">{{ saving() ? 'Đang lưu…' : isNew() ? 'Tạo bài viết' : 'Lưu thay đổi' }}</button>
+          </div>
+        </div>
+      </form>
+    } @else if (article(); as a) {
+      <div id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" class="min-w-0">
+        <app-article-preview [articleId]="a.id" [revisionId]="a.revision.id"/>
+      </div>
+    }
+  </app-state-box>
+</div>
+
+<app-conflict-dialog [error]="conflict()" (reload)="reloadFromServer()" (overwrite)="overwrite($event)"/>
+<app-approve-dialog [open]="approveOpen()" [busy]="acting() === 'approve'" (approve)="act('approve', {checklist: $event})" (closed)="approveOpen.set(false)"/>

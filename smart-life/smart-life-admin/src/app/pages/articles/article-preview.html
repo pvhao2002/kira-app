@@ -1,0 +1,101 @@
+<div class="flex flex-col gap-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p class="muted">Bản đã lưu, hiển thị như trang công khai. Giá và nút mua lấy theo ưu đãi hiện tại.</p>
+    <div class="seg" role="group" aria-label="Độ rộng xem trước">
+      <button type="button" [attr.aria-pressed]="width() === 360" (click)="width.set(360)" data-testid="preview-360">Điện thoại · 360</button>
+      <button type="button" [attr.aria-pressed]="width() === 1280" (click)="width.set(1280)" data-testid="preview-1280">Máy tính · 1280</button>
+    </div>
+  </div>
+  <div class="overflow-x-auto rounded-xl border border-line bg-canvas p-3">
+    <app-state-box [loading]="page.isLoading()" [error]="page.error()" [empty]="!article()" (retry)="page.reload()" [rows]="8" emptyTitle="Chưa có bản xem trước">
+      @if (article(); as a) {
+        <article class="mx-auto flex flex-col gap-4 bg-white p-4 text-[15px] leading-relaxed shadow-sm" [style.width.px]="width()" data-testid="preview-frame">
+          <header>
+            <p class="text-2xl font-semibold leading-tight">{{ a.title }}</p>
+            @if (a.summary) { <p class="mt-2 text-muted">{{ a.summary }}</p> }
+            <p class="muted mt-2">{{ a.author?.displayName }} · Cập nhật {{ formatVn(a.updatedAt) }}</p>
+          </header>
+          @for (b of a.blocks; track b.blockId) {
+            @switch (b.type) {
+              @case ('paragraph') {
+                <p>
+                  @for (x of b.inlines; track $index) {
+                    @if (x.href) {
+                      <a class="link" [href]="x.href" target="_blank" rel="noopener" [class.font-bold]="x.marks?.includes('bold')" [class.italic]="x.marks?.includes('italic')">{{ x.text }}</a>
+                    } @else {
+                      <span [class.font-bold]="x.marks?.includes('bold')" [class.italic]="x.marks?.includes('italic')">{{ x.text }}</span>
+                    }
+                  }
+                </p>
+              }
+              @case ('heading') {
+                <p class="font-semibold" [class.text-xl]="b.level === 2" [class.text-lg]="b.level === 3">{{ b.text }}</p>
+              }
+              @case ('list') {
+                @if (b.ordered) {
+                  <ol class="list-decimal pl-6">@for (item of b.items; track $index) { <li>{{ text(item) }}</li> }</ol>
+                } @else {
+                  <ul class="list-disc pl-6">@for (item of b.items; track $index) { <li>{{ text(item) }}</li> }</ul>
+                }
+              }
+              @case ('checklist') {
+                <div class="rounded-lg bg-canvas p-3">
+                  @if (b.title) { <p class="font-semibold">{{ b.title }}</p> }
+                  <ul class="mt-1 flex flex-col gap-1">@for (item of b.items; track $index) { <li>☐ {{ text(item) }}</li> }</ul>
+                </div>
+              }
+              @case ('table') {
+                <div class="table-wrap">
+                  <table class="tbl">
+                    @if (b.caption) { <caption class="muted pb-1 text-left">{{ b.caption }}</caption> }
+                    <thead><tr>@for (h of b.header; track $index) { <th scope="col">{{ h }}</th> }</tr></thead>
+                    <tbody>@for (r of b.rows; track $index) { <tr>@for (c of r; track $index) { <td>{{ c }}</td> }</tr> }</tbody>
+                  </table>
+                </div>
+              }
+              @case ('image') {
+                <figure>
+                  <img class="w-full rounded-lg" [src]="src(b.image)" [alt]="b.image?.alt ?? ''" loading="lazy">
+                  @if (b.caption) { <figcaption class="muted mt-1">{{ b.caption }}</figcaption> }
+                </figure>
+              }
+              @case ('video') {
+                <p class="rounded-lg bg-canvas p-3">▶ Video YouTube: {{ b.title }} <span class="muted font-mono">({{ b.videoId }})</span></p>
+              }
+              @case ('faq') {
+                <div class="flex flex-col gap-2">
+                  @for (item of b.items; track $index) {
+                    <details class="rounded-lg border border-line p-3"><summary class="font-medium">{{ qa(item).question }}</summary><p class="mt-2">{{ qa(item).answer }}</p></details>
+                  }
+                </div>
+              }
+              @case ('citation') {
+                <p class="border-l-2 border-line pl-3 text-[13px] text-muted">Nguồn: {{ b.source }}@if (b.note) { · {{ b.note }} }</p>
+              }
+              @case ('product') {
+                @if (b.card; as c) {
+                  <div class="flex gap-3 rounded-xl border border-line p-3" [class.flex-col]="width() === 360">
+                    @if (c.image) { <img class="h-28 w-28 shrink-0 rounded-lg object-cover" [src]="src(c.image)" [alt]="c.image.alt"> }
+                    <div class="flex min-w-0 flex-col gap-1">
+                      <p class="font-semibold">{{ c.name }}@if (c.variantLabel) { <span class="text-muted"> · {{ c.variantLabel }}</span> }</p>
+                      @if (c.reason) { <p>{{ c.reason }}</p> }
+                      @if (c.limitation) { <p class="text-[13px] text-muted">Hạn chế: {{ c.limitation }}</p> }
+                      @if (c.ctaMode !== 'NONE') {
+                        <span class="btn btn-primary btn-sm mt-1 self-start" aria-hidden="true">{{ c.ctaMode === 'BUY' ? 'Đến nơi bán' : 'Xem giá' }}</span>
+                      }
+                    </div>
+                  </div>
+                }
+              }
+              @case ('collection') {
+                <p class="rounded-lg bg-brand-soft p-3">Bộ sưu tập: <span class="font-semibold">{{ b.title }}</span>@if (b.note) { · {{ b.note }} }</p>
+              }
+            }
+          } @empty {
+            <p class="muted">Bản này chưa có khối nội dung hợp lệ.</p>
+          }
+        </article>
+      }
+    </app-state-box>
+  </div>
+</div>

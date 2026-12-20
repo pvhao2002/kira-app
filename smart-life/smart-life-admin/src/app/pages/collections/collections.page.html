@@ -1,0 +1,112 @@
+<div class="page">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 data-testid="page-heading">Bộ sưu tập</h1>
+      <p class="muted mt-0.5">Danh sách sản phẩm được chọn tay, mỗi sản phẩm kèm lý do và thứ hạng.</p>
+    </div>
+    @if (canEdit() && !open()) {
+      <button type="button" class="btn btn-primary" (click)="edit(null)" data-testid="collection-new">Tạo bộ sưu tập</button>
+    }
+  </header>
+
+  @if (open()) {
+    <form class="card card-pad flex flex-col gap-4" (ngSubmit)="save()" novalidate aria-labelledby="col-form-title" data-testid="collection-form">
+      <h2 id="col-form-title">{{ editing() ? 'Sửa bộ sưu tập' : 'Tạo bộ sưu tập' }}</h2>
+      <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_160px]">
+        <div>
+          <label class="label" for="col-title">Tên</label>
+          <input id="col-title" name="title" class="input" type="text" maxlength="200" [(ngModel)]="title"
+                 [attr.aria-invalid]="submitted() && !!errors()['title']" aria-describedby="col-title-error" data-testid="collection-title">
+          @if (submitted() && errors()['title']) { <p id="col-title-error" class="field-error">{{ errors()['title'] }}</p> }
+        </div>
+        <div>
+          <label class="label" for="col-slug">Slug</label>
+          <input id="col-slug" name="slug" class="input font-mono" type="text" maxlength="120" autocapitalize="off" spellcheck="false" [(ngModel)]="slug"
+                 [placeholder]="editing() ? '' : 'Để trống để tạo từ tên'" [attr.aria-invalid]="!!errors()['slug']" aria-describedby="col-slug-error">
+          @if (errors()['slug']) { <p id="col-slug-error" class="field-error">{{ errors()['slug'] }}</p> }
+        </div>
+        <div>
+          <label class="label" for="col-state">Hiển thị</label>
+          <select id="col-state" name="state" class="input" [(ngModel)]="state" data-testid="collection-state">
+            <option value="HIDDEN">Ẩn</option>
+            <option value="PUBLIC">Công khai</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="label" for="col-intro">Giới thiệu</label>
+        <textarea id="col-intro" name="intro" class="input" rows="3" maxlength="2000" [(ngModel)]="intro"></textarea>
+      </div>
+
+      <fieldset class="flex flex-col gap-2">
+        <legend class="label">Sản phẩm ({{ items().length }}/{{ maxItems }})</legend>
+        @for (it of items(); track $index; let i = $index) {
+          <div class="grid gap-2 rounded-lg border border-line p-2.5 sm:grid-cols-[90px_120px_120px_minmax(0,1fr)_auto] sm:items-start" [attr.data-testid]="'collection-item-' + i">
+            <div>
+              <label class="label" [for]="'it-rank-' + i">Thứ hạng</label>
+              <input class="input" type="number" min="1" max="1000" [id]="'it-rank-' + i" [value]="it.rank" (input)="setItem(i, {rank: value($event)})"
+                     [attr.aria-invalid]="submitted() && !!errors()['items[' + i + '].rank']" [attr.aria-describedby]="'it-rank-err-' + i">
+              @if (submitted() && errors()['items[' + i + '].rank']) { <p class="field-error" [id]="'it-rank-err-' + i">{{ errors()['items[' + i + '].rank'] }}</p> }
+            </div>
+            <div>
+              <label class="label" [for]="'it-pid-' + i">Mã sản phẩm</label>
+              <input class="input" type="number" min="1" [id]="'it-pid-' + i" [value]="it.productId" (input)="setItem(i, {productId: value($event)})"
+                     [attr.aria-invalid]="submitted() && !!errors()['items[' + i + '].productId']" [attr.aria-describedby]="'it-pid-err-' + i">
+              @if (submitted() && errors()['items[' + i + '].productId']) { <p class="field-error" [id]="'it-pid-err-' + i">{{ errors()['items[' + i + '].productId'] }}</p> }
+            </div>
+            <div>
+              <label class="label" [for]="'it-vid-' + i">Mã biến thể</label>
+              <input class="input" type="number" min="1" placeholder="Không bắt buộc" [id]="'it-vid-' + i" [value]="it.variantId" (input)="setItem(i, {variantId: value($event)})">
+            </div>
+            <div>
+              <label class="label" [for]="'it-reason-' + i">Lý do chọn</label>
+              <input class="input" type="text" maxlength="500" [id]="'it-reason-' + i" [value]="it.reason" (input)="setItem(i, {reason: value($event)})"
+                     [attr.aria-invalid]="submitted() && !!errors()['items[' + i + '].reason']" [attr.aria-describedby]="'it-reason-err-' + i">
+              @if (submitted() && errors()['items[' + i + '].reason']) { <p class="field-error" [id]="'it-reason-err-' + i">{{ errors()['items[' + i + '].reason'] }}</p> }
+            </div>
+            <button type="button" class="btn btn-sm sm:mt-6" (click)="removeItem(i)" [attr.aria-label]="'Bỏ sản phẩm ở dòng ' + (i + 1)">Bỏ</button>
+          </div>
+        } @empty {
+          <p class="muted rounded-lg border border-dashed border-line p-3 text-center">Chưa có sản phẩm nào trong bộ sưu tập.</p>
+        }
+        <button type="button" class="btn btn-sm self-start" [disabled]="items().length >= maxItems" (click)="addItem()" data-testid="collection-add-item">Thêm sản phẩm</button>
+      </fieldset>
+
+      @if (formError()) {
+        <p class="field-error" role="alert" data-testid="collection-error">{{ formError() }}</p>
+      }
+      <div class="flex gap-2">
+        <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="collection-save">{{ saving() ? 'Đang lưu…' : editing() ? 'Lưu thay đổi' : 'Tạo bộ sưu tập' }}</button>
+        <button type="button" class="btn" (click)="close()">Hủy</button>
+      </div>
+    </form>
+  }
+
+  <section class="card min-w-0" aria-label="Danh sách bộ sưu tập">
+    <app-state-box [loading]="res.isLoading()" [error]="res.error()" [empty]="!rows().length" (retry)="res.reload()" [rows]="5"
+                   emptyTitle="Chưa có bộ sưu tập" emptyText="Bộ sưu tập gom các sản phẩm được chọn tay theo một chủ đề, ví dụ “Góc làm việc dưới 2 triệu”.">
+      <div class="table-wrap">
+        <table class="tbl" data-testid="collections-table">
+          <thead><tr><th scope="col">Tên</th><th scope="col">Slug</th><th scope="col" class="num">Sản phẩm</th><th scope="col">Hiển thị</th>
+            @if (canEdit()) { <th scope="col"><span class="sr-only">Thao tác</span></th> }</tr></thead>
+          <tbody>
+            @for (c of rows(); track c.id) {
+              <tr>
+                <td class="min-w-[200px] font-medium">{{ c.title }}</td>
+                <td class="whitespace-nowrap font-mono">{{ c.slug }}</td>
+                <td class="num">{{ c.items.length }}</td>
+                <td><app-status-badge [status]="c.state"/></td>
+                @if (canEdit()) {
+                  <td><div class="flex justify-end"><button type="button" class="btn btn-sm" (click)="edit(c)" [attr.data-testid]="'collection-edit-' + c.id">Sửa</button></div></td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-state-box>
+    <app-page-nav [page]="page()" [full]="full()" (pageChange)="page.set($event)"/>
+  </section>
+</div>
+
+<app-conflict-dialog subject="Bộ sưu tập" [error]="conflict()" (reload)="reloadFromServer()" (overwrite)="overwrite($event)"/>

@@ -1,0 +1,164 @@
+<div class="page">
+  <header>
+    <a class="link text-sm" routerLink="/products">← Sản phẩm</a>
+    <div class="mt-1 flex flex-wrap items-center gap-2">
+      <h1 data-testid="page-heading">{{ isNew() ? 'Sản phẩm mới' : product()?.name || 'Sản phẩm' }}</h1>
+      @if (product(); as p) { <app-status-badge [status]="p.visibility"/> }
+    </div>
+    <p class="muted mt-0.5">Thông tin dùng chung cho mọi biến thể. Giá và nơi bán nằm ở offer của từng biến thể.</p>
+  </header>
+
+  <app-state-box [loading]="productRes.isLoading() && !product()" [error]="productRes.error()" [empty]="false" (retry)="productRes.reload()" [rows]="6">
+    <form class="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]" (ngSubmit)="save()" novalidate>
+      <fieldset class="card card-pad flex min-w-0 flex-col gap-3" [disabled]="!canEdit()">
+        <h2>Thông tin sản phẩm</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label class="label" for="pr-name">Tên sản phẩm</label>
+            <input id="pr-name" name="name" class="input" type="text" maxlength="200" [(ngModel)]="name"
+                   [attr.aria-invalid]="submitted() && !!errors().name" aria-describedby="pr-name-error" data-testid="product-name">
+            @if (submitted() && errors().name) { <p id="pr-name-error" class="field-error">{{ errors().name }}</p> }
+          </div>
+          <div>
+            <label class="label" for="pr-slug">Slug</label>
+            <input id="pr-slug" name="slug" class="input font-mono" type="text" maxlength="120" autocapitalize="off" spellcheck="false" placeholder="den-ban-xiaomi-1s" [(ngModel)]="slug"
+                   [attr.aria-invalid]="submitted() && !!errors().slug" aria-describedby="pr-slug-error" data-testid="product-slug">
+            @if (submitted() && errors().slug) { <p id="pr-slug-error" class="field-error">{{ errors().slug }}</p> }
+          </div>
+          <div>
+            <label class="label" for="pr-brand">Thương hiệu</label>
+            <input id="pr-brand" name="brand" class="input" type="text" maxlength="100" [(ngModel)]="brand">
+          </div>
+          <div>
+            <label class="label" for="pr-model">Mã model</label>
+            <input id="pr-model" name="modelCode" class="input font-mono" type="text" maxlength="60" [(ngModel)]="modelCode">
+          </div>
+        </div>
+        <div>
+          <label class="label" for="pr-desc">Mô tả</label>
+          <textarea id="pr-desc" name="description" class="input" rows="4" [(ngModel)]="description"></textarea>
+        </div>
+        <div>
+          <label class="label" for="pr-limits">Hạn chế cần biết</label>
+          <textarea id="pr-limits" name="limitations" class="input" rows="3" [(ngModel)]="limitations"></textarea>
+        </div>
+        <div>
+          <label class="label" for="pr-attrs">Thuộc tính (JSON)</label>
+          <textarea id="pr-attrs" name="attributes" class="input font-mono" rows="5" spellcheck="false" placeholder='{"congSuat": "10W"}' [(ngModel)]="attributes"
+                    [attr.aria-invalid]="submitted() && !!errors().attributes" aria-describedby="pr-attrs-error"></textarea>
+          @if (submitted() && errors().attributes) { <p id="pr-attrs-error" class="field-error">{{ errors().attributes }}</p> }
+        </div>
+      </fieldset>
+
+      <div class="flex flex-col gap-4 self-start">
+        <fieldset class="card card-pad flex flex-col gap-3" [disabled]="!canEdit()">
+          <h2>Danh mục</h2>
+          <div>
+            <label class="label" for="pr-primary">Danh mục chính</label>
+            <select id="pr-primary" name="primaryCategoryId" class="input" [(ngModel)]="primaryCategoryId">
+              <option value="">Chưa chọn</option>
+              @for (c of categories(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+            </select>
+          </div>
+          <fieldset>
+            <legend class="label">Danh mục phụ</legend>
+            <div class="flex flex-col gap-1.5">
+              @for (c of categories(); track c.id) {
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" [checked]="categoryIds().has(c.id)" (change)="toggleCategory(c.id)"> {{ c.name }}</label>
+              }
+            </div>
+          </fieldset>
+          <div>
+            <label class="label" for="pr-verified">Đã kiểm thông tin lúc</label>
+            <input id="pr-verified" name="verifiedAt" class="input" type="datetime-local" [(ngModel)]="verifiedAt">
+          </div>
+          @if (submitted() && errors().other) { <p class="field-error" role="alert">{{ errors().other }}</p> }
+        </fieldset>
+        @if (canEdit()) {
+          <div class="flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary flex-1" [disabled]="saving()" data-testid="product-save">{{ saving() ? 'Đang lưu…' : isNew() ? 'Tạo sản phẩm' : 'Lưu thay đổi' }}</button>
+            @if (product(); as p) {
+              <button type="button" class="btn" [class.btn-danger]="p.visibility === 'PUBLIC'" [disabled]="saving()" (click)="setVisibility()" data-testid="product-visibility">{{ p.visibility === 'PUBLIC' ? 'Ẩn sản phẩm' : 'Hiển thị công khai' }}</button>
+            }
+          </div>
+        }
+      </div>
+    </form>
+
+    @if (!isNew()) {
+      <section class="card min-w-0" aria-labelledby="variants-title">
+        <div class="flex flex-wrap items-center justify-between gap-2 card-pad pb-0">
+          <h2 id="variants-title">Biến thể</h2>
+          @if (canEdit()) { <button type="button" class="btn btn-sm" (click)="editVariant(null)" data-testid="variant-new">Thêm biến thể</button> }
+        </div>
+
+        @if (variantOpen()) {
+          <form class="card-pad flex flex-col gap-3 border-b border-line" (ngSubmit)="saveVariant()" novalidate aria-labelledby="variant-form-title">
+            <h3 id="variant-form-title" class="font-semibold">{{ variantEditing() ? 'Sửa biến thể' : 'Biến thể mới' }}</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label class="label" for="v-code">Mã biến thể</label>
+                <input id="v-code" name="code" class="input font-mono" type="text" maxlength="60" autocapitalize="off" spellcheck="false" placeholder="den-trang" [(ngModel)]="vCode"
+                       [attr.aria-invalid]="vSubmitted() && !!vErrors().code" aria-describedby="v-code-error" data-testid="variant-code">
+                @if (vSubmitted() && vErrors().code) { <p id="v-code-error" class="field-error">{{ vErrors().code }}</p> }
+              </div>
+              <div>
+                <label class="label" for="v-label">Tên hiển thị</label>
+                <input id="v-label" name="label" class="input" type="text" maxlength="120" placeholder="Màu trắng" [(ngModel)]="vLabel">
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="isDefault" [(ngModel)]="vDefault"> Biến thể mặc định</label>
+            <div>
+              <label class="label" for="v-spec">Thông số (JSON)</label>
+              <textarea id="v-spec" name="spec" class="input font-mono" rows="3" spellcheck="false" [(ngModel)]="vSpec"
+                        [attr.aria-invalid]="vSubmitted() && !!vErrors().spec" aria-describedby="v-spec-error"></textarea>
+              @if (vSubmitted() && vErrors().spec) { <p id="v-spec-error" class="field-error">{{ vErrors().spec }}</p> }
+            </div>
+            <app-variant-band [(band)]="vBand"/>
+            @if (vError()) { <p class="field-error" role="alert">{{ vError() }}</p> }
+            <div class="flex gap-2">
+              <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="variant-save">{{ saving() ? 'Đang lưu…' : variantEditing() ? 'Lưu biến thể' : 'Tạo biến thể' }}</button>
+              <button type="button" class="btn" (click)="variantOpen.set(false)">Hủy</button>
+            </div>
+          </form>
+        }
+
+        <app-state-box [loading]="variantsRes.isLoading()" [error]="variantsRes.error()" [empty]="!variants().length" (retry)="variantsRes.reload()" [rows]="2"
+                       emptyTitle="Chưa có biến thể" emptyText="Mỗi sản phẩm cần ít nhất một biến thể để gắn offer và khoảng giá.">
+          <div class="table-wrap">
+            <table class="tbl" data-testid="variants-table">
+              <thead><tr><th scope="col">Mã</th><th scope="col">Tên</th><th scope="col">Khoảng giá</th><th scope="col">Trạng thái</th><th scope="col"><span class="sr-only">Thao tác</span></th></tr></thead>
+              <tbody>
+                @for (v of variants(); track v.id) {
+                  <tr [class.bg-brand-soft]="selectedVariant()?.id === v.id">
+                    <td class="whitespace-nowrap font-mono">{{ v.code }}@if (v.isDefault) { <span class="muted font-sans"> · mặc định</span> }</td>
+                    <td class="whitespace-nowrap">{{ v.label || '—' }}</td>
+                    <td class="whitespace-nowrap num">{{ bandText(v) }}</td>
+                    <td><app-status-badge [status]="v.enabled ? 'ENABLED' : 'DISABLED'"/></td>
+                    <td>
+                      <div class="flex justify-end gap-2">
+                        <button type="button" class="btn btn-sm" [attr.aria-pressed]="selectedVariant()?.id === v.id" (click)="selectedVariant.set(selectedVariant()?.id === v.id ? null : v)" [attr.data-testid]="'variant-offers-' + v.id">Offer</button>
+                        @if (canEdit()) {
+                          <button type="button" class="btn btn-sm" (click)="editVariant(v)" [attr.data-testid]="'variant-edit-' + v.id">Sửa</button>
+                          <button type="button" class="btn btn-sm" [disabled]="saving()" (click)="toggleVariant(v)">{{ v.enabled ? 'Tắt' : 'Bật' }}</button>
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </app-state-box>
+      </section>
+
+      @if (selectedVariant(); as v) {
+        <!-- keyed by variant: switching variants starts a fresh panel, never A's open form or links under B -->
+        @for (cur of [v]; track cur.id) { <app-offers-panel [variant]="cur" [canEdit]="canEdit()"/> }
+      }
+    }
+  </app-state-box>
+</div>
+
+<app-conflict-dialog subject="Sản phẩm" [error]="conflict()" (reload)="reloadFromServer()" (overwrite)="overwrite($event)"/>
+<app-conflict-dialog subject="Biến thể" [error]="vConflict()" (reload)="reloadVariant()" (overwrite)="overwriteVariant($event)"/>

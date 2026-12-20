@@ -1,0 +1,81 @@
+# Smart Life dev stack. Ports bind to 127.0.0.1 only. Secrets: see AGENTS.override.md "Dev stack".
+name: smart-life
+
+services:
+  smart-life-db:
+    image: pgvector/pgvector:0.8.7-pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    container_name: smart-life-db
+    environment:
+      # The superuser only bootstraps; init.sql hands the database to the non-superuser sl_migrator.
+      POSTGRES_DB: smartlife
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/sl_postgres_db_password
+    secrets: [sl_postgres_db_password, sl_migrator_db_password, sl_app_db_password, sl_backup_db_password]
+    volumes:
+      - smart-life-pgdata:/var/lib/postgresql/data
+      - ./infra/db/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    ports: ["127.0.0.1:5440:5432"]
+    networks: [smart-life]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smartlife"]
+      interval: 5s
+      retries: 20
+
+  smart-life-api:
+    build: ./smart-life-api
+    container_name: smart-life-api
+    env_file: [.env]
+    environment:
+      SL_DB_PASSWORD_FILE: /run/secrets/sl_app_db_password
+      SPRING_FLYWAY_USER: sl_migrator
+      SPRING_FLYWAY_PASSWORD_FILE: /run/secrets/sl_migrator_db_password
+      SL_BOOTSTRAP_PASSWORD_FILE: /run/secrets/sl_bootstrap_password
+      MANAGEMENT_SERVER_ADDRESS: 0.0.0.0
+      SL_MEDIA_DIR: /data/media
+    # Dev runs Flyway at startup; production runs it one-shot in deploy.sh (plan 6.2) and gives the API sl_app only.
+    secrets: [sl_app_db_password, sl_migrator_db_password, sl_bootstrap_password]
+    volumes: [smart-life-media:/data/media]
+    depends_on:
+      smart-life-db: {condition: service_healthy}
+    ports: ["127.0.0.1:8090:8080", "127.0.0.1:8091:8091"]
+    networks: [smart-life]
+
+  # Build contexts below are filled by plan tasks 3.6 (web), 3.5a (admin) and 4.5 (embedding).
+  smart-life-web:
+    build:
+      context: ./smart-life-web
+      args: {SL_MEDIA_ORIGIN: "http://localhost:8090/media", SL_PUBLIC_ORIGIN: "http://localhost:3100"}
+    container_name: smart-life-web
+    env_file: [.env]
+    depends_on: [smart-life-api]
+    ports: ["127.0.0.1:3100:3000"]
+    networks: [smart-life]
+
+  smart-life-admin:
+    build: ./smart-life-admin
+    container_name: smart-life-admin
+    ports: ["127.0.0.1:4310:80"]
+    networks: [smart-life]
+
+  smart-life-embedding:
+    build: ./infra/embedding
+    container_name: smart-life-embedding
+    profiles: [semantic]
+    networks: [smart-life]
+
+networks:
+  smart-life:
+    name: smart-life
+
+volumes:
+  smart-life-pgdata:
+    name: smart-life-pgdata
+  smart-life-media:
+    name: smart-life-media
+
+secrets:
+  sl_postgres_db_password: {file: ./secrets/sl_postgres_db_password}
+  sl_bootstrap_password: {file: ./secrets/sl_bootstrap_password}
+  sl_migrator_db_password: {file: ./secrets/sl_migrator_db_password}
+  sl_app_db_password: {file: ./secrets/sl_app_db_password}
+  sl_backup_db_password: {file: ./secrets/sl_backup_db_password}

@@ -22,7 +22,7 @@ const MAX_IMAGE_CHARS = 100 * 1024 * 1024;
 export function driveExtractor(headless: boolean): Extractor {
   return {
     provider: 'DRIVE',
-    extract: (job, deadline, progress, screenshot, navigation) => withPage(headless, async (page) => {
+    extract: (job, deadline, progress, screenshot, navigation) => withPage(headless, deadline.signal, async (page) => {
       progress('OPENING', 5);
       await openDocument(page, job.canonicalUrl);
       await page.waitForTimeout(3000);
@@ -180,7 +180,7 @@ declare const docManager: {_pageCount?: number; gotoNextPage(): void} | undefine
 export function scribdExtractor(headless: boolean): Extractor {
   return {
     provider: 'SCRIBD',
-    extract: (job, deadline, progress, screenshot, navigation) => withPage(headless, async (page) => {
+    extract: (job, deadline, progress, screenshot, navigation) => withPage(headless, deadline.signal, async (page) => {
       progress('OPENING', 5);
       await openDocument(page, job.canonicalUrl);
       await page.evaluate(() => document.querySelector<HTMLElement>('button.osano-cm-accept-all')?.click());

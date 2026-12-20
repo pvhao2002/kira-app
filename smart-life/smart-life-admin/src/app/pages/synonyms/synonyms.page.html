@@ -1,0 +1,86 @@
+<div class="page">
+  <header>
+    <h1 data-testid="page-heading">Synonym tìm kiếm</h1>
+    <p class="muted mt-0.5">Từ đồng nghĩa giúp tìm kiếm hiểu nhiều cách gọi. Biên tập viên soạn bản nháp, người duyệt bật lên.</p>
+  </header>
+
+  <div class="grid min-w-0 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+    <form class="card card-pad flex flex-col gap-3 self-start" (ngSubmit)="save()" novalidate>
+      <h2>{{ editing() ? 'Sửa synonym' : 'Tạo synonym' }}</h2>
+      <fieldset class="flex flex-col gap-3" [disabled]="locked()">
+        <div>
+          <label class="label" for="sy-term">Từ khóa</label>
+          <input id="sy-term" name="term" class="input" type="text" maxlength="100" placeholder="đèn học" [(ngModel)]="term"
+                 [attr.aria-invalid]="submitted() && !!errors().term" aria-describedby="sy-term-error" data-testid="synonym-term">
+          @if (submitted() && errors().term) { <p id="sy-term-error" class="field-error">{{ errors().term }}</p> }
+        </div>
+        <div>
+          <label class="label" for="sy-exp">Từ mở rộng (mỗi dòng một từ)</label>
+          <textarea id="sy-exp" name="expansions" class="input" rows="5" placeholder="đèn bàn&#10;đèn đọc sách" [(ngModel)]="expansions"
+                    [attr.aria-invalid]="submitted() && !!errors().expansions" aria-describedby="sy-exp-error" data-testid="synonym-expansions"></textarea>
+          @if (submitted() && errors().expansions) { <p id="sy-exp-error" class="field-error">{{ errors().expansions }}</p> }
+        </div>
+      </fieldset>
+      @if (locked()) { <p class="muted">Synonym đang bật: chỉ người duyệt được sửa.</p> }
+      @if (formError()) { <p class="field-error" role="alert" data-testid="synonym-error">{{ formError() }}</p> }
+      <div class="flex gap-2">
+        <button type="submit" class="btn btn-primary" [disabled]="saving() || locked()" data-testid="synonym-save">{{ saving() ? 'Đang lưu…' : editing() ? 'Lưu thay đổi' : 'Tạo bản nháp' }}</button>
+        @if (editing()) { <button type="button" class="btn" (click)="edit(null)">Hủy</button> }
+      </div>
+    </form>
+
+    <div class="flex min-w-0 flex-col gap-4">
+      <div class="card card-pad">
+        <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <form (ngSubmit)="applySearch()" role="search">
+            <label class="label" for="sy-search">Tìm kiếm</label>
+            <div class="flex gap-2">
+              <input id="sy-search" name="q" class="input" type="search" placeholder="Từ khóa hoặc từ mở rộng" [(ngModel)]="searchDraft">
+              <button type="submit" class="btn">Tìm</button>
+            </div>
+          </form>
+          <div>
+            <label class="label" for="sy-state">Trạng thái</label>
+            <select id="sy-state" class="input" [(ngModel)]="state" data-testid="synonym-state-filter">
+              <option value="">Tất cả</option>
+              <option value="DRAFT">Bản nháp</option>
+              <option value="ACTIVE">Đang bật</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <section class="card min-w-0" aria-label="Danh sách synonym">
+        <app-state-box [loading]="res.isLoading()" [error]="res.error()" [empty]="!rows().length" (retry)="res.reload()" [rows]="5"
+                       emptyTitle="Chưa có synonym" emptyText="Tạo bản nháp cho cách gọi khác của một từ khóa.">
+          <div class="table-wrap">
+            <table class="tbl" data-testid="synonyms-table">
+              <thead><tr><th scope="col">Từ khóa</th><th scope="col">Mở rộng thành</th><th scope="col">Trạng thái</th><th scope="col">Cập nhật</th><th scope="col"><span class="sr-only">Thao tác</span></th></tr></thead>
+              <tbody>
+                @for (r of rows(); track r.id) {
+                  <tr>
+                    <td class="whitespace-nowrap font-medium">{{ r.term }}</td>
+                    <td class="min-w-[200px]">{{ r.expansions.join(', ') }}</td>
+                    <td><app-status-badge [status]="r.state"/></td>
+                    <td class="whitespace-nowrap">{{ formatVn(r.updatedAt) }}</td>
+                    <td>
+                      <div class="flex justify-end gap-2">
+                        <button type="button" class="btn btn-sm" (click)="edit(r)" [attr.data-testid]="'synonym-edit-' + r.id">Sửa</button>
+                        @if (canReview()) {
+                          <button type="button" class="btn btn-sm" [disabled]="toggling() === r.id" (click)="toggle(r)" [attr.data-testid]="'synonym-toggle-' + r.id">{{ r.state === 'ACTIVE' ? 'Tắt' : 'Bật' }}</button>
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </app-state-box>
+        <app-page-nav [page]="page()" [full]="hasNext()" (pageChange)="page.set($event)"/>
+      </section>
+    </div>
+  </div>
+</div>
+
+<app-conflict-dialog subject="Synonym" [error]="conflict()" (reload)="reloadFromServer()" (overwrite)="overwrite($event)"/>

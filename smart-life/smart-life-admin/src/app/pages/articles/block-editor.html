@@ -1,0 +1,193 @@
+<fieldset class="flex flex-col gap-3">
+  <legend class="sr-only">Nội dung bài viết</legend>
+  @for (b of blocks(); track b.blockId; let i = $index, first = $first, last = $last) {
+    <section class="rounded-lg border border-line" [attr.aria-label]="label(b.type) + ' ' + (i + 1)" [attr.data-testid]="'block-' + i">
+      <div class="flex items-center justify-between gap-2 border-b border-line bg-canvas px-3 py-1.5">
+        <h3 class="text-xs font-semibold text-muted">{{ i + 1 }}. {{ label(b.type) }}</h3>
+        <div class="flex gap-1">
+          <button type="button" class="btn btn-sm px-2" [disabled]="first" (click)="move(i, -1)" [attr.aria-label]="'Đưa khối ' + (i + 1) + ' lên'">↑</button>
+          <button type="button" class="btn btn-sm px-2" [disabled]="last" (click)="move(i, 1)" [attr.aria-label]="'Đưa khối ' + (i + 1) + ' xuống'">↓</button>
+          <button type="button" class="btn btn-sm" (click)="remove(i)" [attr.data-testid]="'block-remove-' + i">Xóa</button>
+        </div>
+      </div>
+      <div class="flex flex-col gap-3 p-3">
+        @switch (b.type) {
+          @case ('paragraph') {
+            @for (x of b.inlines; track $index; let k = $index) {
+              <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
+                <textarea class="input min-h-16 flex-1" rows="2" [attr.aria-label]="'Đoạn chữ ' + (k + 1)" [value]="x.text"
+                          (input)="inline(i, b.inlines, k, {text: value($event)})"></textarea>
+                <div class="flex flex-wrap items-center gap-1 sm:w-64">
+                  <button type="button" class="btn btn-sm px-2.5 font-bold" [attr.aria-pressed]="!!x.marks?.includes('bold')"
+                          [class.!bg-brand-soft]="x.marks?.includes('bold')" (click)="toggleMark(i, b.inlines, k, 'bold')" aria-label="In đậm">B</button>
+                  <button type="button" class="btn btn-sm px-2.5 italic" [attr.aria-pressed]="!!x.marks?.includes('italic')"
+                          [class.!bg-brand-soft]="x.marks?.includes('italic')" (click)="toggleMark(i, b.inlines, k, 'italic')" aria-label="In nghiêng">I</button>
+                  <input class="input h-8 min-w-0 flex-1" type="text" inputmode="url" placeholder="Liên kết (https:// hoặc /...)" [attr.aria-label]="'Liên kết của đoạn chữ ' + (k + 1)"
+                         [value]="x.href ?? ''" (input)="inline(i, b.inlines, k, {href: value($event) || null})">
+                  @if (b.inlines.length > 1) {
+                    <button type="button" class="btn btn-sm" (click)="patch(i, {inlines: without(b.inlines, k)})">Bỏ</button>
+                  }
+                </div>
+              </div>
+            }
+            <button type="button" class="btn btn-sm self-start" (click)="patch(i, {inlines: b.inlines.concat({text: ''})})">Thêm đoạn chữ</button>
+          }
+          @case ('heading') {
+            <div class="grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)]">
+              <div>
+                <label class="label" [for]="b.blockId + '-level'">Cấp</label>
+                <select class="input" [id]="b.blockId + '-level'" [value]="b.level" (change)="patch(i, {level: +value($event)})">
+                  <option value="2">H2</option><option value="3">H3</option><option value="4">H4</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" [for]="b.blockId + '-text'">Tiêu đề</label>
+                <input class="input" type="text" maxlength="200" [id]="b.blockId + '-text'" [value]="b.text" (input)="patch(i, {text: value($event)})">
+              </div>
+            </div>
+          }
+          @case ('list') {
+            <label class="flex items-center gap-2 text-[13px]">
+              <input type="checkbox" class="h-4 w-4 accent-brand" [checked]="b.ordered" (change)="patch(i, {ordered: !b.ordered})"> Đánh số
+            </label>
+            <div>
+              <label class="label" [for]="b.blockId + '-items'">Các mục, mỗi dòng một mục</label>
+              <textarea class="input" rows="4" [id]="b.blockId + '-items'" [value]="b.items.join('\n')" (change)="patch(i, {items: lines(value($event))})"></textarea>
+            </div>
+          }
+          @case ('checklist') {
+            <div>
+              <label class="label" [for]="b.blockId + '-title'">Tiêu đề (không bắt buộc)</label>
+              <input class="input" type="text" maxlength="200" [id]="b.blockId + '-title'" [value]="b.title ?? ''" (input)="patch(i, {title: value($event) || null})">
+            </div>
+            <div>
+              <label class="label" [for]="b.blockId + '-items'">Các mục, mỗi dòng một mục</label>
+              <textarea class="input" rows="4" [id]="b.blockId + '-items'" [value]="b.items.join('\n')" (change)="patch(i, {items: lines(value($event))})"></textarea>
+            </div>
+          }
+          @case ('table') {
+            <div>
+              <label class="label" [for]="b.blockId + '-caption'">Chú thích (không bắt buộc)</label>
+              <input class="input" type="text" maxlength="200" [id]="b.blockId + '-caption'" [value]="b.caption ?? ''" (input)="patch(i, {caption: value($event) || null})">
+            </div>
+            <div>
+              <label class="label" [for]="b.blockId + '-rows'">Bảng: dòng đầu là tiêu đề cột, các ô cách nhau bằng |</label>
+              <textarea class="input font-mono text-[13px]" rows="5" [id]="b.blockId + '-rows'" placeholder="Mẫu | Độ sáng | Giá&#10;Đèn A | 500 lm | 350.000 đ"
+                        [value]="tableText(b.header, b.rows)" (change)="table(i, value($event))"></textarea>
+            </div>
+          }
+          @case ('image') {
+            <div class="grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
+              <div>
+                <label class="label" [for]="b.blockId + '-media'">Mã ảnh</label>
+                <input class="input" type="number" min="1" [id]="b.blockId + '-media'" [value]="b.mediaId || ''" (input)="patch(i, {mediaId: num(value($event)) ?? 0})"
+                       [attr.aria-invalid]="!!error(i, 'mediaId')">
+              </div>
+              <div>
+                <label class="label" [for]="b.blockId + '-alt'">Mô tả ảnh (alt)</label>
+                <input class="input" type="text" maxlength="300" [id]="b.blockId + '-alt'" [value]="b.alt" (input)="patch(i, {alt: value($event)})">
+              </div>
+            </div>
+            <div>
+              <label class="label" [for]="b.blockId + '-caption'">Chú thích (không bắt buộc)</label>
+              <input class="input" type="text" maxlength="300" [id]="b.blockId + '-caption'" [value]="b.caption ?? ''" (input)="patch(i, {caption: value($event) || null})">
+            </div>
+          }
+          @case ('video') {
+            <div class="grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)]">
+              <div>
+                <label class="label" [for]="b.blockId + '-vid'">Mã video YouTube</label>
+                <input class="input font-mono" type="text" maxlength="11" placeholder="dQw4w9WgXcQ" [id]="b.blockId + '-vid'" [value]="b.videoId" (input)="patch(i, {videoId: value($event).trim()})">
+              </div>
+              <div>
+                <label class="label" [for]="b.blockId + '-vtitle'">Tiêu đề video</label>
+                <input class="input" type="text" maxlength="200" [id]="b.blockId + '-vtitle'" [value]="b.title" (input)="patch(i, {title: value($event)})">
+              </div>
+            </div>
+          }
+          @case ('faq') {
+            @for (qa of b.items; track $index; let k = $index) {
+              <div class="flex flex-col gap-2 rounded-lg bg-canvas p-2.5">
+                <input class="input" type="text" maxlength="300" placeholder="Câu hỏi" [attr.aria-label]="'Câu hỏi ' + (k + 1)" [value]="qa.question"
+                       (input)="setQa(i, b.items, k, {question: value($event)})">
+                <textarea class="input" rows="2" maxlength="3000" placeholder="Trả lời" [attr.aria-label]="'Trả lời ' + (k + 1)" [value]="qa.answer"
+                          (input)="setQa(i, b.items, k, {answer: value($event)})"></textarea>
+                @if (b.items.length > 1) {
+                  <button type="button" class="btn btn-sm self-end" (click)="patch(i, {items: without(b.items, k)})">Bỏ câu hỏi</button>
+                }
+              </div>
+            }
+            <button type="button" class="btn btn-sm self-start" (click)="patch(i, {items: b.items.concat({question: '', answer: ''})})">Thêm câu hỏi</button>
+          }
+          @case ('citation') {
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label class="label" [for]="b.blockId + '-source'">Nguồn</label>
+                <input class="input" type="text" maxlength="300" [id]="b.blockId + '-source'" [value]="b.source" (input)="patch(i, {source: value($event)})">
+              </div>
+              <div>
+                <label class="label" [for]="b.blockId + '-url'">Đường dẫn (https://, không bắt buộc)</label>
+                <input class="input" type="url" [id]="b.blockId + '-url'" [value]="b.url ?? ''" (input)="patch(i, {url: value($event) || null})">
+              </div>
+            </div>
+            <div>
+              <label class="label" [for]="b.blockId + '-note'">Ghi chú (không bắt buộc)</label>
+              <input class="input" type="text" maxlength="1000" [id]="b.blockId + '-note'" [value]="b.note ?? ''" (input)="patch(i, {note: value($event) || null})">
+            </div>
+          }
+          @case ('product') {
+            <div class="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label class="label" [for]="b.blockId + '-pid'">Mã sản phẩm</label>
+                <input class="input" type="number" min="1" [id]="b.blockId + '-pid'" [value]="b.productId || ''" (input)="patch(i, {productId: num(value($event)) ?? 0})">
+              </div>
+              <div>
+                <label class="label" [for]="b.blockId + '-sel'">Cách chọn ưu đãi</label>
+                <select class="input" [id]="b.blockId + '-sel'" [value]="b.selection" (change)="patch(i, {selection: value($event)})">
+                  <option value="BEST_ELIGIBLE">Tự chọn ưu đãi tốt nhất</option>
+                  <option value="LOCKED">Cố định một biến thể</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" [for]="b.blockId + '-vid'">Mã biến thể{{ b.selection === 'LOCKED' ? '' : ' (không bắt buộc)' }}</label>
+                <input class="input" type="number" min="1" [id]="b.blockId + '-vid'" [value]="b.variantId ?? ''" (input)="patch(i, {variantId: num(value($event))})">
+              </div>
+            </div>
+            <div>
+              <label class="label" [for]="b.blockId + '-note'">Lý do chọn (hiện trên thẻ sản phẩm)</label>
+              <input class="input" type="text" maxlength="500" [id]="b.blockId + '-note'" [value]="b.note ?? ''" (input)="patch(i, {note: value($event) || null})">
+            </div>
+          }
+          @case ('collection') {
+            <div class="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)]">
+              <div>
+                <label class="label" [for]="b.blockId + '-cid'">Mã bộ sưu tập</label>
+                <input class="input" type="number" min="1" [id]="b.blockId + '-cid'" [value]="b.collectionId || ''" (input)="patch(i, {collectionId: num(value($event)) ?? 0})">
+              </div>
+              <div>
+                <label class="label" [for]="b.blockId + '-note'">Ghi chú (không bắt buộc)</label>
+                <input class="input" type="text" maxlength="500" [id]="b.blockId + '-note'" [value]="b.note ?? ''" (input)="patch(i, {note: value($event) || null})">
+              </div>
+            </div>
+          }
+        }
+        @for (e of blockErrors(i); track $index) {
+          <p class="field-error !mt-0" role="alert">{{ e }}</p>
+        }
+      </div>
+    </section>
+  } @empty {
+    <p class="muted rounded-lg border border-dashed border-line p-4 text-center">Bài chưa có khối nội dung nào. Thêm khối đầu tiên bên dưới.</p>
+  }
+  <div class="flex flex-wrap items-end gap-2">
+    <div>
+      <label class="label" for="block-new-type">Loại khối</label>
+      <select id="block-new-type" class="input w-48" [value]="newType()" (change)="newType.set($any(value($event)))" data-testid="block-new-type">
+        @for (t of types; track t.type) {
+          <option [value]="t.type" [selected]="t.type === newType()">{{ t.label }}</option>
+        }
+      </select>
+    </div>
+    <button type="button" class="btn" (click)="add()" data-testid="block-add">Thêm khối</button>
+  </div>
+</fieldset>

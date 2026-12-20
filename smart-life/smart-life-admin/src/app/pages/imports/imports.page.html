@@ -1,0 +1,71 @@
+<div class="page">
+  <header>
+    <h1 data-testid="page-heading">Nhập CSV</h1>
+    <p class="muted mt-0.5">Nhập offer và link affiliate hàng loạt. Xem trước thay đổi, sửa hết lỗi rồi mới ghi vào hệ thống.</p>
+  </header>
+
+  <section class="card card-pad flex flex-col gap-3" aria-labelledby="import-file-title">
+    <h2 id="import-file-title">1. Chọn file</h2>
+    <p class="muted">Cột: <span class="font-mono">external_ref, product_slug, variant_code, shop_ref, offer_ref, price_vnd, checked_at, stock, affiliate_url, campaign_code, expires_at</span>. Tối đa 5000 dòng.</p>
+    <div class="flex flex-wrap items-end gap-2">
+      <div class="min-w-0 flex-1">
+        <label class="label" for="import-file">File CSV</label>
+        <input id="import-file" class="input" type="file" accept=".csv,text/csv" (change)="choose($event)"
+               [attr.aria-invalid]="!!error()" aria-describedby="import-error" data-testid="import-file">
+      </div>
+      <button type="button" class="btn btn-primary" [disabled]="busy()" (click)="runPreview()" data-testid="import-preview">{{ busy() && !preview() ? 'Đang kiểm tra…' : 'Xem trước' }}</button>
+    </div>
+    @if (error()) { <p id="import-error" class="field-error" role="alert">{{ error() }}</p> }
+  </section>
+
+  @if (preview(); as p) {
+    <section class="card card-pad flex flex-col gap-3" aria-labelledby="import-preview-title">
+      <h2 id="import-preview-title">2. Xem trước</h2>
+      <p class="muted">{{ counts() || 'Không có dòng nào.' }}</p>
+
+      @if (p.errors.length) {
+        <div class="flex flex-col gap-2" data-testid="import-errors">
+          <p class="field-error" role="alert">Có {{ p.errors.length }} lỗi. Sửa file rồi xem trước lại; chưa thể nhập.</p>
+          <div class="table-wrap">
+            <table class="tbl">
+              <thead><tr><th scope="col" class="num">Dòng</th><th scope="col">Cột</th><th scope="col">Lỗi</th></tr></thead>
+              <tbody>
+                @for (e of p.errors; track $index) {
+                  <tr><td class="num">{{ e.line }}</td><td class="font-mono">{{ e.field }}</td><td>{{ errorLabel(e.code) }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      @if (p.diff.length) {
+        <div class="table-wrap">
+          <table class="tbl" data-testid="import-diff">
+            <thead><tr><th scope="col" class="num">Dòng</th><th scope="col">Mã offer</th><th scope="col">Thay đổi</th></tr></thead>
+            <tbody>
+              @for (d of p.diff; track d.line) {
+                <tr><td class="num">{{ d.line }}</td><td class="font-mono">{{ d.externalRef }}</td><td>{{ actionLabel(d.action) }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      @if (canCommit()) {
+        <div>
+          <button type="button" class="btn btn-primary" [disabled]="busy() || p.errors.length > 0 || !p.diff.length" (click)="commit()" data-testid="import-commit">{{ busy() ? 'Đang nhập…' : 'Nhập vào hệ thống' }}</button>
+        </div>
+      } @else {
+        <p class="muted">Cần người duyệt để nhập lô này.</p>
+      }
+    </section>
+  }
+
+  @if (result(); as r) {
+    <section class="card card-pad" aria-labelledby="import-result-title" data-testid="import-result">
+      <h2 id="import-result-title">Đã nhập lô #{{ r.batchId }}</h2>
+      <p class="mt-1">Tạo mới: {{ r.created }} · Cập nhật: {{ r.updated }} · Không đổi: {{ r.unchanged }}</p>
+    </section>
+  }
+</div>

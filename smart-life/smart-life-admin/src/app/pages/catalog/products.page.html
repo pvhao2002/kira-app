@@ -1,0 +1,45 @@
+<div class="page">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 data-testid="page-heading">Sản phẩm</h1>
+      <p class="muted mt-0.5">Sản phẩm, biến thể, khoảng giá, offer và link affiliate.</p>
+    </div>
+    @if (canEdit()) { <a class="btn btn-primary" routerLink="/products/new" data-testid="product-new">Thêm sản phẩm</a> }
+  </header>
+
+  <div class="card card-pad">
+    <form (ngSubmit)="applySearch()" role="search">
+      <label class="label" for="products-search">Tìm kiếm</label>
+      <div class="flex gap-2">
+        <input id="products-search" name="q" class="input" type="search" placeholder="Tên, slug hoặc mã model" [(ngModel)]="searchDraft" data-testid="products-search">
+        <button type="submit" class="btn">Tìm</button>
+      </div>
+    </form>
+  </div>
+
+  <section class="card min-w-0" aria-label="Danh sách sản phẩm">
+    <app-state-box [loading]="products.isLoading()" [error]="products.error()" [empty]="!rows().length" (retry)="products.reload()" [rows]="6"
+                   emptyTitle="Không có sản phẩm nào" emptyText="Chưa có sản phẩm khớp. Thêm sản phẩm mới hoặc nhập offer bằng CSV.">
+      <div class="table-wrap">
+        <table class="tbl" data-testid="products-table">
+          <thead><tr><th scope="col">Sản phẩm</th><th scope="col">Thương hiệu</th><th scope="col">Mã model</th><th scope="col">Hiển thị</th><th scope="col">Kiểm thông tin</th></tr></thead>
+          <tbody>
+            @for (p of rows(); track p.id) {
+              <tr>
+                <td class="min-w-[220px]">
+                  <a class="link" [routerLink]="['/products', p.id]" [attr.data-testid]="'product-' + p.id">{{ p.name }}</a>
+                  <p class="muted font-mono text-xs">{{ p.slug }}</p>
+                </td>
+                <td class="whitespace-nowrap">{{ p.brand || '—' }}</td>
+                <td class="whitespace-nowrap font-mono">{{ p.modelCode || '—' }}</td>
+                <td><app-status-badge [status]="p.visibility"/></td>
+                <td class="whitespace-nowrap">{{ formatVn(p.verifiedAt) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-state-box>
+    <app-page-nav [page]="page()" [full]="hasNext()" (pageChange)="page.set($event)"/>
+  </section>
+</div>

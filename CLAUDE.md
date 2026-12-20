@@ -62,6 +62,11 @@ Rules and verify commands: `kira-travel/AGENTS.override.md`; API contract: `kira
 quick phrases, tips & tricks, and Java problems with runnable solutions. Vite + TypeScript + plain DOM, typed content in
 `kira-share/src/content`, no backend. Rules and verify commands: `kira-share/AGENTS.override.md`.
 
+`smart-life` is a Vietnamese buying-guide site with affiliate links, search and a Back Office (tracked in this repo):
+`smart-life/smart-life-api` (Java 21 / Spring Boot 3.5 / PostgreSQL 17 + pgvector / Flyway / JdbcClient, outbox),
+`smart-life/smart-life-web` (Next.js public site), `smart-life/smart-life-admin` (Angular 22 Back Office). Rules and
+verify commands: `smart-life/AGENTS.override.md`; spec and build plan: `smart-life/docs/`.
+
 Other modules, each with its own `AGENTS.override.md` (scope and verify command): `farm-market` (also has its own
 `CLAUDE.md`), `kira-queue-v2`, `kira-tool`, `kira-news-247`, `kira-crawl-extension`, `kira_extension`, `know-stack`,
 `MatchMind`.

@@ -1,0 +1,80 @@
+<div class="page">
+  <header>
+    <h1 data-testid="page-heading">Chiến dịch</h1>
+    <p class="muted mt-0.5">Chiến dịch affiliate gắn với link. Link và dòng CSV không ghi chiến dịch sẽ dùng DEFAULT.</p>
+  </header>
+
+  <div class="grid min-w-0 gap-4" [class]="canEdit() ? 'lg:grid-cols-[340px_minmax(0,1fr)]' : ''">
+    @if (canEdit()) {
+      <form class="card card-pad flex flex-col gap-3 self-start" (ngSubmit)="save()" novalidate>
+        <h2>{{ editing() ? 'Sửa chiến dịch' : 'Tạo chiến dịch' }}</h2>
+        <div>
+          <label class="label" for="cp-code">Mã</label>
+          <input id="cp-code" name="code" class="input font-mono" type="text" maxlength="60" autocapitalize="characters" spellcheck="false" placeholder="TET_2027"
+                 [readOnly]="editing()?.code === 'DEFAULT'" [(ngModel)]="code"
+                 [attr.aria-invalid]="submitted() && !!errors().code" aria-describedby="cp-code-error" data-testid="campaign-code">
+          @if (submitted() && errors().code) { <p id="cp-code-error" class="field-error">{{ errors().code }}</p> }
+        </div>
+        <div>
+          <label class="label" for="cp-provider">Nhà cung cấp</label>
+          <input id="cp-provider" name="provider" class="input" type="text" maxlength="40" [(ngModel)]="provider"
+                 [attr.aria-invalid]="submitted() && !!errors().provider" aria-describedby="cp-provider-error">
+          @if (submitted() && errors().provider) { <p id="cp-provider-error" class="field-error">{{ errors().provider }}</p> }
+        </div>
+        <div>
+          <label class="label" for="cp-ref">Mã ở nhà cung cấp</label>
+          <input id="cp-ref" name="externalRef" class="input font-mono" type="text" maxlength="120" [(ngModel)]="externalRef">
+        </div>
+        <div>
+          <label class="label" for="cp-start">Bắt đầu</label>
+          <input id="cp-start" name="startsAt" class="input" type="datetime-local" [(ngModel)]="startsAt"
+                 [attr.aria-invalid]="submitted() && !!errors().startsAt" aria-describedby="cp-start-error" data-testid="campaign-start">
+          @if (submitted() && errors().startsAt) { <p id="cp-start-error" class="field-error">{{ errors().startsAt }}</p> }
+        </div>
+        <div>
+          <label class="label" for="cp-end">Kết thúc (không bắt buộc)</label>
+          <input id="cp-end" name="endsAt" class="input" type="datetime-local" [(ngModel)]="endsAt"
+                 [attr.aria-invalid]="submitted() && !!errors().endsAt" aria-describedby="cp-end-error">
+          @if (submitted() && errors().endsAt) { <p id="cp-end-error" class="field-error">{{ errors().endsAt }}</p> }
+        </div>
+        @if (formError()) { <p class="field-error" role="alert">{{ formError() }}</p> }
+        <div class="flex gap-2">
+          <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="campaign-save">{{ saving() ? 'Đang lưu…' : editing() ? 'Lưu thay đổi' : 'Tạo chiến dịch' }}</button>
+          @if (editing()) { <button type="button" class="btn" (click)="edit(null)">Hủy</button> }
+        </div>
+      </form>
+    }
+
+    <section class="card min-w-0" aria-label="Danh sách chiến dịch">
+      <app-state-box [loading]="res.isLoading()" [error]="res.error()" [empty]="!rows().length" (retry)="res.reload()" [rows]="4"
+                     emptyTitle="Chưa có chiến dịch" emptyText="Chiến dịch DEFAULT được tạo sẵn khi cài đặt.">
+        <div class="table-wrap">
+          <table class="tbl" data-testid="campaigns-table">
+            <thead><tr><th scope="col">Mã</th><th scope="col">Nhà cung cấp</th><th scope="col">Thời gian</th><th scope="col">Trạng thái</th>
+              @if (canEdit()) { <th scope="col"><span class="sr-only">Thao tác</span></th> }</tr></thead>
+            <tbody>
+              @for (c of rows(); track c.id) {
+                <tr>
+                  <td class="whitespace-nowrap font-mono font-medium">{{ c.code }}</td>
+                  <td class="whitespace-nowrap">{{ c.provider }}</td>
+                  <td class="whitespace-nowrap">{{ formatVn(c.startsAt) }} → {{ c.endsAt ? formatVn(c.endsAt) : 'không hạn' }}</td>
+                  <td><app-status-badge [status]="c.enabled ? 'ENABLED' : 'DISABLED'"/></td>
+                  @if (canEdit()) {
+                    <td>
+                      <div class="flex justify-end gap-2">
+                        <button type="button" class="btn btn-sm" (click)="edit(c)" [attr.data-testid]="'campaign-edit-' + c.id">Sửa</button>
+                        <button type="button" class="btn btn-sm" [disabled]="toggling() === c.id" (click)="toggle(c)">{{ c.enabled ? 'Tắt' : 'Bật' }}</button>
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </app-state-box>
+    </section>
+  </div>
+</div>
+
+<app-conflict-dialog subject="Chiến dịch" [error]="conflict()" (reload)="reloadFromServer()" (overwrite)="overwrite($event)"/>

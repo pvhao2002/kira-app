@@ -1,0 +1,92 @@
+spring:
+  application:
+    name: smart-life-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${SL_DB_URL}
+    username: ${SL_DB_USER:sl_app}
+    password: ${SL_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    locations: classpath:db/migration
+  session:
+    timeout: 30m
+    jdbc:
+      initialize-schema: never
+  jackson:
+    default-property-inclusion: always
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      # Write DTOs are allow-lists: a client can never set approvedBy, state, role... by adding a field.
+      fail-on-unknown-properties: true
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: 8080
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        name: SL_ADMIN
+        http-only: true
+        secure: true
+        same-site: strict
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  server:
+    port: 8091
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+
+# Each SL_* env var (spec §14.1) mapped explicitly, so config errors name the env var.
+sl:
+  db-url: ${SL_DB_URL:}
+  public-origin: ${SL_PUBLIC_ORIGIN:http://localhost:3000}
+  admin-origin: ${SL_ADMIN_ORIGIN:http://localhost:4200}
+  media-origin: ${SL_MEDIA_ORIGIN:http://localhost:8090/media}
+  api-internal-url: ${SL_API_INTERNAL_URL:http://localhost:8080}
+  web-internal-url: ${SL_WEB_INTERNAL_URL:http://localhost:3000}
+  embedding-url: ${SL_EMBEDDING_URL:}
+  embedding-query-timeout: ${SL_EMBEDDING_QUERY_TIMEOUT:400ms}
+  model-key: ${SL_MODEL_KEY:e5-small-v1}
+  model-dim: ${SL_MODEL_DIM:384}
+  semantic-enabled: ${SL_SEMANTIC_ENABLED:false}
+  affiliate-mode: ${SL_AFFILIATE_MODE:MANUAL}
+  affiliate-allowed-hosts: ${SL_AFFILIATE_ALLOWED_HOSTS:shopee.vn,s.shopee.vn}
+  tracking-enabled: ${SL_TRACKING_ENABLED:false}
+  price-max-age: ${SL_PRICE_MAX_AGE:PT24H}
+  price-band-max-age: ${SL_PRICE_BAND_MAX_AGE:P30D}
+  job-concurrency: ${SL_JOB_CONCURRENCY:4}
+  revalidation-secret-file: ${SL_REVALIDATION_SECRET_FILE:}
+  media:
+    # Binding is relaxed, so SL_MEDIA_PROVIDER=local and =LOCAL both work.
+    provider: ${SL_MEDIA_PROVIDER:LOCAL}
+    dir: ${SL_MEDIA_DIR:./media-data}
+    r2-bucket: ${SL_R2_BUCKET:}
+    r2-endpoint: ${SL_R2_ENDPOINT:}
+    r2-secret-file: ${SL_R2_SECRET_FILE:}
+  bootstrap-email: ${SL_BOOTSTRAP_EMAIL:}
+  bootstrap-password-file: ${SL_BOOTSTRAP_PASSWORD_FILE:}

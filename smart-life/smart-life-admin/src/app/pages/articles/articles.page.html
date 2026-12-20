@@ -1,0 +1,63 @@
+<div class="page">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 data-testid="page-heading">Bài viết</h1>
+      <p class="muted mt-0.5">Bài hướng dẫn và bài danh sách, từ bản nháp tới khi xuất bản.</p>
+    </div>
+    <a class="btn btn-primary" routerLink="/articles/new" data-testid="article-new">Viết bài mới</a>
+  </header>
+
+  <div class="card card-pad">
+    <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
+      <form (ngSubmit)="applySearch()" role="search">
+        <label class="label" for="articles-search">Tìm kiếm</label>
+        <div class="flex gap-2">
+          <input id="articles-search" name="q" class="input" type="search" placeholder="Tiêu đề hoặc slug" [(ngModel)]="searchDraft" data-testid="articles-search">
+          <button type="submit" class="btn" data-testid="articles-search-submit">Tìm</button>
+        </div>
+      </form>
+      <div>
+        <label class="label" for="articles-state">Trạng thái</label>
+        <select id="articles-state" class="input" [(ngModel)]="state" data-testid="articles-state">
+          <option value="">Tất cả</option>
+          <option value="DRAFT">Bản nháp</option>
+          <option value="PUBLISHED">Đã xuất bản</option>
+          <option value="UNPUBLISHED">Đã gỡ</option>
+          <option value="ARCHIVED">Lưu trữ</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <section class="card min-w-0" aria-label="Danh sách bài viết">
+    <app-state-box [loading]="articles.isLoading()" [error]="articles.error()" [empty]="!rows().length" (retry)="articles.reload()" [rows]="6"
+                   emptyTitle="Không có bài viết nào" emptyText="Chưa có bài khớp với bộ lọc. Hãy viết bài mới hoặc đổi bộ lọc.">
+      <div class="table-wrap">
+        <table class="tbl" data-testid="articles-table">
+          <thead>
+            <tr>
+              <th scope="col">Tiêu đề</th>
+              <th scope="col">Bài viết</th>
+              <th scope="col">Phiên bản mới nhất</th>
+              <th scope="col">Cập nhật</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of rows(); track a.id) {
+              <tr>
+                <td class="min-w-[220px]">
+                  <a class="link" [routerLink]="['/articles', a.id]" [attr.data-testid]="'article-' + a.id">{{ a.title }}</a>
+                  <p class="muted font-mono text-xs">{{ a.slug }}</p>
+                </td>
+                <td><app-status-badge [status]="a.state"/></td>
+                <td><app-status-badge [status]="a.workflowState"/></td>
+                <td class="whitespace-nowrap">{{ formatVn(a.updatedAt) }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-state-box>
+    <app-page-nav [page]="page()" [full]="hasNext()" (pageChange)="page.set($event)"/>
+  </section>
+</div>

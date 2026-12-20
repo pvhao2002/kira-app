@@ -79,11 +79,13 @@ async function actLikeReader(page: Page): Promise<void> {
 }
 
 /**
- * One browser per job, closed on every path (page, context, profile dir in finally). Errors propagate so the runner
- * can map them to an error code. Chrome uses its default user agent and headers (no spoofing).
+ * One browser per job, closed on every path (page, context, profile dir in finally), and also as soon as `signal`
+ * aborts (the job deadline) so a browser call that never settles cannot keep Chrome alive. Errors propagate so the
+ * runner can map them to an error code. Chrome uses its default user agent and headers (no spoofing).
  */
-export async function withPage<T>(headless: boolean, task: (page: Page) => Promise<T>,
+export async function withPage<T>(headless: boolean, signal: AbortSignal, task: (page: Page) => Promise<T>,
   screenshot?: ScreenshotSink, navigation?: NavigationSink): Promise<T> {
+  signal.throwIfAborted();
   let blocked = false;
   let challenged = false;
   // patchright's recommended setup: a persistent (non-incognito) profile, real Chrome, no viewport emulation.
@@ -98,6 +100,10 @@ export async function withPage<T>(headless: boolean, task: (page: Page) => Promi
       headless, channel: 'chrome', viewport: null, args: ['--window-size=1280,720'],
       timezoneId: 'Asia/Ho_Chi_Minh', serviceWorkers: 'block',
     });
+    // Closing the context rejects every pending call (page.pdf(), evaluate, goto) with "target closed".
+    // ponytail: relies on context.close() finishing; if Chrome itself wedges, kill its process group here.
+    const closeOnDeadline = () => { context.close().catch(() => { }); };
+    signal.addEventListener('abort', closeOnDeadline, {once: true});
     try {
       context.setDefaultTimeout(DEFAULT_TIMEOUT_MS);
       // Route handlers only see the first URL of a redirect chain. Hops are checked here; a forbidden hop
@@ -137,6 +143,7 @@ export async function withPage<T>(headless: boolean, task: (page: Page) => Promi
         await page.close().catch(() => { });
       }
     } finally {
+      signal.removeEventListener('abort', closeOnDeadline);
       await context.close().catch(() => { });
     }
   } finally {

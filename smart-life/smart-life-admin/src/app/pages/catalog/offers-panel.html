@@ -1,0 +1,104 @@
+<section class="card min-w-0" aria-labelledby="offers-title">
+  <div class="flex flex-wrap items-center justify-between gap-2 card-pad pb-0">
+    <h2 id="offers-title">Offer của biến thể <span class="font-mono">{{ variant().code }}</span></h2>
+    @if (canEdit()) { <button type="button" class="btn btn-sm" (click)="edit(null)" data-testid="offer-new">Thêm offer</button> }
+  </div>
+
+  @if (open()) {
+    <form class="card-pad flex flex-col gap-3 border-b border-line" (ngSubmit)="save()" novalidate aria-labelledby="offer-form-title">
+      <h3 id="offer-form-title" class="font-semibold">{{ editing() ? 'Sửa offer' : 'Offer mới' }}</h3>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label class="label" for="of-shop">Shop</label>
+          <select id="of-shop" name="shopId" class="input" [(ngModel)]="shopId" [attr.aria-invalid]="submitted() && !!errors().shopId" aria-describedby="of-shop-error" data-testid="offer-shop">
+            <option value="">Chọn shop</option>
+            @for (s of shops(); track s.id) { <option [value]="s.id" [disabled]="s.status === 'BLOCKED'">{{ s.displayName }} ({{ s.platform }})</option> }
+          </select>
+          @if (submitted() && errors().shopId) { <p id="of-shop-error" class="field-error">{{ errors().shopId }}</p> }
+          @if (!shopsRes.isLoading() && !shops().length) { <p class="muted mt-1">Chưa có shop. Shop được tạo khi nhập CSV.</p> }
+        </div>
+        <div>
+          <label class="label" for="of-ref">Mã offer</label>
+          <input id="of-ref" name="externalRef" class="input font-mono" type="text" maxlength="120" [(ngModel)]="externalRef"
+                 [attr.aria-invalid]="submitted() && !!errors().externalRef" aria-describedby="of-ref-error" data-testid="offer-ref">
+          @if (submitted() && errors().externalRef) { <p id="of-ref-error" class="field-error">{{ errors().externalRef }}</p> }
+        </div>
+        <div>
+          <label class="label" for="of-shopref">Mã sản phẩm ở shop</label>
+          <input id="of-shopref" name="shopOfferRef" class="input font-mono" type="text" maxlength="120" [(ngModel)]="shopOfferRef">
+        </div>
+        <div>
+          <label class="label" for="of-price">Giá (₫)</label>
+          <input id="of-price" name="price" class="input num" inputmode="numeric" [(ngModel)]="price"
+                 [attr.aria-invalid]="submitted() && !!errors().price" aria-describedby="of-price-error" data-testid="offer-price">
+          @if (submitted() && errors().price) { <p id="of-price-error" class="field-error">{{ errors().price }}</p> }
+        </div>
+        <div>
+          <label class="label" for="of-stock">Tồn kho</label>
+          <select id="of-stock" name="stock" class="input" [(ngModel)]="stock">
+            @for (o of stockOptions; track o[0]) { <option [value]="o[0]">{{ o[1] }}</option> }
+          </select>
+        </div>
+        <div>
+          <label class="label" for="of-basis">Loại giá</label>
+          <select id="of-basis" name="priceBasis" class="input" [(ngModel)]="priceBasis">
+            @for (o of basisOptions; track o[0]) { <option [value]="o[0]">{{ o[1] }}</option> }
+          </select>
+        </div>
+        <div>
+          <label class="label" for="of-checked">Kiểm giá lúc</label>
+          <input id="of-checked" name="checkedAt" class="input" type="datetime-local" [(ngModel)]="checkedAt">
+        </div>
+        <div>
+          <label class="label" for="of-valid">Hiệu lực đến</label>
+          <input id="of-valid" name="validUntil" class="input" type="datetime-local" [(ngModel)]="validUntil">
+        </div>
+      </div>
+      @if (formError()) { <p class="field-error" role="alert">{{ formError() }}</p> }
+      <div class="flex gap-2">
+        <button type="submit" class="btn btn-primary" [disabled]="busy()" data-testid="offer-save">{{ busy() ? 'Đang lưu…' : editing() ? 'Lưu offer' : 'Tạo offer' }}</button>
+        <button type="button" class="btn" (click)="open.set(false)">Hủy</button>
+      </div>
+    </form>
+  }
+
+  <app-state-box [loading]="res.isLoading()" [error]="res.error()" [empty]="!offers().length" (retry)="res.reload()" [rows]="2"
+                 emptyTitle="Chưa có offer" emptyText="Thêm nơi bán cho biến thể này, hoặc nhập hàng loạt bằng CSV.">
+    <div class="table-wrap">
+      <table class="tbl" data-testid="offers-table">
+        <thead><tr><th scope="col">Shop</th><th scope="col">Mã offer</th><th scope="col" class="num">Giá</th><th scope="col">Tồn kho</th><th scope="col">Kiểm giá</th><th scope="col">Trạng thái</th><th scope="col"><span class="sr-only">Thao tác</span></th></tr></thead>
+        <tbody>
+          @for (o of offers(); track o.id) {
+            <tr>
+              <td class="whitespace-nowrap">{{ shopName(o.shopId) }}</td>
+              <td class="whitespace-nowrap font-mono">{{ o.externalRef }}</td>
+              <td class="num whitespace-nowrap">{{ formatVnd(o.priceVnd) }}<p class="muted text-xs">{{ basisLabel(o.priceBasis) }}</p></td>
+              <td class="whitespace-nowrap">{{ stockLabel(o.stock) }}</td>
+              <td class="whitespace-nowrap">{{ formatVn(o.checkedAt) }}</td>
+              <td><app-status-badge [status]="o.status"/></td>
+              <td>
+                <div class="flex justify-end gap-2">
+                  <button type="button" class="btn btn-sm" [attr.aria-pressed]="selectedOffer() === o.id" (click)="selectedOffer.set(selectedOffer() === o.id ? null : o.id)" [attr.data-testid]="'offer-links-' + o.id">Link</button>
+                  @if (canEdit()) {
+                    <button type="button" class="btn btn-sm" (click)="edit(o)">Sửa</button>
+                    @if (o.status !== 'REVOKED') {
+                      <button type="button" class="btn btn-sm" [disabled]="busy()" (click)="toggle(o)">{{ o.status === 'ACTIVE' ? 'Tắt' : 'Bật' }}</button>
+                    }
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </app-state-box>
+
+  @if (selectedOffer(); as offerId) {
+    <div class="card-pad border-t border-line">
+      <app-offer-links [offerId]="offerId" [canEdit]="canEdit()"/>
+    </div>
+  }
+</section>
+
+<app-conflict-dialog subject="Offer" [error]="conflict()" (reload)="reloadFromServer()" (overwrite)="overwrite($event)"/>

@@ -1,0 +1,9 @@
+{"query":"Logitech G304","group":"code","constraints":{},"labels":{"107":3,"108":0}}
+{"query":"g3040","group":"code","constraints":{},"labels":{"108":3,"107":0}}
+{"query":"den ban hoc","group":"accentless","constraints":{},"labels":{"101":3,"106":0}}
+{"query":"logitek","group":"accentless","constraints":{},"labels":{"107":2,"108":2}}
+{"query":"quà cho bạn gái dưới 500k","group":"need","constraints":{},"labels":{"101":1}}
+{"query":"dưới 500k còn hàng","group":"price","constraints":{},"labels":{"101":3}}
+{"query":"quạt không quá 500.000đ","group":"price","constraints":{},"labels":{"102":3}}
+{"query":"bạn gái","group":"ambiguous","constraints":{},"labels":{"106":0}}
+{"query":"máy bay điều khiển","group":"empty","constraints":{},"labels":{}}

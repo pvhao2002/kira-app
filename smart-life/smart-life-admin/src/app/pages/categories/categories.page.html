@@ -1,0 +1,80 @@
+<div class="page">
+  <header>
+    <h1 data-testid="page-heading">Danh mục</h1>
+    <p class="muted mt-0.5">Cây danh mục của trang công khai. Danh mục tắt không hiện trên trang và trong breadcrumb.</p>
+  </header>
+
+  <div class="grid min-w-0 gap-4" [class]="canEdit() ? 'lg:grid-cols-[340px_minmax(0,1fr)]' : ''">
+    @if (canEdit()) {
+      <form class="card card-pad flex flex-col gap-3 self-start" (ngSubmit)="save()" novalidate>
+        <h2>{{ editing() ? 'Sửa danh mục' : 'Tạo danh mục' }}</h2>
+        <div>
+          <label class="label" for="cat-name">Tên danh mục</label>
+          <input id="cat-name" name="name" class="input" type="text" maxlength="120" [(ngModel)]="name"
+                 [attr.aria-invalid]="submitted() && !!errors().name" aria-describedby="cat-name-error" data-testid="category-name">
+          @if (submitted() && errors().name) { <p id="cat-name-error" class="field-error">{{ errors().name }}</p> }
+        </div>
+        <div>
+          <label class="label" for="cat-slug">Slug</label>
+          <input id="cat-slug" name="slug" class="input font-mono" type="text" maxlength="120" autocapitalize="off" spellcheck="false" placeholder="den-ban-hoc" [(ngModel)]="slug"
+                 [attr.aria-invalid]="submitted() && !!errors().slug" aria-describedby="cat-slug-error" data-testid="category-slug">
+          @if (submitted() && errors().slug) { <p id="cat-slug-error" class="field-error">{{ errors().slug }}</p> }
+        </div>
+        <div>
+          <label class="label" for="cat-parent">Danh mục cha</label>
+          <select id="cat-parent" name="parentId" class="input" [(ngModel)]="parentId" data-testid="category-parent">
+            <option value="">Không có (cấp gốc)</option>
+            @for (o of parentOptions(); track o.c.id) { <option [value]="o.c.id">{{ '— '.repeat(o.depth) }}{{ o.c.name }}</option> }
+          </select>
+        </div>
+        <div>
+          <label class="label" for="cat-sort">Thứ tự</label>
+          <input id="cat-sort" name="sortOrder" class="input" type="number" [(ngModel)]="sortOrder">
+        </div>
+        <div>
+          <label class="label" for="cat-intro">Giới thiệu</label>
+          <textarea id="cat-intro" name="intro" class="input" rows="4" maxlength="2000" [(ngModel)]="intro"></textarea>
+        </div>
+        @if (formError()) {
+          <p class="field-error" role="alert" data-testid="category-error">{{ formError() }}</p>
+        }
+        <div class="flex gap-2">
+          <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="category-save">{{ saving() ? 'Đang lưu…' : editing() ? 'Lưu thay đổi' : 'Tạo danh mục' }}</button>
+          @if (editing()) { <button type="button" class="btn" (click)="edit(null)">Hủy</button> }
+        </div>
+      </form>
+    }
+
+    <section class="card min-w-0" aria-label="Cây danh mục">
+      <app-state-box [loading]="res.isLoading()" [error]="res.error()" [empty]="!tree().length" (retry)="res.reload()" [rows]="6"
+                     emptyTitle="Chưa có danh mục" emptyText="Tạo danh mục gốc trước, rồi thêm danh mục con dưới nó.">
+        <div class="table-wrap">
+          <table class="tbl" data-testid="categories-table">
+            <thead><tr><th scope="col">Tên</th><th scope="col">Slug</th><th scope="col" class="num">Thứ tự</th><th scope="col">Trạng thái</th>
+              @if (canEdit()) { <th scope="col"><span class="sr-only">Thao tác</span></th> }</tr></thead>
+            <tbody>
+              @for (row of tree(); track row.c.id) {
+                <tr>
+                  <td class="whitespace-nowrap font-medium" [style.padding-left.rem]="0.75 + row.depth * 1.25">{{ row.c.name }}</td>
+                  <td class="whitespace-nowrap font-mono">{{ row.c.slug }}</td>
+                  <td class="num">{{ row.c.sortOrder }}</td>
+                  <td><app-status-badge [status]="row.c.enabled ? 'ENABLED' : 'DISABLED'"/></td>
+                  @if (canEdit()) {
+                    <td>
+                      <div class="flex justify-end gap-2">
+                        <button type="button" class="btn btn-sm" (click)="edit(row.c)" [attr.data-testid]="'category-edit-' + row.c.id">Sửa</button>
+                        <button type="button" class="btn btn-sm" [disabled]="toggling() === row.c.id" (click)="toggle(row.c)">{{ row.c.enabled ? 'Tắt' : 'Bật' }}</button>
+                      </div>
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </app-state-box>
+    </section>
+  </div>
+</div>
+
+<app-conflict-dialog subject="Danh mục" [error]="conflict()" (reload)="reloadFromServer()" (overwrite)="overwrite($event)"/>

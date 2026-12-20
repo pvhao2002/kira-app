@@ -13,9 +13,13 @@ export type ProgressSink = (stage: string, percent: number) => void;
 export type ScreenshotSink = (image: Uint8Array) => void;
 export type NavigationSink = (url: string) => void;
 
-/** Cooperative job deadline: extractor loops call check(); nothing is cancelled from outside. */
+/**
+ * Job deadline. Extractor loops call check(); signal aborts at the deadline so withPage can close the browser,
+ * which rejects any browser call that never settles on its own (page.pdf() has no timeout).
+ */
 export interface Deadline {
   check(): void;
+  readonly signal: AbortSignal;
 }
 
 export interface Extractor {
@@ -26,10 +30,11 @@ export interface Extractor {
 }
 
 export function deadlineIn(ms: number): Deadline {
-  const end = performance.now() + ms;
+  const signal = AbortSignal.timeout(ms);
   return {
+    signal,
     check() {
-      if (performance.now() > end) throw new ToolError('PROVIDER_TIMEOUT');
+      if (signal.aborted) throw new ToolError('PROVIDER_TIMEOUT');
     },
   };
 }
@@ -83,15 +88,17 @@ export class JobRunner implements JobQueue {
     if (!job) return;
     let failure: ErrorCode | null = null;
     let screenshot: Uint8Array | undefined;
+    const deadline = deadlineIn(this.timeoutMs);
     try {
       const extractor = this.extractors.get(job.provider);
       if (!extractor) throw new Error('no extractor');
-      const out = await extractor.extract(job, deadlineIn(this.timeoutMs), (stage, pct) => this.jobs.progress(id, stage, pct),
+      const out = await extractor.extract(job, deadline, (stage, pct) => this.jobs.progress(id, stage, pct),
         (image) => { screenshot = image; }, (url) => this.jobs.navigation(id, url));
       const size = await this.files.write(id, out.pdf);
       this.jobs.succeed(id, sanitize(out.displayName), size);
     } catch (e) {
-      failure = failureCode(e);
+      // A browser closed by the deadline fails with "target closed"; report it as the timeout it is.
+      failure = deadline.signal.aborted ? 'PROVIDER_TIMEOUT' : failureCode(e);
     }
     if (failure) {
       this.files.delete(id);
