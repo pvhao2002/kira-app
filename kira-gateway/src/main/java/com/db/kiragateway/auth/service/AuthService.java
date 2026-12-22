@@ -72,8 +72,8 @@ public class AuthService {
     }
 
     /**
-     * Sets a new password for an existing user (no old password or token). Intended for trusted internal
-     * use only; do not expose to the public internet without additional protection.
+     * Sets a new password for an existing user (no old password or token). Callers must
+     * require the ADMIN role: this can take over any account.
      */
     public boolean resetPasswordByUsername(String username, String newPassword) {
         if (!StringUtils.hasText(username) || !StringUtils.hasText(newPassword)) {

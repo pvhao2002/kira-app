@@ -9,6 +9,7 @@ public record CrawlOddsTimelineItemDto(
         String priceA,
         String priceB,
         String matchMinute,
-        String crawledAt
+        String crawledAt,
+        String score
 ) {
 }

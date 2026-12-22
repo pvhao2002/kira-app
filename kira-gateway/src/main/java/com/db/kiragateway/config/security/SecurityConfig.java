@@ -2,6 +2,7 @@ package com.db.kiragateway.config.security;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -66,11 +67,11 @@ public class SecurityConfig {
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Otherwise every failure under the public /crawl/** reaches the caller as 401.
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/").permitAll()
                         .requestMatchers("/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/internal/auth/register").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/internal/auth/password").permitAll()
                         .requestMatchers(HttpMethod.GET, "/events/claim/next").permitAll()
                         .requestMatchers(HttpMethod.GET, "/events/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/export/kira-crawl").permitAll()
@@ -118,7 +119,7 @@ public class SecurityConfig {
     }
 
     /**
-     * POSTs that must work without a valid JWT cookie (login/logout with stale cookie; register; password reset).
+     * POSTs that must work without a valid JWT cookie (login/logout with stale cookie).
      * Path must tolerate proxy/nginx quirks: optional duplicate {@code /gateway} prefix on the dispatch path.
      */
     private boolean isPublicAuthPost(HttpServletRequest request) {
@@ -127,9 +128,7 @@ public class SecurityConfig {
         }
         var path = normalizeDispatchPath(request);
         return "/auth/login".equals(path)
-                || "/auth/logout".equals(path)
-                || "/internal/auth/register".equals(path)
-                || "/internal/auth/password".equals(path);
+                || "/auth/logout".equals(path);
     }
 
     private boolean isPublicTravelChecklistGet(HttpServletRequest request) {

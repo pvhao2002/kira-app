@@ -75,23 +75,13 @@ const SQL_UPSERT_EVENT_RESULT = `
       ft_goal_str = values(ft_goal_str)
 `;
 
-const SQL_SELECT_LEAGUES = `
-  select league_id, league_name, external_id
-  from leagues
-  where league_name in (:names) or external_id in (:exids)
-`;
-
-const SQL_SELECT_TEAMS = `
-  select team_id, team_name, external_id
-  from teams
-  where team_name in (:names) or external_id in (:exids)
-`;
-
+const SQL_SELECT_LEAGUES = 'select league_id as id, external_id from leagues where external_id in (:exids)';
+const SQL_SELECT_TEAMS = 'select team_id as id, external_id from teams where external_id in (:exids)';
 const SQL_SELECT_EVENT_IDS = 'select event_id, external_id from events where external_id in (:exids)';
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const nonNegative = (v) => (v === null || v === undefined ? null : Math.max(0, v));
-const distinctTexts = (values) => [...new Set(values.filter((v) => v !== null && v !== undefined && hasText(String(v))).map(String))];
+// AiScore sends a negative count when it has no data: store unknown, not a false zero.
+const nullIfNegative = (v) => (v === null || v === undefined || v < 0 ? null : v);
 
 /** OffsetDateTime.parse(..).toLocalDateTime(): wall-clock of the given offset, as a MySQL DATETIME string; null if unparseable. */
 export function toLocalDateTime(s) {
@@ -116,10 +106,10 @@ function toEventResultParams(eventId, r) {
   if (!r) return { eventId };
   return {
     eventId,
-    htHomeGoal: nonNegative(r.htHomeGoal), htAwayGoal: nonNegative(r.htAwayGoal),
-    ftHomeGoal: nonNegative(r.ftHomeGoal), ftAwayGoal: nonNegative(r.ftAwayGoal),
-    ftHomeCorner: nonNegative(r.ftHomeCorner), ftAwayCorner: nonNegative(r.ftAwayCorner),
-    ftHomeYellowCard: nonNegative(r.ftHomeYellowCard), ftAwayYellowCard: nonNegative(r.ftAwayYellowCard),
+    htHomeGoal: nullIfNegative(r.htHomeGoal), htAwayGoal: nullIfNegative(r.htAwayGoal),
+    ftHomeGoal: nullIfNegative(r.ftHomeGoal), ftAwayGoal: nullIfNegative(r.ftAwayGoal),
+    ftHomeCorner: nullIfNegative(r.ftHomeCorner), ftAwayCorner: nullIfNegative(r.ftAwayCorner),
+    ftHomeYellowCard: nullIfNegative(r.ftHomeYellowCard), ftAwayYellowCard: nullIfNegative(r.ftAwayYellowCard),
     htResult: r.htResult, htGoalStr: r.htGoalStr, ftResult: r.ftResult, ftGoalStr: r.ftGoalStr,
   };
 }
@@ -129,49 +119,31 @@ export function createCrawlDateService({ db, dateCrawler, statusLabels }) {
   const updateStatus = (d, date, status, total, error) =>
     d.update(SQL_CRAWL_DATE, { date, status, total_events: total, error_message: error });
 
-  async function loadIds(d, sql, names, exids, idCol, nameCol) {
-    const byName = new Map();
-    const byExternalId = new Map();
-    if (names.length === 0 && exids.length === 0) return { byName, byExternalId };
-    const rows = await d.query(sql, { names: names.length === 0 ? [''] : names, exids: exids.length === 0 ? [''] : exids });
-    for (const r of rows) {
-      byName.set(r[nameCol], Number(r[idCol]));
-      if (hasText(r.external_id)) byExternalId.set(r.external_id, Number(r[idCol]));
-    }
-    return { byName, byExternalId };
+  async function loadIds(d, sql, exids) {
+    if (exids.length === 0) return new Map();
+    return new Map((await d.query(sql, { exids })).map((r) => [r.external_id, Number(r.id)]));
   }
-
-  const resolveId = (entity, byExternalId, byName, nameKey) => {
-    if (!entity) return null;
-    if (hasText(entity.externalId) && byExternalId.has(entity.externalId)) return byExternalId.get(entity.externalId);
-    return byName.get(entity[nameKey]) ?? null;
-  };
 
   async function persistEvents(d, events) {
     if (!events || events.length === 0) return;
     // Sorted keys: every transaction locks rows in the same order, so concurrent writers cannot deadlock on each other.
-    const leagueByName = new Map();
+    // Keyed by AiScore id, never by name: "Premier League" or "Arsenal" exist in many countries.
+    const leagueParams = new Map();
+    const teamParams = new Map();
     for (const b of events) {
-      if (b.league && hasText(b.league.leagueName) && !leagueByName.has(b.league.leagueName)) {
-        leagueByName.set(b.league.leagueName, toLeagueParams(b.league));
+      if (b.league && hasText(b.league.leagueName) && hasText(b.league.externalId) && !leagueParams.has(b.league.externalId)) {
+        leagueParams.set(b.league.externalId, toLeagueParams(b.league));
       }
-    }
-    const leagueNames = [...leagueByName.keys()].sort(cmp);
-    await d.batchInsertSafe(SQL_UPSERT_LEAGUE, leagueNames.map((n) => leagueByName.get(n)));
-
-    const teamByName = new Map();
-    for (const b of events) {
       for (const t of [b.homeTeam, b.awayTeam]) {
-        if (t && hasText(t.teamName) && !teamByName.has(t.teamName)) teamByName.set(t.teamName, toTeamParams(t));
+        if (t && hasText(t.teamName) && hasText(t.externalId) && !teamParams.has(t.externalId)) teamParams.set(t.externalId, toTeamParams(t));
       }
     }
-    const teamNames = [...teamByName.keys()].sort(cmp);
-    await d.batchInsertSafe(SQL_UPSERT_TEAM, teamNames.map((n) => teamByName.get(n)));
-
-    const leagues = await loadIds(d, SQL_SELECT_LEAGUES, leagueNames,
-      distinctTexts(leagueNames.map((n) => leagueByName.get(n).external_id)), 'league_id', 'league_name');
-    const teams = await loadIds(d, SQL_SELECT_TEAMS, teamNames,
-      distinctTexts(teamNames.map((n) => teamByName.get(n).external_id)), 'team_id', 'team_name');
+    const leagueExids = [...leagueParams.keys()].sort(cmp);
+    const teamExids = [...teamParams.keys()].sort(cmp);
+    await d.batchInsertSafe(SQL_UPSERT_LEAGUE, leagueExids.map((id) => leagueParams.get(id)));
+    await d.batchInsertSafe(SQL_UPSERT_TEAM, teamExids.map((id) => teamParams.get(id)));
+    const leagueIds = await loadIds(d, SQL_SELECT_LEAGUES, leagueExids);
+    const teamIds = await loadIds(d, SQL_SELECT_TEAMS, teamExids);
 
     const eventParams = [];
     for (const b of events) {
@@ -179,9 +151,9 @@ export function createCrawlDateService({ db, dateCrawler, statusLabels }) {
       if (!e || !hasText(e.externalId)) continue;
       eventParams.push({
         exid: e.externalId,
-        league_id: resolveId(b.league, leagues.byExternalId, leagues.byName, 'leagueName'),
-        home_id: resolveId(b.homeTeam, teams.byExternalId, teams.byName, 'teamName'),
-        away_id: resolveId(b.awayTeam, teams.byExternalId, teams.byName, 'teamName'),
+        league_id: leagueIds.get(b.league?.externalId) ?? null,
+        home_id: teamIds.get(b.homeTeam?.externalId) ?? null,
+        away_id: teamIds.get(b.awayTeam?.externalId) ?? null,
         event_name: e.eventName,
         event_date: parseEventDate(e.eventDate),
         status: statusLabels.resolveStatus(e.statusId, e.status),

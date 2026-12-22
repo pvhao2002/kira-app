@@ -34,8 +34,10 @@ export function loadConfig(env = process.env) {
     consumer: {
       dateEnabled: flag(env.KIRA_QUEUE_CONSUMER_DATE_ENABLED, all),
       eventEnabled: flag(env.KIRA_QUEUE_CONSUMER_EVENT_ENABLED, all),
-      predictEnabled: flag(env.KIRA_QUEUE_CONSUMER_PREDICT_ENABLED, all),
-      settleEnabled: flag(env.KIRA_QUEUE_CONSUMER_SETTLE_ENABLED, all),
+      // Not `all`: the prediction tables are dropped, and a predict job deletes the event and its odds when it stores
+      // no prediction.
+      predictEnabled: flag(env.KIRA_QUEUE_CONSUMER_PREDICT_ENABLED, false),
+      settleEnabled: flag(env.KIRA_QUEUE_CONSUMER_SETTLE_ENABLED, false),
       predictConcurrency: int(env.KIRA_QUEUE_PREDICT_CONCURRENCY, 8),
     },
     playwright: {

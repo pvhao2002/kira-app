@@ -29,7 +29,6 @@ create table crawl_date
     total_events int                                                         default 0,
     created_at   datetime                                                    default now(),
     updated_at   datetime                                                    default now() on update now(),
-    index idx_status (status),
     index idx_crawl_date_status_updated_at (status, updated_at),
     index idx_crawl_date_total_events (total_events)
 ) engine = InnoDB
@@ -92,7 +91,8 @@ create table leagues
     total_events       int        default 0,
     created_at         datetime   default now(),
     updated_at         datetime   default now() on update now(),
-    unique key uk_league_name (league_name),
+    unique key uk_leagues_external_id (external_id),
+    index idx_leagues_name (league_name),
     index idx_country (country),
     index idx_country_code_short (country_code_short),
     index idx_leagues_main_country_name (is_main, country, league_name)
@@ -108,7 +108,8 @@ create table teams
     logo_url    text,
     created_at  datetime default now(),
     updated_at  datetime default now() on update now(),
-    unique key uk_team_name (team_name)
+    unique key uk_teams_external_id (external_id),
+    index idx_teams_name (team_name)
 ) engine = InnoDB
   row_format = dynamic;
 
@@ -203,12 +204,8 @@ create table events
     updated_at  datetime    default now() on update now(),
     unique key uk_external_event (external_id),
     index idx_event_date (event_date),
-    index idx_events_status_date_id (status, event_date, event_id),
-    index idx_events_date_home (event_date, home_id),
-    index idx_events_date_away (event_date, away_id),
-    index idx_event_date_event_name (event_date, event_name),
-    index idx_league_date_name (league_id, event_date, event_name),
-    index idx_home_away (home_id, away_id)
+    index idx_events_status_id_date (status_id, event_date),
+    index idx_events_league_date (league_id, event_date)
 ) engine = InnoDB
   row_format = dynamic;
 
@@ -217,10 +214,10 @@ create table event_claim
     claim_id    bigint auto_increment primary key,
     event_id    bigint      not null,
     claimed_by  varchar(100) not null,
+    description text,
     claimed_at  datetime    default now(),
-    status      enum ('processing', 'completed', 'failed') not null default 'processing',
+    status      enum ('processing', 'completed', 'failed', 'skipped') not null default 'processing',
     unique key uk_event_claim_event_id (event_id),
-    index idx_claimed_by_claimed_at (claimed_by, claimed_at),
     index idx_claimed_at (claimed_at),
     index idx_event_claim_status_claimed_at (status, claimed_at),
     constraint fk_event_claim_event foreign key (event_id) references events (event_id) on delete cascade
@@ -241,105 +238,96 @@ create table event_result
     ft_home_goal            tinyint unsigned,
     ft_away_goal            tinyint unsigned,
     ht_total_goal           tinyint unsigned
-        generated always as (coalesce(ht_home_goal, 0) + coalesce(ht_away_goal, 0)) stored,
+        generated always as (ht_home_goal + ht_away_goal) stored,
     ft_total_goal           tinyint unsigned
-        generated always as (coalesce(ft_home_goal, 0) + coalesce(ft_away_goal, 0)) stored,
+        generated always as (ft_home_goal + ft_away_goal) stored,
 
     ht_home_corner          tinyint unsigned,
     ht_away_corner          tinyint unsigned,
     ft_home_corner          tinyint unsigned,
     ft_away_corner          tinyint unsigned,
     ht_total_corner         tinyint unsigned
-        generated always as (coalesce(ht_home_corner, 0) + coalesce(ht_away_corner, 0)) stored,
+        generated always as (ht_home_corner + ht_away_corner) stored,
     ft_total_corner         tinyint unsigned
-        generated always as (coalesce(ft_home_corner, 0) + coalesce(ft_away_corner, 0)) stored,
+        generated always as (ft_home_corner + ft_away_corner) stored,
 
     ht_home_yellow_card     tinyint unsigned,
     ht_away_yellow_card     tinyint unsigned,
     ft_home_yellow_card     tinyint unsigned,
     ft_away_yellow_card     tinyint unsigned,
     ht_total_yellow_card    tinyint unsigned
-        generated always as (coalesce(ht_home_yellow_card, 0) + coalesce(ht_away_yellow_card, 0)) stored,
+        generated always as (ht_home_yellow_card + ht_away_yellow_card) stored,
     ft_total_yellow_card    tinyint unsigned
-        generated always as (coalesce(ft_home_yellow_card, 0) + coalesce(ft_away_yellow_card, 0)) stored,
+        generated always as (ft_home_yellow_card + ft_away_yellow_card) stored,
 
     ht_home_foul            tinyint unsigned,
     ht_away_foul            tinyint unsigned,
     ft_home_foul            tinyint unsigned,
     ft_away_foul            tinyint unsigned,
     ht_total_foul           tinyint unsigned
-        generated always as (coalesce(ht_home_foul, 0) + coalesce(ht_away_foul, 0)) stored,
+        generated always as (ht_home_foul + ht_away_foul) stored,
     ft_total_foul           tinyint unsigned
-        generated always as (coalesce(ft_home_foul, 0) + coalesce(ft_away_foul, 0)) stored,
+        generated always as (ft_home_foul + ft_away_foul) stored,
 
     ht_home_offside         tinyint unsigned,
     ht_away_offside         tinyint unsigned,
     ft_home_offside         tinyint unsigned,
     ft_away_offside         tinyint unsigned,
     ht_total_offside        tinyint unsigned
-        generated always as (coalesce(ht_home_offside, 0) + coalesce(ht_away_offside, 0)) stored,
+        generated always as (ht_home_offside + ht_away_offside) stored,
     ft_total_offside        tinyint unsigned
-        generated always as (coalesce(ft_home_offside, 0) + coalesce(ft_away_offside, 0)) stored,
+        generated always as (ft_home_offside + ft_away_offside) stored,
 
     ht_home_total_shot      tinyint unsigned,
     ht_away_total_shot      tinyint unsigned,
     ft_home_total_shot      tinyint unsigned,
     ft_away_total_shot      tinyint unsigned,
     ht_total_shot           tinyint unsigned
-        generated always as (coalesce(ht_home_total_shot, 0) + coalesce(ht_away_total_shot, 0)) stored,
+        generated always as (ht_home_total_shot + ht_away_total_shot) stored,
     ft_total_shot           tinyint unsigned
-        generated always as (coalesce(ft_home_total_shot, 0) + coalesce(ft_away_total_shot, 0)) stored,
+        generated always as (ft_home_total_shot + ft_away_total_shot) stored,
 
     ht_home_shot_on_target  tinyint unsigned,
     ht_away_shot_on_target  tinyint unsigned,
     ft_home_shot_on_target  tinyint unsigned,
     ft_away_shot_on_target  tinyint unsigned,
     ht_total_shot_on_target tinyint unsigned
-        generated always as (coalesce(ht_home_shot_on_target, 0) + coalesce(ht_away_shot_on_target, 0)) stored,
+        generated always as (ht_home_shot_on_target + ht_away_shot_on_target) stored,
     ft_total_shot_on_target tinyint unsigned
-        generated always as (coalesce(ft_home_shot_on_target, 0) + coalesce(ft_away_shot_on_target, 0)) stored,
+        generated always as (ft_home_shot_on_target + ft_away_shot_on_target) stored,
     created_at              datetime default now(),
-    updated_at              datetime default now() on update now(),
-    index event_result_idx_ft_str (ft_goal_str)
+    updated_at              datetime default now() on update now()
 ) engine = InnoDB
   row_format = dynamic;
 
 create table event_odds
 (
-    odds_id    bigint auto_increment primary key,
-    event_id   bigint not null,
-    type       enum ('open', 'pre-match', 'half-time')
+    event_id   bigint                                  not null,
+    market     enum ('hdc', 'ou', 'corner')            not null,
+    type       enum ('open', 'pre-match', 'half-time') not null
         comment 'open is the initial odds, pre-match is the latest odds before the match starts, half-time is the odds at second half start',
-    market     enum ('hdc', 'ou', 'corner'),
-    line       varchar(25),
-    price_a    decimal(10, 2),
-    price_b    decimal(10, 2),
-    created_at datetime default now(),
-    unique key uk_event_market_type (event_id, market, type),
-    index idx_event_market (event_id, type, market, line),
-    index idx_event_odds_type_market_event (type, market, event_id),
-    index event_odds_idx_countdistinct_market_type_ (market, type, line),
-    index event_odds_idx_event_market_type_line (event_id, market, type, line)
+    line       decimal(5, 2) comment 'hdc: home handicap, -0.75 = home gives 0.5/1; ou, corner: total',
+    price_a    decimal(6, 2),
+    price_b    decimal(6, 2),
+    primary key (event_id, market, type),
+    index idx_event_odds_line_price (market, type, line, price_a, price_b)
 ) engine = InnoDB
   row_format = dynamic;
 
--- timeline: nhiều dòng theo thời gian mỗi (event_id, market); index cho query theo event/market/crawled_at
+-- timeline: ~500M rows, always read and written by event_id, so the clustered key is the only index. Do not add an
+-- auto-increment id, an audit column or a secondary index here without measuring the disk cost.
 create table event_odds_timeline
 (
-    odds_id      bigint auto_increment primary key,
-    event_id     bigint not null,
-    market       enum ('hdc', 'ou', 'corner'),
-    line         varchar(25),
-    price_a      decimal(10, 2),
-    price_b      decimal(10, 2),
+    event_id     bigint                       not null,
+    market       enum ('hdc', 'ou', 'corner') not null,
+    seq          smallint unsigned            not null comment 'row number inside the event, only makes the key unique',
+    line         decimal(5, 2) comment 'hdc: home handicap, -0.75 = home gives 0.5/1; ou, corner: total',
+    price_a      decimal(6, 2),
+    price_b      decimal(6, 2),
     goal         varchar(25) null comment 'score at the odds timestamp, e.g. 1-0',
     match_minute varchar(10) comment 'e.g. HT, 45+, 60',
     crawled_at   datetime,
-    created_at   datetime default now(),
-    index idx_event_market (event_id, market),
-    index idx_event_market_crawled (event_id, market, crawled_at),
-    index idx_event_market_line (event_id, market, line),
-    index idx_event_odds_timeline_event_id (event_id)
+    primary key (event_id, market, seq)
 ) engine = InnoDB
   row_format = dynamic;
 
@@ -359,7 +347,6 @@ create table event_incident
     is_own_goal   tinyint(1) default 0 comment '1 nếu là phản lưới (chỉ với goal)',
     created_at   datetime default now(),
     updated_at   datetime default now() on update now(),
-    index idx_event_id (event_id),
     index idx_event_type_minute (event_id, incident_type, minute),
     constraint fk_incident_event foreign key (event_id) references events (event_id) on delete cascade
 ) engine = InnoDB
@@ -373,7 +360,6 @@ create table event_crawl_failed
     screenshot longtext,
     created_at datetime default now(),
     primary key pk_event_fail (event_id, type),
-    index idx_event_fail (event_id),
     index idx_event_crawl_failed_type_event (type, event_id),
     index idx_event_crawl_failed_type_created_at (type, created_at)
 ) engine = InnoDB

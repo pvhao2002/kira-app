@@ -2,6 +2,7 @@ import { BusinessException, hasText, sleep as realSleep } from '../util.js';
 import { log } from '../log.js';
 import { isEmptyOddsResponse } from '../crawl/event.js';
 import { toLocalDateTime } from './crawl-date.js';
+import { convertLine } from '../prediction/odd-converter.js';
 
 const SUPPORTED_ODDS_MARKETS = new Set(['hdc', 'ou', 'corner']);
 const IN_PLAY_STATUS_FALLBACK = new Set(['1H', 'HT', '2H', 'ET', 'Penalties']);
@@ -43,8 +44,8 @@ const SQL_INSERT_EVENT_ODDS = `
   values (:event_id, :type, :market, :line, :price_a, :price_b)
 `;
 const SQL_INSERT_EVENT_ODDS_TIMELINE = `
-  insert into event_odds_timeline (event_id, market, line, price_a, price_b, goal, match_minute, crawled_at)
-  values (:event_id, :market, :line, :price_a, :price_b, :goal, :match_minute, :crawled_at)
+  insert into event_odds_timeline (event_id, market, seq, line, price_a, price_b, goal, match_minute, crawled_at)
+  values (:event_id, :market, :seq, :line, :price_a, :price_b, :goal, :match_minute, :crawled_at)
 `;
 const SQL_DELETE_EVENT_CLAIM = 'delete from event_claim where event_id = :event_id';
 const SQL_UPDATE_EVENT_CLAIM = `
@@ -59,6 +60,9 @@ const localNow = (d = new Date()) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 
 const parseCrawledAt = (crawledAt, fallback) => (hasText(crawledAt) && toLocalDateTime(crawledAt)) || fallback;
+
+// The line columns are numbers: the home side of an hdc label ("-0.5/1#+0.5/1" is -0.75), the total otherwise.
+const homeLine = (line) => (hasText(line) ? convertLine(line.split('#')[0]).toString() : null);
 
 const isSupportedMarket = (m) => hasText(m) && SUPPORTED_ODDS_MARKETS.has(m);
 const normalizeOddsType = (t) => (t === 'ht' ? 'half-time' : t);
@@ -129,7 +133,8 @@ export function createCrawlEventService({ db, eventCrawler, sleep = realSleep })
         params.push({
           event_id: eventId,
           market: item.market,
-          line: item.line,
+          seq: params.length, // primary key (event_id, market, seq)
+          line: homeLine(item.line),
           price_a: item.priceA,
           price_b: item.priceB,
           goal: item.score,
@@ -151,7 +156,7 @@ export function createCrawlEventService({ db, eventCrawler, sleep = realSleep })
         .filter((o) => isSupportedMarket(o.market))
         .filter((o) => hasText(o.type))
         .map((o) => ({
-          event_id: eventId, type: normalizeOddsType(o.type), market: o.market, line: o.line, price_a: o.priceA, price_b: o.priceB,
+          event_id: eventId, type: normalizeOddsType(o.type), market: o.market, line: homeLine(o.line), price_a: o.priceA, price_b: o.priceB,
         }));
       oddsRows = oddsParams.length;
       await tx.batchInsertSafe(SQL_INSERT_EVENT_ODDS, oddsParams);

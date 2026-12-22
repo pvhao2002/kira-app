@@ -1,0 +1,32 @@
+# kira-data-manager with its page for looking at the crawled match data, on the machine of scripts/stack-oracle-mysql.yml.
+# It listens on this machine only; scripts/nginx-data.conf puts it on https://data.kira.id.vn behind a password.
+#
+# view.env (*.env is git-ignored):
+#   DB_VIEW_PASSWORD   password of the MySQL user kira_reader, which can only read:
+#     create user kira_reader identified by '...'; grant select on kira.* to kira_reader;
+#
+#   docker compose --env-file view.env -f scripts/stack-data-page.yml up -d --build
+name: kira-data-page
+
+networks:
+  db:
+    name: kira-db_default
+    external: true
+
+services:
+  kira-data-manager:
+    build: ../kira-data-manager
+    image: kira-data-manager:local
+    container_name: kira-data-manager
+    networks: [db]
+    ports:
+      - "127.0.0.1:7777:7777"
+    environment:
+      DB_NAME: kira
+      DB_APP_USER: kira_reader
+      DB_APP_PASSWORD: ${DB_VIEW_PASSWORD:?set DB_VIEW_PASSWORD}
+      DB_PRIMARY_HOST: kira-mysql
+      DB_PRIMARY_PORT: 3306
+    mem_limit: 768m
+    logging: { driver: json-file, options: { max-size: 20m, max-file: "3" } }
+    restart: unless-stopped

@@ -11,6 +11,7 @@ public record EventOddsTimelineEntry(
         String line,
         BigDecimal priceA,
         BigDecimal priceB,
+        String score,
         String matchMinute,
         LocalDateTime crawledAt
 ) {

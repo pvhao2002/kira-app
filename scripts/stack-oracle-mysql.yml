@@ -1,0 +1,45 @@
+# MySQL for crawled match data, alone on the Oracle machine. Apps run from scripts/stack-ingest.yml.
+#
+# Put these in db.env (*.env is git-ignored):
+#   DB_ROOT_PASSWORD, DB_APP_PASSWORD   strong passwords
+#   DB_BIND_IP                          private IP of this machine (WireGuard / Tailscale), never a public one:
+#                                       ports published by Docker bypass ufw
+#   DB_BUFFER_POOL                      7G on a 12 GB machine (default), 16G on 24 GB
+#
+#   docker compose --env-file db.env -f scripts/stack-oracle-mysql.yml up -d
+name: kira-db
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: kira-mysql
+    command:
+      - --innodb-buffer-pool-size=${DB_BUFFER_POOL:-7G}
+      - --innodb-redo-log-capacity=4G
+      - --max-connections=230
+      # Default is 30 days: a bulk load would fill the disk with binlogs.
+      - --binlog-expire-logs-seconds=259200
+      - --slow-query-log=ON
+      - --long-query-time=1
+    ports:
+      - "${DB_BIND_IP:?set DB_BIND_IP to the private IP}:3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: kira
+      MYSQL_USER: ${DB_APP_USER:-kira_user}
+      MYSQL_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # Runs only when mysql-data is empty. Never run it by hand on a database with data: it drops the tables first.
+      - ../kira-schema/src/main/resources/database/script.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    stop_grace_period: 2m
+    logging: { driver: json-file, options: { max-size: 20m, max-file: "3" } }
+    restart: unless-stopped
+
+volumes:
+  mysql-data:

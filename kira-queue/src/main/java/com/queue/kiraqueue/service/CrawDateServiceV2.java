@@ -4,6 +4,7 @@ import com.queue.kiraqueue.crawl.DateCrawlService;
 import com.queue.kiraqueue.dto.aiscore.*;
 import com.queue.kiraqueue.util.JdbcBatchUtils;
 import lombok.extern.java.Log;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -99,17 +100,11 @@ public class CrawDateServiceV2 {
                 ft_goal_str = values(ft_goal_str)
             """;
 
-    private static final String SQL_SELECT_LEAGUES = """
-            select league_id, league_name, external_id
-            from leagues
-            where league_name in (:names) or external_id in (:exids)
-            """;
+    private static final String SQL_SELECT_LEAGUES =
+            "select league_id as id, external_id from leagues where external_id in (:exids)";
 
-    private static final String SQL_SELECT_TEAMS = """
-            select team_id, team_name, external_id
-            from teams
-            where team_name in (:names) or external_id in (:exids)
-            """;
+    private static final String SQL_SELECT_TEAMS =
+            "select team_id as id, external_id from teams where external_id in (:exids)";
 
     private static final String SQL_SELECT_EVENT_IDS =
             "select event_id, external_id from events where external_id in (:exids)";
@@ -193,46 +188,21 @@ public class CrawDateServiceV2 {
         }
 
         // Sorted maps/lists: every transaction locks rows in the same key order, so concurrent writers cannot deadlock on each other.
-        Map<String, MapSqlParameterSource> leagueParamsByName = new TreeMap<>();
+        // Keyed by AiScore id, never by name: "Premier League" or "Arsenal" exist in many countries.
+        Map<String, MapSqlParameterSource> leagueParams = new TreeMap<>();
+        Map<String, MapSqlParameterSource> teamParams = new TreeMap<>();
         for (CrawledMatchBundleDto bundle : events) {
             CrawlLeagueDto league = bundle.league();
-            if (league == null || !StringUtils.hasText(league.leagueName())) {
-                continue;
+            if (league != null && StringUtils.hasText(league.leagueName()) && StringUtils.hasText(league.externalId())) {
+                leagueParams.putIfAbsent(league.externalId(), toLeagueParams(league));
             }
-            leagueParamsByName.putIfAbsent(league.leagueName(), toLeagueParams(league));
+            addTeamParams(teamParams, bundle.homeTeam());
+            addTeamParams(teamParams, bundle.awayTeam());
         }
-        JdbcBatchUtils.batchInsertSafe(jdbcTemplate, SQL_UPSERT_LEAGUE, new ArrayList<>(leagueParamsByName.values()));
-
-        Map<String, MapSqlParameterSource> teamParamsByName = new TreeMap<>();
-        for (CrawledMatchBundleDto bundle : events) {
-            addTeamParams(teamParamsByName, bundle.homeTeam());
-            addTeamParams(teamParamsByName, bundle.awayTeam());
-        }
-        JdbcBatchUtils.batchInsertSafe(jdbcTemplate, SQL_UPSERT_TEAM, new ArrayList<>(teamParamsByName.values()));
-
-        List<String> leagueNames = new ArrayList<>(leagueParamsByName.keySet());
-        List<String> leagueExternalIds = leagueParamsByName.values().stream()
-                .map(p -> p.getValue("external_id"))
-                .filter(Objects::nonNull)
-                .map(Object::toString)
-                .filter(StringUtils::hasText)
-                .distinct()
-                .toList();
-        Map<String, Integer> leagueIdByExternalId = new HashMap<>();
-        Map<String, Integer> leagueIdByName = new HashMap<>();
-        loadLeagueIds(leagueNames, leagueExternalIds, leagueIdByName, leagueIdByExternalId);
-
-        List<String> teamNames = new ArrayList<>(teamParamsByName.keySet());
-        List<String> teamExternalIds = teamParamsByName.values().stream()
-                .map(p -> p.getValue("external_id"))
-                .filter(Objects::nonNull)
-                .map(Object::toString)
-                .filter(StringUtils::hasText)
-                .distinct()
-                .toList();
-        Map<String, Integer> teamIdByExternalId = new HashMap<>();
-        Map<String, Integer> teamIdByName = new HashMap<>();
-        loadTeamIds(teamNames, teamExternalIds, teamIdByName, teamIdByExternalId);
+        JdbcBatchUtils.batchInsertSafe(jdbcTemplate, SQL_UPSERT_LEAGUE, new ArrayList<>(leagueParams.values()));
+        JdbcBatchUtils.batchInsertSafe(jdbcTemplate, SQL_UPSERT_TEAM, new ArrayList<>(teamParams.values()));
+        Map<String, Integer> leagueIds = loadIds(SQL_SELECT_LEAGUES, leagueParams.keySet());
+        Map<String, Integer> teamIds = loadIds(SQL_SELECT_TEAMS, teamParams.keySet());
 
         List<MapSqlParameterSource> eventParams = new ArrayList<>();
         for (CrawledMatchBundleDto bundle : events) {
@@ -243,9 +213,9 @@ public class CrawDateServiceV2 {
             if (event == null || !StringUtils.hasText(event.externalId())) {
                 continue;
             }
-            Integer leagueId = resolveLeagueId(league, leagueIdByExternalId, leagueIdByName);
-            Integer homeId = resolveTeamId(homeTeam, teamIdByExternalId, teamIdByName);
-            Integer awayId = resolveTeamId(awayTeam, teamIdByExternalId, teamIdByName);
+            Integer leagueId = league == null || league.externalId() == null ? null : leagueIds.get(league.externalId());
+            Integer homeId = homeTeam == null || homeTeam.externalId() == null ? null : teamIds.get(homeTeam.externalId());
+            Integer awayId = awayTeam == null || awayTeam.externalId() == null ? null : teamIds.get(awayTeam.externalId());
             eventParams.add(toEventParams(event, leagueId, homeId, awayId, statusLabelCache));
         }
         eventParams.sort(Comparator.comparing(p -> String.valueOf(p.getValue("exid"))));
@@ -276,97 +246,23 @@ public class CrawDateServiceV2 {
         JdbcBatchUtils.batchInsertSafe(jdbcTemplate, SQL_UPSERT_EVENT_RESULT, resultParams);
     }
 
-    private void loadLeagueIds(
-            List<String> leagueNames,
-            List<String> leagueExternalIds,
-            Map<String, Integer> leagueIdByName,
-            Map<String, Integer> leagueIdByExternalId
-    ) {
-        if (leagueNames.isEmpty() && leagueExternalIds.isEmpty()) {
-            return;
+    private Map<String, Integer> loadIds(String sql, Set<String> externalIds) {
+        if (externalIds.isEmpty()) {
+            return Map.of();
         }
-        jdbcTemplate.query(
-                SQL_SELECT_LEAGUES,
-                Map.of(
-                        "names", leagueNames.isEmpty() ? List.of("") : leagueNames,
-                        "exids", leagueExternalIds.isEmpty() ? List.of("") : leagueExternalIds
-                ),
-                (rs, rn) -> {
-                    leagueIdByName.put(rs.getString("league_name"), rs.getInt("league_id"));
-                    String externalId = rs.getString("external_id");
-                    if (StringUtils.hasText(externalId)) {
-                        leagueIdByExternalId.put(externalId, rs.getInt("league_id"));
-                    }
-                    return null;
-                }
-        );
-    }
-
-    private void loadTeamIds(
-            List<String> teamNames,
-            List<String> teamExternalIds,
-            Map<String, Integer> teamIdByName,
-            Map<String, Integer> teamIdByExternalId
-    ) {
-        if (teamNames.isEmpty() && teamExternalIds.isEmpty()) {
-            return;
-        }
-        jdbcTemplate.query(
-                SQL_SELECT_TEAMS,
-                Map.of(
-                        "names", teamNames.isEmpty() ? List.of("") : teamNames,
-                        "exids", teamExternalIds.isEmpty() ? List.of("") : teamExternalIds
-                ),
-                (rs, rn) -> {
-                    teamIdByName.put(rs.getString("team_name"), rs.getInt("team_id"));
-                    String externalId = rs.getString("external_id");
-                    if (StringUtils.hasText(externalId)) {
-                        teamIdByExternalId.put(externalId, rs.getInt("team_id"));
-                    }
-                    return null;
-                }
-        );
-    }
-
-    private static void addTeamParams(Map<String, MapSqlParameterSource> teamParamsByName, CrawlTeamDto team) {
-        if (team == null || !StringUtils.hasText(team.teamName())) {
-            return;
-        }
-        teamParamsByName.putIfAbsent(team.teamName(), toTeamParams(team));
-    }
-
-    private static Integer resolveLeagueId(
-            CrawlLeagueDto league,
-            Map<String, Integer> leagueIdByExternalId,
-            Map<String, Integer> leagueIdByName
-    ) {
-        if (league == null) {
-            return null;
-        }
-        if (StringUtils.hasText(league.externalId())) {
-            Integer id = leagueIdByExternalId.get(league.externalId());
-            if (id != null) {
-                return id;
+        return jdbcTemplate.query(sql, Map.of("exids", externalIds), (ResultSetExtractor<Map<String, Integer>>) rs -> {
+            var ids = new HashMap<String, Integer>();
+            while (rs.next()) {
+                ids.put(rs.getString("external_id"), rs.getInt("id"));
             }
-        }
-        return leagueIdByName.get(league.leagueName());
+            return ids;
+        });
     }
 
-    private static Integer resolveTeamId(
-            CrawlTeamDto team,
-            Map<String, Integer> teamIdByExternalId,
-            Map<String, Integer> teamIdByName
-    ) {
-        if (team == null) {
-            return null;
+    private static void addTeamParams(Map<String, MapSqlParameterSource> teamParams, CrawlTeamDto team) {
+        if (team != null && StringUtils.hasText(team.teamName()) && StringUtils.hasText(team.externalId())) {
+            teamParams.putIfAbsent(team.externalId(), toTeamParams(team));
         }
-        if (StringUtils.hasText(team.externalId())) {
-            Integer id = teamIdByExternalId.get(team.externalId());
-            if (id != null) {
-                return id;
-            }
-        }
-        return teamIdByName.get(team.teamName());
     }
 
     private static MapSqlParameterSource toLeagueParams(CrawlLeagueDto league) {
@@ -417,22 +313,23 @@ public class CrawDateServiceV2 {
         }
         return new MapSqlParameterSource()
                 .addValue("eventId", eventId)
-                .addValue("htHomeGoal", nonNegative(result.htHomeGoal()))
-                .addValue("htAwayGoal", nonNegative(result.htAwayGoal()))
-                .addValue("ftHomeGoal", nonNegative(result.ftHomeGoal()))
-                .addValue("ftAwayGoal", nonNegative(result.ftAwayGoal()))
-                .addValue("ftHomeCorner", nonNegative(result.ftHomeCorner()))
-                .addValue("ftAwayCorner", nonNegative(result.ftAwayCorner()))
-                .addValue("ftHomeYellowCard", nonNegative(result.ftHomeYellowCard()))
-                .addValue("ftAwayYellowCard", nonNegative(result.ftAwayYellowCard()))
+                .addValue("htHomeGoal", nullIfNegative(result.htHomeGoal()))
+                .addValue("htAwayGoal", nullIfNegative(result.htAwayGoal()))
+                .addValue("ftHomeGoal", nullIfNegative(result.ftHomeGoal()))
+                .addValue("ftAwayGoal", nullIfNegative(result.ftAwayGoal()))
+                .addValue("ftHomeCorner", nullIfNegative(result.ftHomeCorner()))
+                .addValue("ftAwayCorner", nullIfNegative(result.ftAwayCorner()))
+                .addValue("ftHomeYellowCard", nullIfNegative(result.ftHomeYellowCard()))
+                .addValue("ftAwayYellowCard", nullIfNegative(result.ftAwayYellowCard()))
                 .addValue("htResult", result.htResult())
                 .addValue("htGoalStr", result.htGoalStr())
                 .addValue("ftResult", result.ftResult())
                 .addValue("ftGoalStr", result.ftGoalStr());
     }
 
-    private static Integer nonNegative(Integer value) {
-        return value == null ? null : Math.max(0, value);
+    /** AiScore sends a negative count when it has no data: store unknown, not a false zero. */
+    private static Integer nullIfNegative(Integer value) {
+        return value == null || value < 0 ? null : value;
     }
 
     private static LocalDateTime parseEventDate(String eventDate) {

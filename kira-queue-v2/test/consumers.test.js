@@ -113,7 +113,7 @@ test('only enabled consumers start: one channel each, topology channel closed', 
   assert.equal(conn.channels.length, 1); // topology only, nothing consumed
   assert.ok(conn.channels[0].closed);
   const conn2 = fakeConn();
-  await startConsumers(conn2, loadConfig({ KIRA_QUEUE_CONSUMER_ENABLED: 'true', KIRA_QUEUE_CONSUMER_EVENT_ENABLED: 'false', KIRA_QUEUE_PREDICT_CONCURRENCY: '4' }), handlers);
+  await startConsumers(conn2, loadConfig({ KIRA_QUEUE_CONSUMER_ENABLED: 'true', KIRA_QUEUE_CONSUMER_EVENT_ENABLED: 'false', KIRA_QUEUE_CONSUMER_PREDICT_ENABLED: 'true', KIRA_QUEUE_CONSUMER_SETTLE_ENABLED: 'true', KIRA_QUEUE_PREDICT_CONCURRENCY: '4' }), handlers);
   const consuming = conn2.channels.slice(1).map((c) => [...c.consumers.keys()][0]);
   assert.deepEqual(consuming, ['crawlByDate', 'prediction', 'prediction-settle']);
   const predict = conn2.channels.find((c) => c.consumers.has('prediction'));

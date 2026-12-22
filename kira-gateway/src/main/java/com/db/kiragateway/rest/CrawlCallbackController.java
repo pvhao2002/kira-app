@@ -1,9 +1,13 @@
 package com.db.kiragateway.rest;
 
+import com.db.kiragateway.dto.crawl.CrawlIncidentsRequest;
+import com.db.kiragateway.dto.crawl.CrawlMatchesRequest;
 import com.db.kiragateway.dto.*;
 import com.db.kiragateway.service.CrawlCallbackService;
+import com.db.kiragateway.service.MatchPersistService;
 import com.db.kiragateway.util.RequestLogUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -15,9 +19,11 @@ public class CrawlCallbackController {
 
     private static final Logger log = Logger.getLogger(CrawlCallbackController.class.getName());
     private final CrawlCallbackService service;
+    private final MatchPersistService matchPersistService;
 
-    public CrawlCallbackController(CrawlCallbackService service) {
+    public CrawlCallbackController(CrawlCallbackService service, MatchPersistService matchPersistService) {
         this.service = service;
+        this.matchPersistService = matchPersistService;
     }
 
     @PutMapping("/crawl/dates/{date}/status")
@@ -26,6 +32,22 @@ public class CrawlCallbackController {
                                                    HttpServletRequest httpReq) {
         log.info("updateCrawlDateStatus: date=%s, status=%s, %s".formatted(date, req.status(), RequestLogUtil.summary(httpReq)));
         service.updateCrawlDateStatus(date, req);
+        return ResponseEntity.ok(Map.of("status", "ok"));
+    }
+
+    @PostMapping("/crawl/matches")
+    public ResponseEntity<?> saveMatches(@Valid @RequestBody CrawlMatchesRequest req,
+                                         HttpServletRequest httpReq) {
+        log.info("saveMatches: count=%d, %s".formatted(req.events().size(), RequestLogUtil.summary(httpReq)));
+        return ResponseEntity.ok(Map.of("status", "ok", "data", matchPersistService.saveMatches(req)));
+    }
+
+    @PostMapping("/crawl/events/{eventId}/incidents")
+    public ResponseEntity<?> saveIncidents(@PathVariable long eventId,
+                                           @Valid @RequestBody CrawlIncidentsRequest req,
+                                           HttpServletRequest httpReq) {
+        log.info("saveIncidents: eventId=%d, count=%d, %s".formatted(eventId, req.incidents().size(), RequestLogUtil.summary(httpReq)));
+        matchPersistService.saveIncidents(eventId, req);
         return ResponseEntity.ok(Map.of("status", "ok"));
     }
 

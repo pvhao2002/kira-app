@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 
 @Service
 public class DashboardService {
@@ -46,7 +45,7 @@ public class DashboardService {
             profitChart = buildProfitChart(userId);
         }
 
-        var recentActivity = buildRecentActivity(userId, isAdmin);
+        var recentActivity = buildRecentActivity(userId);
 
         return new DashboardResponse(
                 username != null ? username : "",
@@ -117,30 +116,8 @@ public class DashboardService {
     }
 
     private DashboardSoccerDto buildSoccer(int userId) {
-        Optional<Long> versionId = dashboardRepository.findActivePredictionVersionId();
-        if (versionId.isEmpty()) {
-            return new DashboardSoccerDto(0, 0, 0, dashboardRepository.netProfit(userId), 0, 0);
-        }
-
-        long version = versionId.get();
-        LocalDateTime weekStart = DashboardRepository.startOfWeek(LocalDate.now());
-        var stats = dashboardRepository.findSoccerStats(version, weekStart);
-        long trackedTotal = dashboardRepository.countSettledPredictions(version);
-
-        int winRate = 0;
-        long decided = stats.wins() + stats.losses();
-        if (decided > 0) {
-            winRate = (int) Math.round((double) stats.wins() * 100.0 / decided);
-        }
-
-        return new DashboardSoccerDto(
-                trackedTotal,
-                stats.trackedThisWeek(),
-                winRate,
-                dashboardRepository.netProfit(userId),
-                stats.wins(),
-                stats.losses()
-        );
+        // Prediction counts stay 0 while the prediction tables are dropped.
+        return new DashboardSoccerDto(0, 0, 0, dashboardRepository.netProfit(userId), 0, 0);
     }
 
     private List<DashboardProfitPointDto> buildProfitChart(int userId) {
@@ -168,7 +145,7 @@ public class DashboardService {
         return points;
     }
 
-    private List<DashboardActivityItemDto> buildRecentActivity(int userId, boolean includePredictions) {
+    private List<DashboardActivityItemDto> buildRecentActivity(int userId) {
         var items = new ArrayList<ActivitySortable>();
 
         for (var tx : dashboardRepository.recentTransactions(userId, 5)) {
@@ -183,14 +160,6 @@ public class DashboardService {
                     pay.paidAt() != null ? pay.paidAt() : pay.createdAt(),
                     toCardPaymentActivity(pay)
             ));
-        }
-
-        if (includePredictions) {
-            dashboardRepository.findActivePredictionVersionId().ifPresent(versionId -> {
-                for (var pred : dashboardRepository.recentPredictions(versionId, 5)) {
-                    items.add(new ActivitySortable(pred.settledAt(), toPredictionActivity(pred)));
-                }
-            });
         }
 
         return items.stream()
@@ -242,61 +211,6 @@ public class DashboardService {
                 at != null ? at.toString() : null,
                 false
         );
-    }
-
-    private DashboardActivityItemDto toPredictionActivity(DashboardRepository.PredictionActivityRow pred) {
-        String matchTitle = buildMatchTitle(pred);
-        String pickLine = buildPickLine(pred);
-        String primaryResult = resolvePrimaryResult(pred);
-        boolean positive = "WIN".equalsIgnoreCase(primaryResult);
-        return new DashboardActivityItemDto(
-                "prediction",
-                matchTitle,
-                pickLine,
-                BigDecimal.ZERO,
-                pred.settledAt() != null ? pred.settledAt().toString() : null,
-                positive
-        );
-    }
-
-    private static String buildMatchTitle(DashboardRepository.PredictionActivityRow pred) {
-        if (pred.eventName() != null && !pred.eventName().isBlank()) {
-            return pred.eventName().trim();
-        }
-        String home = pred.homeTeam() != null ? pred.homeTeam() : "?";
-        String away = pred.awayTeam() != null ? pred.awayTeam() : "?";
-        return home + " vs " + away;
-    }
-
-    private static String buildPickLine(DashboardRepository.PredictionActivityRow pred) {
-        boolean useHdc = pred.hdcPick() != null && !"NONE".equalsIgnoreCase(pred.hdcPick());
-        if (useHdc) {
-            String price = pred.prematchHdcPriceA() != null ? pred.prematchHdcPriceA().toPlainString() : "";
-            return "Dự đoán: " + formatPick(pred.hdcPick()) + (price.isBlank() ? "" : " (" + price + ")");
-        }
-        String price = pred.prematchOuPriceA() != null ? pred.prematchOuPriceA().toPlainString() : "";
-        return "Dự đoán: " + formatPick(pred.ouPick()) + (price.isBlank() ? "" : " (" + price + ")");
-    }
-
-    private static String formatPick(String pick) {
-        if (pick == null || pick.isBlank() || "NONE".equalsIgnoreCase(pick)) {
-            return "—";
-        }
-        return switch (pick.toUpperCase(Locale.ROOT)) {
-            case "HOME" -> "Chủ nhà";
-            case "AWAY" -> "Khách";
-            case "OVER" -> "Tài";
-            case "UNDER" -> "Xỉu";
-            case "DRAW" -> "Hòa";
-            default -> pick;
-        };
-    }
-
-    private static String resolvePrimaryResult(DashboardRepository.PredictionActivityRow pred) {
-        if (pred.hdcPick() != null && !"NONE".equalsIgnoreCase(pred.hdcPick())) {
-            return pred.resultHdc();
-        }
-        return pred.resultOu();
     }
 
     private record ActivitySortable(LocalDateTime occurredAt, DashboardActivityItemDto item) {

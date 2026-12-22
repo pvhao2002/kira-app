@@ -179,9 +179,9 @@ test('persistDate upserts events sorted by external id (stable lock order)', asy
   assert.equal(batch.rows[0].has_odds, true);
 });
 
-test('persistDate upserts teams sorted by name and resolves ids from lookups', async () => {
+test('persistDate upserts teams sorted by external id and resolves ids from lookups', async () => {
   const db = fakeDb((sql) => {
-    if (sql.includes('from teams')) return [{ team_id: 7, team_name: 'Zeta', external_id: 'tz' }, { team_id: 8, team_name: 'Alpha', external_id: 'ta' }];
+    if (sql.includes('from teams')) return [{ id: 7, external_id: 'tz' }, { id: 8, external_id: 'ta' }];
     if (sql.includes('from events')) return [{ event_id: 99, external_id: 'e1' }];
     return [];
   });
@@ -193,7 +193,30 @@ test('persistDate upserts teams sorted by name and resolves ids from lookups', a
   const ev = db.calls.find((c) => c.op === 'batch' && c.sql.includes('insert into events')).rows[0];
   assert.deepEqual([ev.home_id, ev.away_id, ev.league_id], [7, 8, null]);
   const res = db.calls.find((c) => c.op === 'batch' && c.sql.includes('event_result')).rows[0];
-  assert.deepEqual([res.eventId, res.ftHomeGoal, res.ftAwayGoal], [99, 0, 2]); // negative clamped to 0
+  assert.deepEqual([res.eventId, res.ftHomeGoal, res.ftAwayGoal], [99, null, 2]); // negative = no data, not 0
+});
+
+test('persistDate keeps teams that share a name apart by external id', async () => {
+  const db = fakeDb((sql) => (sql.includes('from teams') ? [{ id: 8, external_id: 'tb' }, { id: 7, external_id: 'ta' }] : []));
+  const home = { teamName: 'Arsenal', externalId: 'tb', sportId: 1 };
+  const away = { teamName: 'Arsenal', externalId: 'ta', sportId: 1 };
+  await dateService(db).persistDate('20260101', [{ league: null, homeTeam: home, awayTeam: away, event: event('e1'), result: null }]);
+  const teams = db.calls.find((c) => c.op === 'batch' && c.sql.includes('into teams'));
+  assert.deepEqual(teams.rows.map((r) => r.external_id), ['ta', 'tb']);
+  const ev = db.calls.find((c) => c.op === 'batch' && c.sql.includes('insert into events')).rows[0];
+  assert.deepEqual([ev.home_id, ev.away_id], [8, 7]);
+});
+
+test('persistCrawlResult numbers timeline rows so (event_id, market, seq) never collides', async () => {
+  const db = fakeDb();
+  const tick = (market) => ({ market, line: '2.5', priceA: '1.9', priceB: '1.9', crawledAt: '2026-01-01T20:00:00+07:00' });
+  await createCrawlEventService({ db, eventCrawler: {} }).persistCrawlResult(5, {
+    matchId: 'e1', odds: [], oddsTimeline: { hdc: [tick('hdc'), tick('hdc')], ou: [tick('ou')], corner: null },
+  });
+  const tl = db.calls.find((c) => c.op === 'batch' && c.sql.includes('event_odds_timeline'));
+  assert.match(tl.sql, /:seq/);
+  assert.equal(new Set(tl.rows.map((r) => `${r.market}:${r.seq}`)).size, 3);
+  assert.ok(tl.rows.every((r) => Number.isInteger(r.seq)));
 });
 
 test('parseEventDate keeps the wall clock of the offset and rejects junk', () => {
@@ -235,14 +258,16 @@ test('persistCrawlResult writes supported markets only, ht -> half-time, timelin
       { type: 'open', market: 'eu', line: '1', priceA: '1', priceB: '1' },
       { type: '', market: 'ou', line: '1', priceA: '1', priceB: '1' },
     ],
-    oddsTimeline: { hdc: [{ market: 'hdc', line: '0#0', priceA: '1.9', priceB: '1.9', score: '0-0', matchMinute: "1'", crawledAt: '2026-01-01T20:00:00+07:00' }], ou: [{ market: 'bad' }], corner: null },
+    oddsTimeline: { hdc: [{ market: 'hdc', line: '-0.5/1#+0.5/1', priceA: '1.9', priceB: '1.9', score: '0-0', matchMinute: "1'", crawledAt: '2026-01-01T20:00:00+07:00' }], ou: [{ market: 'bad' }], corner: null },
   });
   const odds = db.calls.find((c) => c.op === 'batch' && c.sql.includes('into event_odds ('));
   assert.deepEqual(odds.rows.map((r) => [r.type, r.market]), [['half-time', 'hdc']]);
+  assert.equal(odds.rows[0].line, '0'); // the line columns are numbers: home handicap
   const tl = db.calls.find((c) => c.op === 'batch' && c.sql.includes('event_odds_timeline'));
   assert.equal(tl.rows.length, 1);
   assert.equal(tl.rows[0].crawled_at, '2026-01-01 20:00:00');
   assert.equal(tl.rows[0].goal, '0-0');
+  assert.equal(tl.rows[0].line, '-0.75');
 });
 
 test('loadEventRowByExternalId filters on external_id only', async () => {

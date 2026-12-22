@@ -1,0 +1,28 @@
+# Vaultwarden (Bitwarden-compatible passwords + small files) on the Oracle machine, in ~/vaultwarden.
+# Host nginx (nginx.conf here) terminates TLS for pass.kira.id.vn. Backups: backup.sh.
+#   docker compose up -d
+#
+# Sign-up is closed. To let someone in: set ADMIN_TOKEN for a moment, invite their email from the machine itself
+# (http://127.0.0.1:8222/admin, nginx blocks it from the internet), then remove ADMIN_TOKEN again.
+name: vaultwarden
+
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.38.0
+    container_name: vaultwarden
+    environment:
+      DOMAIN: https://pass.kira.id.vn
+      SIGNUPS_ALLOWED: "false"
+      SHOW_PASSWORD_HINT: "false"
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    volumes:
+      - data:/data
+    ports:
+      - "127.0.0.1:8222:80"
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    restart: unless-stopped
+
+volumes:
+  data:

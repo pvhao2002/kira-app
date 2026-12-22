@@ -1,0 +1,80 @@
+/* The palette of a printed odds sheet: pale blue paper, navy ink, red for the side that gives the handicap. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#e9f1f7, #0f2030);
+  --sheet: light-dark(#ffffff, #162c40);
+  --rule: light-dark(#c4d5e3, #2c465e);
+  --ink: light-dark(#14304a, #e2edf6);
+  --soft: light-dark(#4f6a82, #9db4c8);
+  --blue: light-dark(#0a5fa5, #7cc0f5);
+  --red: light-dark(#b8231d, #ff9088);
+  --done: light-dark(#1b7f5c, #2f9d76);
+  --busy: light-dark(#d9930d, #d9930d);
+  --failed: light-dark(#c42f28, #d6493f);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 1rem/1.45 Bahnschrift, "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem 2.5rem; padding: 1.1rem clamp(1rem, 3vw, 2.5rem) 0; }
+h1 { font-size: 1.35rem; margin: 0; }
+h2 { font-size: 1.7rem; line-height: 1.2; margin: 0; }
+h3 { font-size: 1.1rem; margin: 2rem 0 .6rem; }
+a { color: var(--blue); }
+nav { display: flex; flex-wrap: wrap; gap: 1.4rem; }
+nav a { color: var(--soft); text-decoration: none; padding: .35rem 0; border-bottom: 3px solid transparent; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current] { color: var(--ink); border-color: var(--red); }
+main { padding: 1.4rem clamp(1rem, 3vw, 2.5rem) 4rem; outline: none; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1rem; margin-bottom: 1.1rem; }
+.bar label { display: grid; gap: .2rem; color: var(--soft); font-size: .9rem; }
+input, button { font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: .4rem .7rem; min-height: 2.5rem; }
+button { cursor: pointer; }
+button:hover:enabled { border-color: var(--blue); }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed=true] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.note { color: var(--soft); max-width: 70ch; }
+.error { color: var(--red); max-width: 70ch; }
+
+/* Year calendar: one row a month, one cell a day. A day never crawled stays an empty outline. */
+.scroll { overflow-x: auto; }
+.year { display: grid; grid-template-columns: 5.2rem repeat(31, minmax(2.1rem, 1fr)); gap: 3px; min-width: 74rem; }
+.year > * { display: grid; place-items: center; height: 2.1rem; font-size: .85rem; }
+.year .month { justify-content: start; color: var(--soft); }
+.year .head { height: 1.4rem; color: var(--soft); }
+.day { border: 1px solid var(--rule); border-radius: 3px; color: var(--soft); text-decoration: none; }
+.day:hover { border-color: var(--ink); }
+.done { background: var(--done); border-color: var(--done); color: #fff; }
+.busy { background: var(--busy); border-color: var(--busy); color: #221700; }
+.failed { background: var(--failed); border-color: var(--failed); color: #fff; }
+.legend { display: flex; flex-wrap: wrap; gap: .5rem 1.6rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+.legend span { display: inline-block; width: 1rem; height: 1rem; vertical-align: -.15rem; margin-right: .45rem; }
+
+table { border-collapse: collapse; background: var(--sheet); }
+th, td { padding: .5rem .8rem; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th { color: var(--soft); font-weight: 400; font-size: .9rem; white-space: nowrap; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+td.mid, th.mid { text-align: center; white-space: nowrap; }
+.wide { width: 100%; }
+tbody tr:hover { background: color-mix(in srgb, var(--blue) 7%, transparent); }
+.teams { font-weight: 600; color: var(--ink); text-decoration: none; }
+.teams:hover { text-decoration: underline; }
+.score { font-size: 1.15rem; font-weight: 700; }
+.odds { display: grid; grid-template-columns: auto auto auto; gap: 0 .7rem; width: max-content; }
+.line { font-weight: 700; text-align: right; }
+.gives { color: var(--red); }
+.missing { color: var(--soft); }
+.pager { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; }
+
+.match { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem 1.2rem; }
+.match .score { font-size: 2.3rem; line-height: 1.1; }
+.columns { display: flex; flex-wrap: wrap; gap: 0 3rem; align-items: start; }
+.columns section { max-width: 100%; overflow-x: auto; }
+.timeline { max-height: 32rem; overflow: auto; width: max-content; max-width: 100%; border: 1px solid var(--rule); }
+.timeline th { position: sticky; top: 0; background: var(--sheet); }
+.timeline tr.moved td { border-top: 2px solid var(--ink); }
+.markets { display: flex; gap: .5rem; margin-bottom: .8rem; }

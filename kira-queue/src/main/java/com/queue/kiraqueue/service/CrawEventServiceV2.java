@@ -1,5 +1,6 @@
 package com.queue.kiraqueue.service;
 
+import com.queue.kiraqueue.util.OddConverter;
 import com.queue.kiraqueue.crawl.EventCrawlService;
 import com.queue.kiraqueue.config.BusinessException;
 import com.queue.kiraqueue.dto.aiscore.CrawlOddsSnapshotDto;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -81,8 +83,8 @@ public class CrawEventServiceV2 {
             """;
 
     private static final String SQL_INSERT_EVENT_ODDS_TIMELINE = """
-            insert into event_odds_timeline (event_id, market, line, price_a, price_b, goal, match_minute, crawled_at)
-            values (:event_id, :market, :line, :price_a, :price_b, :goal, :match_minute, :crawled_at)
+            insert into event_odds_timeline (event_id, market, seq, line, price_a, price_b, goal, match_minute, crawled_at)
+            values (:event_id, :market, :seq, :line, :price_a, :price_b, :goal, :match_minute, :crawled_at)
             """;
 
     private static final String SQL_DELETE_EVENT_CLAIM =
@@ -331,7 +333,7 @@ public class CrawEventServiceV2 {
                             .addValue("event_id", eventId)
                             .addValue("type", normalizeOddsType(o.type()))
                             .addValue("market", o.market())
-                            .addValue("line", o.line())
+                            .addValue("line", homeLine(o.line()))
                             .addValue("price_a", o.priceA())
                             .addValue("price_b", o.priceB()))
                     .toList();
@@ -361,6 +363,11 @@ public class CrawEventServiceV2 {
                         timelineMs,
                         elapsedMillis(persistStart)
                 ));
+    }
+
+    /** The line columns are numbers: the home side of an hdc label ("-0.5/1#+0.5/1" is -0.75), the total otherwise. */
+    private static BigDecimal homeLine(String line) {
+        return StringUtils.hasText(line) ? BigDecimal.valueOf(OddConverter.convertLine(line.split("#")[0])) : null;
     }
 
     private static long elapsedMillis(long startNano) {
@@ -394,7 +401,8 @@ public class CrawEventServiceV2 {
             params.add(new MapSqlParameterSource()
                     .addValue("event_id", eventId)
                     .addValue("market", item.market())
-                    .addValue("line", item.line())
+                    .addValue("seq", params.size()) // primary key (event_id, market, seq)
+                    .addValue("line", homeLine(item.line()))
                     .addValue("price_a", item.priceA())
                     .addValue("price_b", item.priceB())
                     .addValue("goal", item.score())

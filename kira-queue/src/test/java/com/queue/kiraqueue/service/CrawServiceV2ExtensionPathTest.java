@@ -5,6 +5,7 @@ import com.queue.kiraqueue.crawl.EventCrawlService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -18,6 +19,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class CrawServiceV2ExtensionPathTest {
 
@@ -60,17 +62,59 @@ class CrawServiceV2ExtensionPathTest {
     }
 
     @Test
-    void persistDateUpsertsTeamsSortedByName() {
+    @SuppressWarnings("unchecked")
+    void persistDateKeepsTeamsThatShareANameApartByExternalId() {
+        when(jdbc.query(argThat((String sql) -> sql != null && sql.contains("from teams")), any(Map.class),
+                any(ResultSetExtractor.class))).thenReturn(Map.of("tb", 8, "ta", 7));
         var service = new CrawDateServiceV2(jdbc, mock(DateCrawlService.class), mock(AiscoreMatchStatusLabelCache.class));
-        var b = new com.queue.kiraqueue.dto.aiscore.CrawledMatchBundleDto(null, team("Zeta"), team("Alpha"),
+        var b = new com.queue.kiraqueue.dto.aiscore.CrawledMatchBundleDto(null, team("tb", "Arsenal"), team("ta", "Arsenal"),
                 event("e1"), null);
 
         service.persistDate("20260101", java.util.List.of(b));
 
-        var batch = ArgumentCaptor.forClass(SqlParameterSource[].class);
-        verify(jdbc).batchUpdate(argThat((String sql) -> sql.contains("into teams")), batch.capture());
-        assertThat(java.util.Arrays.stream(batch.getValue()).map(p -> p.getValue("team_name")))
-                .containsExactly("Alpha", "Zeta");
+        var teams = ArgumentCaptor.forClass(SqlParameterSource[].class);
+        verify(jdbc).batchUpdate(argThat((String sql) -> sql.contains("into teams")), teams.capture());
+        assertThat(java.util.Arrays.stream(teams.getValue()).map(p -> p.getValue("external_id")))
+                .containsExactly("ta", "tb"); // sorted: stable lock order
+        var events = ArgumentCaptor.forClass(SqlParameterSource[].class);
+        verify(jdbc).batchUpdate(argThat((String sql) -> sql.contains("insert into events")), events.capture());
+        assertThat(events.getValue()[0].getValue("home_id")).isEqualTo(8);
+        assertThat(events.getValue()[0].getValue("away_id")).isEqualTo(7);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void persistDateStoresNegativeStatsAsUnknownNotZero() {
+        when(jdbc.query(argThat((String sql) -> sql != null && sql.contains("from events")), any(Map.class),
+                any(RowMapper.class))).thenReturn(java.util.List.<Object>of(new Object[][]{{"e1", 99L}}));
+        var service = new CrawDateServiceV2(jdbc, mock(DateCrawlService.class), mock(AiscoreMatchStatusLabelCache.class));
+        var result = new com.queue.kiraqueue.mapper.MatchMapper().mapResultForDatabase(
+                java.util.List.of(2, 1, 0, 3, -1), java.util.List.of(0, 0, 0, 1, -1));
+
+        service.persistDate("20260101", java.util.List.of(
+                new com.queue.kiraqueue.dto.aiscore.CrawledMatchBundleDto(null, null, null, event("e1"), result)));
+
+        var results = ArgumentCaptor.forClass(SqlParameterSource[].class);
+        verify(jdbc).batchUpdate(argThat((String sql) -> sql.contains("into event_result")), results.capture());
+        assertThat(results.getValue()[0].getValue("ftHomeGoal")).isEqualTo(2);
+        assertThat(results.getValue()[0].getValue("ftHomeCorner")).isNull();
+        assertThat(results.getValue()[0].getValue("ftAwayCorner")).isNull();
+    }
+
+    @Test
+    void persistCrawlResultNumbersTimelineRowsWithoutCollision() {
+        var service = new CrawEventServiceV2(jdbc, mock(EventCrawlService.class));
+
+        service.persistCrawlResult(5L, new com.queue.kiraqueue.dto.aiscore.MatchOddsResponseDto("e1", null, null,
+                java.util.List.of(), new com.queue.kiraqueue.dto.aiscore.CrawlOddsTimelineGroupDto(
+                java.util.List.of(tick("hdc"), tick("hdc")), java.util.List.of(tick("ou")), null), null));
+
+        var rows = ArgumentCaptor.forClass(SqlParameterSource[].class);
+        verify(jdbc).batchUpdate(argThat((String sql) -> sql.contains("into event_odds_timeline") && sql.contains(":seq")),
+                rows.capture());
+        // same tick twice in one market: the primary key (event_id, market, seq) must still differ
+        assertThat(java.util.Arrays.stream(rows.getValue()).map(p -> p.getValue("market") + ":" + p.getValue("seq")))
+                .hasSize(3).doesNotHaveDuplicates();
     }
 
     @Test
@@ -87,6 +131,24 @@ class CrawServiceV2ExtensionPathTest {
         order.verify(jdbc).update(argThat((String sql) -> sql.contains("delete from event_odds_timeline")), any(Map.class));
     }
 
+    @Test
+    void persistCrawlResultSavesLinesAsNumbers() {
+        var service = new CrawEventServiceV2(jdbc, mock(EventCrawlService.class));
+
+        service.persistCrawlResult(5L, new com.queue.kiraqueue.dto.aiscore.MatchOddsResponseDto("e1", null, null,
+                java.util.List.of(new com.queue.kiraqueue.dto.aiscore.CrawlOddsSnapshotDto(
+                        "open", "hdc", "-0.5/1#+0.5/1", "1.90", "1.95")),
+                new com.queue.kiraqueue.dto.aiscore.CrawlOddsTimelineGroupDto(null, java.util.List.of(tick("ou")), null), null));
+
+        var odds = ArgumentCaptor.forClass(SqlParameterSource[].class);
+        verify(jdbc).batchUpdate(argThat((String sql) -> sql.contains("into event_odds ") || sql.contains("into event_odds(")),
+                odds.capture());
+        assertThat((java.math.BigDecimal) odds.getValue()[0].getValue("line")).isEqualByComparingTo("-0.75");
+        var timeline = ArgumentCaptor.forClass(SqlParameterSource[].class);
+        verify(jdbc).batchUpdate(argThat((String sql) -> sql.contains("into event_odds_timeline")), timeline.capture());
+        assertThat((java.math.BigDecimal) timeline.getValue()[0].getValue("line")).isEqualByComparingTo("2.5");
+    }
+
     private static com.queue.kiraqueue.dto.aiscore.CrawledMatchBundleDto bundle(String exid) {
         return new com.queue.kiraqueue.dto.aiscore.CrawledMatchBundleDto(null, null, null, event(exid), null);
     }
@@ -96,8 +158,13 @@ class CrawServiceV2ExtensionPathTest {
                 "2026-01-01T20:00:00+07:00", "NS", 1, "l", 1, true, false);
     }
 
-    private static com.queue.kiraqueue.dto.aiscore.CrawlTeamDto team(String name) {
-        return new com.queue.kiraqueue.dto.aiscore.CrawlTeamDto(null, name, null, 1);
+    private static com.queue.kiraqueue.dto.aiscore.CrawlTeamDto team(String externalId, String name) {
+        return new com.queue.kiraqueue.dto.aiscore.CrawlTeamDto(externalId, name, null, 1);
+    }
+
+    private static com.queue.kiraqueue.dto.aiscore.CrawlOddsTimelineItemDto tick(String market) {
+        return new com.queue.kiraqueue.dto.aiscore.CrawlOddsTimelineItemDto(market, "2.5", "1.90", "1.95", "10",
+                "2026-01-01T20:00:00+07:00", "0-0", 2);
     }
 
     @Test

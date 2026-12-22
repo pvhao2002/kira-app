@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Repository
 public class EventHistoryRepository {
@@ -32,64 +33,14 @@ public class EventHistoryRepository {
 
         // Query list of event IDs first (paginated), then fetch full data for those IDs.
         var idSql = "SELECT e.event_id " + filterFrom + " WHERE 1=1" + where.clause()
-                + " ORDER BY e.event_date ASC LIMIT :limit OFFSET :offset";
+                + " ORDER BY e.event_date ASC, e.event_id ASC LIMIT :limit OFFSET :offset";
 
         var idSpec = bindParams(jdbcClient.sql(idSql), where)
                 .param("limit", size)
                 .param("offset", page * size);
         var ids = idSpec.query((rs, rowNum) -> rs.getLong(1)).list();
 
-        List<EventHistoryRowResponse> content;
-        if (ids.isEmpty()) {
-            content = List.of();
-        } else {
-            // Fetch event base data + result for those IDs
-            var eventSql = """
-                    SELECT e.event_id,
-                           e.event_name,
-                           e.event_date,
-                           e.status,
-                           l.league_name,
-                           l.logo_url AS league_logo_url,
-                           ht.team_name AS home_team,
-                           ht.logo_url AS home_logo_url,
-                           at2.team_name AS away_team,
-                           at2.logo_url AS away_logo_url,
-                           er.ft_goal_str,
-                           er.ft_home_corner,
-                           er.ft_away_corner,
-                           er.ft_home_yellow_card,
-                           er.ft_away_yellow_card,
-                           e.link
-                    FROM events e
-                    LEFT JOIN leagues l ON l.league_id = e.league_id
-                    LEFT JOIN teams ht ON ht.team_id = e.home_id
-                    LEFT JOIN teams at2 ON at2.team_id = e.away_id
-                    LEFT JOIN event_result er ON er.event_id = e.event_id
-                    WHERE e.event_id IN (:ids)
-                    ORDER BY e.event_date ASC
-                    """;
-            var eventRows = jdbcClient.sql(eventSql)
-                    .param("ids", ids)
-                    .query(this::mapEventRow)
-                    .list();
-
-            var oddsSql = """
-                    SELECT event_id, type, market, line, price_a, price_b
-                    FROM event_odds
-                    WHERE event_id IN (:ids) AND type IN ('open', 'pre-match', 'half-time')
-                    """;
-            var oddsRows = jdbcClient.sql(oddsSql)
-                    .param("ids", ids)
-                    .query(this::mapOddsRow)
-                    .list();
-
-            var oddsMap = buildOddsMap(oddsRows);
-
-            content = eventRows.stream()
-                    .map(row -> assembleRow(row, oddsMap.getOrDefault(row.eventId(), Map.of())))
-                    .toList();
-        }
+        var content = loadRows(ids);
 
         var totalPages = size > 0 ? (int) Math.ceil((double) total / size) : 0;
         if (total == 0) {
@@ -99,12 +50,82 @@ public class EventHistoryRepository {
         return new EventHistoryPageResponse(content, page, size, total, totalPages);
     }
 
+    private List<EventHistoryRowResponse> loadRows(List<Long> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        // Fetch event base data + result for those IDs
+        var eventSql = """
+                SELECT e.event_id,
+                       e.event_name,
+                       e.event_date,
+                       e.status,
+                       l.league_name,
+                       l.logo_url AS league_logo_url,
+                       ht.team_name AS home_team,
+                       ht.logo_url AS home_logo_url,
+                       at2.team_name AS away_team,
+                       at2.logo_url AS away_logo_url,
+                       er.ft_goal_str,
+                       er.ft_home_corner,
+                       er.ft_away_corner,
+                       er.ft_home_yellow_card,
+                       er.ft_away_yellow_card,
+                       e.link
+                FROM events e
+                LEFT JOIN leagues l ON l.league_id = e.league_id
+                LEFT JOIN teams ht ON ht.team_id = e.home_id
+                LEFT JOIN teams at2 ON at2.team_id = e.away_id
+                LEFT JOIN event_result er ON er.event_id = e.event_id
+                WHERE e.event_id IN (:ids)
+                ORDER BY e.event_date ASC, e.event_id ASC
+                """;
+        var eventRows = jdbcClient.sql(eventSql)
+                .param("ids", ids)
+                .query(this::mapEventRow)
+                .list();
+
+        var oddsSql = """
+                SELECT event_id, type, market, line, price_a, price_b
+                FROM event_odds
+                WHERE event_id IN (:ids) AND type IN ('open', 'pre-match', 'half-time')
+                """;
+        var oddsRows = jdbcClient.sql(oddsSql)
+                .param("ids", ids)
+                .query(this::mapOddsRow)
+                .list();
+
+        var oddsMap = buildOddsMap(oddsRows);
+
+        return eventRows.stream()
+                .map(row -> assembleRow(row, oddsMap.getOrDefault(row.eventId(), Map.of())))
+                .toList();
+    }
+
+    public Optional<EventDetailResponse> findDetail(long eventId) {
+        return loadRows(List.of(eventId)).stream().findFirst().map(event -> new EventDetailResponse(
+                event,
+                rows("SELECT * FROM event_result WHERE event_id = :event_id", eventId).stream().findFirst().orElse(null),
+                rows("""
+                        SELECT incident_type, minute, minute_display, period, team_side, player_name, is_penalty, is_own_goal
+                        FROM event_incident
+                        WHERE event_id = :event_id
+                        ORDER BY minute, incident_id
+                        """, eventId),
+                rows("SELECT issue_type, description, recorded_at FROM event_data_issue WHERE event_id = :event_id", eventId),
+                rows("SELECT type, message, created_at FROM event_crawl_failed WHERE event_id = :event_id", eventId)));
+    }
+
+    private List<Map<String, Object>> rows(String sql, long eventId) {
+        return jdbcClient.sql(sql).param("event_id", eventId).query().listOfRows();
+    }
+
     public List<EventOddsTimelineEntry> findOddsTimeline(long eventId) {
         var sql = """
-                SELECT market, line, price_a, price_b, match_minute, crawled_at
+                SELECT market, line, price_a, price_b, goal, match_minute, crawled_at
                 FROM event_odds_timeline
                 WHERE event_id = :event_id
-                ORDER BY market, crawled_at ASC
+                ORDER BY market, crawled_at, seq
                 """;
         return jdbcClient.sql(sql)
                 .param("event_id", eventId)
@@ -167,6 +188,7 @@ public class EventHistoryRepository {
                 rs.getString("line"),
                 rs.getBigDecimal("price_a"),
                 rs.getBigDecimal("price_b"),
+                rs.getString("goal"),
                 rs.getString("match_minute"),
                 ts != null ? ts.toLocalDateTime() : null
         );

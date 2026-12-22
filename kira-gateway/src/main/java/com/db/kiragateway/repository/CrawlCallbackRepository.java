@@ -1,5 +1,6 @@
 package com.db.kiragateway.repository;
 
+import com.db.kiragateway.util.OddsLine;
 import com.db.kiragateway.dto.*;
 import com.db.kiragateway.util.DateUtil;
 import com.db.kiragateway.util.JdbcBatchUtils;
@@ -13,6 +14,7 @@ import java.util.*;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 @Repository
 public class CrawlCallbackRepository {
@@ -29,11 +31,9 @@ public class CrawlCallbackRepository {
     // ─── crawl_date ───
 
     private static final String SQL_UPDATE_CRAWL_DATE = """
-            UPDATE crawl_date
-            SET status       = :status,
-                total_events = :total_events,
-                message      = :message
-            WHERE date = :date
+            INSERT INTO crawl_date(date, status, total_events, message)
+            VALUES (:date, :status, :total_events, :message)
+            ON DUPLICATE KEY UPDATE status = VALUES(status), total_events = VALUES(total_events), message = VALUES(message)
             """;
 
     public void updateCrawlDateStatus(String date, String status, int totalEvents, String message) {
@@ -49,12 +49,15 @@ public class CrawlCallbackRepository {
     private static final String SQL_INSERT_LEAGUE =
             """
                     INSERT IGNORE INTO leagues(league_name, logo_url, country, country_code_short)
-                    VALUES (:league_name, :logo_url, :country, :country_code_short)
+                    SELECT :league_name, :logo_url, :country, :country_code_short FROM dual
+                    WHERE NOT EXISTS (SELECT 1 FROM leagues WHERE league_name = :league_name)
                     """;
 
     private static final String SQL_SELECT_LEAGUES =
-            "SELECT league_id, league_name FROM leagues WHERE league_name IN (:names)";
+            "SELECT league_id, league_name FROM leagues WHERE league_name IN (:names) ORDER BY league_id";
 
+    // ponytail: this callback carries no AiScore team/league id, so it can only match by name (lowest id wins).
+    // Send the ids in CrawledEventDTO if two leagues/teams with one name must stay apart here too.
     public void batchInsertLeagues(List<MapSqlParameterSource> params) {
         JdbcBatchUtils.batchInsertSafe(jdbc, SQL_INSERT_LEAGUE, params);
     }
@@ -70,10 +73,14 @@ public class CrawlCallbackRepository {
     // ─── teams ───
 
     private static final String SQL_INSERT_TEAM =
-            "INSERT IGNORE INTO teams(team_name, logo_url) VALUES (:team_name, :logo_url)";
+            """
+                    INSERT IGNORE INTO teams(team_name, logo_url)
+                    SELECT :team_name, :logo_url FROM dual
+                    WHERE NOT EXISTS (SELECT 1 FROM teams WHERE team_name = :team_name)
+                    """;
 
     private static final String SQL_SELECT_TEAMS =
-            "SELECT team_id, team_name FROM teams WHERE team_name IN (:names)";
+            "SELECT team_id, team_name FROM teams WHERE team_name IN (:names) ORDER BY team_id";
 
     public void batchInsertTeams(List<MapSqlParameterSource> params) {
         JdbcBatchUtils.batchInsertSafe(jdbc, SQL_INSERT_TEAM, params);
@@ -157,6 +164,9 @@ public class CrawlCallbackRepository {
     private static final String SQL_DELETE_EVENT_ODDS = "DELETE FROM event_odds WHERE event_id = :event_id";
     private static final String SQL_DELETE_EVENT_ODDS_TIMELINE = "DELETE FROM event_odds_timeline WHERE event_id = :event_id";
 
+    private static final String SQL_DELETE_MARKET_TIMELINE =
+            "DELETE FROM event_odds_timeline WHERE event_id = :event_id AND market = :market";
+
     private static final String SQL_INSERT_EVENT_ODDS = """
             INSERT INTO event_odds(event_id, type, market, line, price_a, price_b)
             VALUES (:event_id, :type, :market, :line, :price_a, :price_b)
@@ -164,8 +174,8 @@ public class CrawlCallbackRepository {
             """;
 
     private static final String SQL_INSERT_EVENT_ODDS_TIMELINE = """
-            INSERT INTO event_odds_timeline(event_id, market, line, price_a, price_b, match_minute, crawled_at)
-            VALUES (:event_id, :market, :line, :price_a, :price_b, :match_minute, :crawled_at)
+            INSERT INTO event_odds_timeline(event_id, market, seq, line, price_a, price_b, match_minute, crawled_at)
+            VALUES (:event_id, :market, :seq, :line, :price_a, :price_b, :match_minute, :crawled_at)
             """;
 
     public void deleteOddsForEvent(long eventId) {
@@ -179,16 +189,20 @@ public class CrawlCallbackRepository {
     public void persistOddsForMarket(long eventId, String market, List<OddsTimelineItemDTO> timeline) {
         if (timeline == null || timeline.isEmpty()) return;
 
+        jdbc.update(SQL_DELETE_MARKET_TIMELINE, Map.of("event_id", eventId, "market", market));
+
         var now = LocalDateTime.now();
-        var timelineParams = timeline.stream()
-                .map(t -> {
+        var timelineParams = IntStream.range(0, timeline.size())
+                .mapToObj(seq -> {
+                    var t = timeline.get(seq);
                     LocalDateTime crawledAt = (t.date() != null && !t.date().isBlank())
                             ? DateUtil.parseOddDate(t.date(), now)
                             : now;
                     return new MapSqlParameterSource()
                             .addValue("event_id", eventId)
                             .addValue("market", market)
-                            .addValue("line", t.line())
+                            .addValue("seq", seq)
+                            .addValue("line", OddsLine.parse(t.line()))
                             .addValue("price_a", t.priceA())
                             .addValue("price_b", t.priceB())
                             .addValue("match_minute", t.matchMinute())
@@ -245,7 +259,7 @@ public class CrawlCallbackRepository {
                 .addValue("event_id", eventId)
                 .addValue("type", type)
                 .addValue("market", market)
-                .addValue("line", t.line())
+                .addValue("line", OddsLine.parse(t.line()))
                 .addValue("price_a", t.priceA())
                 .addValue("price_b", t.priceB());
     }

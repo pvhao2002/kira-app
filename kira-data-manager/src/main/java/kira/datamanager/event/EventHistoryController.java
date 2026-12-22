@@ -7,6 +7,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Map;
 
 /**
@@ -32,7 +34,9 @@ public class EventHistoryController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
-        if (date == null || date.isBlank()) {
+        try {
+            LocalDate.parse(date.trim());
+        } catch (DateTimeParseException e) {
             return ResponseEntity.badRequest().body(Map.of("status", "error", "message", "date is required (YYYY-MM-DD)"));
         }
         if (page < 0) {
@@ -44,6 +48,11 @@ public class EventHistoryController {
 
         var body = eventHistoryRepository.findPage(date, q, league, page, size);
         return ResponseEntity.ok(body);
+    }
+
+    @GetMapping("/events/history/{eventId}")
+    public ResponseEntity<?> detail(@PathVariable long eventId) {
+        return ResponseEntity.of(eventHistoryRepository.findDetail(eventId));
     }
 
     /**

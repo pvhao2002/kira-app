@@ -16,7 +16,6 @@ import java.time.LocalDateTime;
 @Table(
         name = "event_crawl_failed",
         indexes = {
-                @Index(name = "idx_event_fail", columnList = "event_id"),
                 @Index(name = "idx_event_crawl_failed_type_event", columnList = "type, event_id"),
                 @Index(name = "idx_event_crawl_failed_type_created_at", columnList = "type, created_at")
         })

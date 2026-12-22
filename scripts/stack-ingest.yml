@@ -1,0 +1,34 @@
+# kira-queue alone, on the 20 GB machine. Its RabbitMQ consumers are off by default. The gateway runs next to MySQL
+# (scripts/stack-gateway.yml). kira-queue also writes to MySQL directly, so it needs a private route to it.
+#
+# ingest.env (*.env is git-ignored):
+#   DB_PRIMARY_HOST              private (Tailscale) IP of the MySQL machine; MySQL must be opened to it first:
+#                                sudo tailscale serve --bg --tcp 3306 tcp://127.0.0.1:3306
+#   DB_APP_PASSWORD              same as on the MySQL machine
+#   KIRA_EXTENSION_TOKEN_SHA256  optional. Empty = /queue/ext/* answers 401
+#
+#   docker compose --env-file ingest.env -f scripts/stack-ingest.yml up -d --build
+name: kira-ingest
+
+services:
+  kira-queue:
+    build: ../kira-queue
+    image: kira-queue:local
+    container_name: kira-queue
+    ipc: host
+    ports:
+      - "127.0.0.1:2323:2323"
+    environment:
+      DB_NAME: kira
+      DB_APP_USER: ${DB_APP_USER:-kira_user}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD}
+      DB_PRIMARY_HOST: ${DB_PRIMARY_HOST:?set DB_PRIMARY_HOST}
+      DB_PRIMARY_PORT: ${DB_PRIMARY_PORT:-3306}
+      LOG_DIR: /app/logs
+      INSTANCE_ID: ingest-1
+      KIRA_CRAWL_INSTANCE_ID: ingest-1
+      APP_GATEWAY_BASE_URL: http://${DB_PRIMARY_HOST}:6868/gateway
+      KIRA_EXTENSION_TOKEN_SHA256: ${KIRA_EXTENSION_TOKEN_SHA256:-}
+    mem_limit: 2g
+    logging: { driver: json-file, options: { max-size: 20m, max-file: "3" } }
+    restart: unless-stopped

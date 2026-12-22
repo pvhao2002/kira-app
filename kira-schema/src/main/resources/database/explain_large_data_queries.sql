@@ -10,7 +10,7 @@ set @window_start_date := date(@window_start);
 set @window_end_date := date(@window_end);
 set @computed_at := now();
 
--- Event claim/backfill: should prefer idx_events_status_date_id plus PK/unique
+-- Event claim/backfill: should prefer idx_event_date plus PK/unique
 -- lookups on event_claim, event_data_issue, and event_odds.
 explain
 select e.event_id,
@@ -85,8 +85,8 @@ where window_end = (
 order by field(metric_type, 'TOTAL_GOALS_3_PLUS', 'TOTAL_CORNERS_10_PLUS', 'FIRST_HALF_GOAL'),
          rank_no asc;
 
--- Recent stats recompute: should use idx_event_odds_type_market_event and the
--- events date/team indexes while building the CTEs.
+-- Recent stats recompute: should use idx_event_odds_line_price (or the event_odds
+-- primary key) and idx_event_date while building the CTEs.
 explain
 insert into soccer_team_recent_stat (
     metric_type,

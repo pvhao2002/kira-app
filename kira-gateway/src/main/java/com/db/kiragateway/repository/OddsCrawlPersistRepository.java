@@ -28,6 +28,7 @@ public class OddsCrawlPersistRepository {
             where event_id = :event_id
             """;
 
+    // A later response without a stat must not erase the one already stored.
     private static final String SQL_UPSERT_EVENT_RESULT = """
             insert into event_result (
                 event_id,
@@ -51,38 +52,38 @@ public class OddsCrawlPersistRepository {
                 :ht_home_shot_on_target, :ht_away_shot_on_target, :ft_home_shot_on_target, :ft_away_shot_on_target
             )
             on duplicate key update
-                ht_result = values(ht_result),
-                ht_goal_str = values(ht_goal_str),
-                ft_result = values(ft_result),
-                ft_goal_str = values(ft_goal_str),
-                ht_home_goal = values(ht_home_goal),
-                ht_away_goal = values(ht_away_goal),
-                ft_home_goal = values(ft_home_goal),
-                ft_away_goal = values(ft_away_goal),
-                ht_home_corner = values(ht_home_corner),
-                ht_away_corner = values(ht_away_corner),
-                ft_home_corner = values(ft_home_corner),
-                ft_away_corner = values(ft_away_corner),
-                ht_home_yellow_card = values(ht_home_yellow_card),
-                ht_away_yellow_card = values(ht_away_yellow_card),
-                ft_home_yellow_card = values(ft_home_yellow_card),
-                ft_away_yellow_card = values(ft_away_yellow_card),
-                ht_home_foul = values(ht_home_foul),
-                ht_away_foul = values(ht_away_foul),
-                ft_home_foul = values(ft_home_foul),
-                ft_away_foul = values(ft_away_foul),
-                ht_home_offside = values(ht_home_offside),
-                ht_away_offside = values(ht_away_offside),
-                ft_home_offside = values(ft_home_offside),
-                ft_away_offside = values(ft_away_offside),
-                ht_home_total_shot = values(ht_home_total_shot),
-                ht_away_total_shot = values(ht_away_total_shot),
-                ft_home_total_shot = values(ft_home_total_shot),
-                ft_away_total_shot = values(ft_away_total_shot),
-                ht_home_shot_on_target = values(ht_home_shot_on_target),
-                ht_away_shot_on_target = values(ht_away_shot_on_target),
-                ft_home_shot_on_target = values(ft_home_shot_on_target),
-                ft_away_shot_on_target = values(ft_away_shot_on_target)
+                ht_result = coalesce(nullif(values(ht_result), 'None'), ht_result, values(ht_result)),
+                ht_goal_str = coalesce(values(ht_goal_str), ht_goal_str),
+                ft_result = coalesce(nullif(values(ft_result), 'None'), ft_result, values(ft_result)),
+                ft_goal_str = coalesce(values(ft_goal_str), ft_goal_str),
+                ht_home_goal = coalesce(values(ht_home_goal), ht_home_goal),
+                ht_away_goal = coalesce(values(ht_away_goal), ht_away_goal),
+                ft_home_goal = coalesce(values(ft_home_goal), ft_home_goal),
+                ft_away_goal = coalesce(values(ft_away_goal), ft_away_goal),
+                ht_home_corner = coalesce(values(ht_home_corner), ht_home_corner),
+                ht_away_corner = coalesce(values(ht_away_corner), ht_away_corner),
+                ft_home_corner = coalesce(values(ft_home_corner), ft_home_corner),
+                ft_away_corner = coalesce(values(ft_away_corner), ft_away_corner),
+                ht_home_yellow_card = coalesce(values(ht_home_yellow_card), ht_home_yellow_card),
+                ht_away_yellow_card = coalesce(values(ht_away_yellow_card), ht_away_yellow_card),
+                ft_home_yellow_card = coalesce(values(ft_home_yellow_card), ft_home_yellow_card),
+                ft_away_yellow_card = coalesce(values(ft_away_yellow_card), ft_away_yellow_card),
+                ht_home_foul = coalesce(values(ht_home_foul), ht_home_foul),
+                ht_away_foul = coalesce(values(ht_away_foul), ht_away_foul),
+                ft_home_foul = coalesce(values(ft_home_foul), ft_home_foul),
+                ft_away_foul = coalesce(values(ft_away_foul), ft_away_foul),
+                ht_home_offside = coalesce(values(ht_home_offside), ht_home_offside),
+                ht_away_offside = coalesce(values(ht_away_offside), ht_away_offside),
+                ft_home_offside = coalesce(values(ft_home_offside), ft_home_offside),
+                ft_away_offside = coalesce(values(ft_away_offside), ft_away_offside),
+                ht_home_total_shot = coalesce(values(ht_home_total_shot), ht_home_total_shot),
+                ht_away_total_shot = coalesce(values(ht_away_total_shot), ht_away_total_shot),
+                ft_home_total_shot = coalesce(values(ft_home_total_shot), ft_home_total_shot),
+                ft_away_total_shot = coalesce(values(ft_away_total_shot), ft_away_total_shot),
+                ht_home_shot_on_target = coalesce(values(ht_home_shot_on_target), ht_home_shot_on_target),
+                ht_away_shot_on_target = coalesce(values(ht_away_shot_on_target), ht_away_shot_on_target),
+                ft_home_shot_on_target = coalesce(values(ft_home_shot_on_target), ft_home_shot_on_target),
+                ft_away_shot_on_target = coalesce(values(ft_away_shot_on_target), ft_away_shot_on_target)
             """;
 
     private static final String SQL_DELETE_EVENT_ODDS = "delete from event_odds where event_id = :event_id";
@@ -98,8 +99,8 @@ public class OddsCrawlPersistRepository {
             """;
 
     private static final String SQL_INSERT_EVENT_ODDS_TIMELINE = """
-            insert into event_odds_timeline (event_id, market, line, price_a, price_b, match_minute, crawled_at)
-            values (:event_id, :market, :line, :price_a, :price_b, :match_minute, :crawled_at)
+            insert into event_odds_timeline (event_id, market, seq, line, price_a, price_b, goal, match_minute, crawled_at)
+            values (:event_id, :market, :seq, :line, :price_a, :price_b, :goal, :match_minute, :crawled_at)
             """;
 
     private static final String SQL_SELECT_EVENT_PLAY_STATE = """
@@ -137,6 +138,12 @@ public class OddsCrawlPersistRepository {
         jdbc.update(SQL_UPSERT_EVENT_RESULT, toEventResultParams(eventId, result));
     }
 
+    public void upsertEventResults(Map<Long, CrawlEventResultDto> results) {
+        jdbc.batchUpdate(SQL_UPSERT_EVENT_RESULT, results.entrySet().stream()
+                .map(e -> toEventResultParams(e.getKey(), e.getValue()))
+                .toArray(MapSqlParameterSource[]::new));
+    }
+
     public void deleteOddsForEvent(long eventId) {
         jdbc.update(SQL_DELETE_EVENT_ODDS_TIMELINE, Map.of("event_id", eventId));
         jdbc.update(SQL_DELETE_EVENT_ODDS, Map.of("event_id", eventId));
@@ -168,34 +175,39 @@ public class OddsCrawlPersistRepository {
                 .addValue("ht_goal_str", result.htGoalStr())
                 .addValue("ft_result", result.ftResult())
                 .addValue("ft_goal_str", result.ftGoalStr())
-                .addValue("ht_home_goal", result.htHomeGoal())
-                .addValue("ht_away_goal", result.htAwayGoal())
-                .addValue("ft_home_goal", result.ftHomeGoal())
-                .addValue("ft_away_goal", result.ftAwayGoal())
-                .addValue("ht_home_corner", result.htHomeCorner())
-                .addValue("ht_away_corner", result.htAwayCorner())
-                .addValue("ft_home_corner", result.ftHomeCorner())
-                .addValue("ft_away_corner", result.ftAwayCorner())
-                .addValue("ht_home_yellow_card", result.htHomeYellowCard())
-                .addValue("ht_away_yellow_card", result.htAwayYellowCard())
-                .addValue("ft_home_yellow_card", result.ftHomeYellowCard())
-                .addValue("ft_away_yellow_card", result.ftAwayYellowCard())
-                .addValue("ht_home_foul", result.htHomeFoul())
-                .addValue("ht_away_foul", result.htAwayFoul())
-                .addValue("ft_home_foul", result.ftHomeFoul())
-                .addValue("ft_away_foul", result.ftAwayFoul())
-                .addValue("ht_home_offside", result.htHomeOffside())
-                .addValue("ht_away_offside", result.htAwayOffside())
-                .addValue("ft_home_offside", result.ftHomeOffside())
-                .addValue("ft_away_offside", result.ftAwayOffside())
-                .addValue("ht_home_total_shot", result.htHomeTotalShot())
-                .addValue("ht_away_total_shot", result.htAwayTotalShot())
-                .addValue("ft_home_total_shot", result.ftHomeTotalShot())
-                .addValue("ft_away_total_shot", result.ftAwayTotalShot())
-                .addValue("ht_home_shot_on_target", result.htHomeShotOnTarget())
-                .addValue("ht_away_shot_on_target", result.htAwayShotOnTarget())
-                .addValue("ft_home_shot_on_target", result.ftHomeShotOnTarget())
-                .addValue("ft_away_shot_on_target", result.ftAwayShotOnTarget());
+                .addValue("ht_home_goal", nullIfNegative(result.htHomeGoal()))
+                .addValue("ht_away_goal", nullIfNegative(result.htAwayGoal()))
+                .addValue("ft_home_goal", nullIfNegative(result.ftHomeGoal()))
+                .addValue("ft_away_goal", nullIfNegative(result.ftAwayGoal()))
+                .addValue("ht_home_corner", nullIfNegative(result.htHomeCorner()))
+                .addValue("ht_away_corner", nullIfNegative(result.htAwayCorner()))
+                .addValue("ft_home_corner", nullIfNegative(result.ftHomeCorner()))
+                .addValue("ft_away_corner", nullIfNegative(result.ftAwayCorner()))
+                .addValue("ht_home_yellow_card", nullIfNegative(result.htHomeYellowCard()))
+                .addValue("ht_away_yellow_card", nullIfNegative(result.htAwayYellowCard()))
+                .addValue("ft_home_yellow_card", nullIfNegative(result.ftHomeYellowCard()))
+                .addValue("ft_away_yellow_card", nullIfNegative(result.ftAwayYellowCard()))
+                .addValue("ht_home_foul", nullIfNegative(result.htHomeFoul()))
+                .addValue("ht_away_foul", nullIfNegative(result.htAwayFoul()))
+                .addValue("ft_home_foul", nullIfNegative(result.ftHomeFoul()))
+                .addValue("ft_away_foul", nullIfNegative(result.ftAwayFoul()))
+                .addValue("ht_home_offside", nullIfNegative(result.htHomeOffside()))
+                .addValue("ht_away_offside", nullIfNegative(result.htAwayOffside()))
+                .addValue("ft_home_offside", nullIfNegative(result.ftHomeOffside()))
+                .addValue("ft_away_offside", nullIfNegative(result.ftAwayOffside()))
+                .addValue("ht_home_total_shot", nullIfNegative(result.htHomeTotalShot()))
+                .addValue("ht_away_total_shot", nullIfNegative(result.htAwayTotalShot()))
+                .addValue("ft_home_total_shot", nullIfNegative(result.ftHomeTotalShot()))
+                .addValue("ft_away_total_shot", nullIfNegative(result.ftAwayTotalShot()))
+                .addValue("ht_home_shot_on_target", nullIfNegative(result.htHomeShotOnTarget()))
+                .addValue("ht_away_shot_on_target", nullIfNegative(result.htAwayShotOnTarget()))
+                .addValue("ft_home_shot_on_target", nullIfNegative(result.ftHomeShotOnTarget()))
+                .addValue("ft_away_shot_on_target", nullIfNegative(result.ftAwayShotOnTarget()));
+    }
+
+    /** AiScore sends a negative count when it has no data: store unknown, not a false zero. */
+    private static Integer nullIfNegative(Integer value) {
+        return value == null || value < 0 ? null : value;
     }
 
     public record EventPlayState(String status, int isTerminal, int isInPlay) {

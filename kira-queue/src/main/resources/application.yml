@@ -39,10 +39,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: "*"
-  endpoint:
-    shutdown:
-      access: unrestricted
+        # nginx proxies all of /queue/ and there is no login: env, heapdump or shutdown here would be public.
+        include: health
+  health:
+    rabbit:
+      # No consumers = RabbitMQ is not used, so a stopped broker must not turn health DOWN.
+      enabled: ${KIRA_QUEUE_CONSUMER_ENABLED:false}
 server:
   port: 2323
   servlet:
@@ -59,10 +61,12 @@ kira:
     consumer:
       date-enabled: ${KIRA_QUEUE_CONSUMER_DATE_ENABLED:${KIRA_QUEUE_CONSUMER_ENABLED:false}}
       event-enabled: ${KIRA_QUEUE_CONSUMER_EVENT_ENABLED:${KIRA_QUEUE_CONSUMER_ENABLED:false}}
-      predict-enabled: ${KIRA_QUEUE_CONSUMER_PREDICT_ENABLED:${KIRA_QUEUE_CONSUMER_ENABLED:false}}
+      # Predict and settle ignore KIRA_QUEUE_CONSUMER_ENABLED: the prediction tables are dropped, and a predict job
+      # deletes the event and its odds when it stores no prediction.
+      predict-enabled: ${KIRA_QUEUE_CONSUMER_PREDICT_ENABLED:false}
       predict-concurrency: ${KIRA_QUEUE_PREDICT_CONCURRENCY:8}
       predict-prefetch: ${KIRA_QUEUE_PREDICT_PREFETCH:${KIRA_QUEUE_PREDICT_CONCURRENCY:8}}
-      settle-enabled: ${KIRA_QUEUE_CONSUMER_SETTLE_ENABLED:${KIRA_QUEUE_CONSUMER_ENABLED:false}}
+      settle-enabled: ${KIRA_QUEUE_CONSUMER_SETTLE_ENABLED:false}
     crawl-persist:
       core-pool-size: 2
       max-pool-size: 4

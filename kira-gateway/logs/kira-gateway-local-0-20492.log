@@ -1,0 +1,16 @@
+2026-12-22T13:15:55.173+07:00  INFO 20492 --- [kira-gateway] [main] c.d.k.c.security.InternalAuthAccessTest  : Starting InternalAuthAccessTest using Java 21.0.2 with PID 20492 (started by Kira.Pham in D:\kira\kira-app\kira-gateway)
+2026-12-22T13:15:55.177+07:00  INFO 20492 --- [kira-gateway] [main] c.d.k.c.security.InternalAuthAccessTest  : The following 1 profile is active: "composite"
+2026-12-22T13:16:04.895+07:00  INFO 20492 --- [kira-gateway] [main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat initialized with port 0 (http)
+2026-12-22T13:16:04.914+07:00  INFO 20492 --- [kira-gateway] [main] o.apache.catalina.core.StandardService   : Starting service [Tomcat]
+2026-12-22T13:16:04.915+07:00  INFO 20492 --- [kira-gateway] [main] o.apache.catalina.core.StandardEngine    : Starting Servlet engine: [Apache Tomcat/10.1.44]
+2026-12-22T13:16:06.041+07:00  INFO 20492 --- [kira-gateway] [main] o.a.c.c.C.[.[localhost].[/gateway]       : Initializing Spring embedded WebApplicationContext
+2026-12-22T13:16:06.041+07:00  INFO 20492 --- [kira-gateway] [main] w.s.c.ServletWebServerApplicationContext : Root WebApplicationContext: initialization completed in 8831 ms
+2026-12-22T13:16:07.771+07:00  INFO 20492 --- [kira-gateway] [main] o.s.b.a.e.web.EndpointLinksResolver      : Exposing 2 endpoints beneath base path '/actuator'
+2026-12-22T13:16:08.964+07:00  INFO 20492 --- [kira-gateway] [main] .w.s.a.s.AnnotationActionEndpointMapping : Supporting [WS-Addressing August 2004, WS-Addressing 1.0]
+2026-12-22T13:16:09.479+07:00  INFO 20492 --- [kira-gateway] [main] o.s.b.w.embedded.tomcat.TomcatWebServer  : Tomcat started on port 63968 (http) with context path '/gateway'
+2026-12-22T13:16:09.508+07:00  INFO 20492 --- [kira-gateway] [main] c.d.k.c.security.InternalAuthAccessTest  : Started InternalAuthAccessTest in 14.895 seconds (process running for 16.361)
+2026-12-22T13:16:10.097+07:00  INFO 20492 --- [kira-gateway] [http-nio-auto-1-exec-1] o.a.c.c.C.[.[localhost].[/gateway]       : Initializing Spring DispatcherServlet 'dispatcherServlet'
+2026-12-22T13:16:10.098+07:00  INFO 20492 --- [kira-gateway] [http-nio-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Initializing Servlet 'dispatcherServlet'
+2026-12-22T13:16:10.100+07:00  INFO 20492 --- [kira-gateway] [http-nio-auto-1-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 2 ms
+2026-12-22T13:16:12.235+07:00  INFO 20492 --- [kira-gateway] [SpringApplicationShutdownHook] o.s.b.w.e.tomcat.GracefulShutdown        : Commencing graceful shutdown. Waiting for active requests to complete
+2026-12-22T13:16:12.247+07:00  INFO 20492 --- [kira-gateway] [tomcat-shutdown] o.s.b.w.e.tomcat.GracefulShutdown        : Graceful shutdown complete

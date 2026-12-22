@@ -18,8 +18,12 @@ test('specific flag overrides the global KIRA_QUEUE_CONSUMER_ENABLED fallback', 
   const c = loadConfig({ KIRA_QUEUE_CONSUMER_ENABLED: 'true', KIRA_QUEUE_CONSUMER_EVENT_ENABLED: 'false' });
   assert.equal(c.consumer.dateEnabled, true);
   assert.equal(c.consumer.eventEnabled, false);
-  assert.equal(c.consumer.predictEnabled, true);
-  assert.equal(c.consumer.settleEnabled, true);
+});
+
+test('prediction consumers ignore the global flag: their tables are dropped', () => {
+  const c = loadConfig({ KIRA_QUEUE_CONSUMER_ENABLED: 'true' });
+  assert.equal(c.consumer.predictEnabled, false);
+  assert.equal(c.consumer.settleEnabled, false);
 });
 
 test('profile instance id: PLAYWRIGHT_INSTANCE_ID, then KIRA_CRAWL_INSTANCE_ID, then port2323', () => {

@@ -1,15 +1,9 @@
 package kira.schema.entity;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import kira.schema.entity.enums.OddsMarket;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -17,39 +11,25 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/** ~500M rows, always accessed by event_id: the clustered primary key is deliberately the only index. */
 @Entity
-@Table(
-        name = "event_odds_timeline",
-        indexes = {
-                @Index(name = "idx_event_market", columnList = "event_id, market"),
-                @Index(name = "idx_event_market_crawled", columnList = "event_id, market, crawled_at"),
-                @Index(name = "idx_event_market_line", columnList = "event_id, market, line"),
-                @Index(name = "idx_event_odds_timeline_event_id", columnList = "event_id")
-        })
+@Table(name = "event_odds_timeline")
 @Getter
 @Setter
 @NoArgsConstructor
 public class EventOddsTimeline {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "odds_id")
-    private Long oddsId;
+    @EmbeddedId
+    private EventOddsTimelineId id;
 
-    @Column(name = "event_id", nullable = false)
-    private Long eventId;
+    /** hdc: home handicap (-0.75 = home gives 0.5/1). ou, corner: total. */
+    @Column(precision = 5, scale = 2)
+    private BigDecimal line;
 
-    @Enumerated(EnumType.STRING)
-    @Column(columnDefinition = "enum('hdc','ou','corner')")
-    private OddsMarket market;
-
-    @Column(length = 25)
-    private String line;
-
-    @Column(name = "price_a", precision = 10, scale = 2)
+    @Column(name = "price_a", precision = 6, scale = 2)
     private BigDecimal priceA;
 
-    @Column(name = "price_b", precision = 10, scale = 2)
+    @Column(name = "price_b", precision = 6, scale = 2)
     private BigDecimal priceB;
 
     @Column(length = 25)
@@ -60,7 +40,4 @@ public class EventOddsTimeline {
 
     @Column(name = "crawled_at")
     private LocalDateTime crawledAt;
-
-    @Column(name = "created_at", columnDefinition = "DATETIME DEFAULT CURRENT_TIMESTAMP")
-    private LocalDateTime createdAt;
 }

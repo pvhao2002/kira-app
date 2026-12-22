@@ -1,5 +1,6 @@
 package com.db.kiragateway.service;
 
+import com.db.kiragateway.util.OddsLine;
 import com.db.kiragateway.dto.crawl.CrawlMatchOddsEventDto;
 import com.db.kiragateway.dto.crawl.CrawlOddsResultRequest;
 import com.db.kiragateway.dto.crawl.CrawlOddsSnapshotDto;
@@ -74,7 +75,7 @@ public class OddsCrawlCallbackService {
                             .addValue("event_id", eventId)
                             .addValue("type", normalizeOddsType(o.type()))
                             .addValue("market", o.market())
-                            .addValue("line", o.line())
+                            .addValue("line", OddsLine.parse(o.line()))
                             .addValue("price_a", o.priceA())
                             .addValue("price_b", o.priceB()))
                     .toList();
@@ -112,9 +113,11 @@ public class OddsCrawlCallbackService {
             params.add(new MapSqlParameterSource()
                     .addValue("event_id", eventId)
                     .addValue("market", item.market())
-                    .addValue("line", item.line())
+                    .addValue("seq", params.size()) // primary key (event_id, market, seq)
+                    .addValue("line", OddsLine.parse(item.line()))
                     .addValue("price_a", item.priceA())
                     .addValue("price_b", item.priceB())
+                    .addValue("goal", item.score())
                     .addValue("match_minute", item.matchMinute())
                     .addValue("crawled_at", parseCrawledAt(item.crawledAt(), defaultCrawledAt)));
         }

@@ -19,12 +19,8 @@ import java.time.LocalDateTime;
         name = "events",
         indexes = {
                 @Index(name = "idx_event_date", columnList = "event_date"),
-                @Index(name = "idx_events_status_date_id", columnList = "status, event_date, event_id"),
-                @Index(name = "idx_events_date_home", columnList = "event_date, home_id"),
-                @Index(name = "idx_events_date_away", columnList = "event_date, away_id"),
-                @Index(name = "idx_event_date_event_name", columnList = "event_date, event_name"),
-                @Index(name = "idx_league_date_name", columnList = "league_id, event_date, event_name"),
-                @Index(name = "idx_home_away", columnList = "home_id, away_id")
+                @Index(name = "idx_events_status_id_date", columnList = "status_id, event_date"),
+                @Index(name = "idx_events_league_date", columnList = "league_id, event_date")
         })
 @Getter
 @Setter
