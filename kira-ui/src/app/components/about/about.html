@@ -1,569 +1,270 @@
-<div #root class="min-h-screen bg-[#0b1121] text-white overflow-x-hidden">
+<a href="#experience" class="skip-link" (click)="goTo($event, 'experience')">{{ t(ui.skipToContent) }}</a>
 
-  <a href="#about" class="skip-link" (click)="$event.preventDefault(); scrollToSection('about')">Skip to content</a>
-
-  <!-- Sticky Nav -->
-  <header class="sticky top-0 z-50 bg-[#0b1121]/85 backdrop-blur-md border-b border-white/5">
-    <nav class="max-w-6xl mx-auto px-6 h-16 flex items-center gap-6" aria-label="Main">
-      <a href="#hero" class="flex items-center gap-2.5 rounded-lg focus-ring"
-         (click)="$event.preventDefault(); scrollToSection('hero')">
-        <span class="size-9 rounded-lg bg-[#22c55e] flex items-center justify-center text-[#0b1121] text-sm font-black">K</span>
-        <span class="font-bold tracking-tight">KIRA</span>
-      </a>
-      <div class="ml-auto hidden md:flex items-center gap-1 text-sm text-slate-300">
-        @for (link of navLinks; track link.id) {
-          <a [href]="'#' + link.id"
-             class="px-3 py-2 rounded-lg hover:text-white hover:bg-white/5 transition-colors focus-ring"
-             (click)="$event.preventDefault(); scrollToSection(link.id)">{{ link.label }}</a>
-        }
-      </div>
-      <a href="mailto:hao.phamvan2308@gmail.com"
-         class="ml-auto md:ml-0 inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#22c55e] hover:bg-[#4ade80] text-[#0b1121] text-sm font-bold transition-colors focus-ring">
-        <span class="material-symbols-outlined text-lg" aria-hidden="true">mail</span>
-        Contact me
-      </a>
+<header class="sticky top-0 z-10 bg-white border-b border-line">
+  <div class="wrap h-16 flex items-center gap-6">
+    <a href="#top" class="font-semibold" (click)="goTo($event, 'top')">Pham Van Hao</a>
+    <nav class="ml-auto hidden md:flex gap-6 text-sm text-muted" [attr.aria-label]="t(ui.mainNav)">
+      @for (link of navLinks; track link.id) {
+        <a [href]="'#' + link.id" class="py-2 hover:text-accent" (click)="goTo($event, link.id)">{{ t(link.label) }}</a>
+      }
     </nav>
-  </header>
+    <div class="ml-auto md:ml-0 flex rounded-md border border-line overflow-clip" role="group"
+         [attr.aria-label]="t(ui.language)">
+      @for (option of languages; track option.code) {
+        <button type="button" class="lang-button" [lang]="option.code" [attr.aria-label]="option.name"
+                [attr.aria-pressed]="lang() === option.code" (click)="setLang(option.code)">
+          {{ option.code.toUpperCase() }}
+        </button>
+      }
+    </div>
+  </div>
+</header>
 
-  <main>
-    <!-- Hero -->
-    <section id="hero" class="hero-section relative min-h-[calc(100svh-4rem)] flex items-center px-6 pt-4 pb-32 overflow-hidden">
-      <app-three-background class="absolute inset-0 pointer-events-none" aria-hidden="true"></app-three-background>
-      <div class="hero-content-shield absolute inset-0 pointer-events-none"></div>
+<main>
+  <section id="top" tabindex="-1" class="bg-soft">
+    <div class="wrap py-16 sm:py-24">
+      <p class="text-sm font-medium text-accent">{{ t(ui.openTo) }}</p>
+      <h1 class="mt-3 text-4xl sm:text-6xl font-bold tracking-tight">Pham Van Hao</h1>
+      <p class="mt-4 text-xl sm:text-2xl font-medium">{{ t(ui.role) }}</p>
+      <p class="mt-4 max-w-2xl text-lg text-muted">{{ t(ui.intro) }}</p>
+      <ng-container [ngTemplateOutlet]="contactLinks"/>
+    </div>
+  </section>
 
-      <div class="relative z-10 w-full max-w-6xl mx-auto grid lg:grid-cols-12 gap-12 items-center">
-        <div class="lg:col-span-7 space-y-7">
-          <div class="flex items-center gap-3">
-            <img [src]="avatarUrl"
-                 alt="Pham Van Hao (KIRA)"
-                 width="56" height="56"
-                 fetchpriority="high"
-                 class="size-14 rounded-xl object-cover border-2 border-white/10 bg-[#0f172a]"/>
-            <span class="inline-flex items-center gap-2 rounded-full border border-[#22c55e]/30 bg-[#22c55e]/10 px-3 py-1 text-xs font-semibold text-[#86efac]">
-              <span class="size-1.5 rounded-full bg-[#22c55e]" aria-hidden="true"></span>
-              Ho Chi Minh City, Vietnam
-            </span>
-          </div>
-
-          <h1 class="text-5xl sm:text-6xl lg:text-7xl font-black tracking-tight leading-[1.02]">
-            Pham Van Hao
-            <span class="block font-mono text-xl sm:text-2xl font-semibold mt-4 text-slate-400">
-              &#64;KIRA
-            </span>
-          </h1>
-
-          <p class="font-mono text-xl sm:text-2xl font-semibold text-[#86efac] min-h-8" aria-live="off">
-            <span class="sr-only">{{ roles.join(', ') }}</span>
-            <span aria-hidden="true">&gt; {{ typingText() }}<span class="typing-cursor">_</span></span>
-          </p>
-          <p class="font-mono text-lg sm:text-xl font-semibold text-slate-400 -mt-4">Spring Boot &amp; Angular</p>
-
-          <p class="max-w-xl text-slate-300 text-base sm:text-lg leading-7 sm:leading-8">
-            Full-stack Java Developer specializing in Spring Boot and Angular, with experience building web
-            applications, RESTful APIs, backend services, and data processing systems. Particularly interested in
-            web crawling, report aggregation, and designing systems for high-volume workloads. Comfortable deploying
-            and self-hosting applications using NGINX, Cloudflare, and cloud infrastructure on Oracle Cloud and AWS.
-          </p>
-
-          <div class="flex flex-wrap gap-3">
-            <a href="mailto:hao.phamvan2308@gmail.com"
-               class="inline-flex items-center gap-2 h-12 px-6 rounded-lg bg-[#22c55e] hover:bg-[#4ade80] text-[#0b1121] font-bold transition-colors focus-ring">
-              <span class="material-symbols-outlined text-xl" aria-hidden="true">mail</span>
-              hao.phamvan2308&#64;gmail.com
-            </a>
-            <a href="https://github.com/pvhao2002" target="_blank" rel="noopener noreferrer"
-               class="inline-flex items-center gap-2 h-12 px-6 rounded-lg border border-white/15 hover:border-white/40 hover:bg-white/5 font-bold transition-colors focus-ring">
-              <span class="material-symbols-outlined text-xl" aria-hidden="true">code</span>
-              GitHub
-            </a>
-          </div>
-        </div>
-
-        <!-- Decorative code card -->
-        <div class="lg:col-span-5 hidden sm:block" aria-hidden="true">
-          <div class="code-card rounded-2xl border border-white/10 bg-[#0f172a]/90 shadow-2xl overflow-hidden">
-            <div class="flex items-center gap-2 px-4 py-3 border-b border-white/5 bg-white/[0.02]">
-              <span class="size-3 rounded-full bg-[#ef4444]/80"></span>
-              <span class="size-3 rounded-full bg-[#f59e0b]/80"></span>
-              <span class="size-3 rounded-full bg-[#22c55e]/80"></span>
-              <span class="ml-3 font-mono text-xs text-slate-500">DeveloperController.java</span>
-            </div>
-            <pre class="p-5 font-mono text-[13px] leading-6 text-slate-300 overflow-x-auto"><code><span class="tok-ann">&#64;RestController</span>
-<span class="tok-ann">&#64;RequestMapping</span>(<span class="tok-str">"/api/kira"</span>)
-<span class="tok-kw">public class</span> <span class="tok-type">DeveloperController</span> &#123;
-
-  <span class="tok-ann">&#64;GetMapping</span>(<span class="tok-str">"/profile"</span>)
-  <span class="tok-kw">public</span> <span class="tok-type">Developer</span> profile() &#123;
-    <span class="tok-kw">return</span> <span class="tok-type">Developer</span>.builder()
-        .name(<span class="tok-str">"Pham Van Hao"</span>)
-        .title(<span class="tok-str">"Full-Stack Java Developer"</span>)
-        .stack(<span class="tok-str">"Spring Boot · Angular"</span>)
-        .domain(<span class="tok-str">"Trading · Risk · Accounting"</span>)
-        .focus(<span class="tok-str">"SQL · Stability"</span>)
-        .deploys(<span class="tok-str">"NGINX · Cloudflare · AWS"</span>)
-        .build();
-  &#125;
-&#125;</code></pre>
-          </div>
-        </div>
+  <!-- Experience -->
+  <section id="experience" tabindex="-1" class="wrap band" aria-labelledby="experience-title">
+    <h2 id="experience-title">{{ t(ui.experience) }}</h2>
+    <div>
+      <div class="sm:flex justify-between gap-6">
+        <h3 class="text-xl font-semibold">{{ t(experience.role) }}</h3>
+        <p class="shrink-0 text-muted">{{ t(experience.period) }}</p>
       </div>
-    </section>
-
-    <!-- About summary -->
-    <section id="about"
-             data-reveal
-             [class.revealed]="isSectionVisible('about')"
-             class="max-w-6xl mx-auto px-6 py-20 scroll-mt-16">
-      <h2 class="text-3xl sm:text-4xl font-bold">Backend expertise. Full-stack delivery.</h2>
-
-      <div class="grid lg:grid-cols-12 gap-10 mt-10">
-        <div class="lg:col-span-7 space-y-4">
-          @for (paragraph of aboutEnParagraphs; track paragraph) {
-            <p class="text-slate-300 leading-relaxed">{{ paragraph }}</p>
-          }
-        </div>
-
-        <aside class="lg:col-span-5 space-y-4">
-          <div class="rounded-2xl bg-[#0f172a] border border-white/10 p-6">
-            <h3 class="font-semibold flex items-center gap-2">
-              <span class="material-symbols-outlined text-[#86efac]" aria-hidden="true">school</span>
-              Education
-            </h3>
-            <p class="text-slate-300 text-sm leading-relaxed mt-3">
-              <span class="font-medium text-white">Ho Chi Minh City University of Technology and Education (HCMUTE)</span>
-              <br>
-              Bachelor of Information Technology
-            </p>
-          </div>
-        </aside>
-      </div>
-    </section>
-
-    <!-- Skills -->
-    <section id="skills"
-             data-reveal
-             [class.revealed]="isSectionVisible('skills')"
-             class="max-w-6xl mx-auto px-6 py-20 scroll-mt-16">
-      <h2 class="text-3xl sm:text-4xl font-bold">Tools I work with</h2>
-
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 mt-10">
-        @for (group of skillGroups; track group.label) {
-          <div class="rounded-2xl bg-[#0f172a] border border-white/10 p-6">
-            <h3 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">{{ group.label }}</h3>
-            <ul class="mt-4 space-y-1">
-              @for (skill of group.skills; track skill.name) {
-                <li class="skill-{{ skill.accent }} flex items-center gap-3 py-1.5">
-                  <span class="skill-icon size-8 shrink-0 flex items-center justify-center">
-                    <span class="material-symbols-outlined text-xl" aria-hidden="true">{{ skill.icon }}</span>
-                  </span>
-                  <span class="font-medium text-slate-100">{{ skill.name }}</span>
-                </li>
-              }
-            </ul>
+      <p class="mt-1 text-accent">{{ t(experience.project) }}</p>
+      <p class="mt-4 text-muted">{{ t(experience.summary) }}</p>
+      <dl class="notes mt-8">
+        @for (item of experience.highlights; track $index) {
+          <div>
+            <dt>{{ t(item.title) }}</dt>
+            <dd>{{ t(item.text) }}</dd>
           </div>
         }
-      </div>
-    </section>
+      </dl>
+    </div>
+  </section>
 
-    <!-- What I do + deployment -->
-    <section id="about-more"
-             data-reveal
-             [class.revealed]="isSectionVisible('about-more')"
-             class="max-w-6xl mx-auto px-6 py-20"
-             aria-label="What I do and how I deploy">
-      <div class="grid md:grid-cols-3 gap-5">
-        @for (area of focusAreas; track area.title) {
-          <article class="rounded-2xl border p-6 flex flex-col"
-                   [class.border-[#22c55e]/40]="area.primary"
-                   [class.bg-[#22c55e]/5]="area.primary"
-                   [class.border-white/10]="!area.primary"
-                   [class.bg-[#0f172a]]="!area.primary">
-            <div class="flex items-center justify-between gap-3">
-              <span class="size-11 rounded-xl flex items-center justify-center"
-                    [class.bg-[#22c55e]/15]="area.primary"
-                    [class.text-[#86efac]]="area.primary"
-                    [class.bg-white/5]="!area.primary"
-                    [class.text-slate-300]="!area.primary">
-                <span class="material-symbols-outlined" aria-hidden="true">{{ area.icon }}</span>
-              </span>
-              @if (area.primary) {
-                <span class="rounded-full bg-[#22c55e] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-[#0b1121]">Core strength</span>
-              }
-            </div>
-            <h3 class="text-lg font-bold mt-5">{{ area.title }}</h3>
-            <p class="text-sm text-slate-400 leading-relaxed mt-2">{{ area.summary }}</p>
-            <ul class="mt-4 space-y-2 text-sm text-slate-300">
-              @for (point of area.points; track point) {
-                <li class="flex items-start gap-2">
-                  <span class="material-symbols-outlined text-base text-[#86efac] mt-0.5" aria-hidden="true">check</span>
-                  {{ point }}
-                </li>
-              }
-            </ul>
-          </article>
-        }
-      </div>
+  <!-- Projects (data: projects.data.ts) -->
+  <section id="projects" tabindex="-1" class="wrap band" aria-labelledby="projects-title">
+    <h2 id="projects-title">{{ t(ui.projects) }}</h2>
+    <div>
+      <p class="text-muted">{{ t(ui.projectsIntro) }}</p>
 
-      <!-- Deployment (data: infraSteps, infraNotes, deploySteps) -->
-      <div class="rounded-2xl bg-[#0f172a] border border-white/10 p-5 sm:p-8 mt-12">
-        <h3 class="text-xl font-bold flex items-center gap-2">
-          <span class="material-symbols-outlined text-[#86efac]" aria-hidden="true">lan</span>
-          How my apps are deployed
-        </h3>
-        <p class="text-slate-400 leading-relaxed mt-2 max-w-3xl">
-          The path a request takes to my self-hosted apps, from the domain to the databases.
-        </p>
+      @for (project of featuredProjects; track project.id) {
+        <article class="mt-8 pt-8 border-t border-line">
+          <h3 class="text-xl font-semibold">{{ project.name }}</h3>
+          <p class="mt-1 text-accent">{{ t(project.tagline) }}</p>
+          <ng-container [ngTemplateOutlet]="overview" [ngTemplateOutletContext]="{$implicit: project}"/>
+          <details>
+            <summary>{{ t(ui.details) }}</summary>
+            <ng-container [ngTemplateOutlet]="details" [ngTemplateOutletContext]="{$implicit: project}"/>
+          </details>
+        </article>
+      }
 
-        <figure class="rounded-xl border border-white/10 bg-[#0b1121] p-4 sm:p-6 mt-6">
-          <figcaption class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Infrastructure</figcaption>
-          <ol class="mt-4 flex flex-col items-stretch" aria-label="Deployment path, from the domain to the databases">
-            @for (step of infraSteps; track $index; let firstStep = $first) {
-              <li>
-                @if (!firstStep) {
-                  <div class="flex flex-col items-center py-2 text-slate-500" aria-hidden="true">
-                    @if (step.via) {
-                      <span class="font-mono text-[11px] text-[#86efac]/80">{{ step.via }}</span>
-                    }
-                    <span class="material-symbols-outlined text-lg leading-none">south</span>
-                  </div>
-                }
-                @if (step.via) {
-                  <span class="sr-only">via {{ step.via }}:</span>
-                }
-                <div [class]="step.name ? 'rounded-xl border border-dashed border-white/20 p-3 sm:p-4' : 'max-w-xs mx-auto'">
-                  @if (step.name) {
-                    <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                      <span class="material-symbols-outlined text-lg text-slate-300" aria-hidden="true">{{ step.icon }}</span>
-                      <span class="font-semibold text-white">{{ step.name }}</span>
-                      <span class="text-xs text-slate-400">{{ step.detail }}</span>
-                    </p>
-                  }
-                  <!-- A chain stacks on phones and runs left to right from lg, the arrow in the gap; a fleet is a grid of peers. -->
-                  <ol [class]="step.fleet ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-2' : 'flex flex-col lg:flex-row lg:gap-x-20'"
-                      [class.mt-3]="!!step.name" [attr.aria-label]="step.name">
-                    @for (node of step.nodes; track node.name; let first = $first) {
-                      <li class="relative lg:flex-1 lg:min-w-0">
-                        @if (!first && !step.fleet) {
-                          <div class="flex flex-col items-center py-1.5 text-slate-500 lg:absolute lg:right-full lg:top-1/2 lg:w-20 lg:-translate-y-1/2 lg:py-0"
-                               aria-hidden="true">
-                            @if (node.via) {
-                              <span class="font-mono text-[11px] leading-tight text-center text-[#86efac]/80">{{ node.via }}</span>
-                            }
-                            <span class="material-symbols-outlined text-lg leading-none lg:-rotate-90">south</span>
-                          </div>
-                        }
-                        @if (node.via) {
-                          <span class="sr-only">via {{ node.via }}:</span>
-                        }
-                        <div class="h-full flex items-start gap-3 rounded-lg border border-[#22c55e]/30 bg-[#22c55e]/5 px-3 py-2.5">
-                          <span class="material-symbols-outlined text-[#86efac]" aria-hidden="true">{{ node.icon }}</span>
-                          <span class="min-w-0">
-                            <span class="block text-sm font-semibold text-white">{{ node.name }}</span>
-                            @if (node.detail) {
-                              <span class="block text-xs text-slate-400 mt-0.5">{{ node.detail }}</span>
-                            }
-                          </span>
-                        </div>
-                      </li>
-                    }
-                  </ol>
-                </div>
-              </li>
+      <p class="mt-12 text-sm font-semibold text-muted">{{ t(ui.otherProjects) }}</p>
+      @for (project of otherProjects; track project.id) {
+        <article class="mt-4 pt-4 border-t border-line">
+          <h3 class="font-semibold">{{ project.name }}</h3>
+          <p class="text-muted">{{ t(project.tagline) }}</p>
+          <details>
+            <summary>{{ t(ui.details) }}</summary>
+            <ng-container [ngTemplateOutlet]="overview" [ngTemplateOutletContext]="{$implicit: project}"/>
+            <ng-container [ngTemplateOutlet]="details" [ngTemplateOutletContext]="{$implicit: project}"/>
+          </details>
+        </article>
+      }
+
+      <!-- Hosting -->
+      <article class="mt-12 rounded-lg bg-soft p-5 sm:p-8">
+        <h3 class="text-xl font-semibold">{{ t(hosting.title) }}</h3>
+        <p class="mt-3 text-muted">{{ t(hosting.summary) }}</p>
+        <details>
+          <summary>{{ t(hosting.details) }}</summary>
+          <h4 class="mt-6">{{ t(hosting.diagramTitle) }}</h4>
+          <ng-container [ngTemplateOutlet]="diagram" [ngTemplateOutletContext]="{$implicit: hosting.diagram}"/>
+          <h4 class="mt-8">{{ t(hosting.pipelineTitle) }}</h4>
+          <ol class="inline-list mt-2" data-separator="→">
+            @for (step of hosting.pipeline; track $index) {
+              <li>{{ t(step) }}</li>
             }
           </ol>
-        </figure>
+          @for (list of hosting.lists; track $index) {
+            <h4 class="mt-8">{{ t(list.title) }}</h4>
+            <ul class="bullets">
+              @for (item of list.items; track $index) {
+                <li>{{ t(item) }}</li>
+              }
+            </ul>
+          }
+          <h4 class="mt-8">{{ t(hosting.tradeOffTitle) }}</h4>
+          <p class="mt-2 text-sm text-muted">{{ t(hosting.tradeOff) }}</p>
+        </details>
+      </article>
+    </div>
+  </section>
 
-        <ul class="grid md:grid-cols-2 gap-x-6 gap-y-2.5 mt-6 text-sm text-slate-300">
-          @for (note of infraNotes; track note.text) {
-            <li class="flex items-start gap-2">
-              <span class="material-symbols-outlined text-base text-[#86efac] mt-0.5" aria-hidden="true">{{ note.icon }}</span>
-              <span>{{ note.text }}</span>
+  <!-- Skills -->
+  <section id="skills" tabindex="-1" class="wrap band" aria-labelledby="skills-title">
+    <h2 id="skills-title">{{ t(ui.skills) }}</h2>
+    <div class="grid sm:grid-cols-2 gap-x-12 gap-y-10">
+      @for (group of skillGroups; track $index) {
+        <div>
+          <h3 class="font-semibold">{{ t(group.label) }}</h3>
+          <p class="mt-1 text-sm text-muted">{{ t(group.summary) }}</p>
+          <ul class="inline-list mt-3 font-medium">
+            @for (skill of group.skills; track $index) {
+              <li>{{ t(skill) }}</li>
+            }
+          </ul>
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- About and education -->
+  <section id="about" tabindex="-1" class="wrap band" aria-labelledby="about-title">
+    <h2 id="about-title">{{ t(ui.about) }}</h2>
+    <div>
+      <div class="space-y-4 text-muted">
+        @for (paragraph of aboutParagraphs; track $index) {
+          <p>{{ t(paragraph) }}</p>
+        }
+      </div>
+      <h3 class="mt-10 font-semibold">{{ t(ui.education) }}</h3>
+      <p class="mt-2">{{ t(education.school) }}</p>
+      <p class="text-muted">{{ t(education.degree) }}</p>
+    </div>
+  </section>
+
+  <!-- Contact -->
+  <section id="contact" tabindex="-1" class="bg-soft" aria-labelledby="contact-title">
+    <div class="wrap py-16">
+      <h2 id="contact-title" class="text-3xl font-bold">{{ t(ui.contactTitle) }}</h2>
+      <p class="mt-4 max-w-2xl text-muted">{{ t(ui.contactText) }}</p>
+      <p class="mt-4 font-medium break-words">{{ email }}</p>
+      <ng-container [ngTemplateOutlet]="contactLinks"/>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap py-8 text-sm text-muted">
+  &copy; {{ currentYear }} Pham Van Hao (KIRA). {{ t(ui.builtWith) }}
+</footer>
+
+<ng-template #contactLinks>
+  <div class="mt-8 flex flex-wrap gap-3">
+    <a [href]="'mailto:' + email" class="button bg-accent text-white border-transparent hover:bg-accent-dark">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <rect x="1.25" y="2.75" width="13.5" height="10.5" rx="1.5"/>
+        <path d="m2 4 6 4.5L14 4"/>
+      </svg>
+      {{ t(ui.emailMe) }}
+    </a>
+    <a [href]="linkedinUrl" target="_blank" rel="noopener noreferrer" class="button bg-white border-line hover:border-accent">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"/>
+      </svg>
+      LinkedIn
+    </a>
+    <a [href]="githubUrl" target="_blank" rel="noopener noreferrer" class="button bg-white border-line hover:border-accent">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+      </svg>
+      GitHub
+    </a>
+  </div>
+</ng-template>
+
+<ng-template #overview let-project>
+  <p class="mt-4 text-muted">{{ t(project.description) }}</p>
+  <ul class="inline-list mt-3 text-sm font-medium" [attr.aria-label]="t(ui.stack)">
+    @for (tech of project.stack; track $index) {
+      <li>{{ t(tech) }}</li>
+    }
+  </ul>
+</ng-template>
+
+<ng-template #details let-project>
+  @if (project.challenges; as challenges) {
+    <h4 class="mt-6">{{ t(ui.challenges) }}</h4>
+    <dl class="notes mt-3">
+      @for (challenge of challenges; track $index) {
+        <div>
+          <dt>{{ t(challenge.title) }}</dt>
+          <dd>{{ t(challenge.text) }}</dd>
+        </div>
+      }
+    </dl>
+  }
+  <div class="mt-6 grid lg:grid-cols-2 gap-8">
+    <div>
+      <h4>{{ t(ui.architecture) }}</h4>
+      <ng-container [ngTemplateOutlet]="diagram" [ngTemplateOutletContext]="{$implicit: project.diagram}"/>
+    </div>
+    <div>
+      <h4>{{ t(ui.features) }}</h4>
+      <ul class="bullets">
+        @for (feature of project.features; track $index) {
+          <li>{{ t(feature) }}</li>
+        }
+      </ul>
+    </div>
+  </div>
+  @if (project.migration; as migration) {
+    <h4 class="mt-8">
+      {{ t(ui.migration) }}: {{ migration.from }}
+      <span aria-hidden="true">→</span><span class="sr-only">{{ t(ui.to) }}</span>
+      {{ migration.to }}
+    </h4>
+    <ul class="bullets">
+      @for (point of migration.points; track $index) {
+        <li>{{ t(point) }}</li>
+      }
+    </ul>
+    <div class="mt-6 grid sm:grid-cols-2 gap-8">
+      <div>
+        <h5>{{ t(ui.before) }}</h5>
+        <ng-container [ngTemplateOutlet]="diagram" [ngTemplateOutletContext]="{$implicit: migration.before}"/>
+      </div>
+      <div>
+        <h5>{{ t(ui.after) }}</h5>
+        <ng-container [ngTemplateOutlet]="diagram" [ngTemplateOutletContext]="{$implicit: migration.after}"/>
+      </div>
+    </div>
+  }
+</ng-template>
+
+<!-- DiagramLayer[]: rows top to bottom, an arrow with an optional label between rows. -->
+<ng-template #diagram let-layers>
+  <ol class="diagram">
+    @for (layer of layers; track $index; let first = $first) {
+      <li>
+        @if (!first) {
+          <p class="arrow">{{ layer.via ? t(layer.via) : '' }} <span aria-hidden="true">↓</span></p>
+        }
+        @if (layer.title) {
+          <p class="layer-title">{{ t(layer.title) }}</p>
+        }
+        <ul>
+          @for (node of layer.nodes; track $index) {
+            <li>
+              <span class="node-name">{{ t(node.name) }}</span>
+              @if (node.detail) {
+                <span class="node-detail">{{ t(node.detail) }}</span>
+              }
             </li>
           }
         </ul>
-
-        <div class="rounded-xl border border-white/10 bg-[#0b1121] p-4 mt-6">
-          <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Deploys · GitHub Actions</h4>
-          <ol class="flex flex-wrap items-center gap-x-1.5 gap-y-2 mt-3" aria-label="Deploy pipeline, in order">
-            @for (step of deploySteps; track step; let first = $first) {
-              <li class="flex items-center gap-1.5">
-                @if (!first) {
-                  <span class="material-symbols-outlined text-base text-slate-500" aria-hidden="true">arrow_forward</span>
-                }
-                <span class="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-xs text-slate-300">{{ step }}</span>
-              </li>
-            }
-          </ol>
-          <p class="text-xs text-slate-400 mt-3">Runs on every push to master and keeps a backup of the previous release.</p>
-        </div>
-      </div>
-
-      <!-- Cost-optimised deployment (data: freeTiers, performancePoints) -->
-      <div class="rounded-2xl border border-[#22c55e]/25 bg-[#22c55e]/5 p-5 sm:p-8 mt-6">
-        <h3 class="text-xl font-bold flex items-center gap-2">
-          <span class="material-symbols-outlined text-[#86efac]" aria-hidden="true">savings</span>
-          Cost-optimised deployment
-        </h3>
-        <p class="text-slate-300 leading-relaxed mt-2 max-w-3xl">
-          Why Cloudflare and Oracle Cloud Always Free: hosting stays within free tiers, and the layout keeps the
-          apps fast without paying for more capacity.
-        </p>
-
-        <div class="grid md:grid-cols-2 gap-6 mt-6">
-          <div>
-            <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">What the free tiers cover</h4>
-            <ul class="mt-3 space-y-3 text-sm leading-relaxed">
-              @for (tier of freeTiers; track tier.name) {
-                <li class="flex items-start gap-2">
-                  <span class="material-symbols-outlined text-base text-[#86efac] mt-0.5" aria-hidden="true">check</span>
-                  <span><span class="font-semibold text-white">{{ tier.name }}:</span> <span class="text-slate-300">{{ tier.text }}</span></span>
-                </li>
-              }
-            </ul>
-          </div>
-          <div>
-            <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">How it stays fast</h4>
-            <ul class="mt-3 space-y-3 text-sm leading-relaxed text-slate-300">
-              @for (point of performancePoints; track point) {
-                <li class="flex items-start gap-2">
-                  <span class="material-symbols-outlined text-base text-[#86efac] mt-0.5" aria-hidden="true">speed</span>
-                  <span>{{ point }}</span>
-                </li>
-              }
-            </ul>
-          </div>
-        </div>
-
-        <p class="flex items-start gap-2 rounded-lg border border-[#f59e0b]/30 bg-[#f59e0b]/5 px-4 py-3 mt-6 text-sm text-slate-300 leading-relaxed">
-          <span class="material-symbols-outlined text-base text-[#fbbf24] mt-0.5" aria-hidden="true">warning</span>
-          <span>
-            <span class="font-semibold text-white">The trade-off:</span> each app runs on a single host, so it goes
-            down with that host. Docker health checks, restart policies, Beszel monitoring and a backup of the
-            previous release on every deploy (for rollback) mitigate it.
-          </span>
-        </p>
-      </div>
-    </section>
-
-    <!-- Experience -->
-    <section id="experience"
-             data-reveal
-             [class.revealed]="isSectionVisible('experience')"
-             class="max-w-6xl mx-auto px-6 py-20 scroll-mt-16">
-      <h2 class="text-3xl sm:text-4xl font-bold">Professional Experience</h2>
-
-      <article class="rounded-2xl bg-[#0f172a] border border-white/10 p-6 sm:p-8 mt-10">
-        <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-          <div>
-            <h3 class="text-xl font-bold flex items-center gap-2">
-              <span class="material-symbols-outlined text-[#86efac]" aria-hidden="true">work</span>
-              {{ experience.role }}
-            </h3>
-            <p class="text-slate-400 mt-1">{{ experience.project }}</p>
-          </div>
-          <span class="self-start shrink-0 rounded-full border border-white/10 px-3 py-1 font-mono text-xs text-slate-300">
-            {{ experience.period }}
-          </span>
-        </div>
-
-        <p class="text-slate-300 leading-relaxed mt-5">{{ experience.summary }}</p>
-
-
-        <ol class="mt-8 space-y-4 border-l border-white/10 ml-2">
-          @for (item of experience.highlights; track item.title) {
-            <li class="relative pl-6">
-              <span class="absolute -left-[5px] top-2 size-2.5 rounded-full bg-[#22c55e]" aria-hidden="true"></span>
-              <p class="text-slate-300 leading-relaxed"><span class="font-semibold text-white">{{ item.title }}:</span> {{ item.text }}</p>
-            </li>
-          }
-        </ol>
-      </article>
-    </section>
-
-    <!-- Projects (data: projects.data.ts) -->
-    <section id="projects" class="max-w-6xl mx-auto px-6 py-20 scroll-mt-16">
-      <h2 class="text-3xl sm:text-4xl font-bold">What I am building</h2>
-      <p class="text-slate-400 mt-3 max-w-2xl leading-relaxed">
-        Side projects I design, build and self-host, each living in its own folder of one monorepo.
-      </p>
-
-      <nav class="flex flex-wrap gap-2 mt-8" aria-label="Projects">
-        @for (project of projects; track project.id) {
-          <a [href]="'#project-' + project.id"
-             class="rounded-full border border-white/10 px-3 py-1.5 text-sm text-slate-300 hover:text-white hover:border-white/30 transition-colors focus-ring"
-             (click)="$event.preventDefault(); scrollToSection('project-' + project.id)">{{ project.name }}</a>
-        }
-      </nav>
-
-      <!-- Layered diagram (DiagramLayer[]): rows top to bottom, an arrow with an optional label between rows. -->
-      <ng-template #layeredDiagram let-layers let-label="label">
-        <ol class="mt-4 flex flex-col items-stretch" [attr.aria-label]="label">
-          @for (layer of layers; track $index; let first = $first) {
-            <li>
-              @if (!first) {
-                <div class="flex flex-col items-center py-1.5 text-slate-500" aria-hidden="true">
-                  @if (layer.via) {
-                    <span class="font-mono text-[11px] text-[#86efac]/80">{{ layer.via }}</span>
-                  }
-                  <span class="material-symbols-outlined text-lg leading-none">south</span>
-                </div>
-              }
-              @if (layer.via) {
-                <span class="sr-only">via {{ layer.via }}:</span>
-              }
-              <ul class="flex flex-wrap justify-center gap-2">
-                @for (node of layer.nodes; track node.name) {
-                  <li class="flex-1 min-w-[8.5rem] rounded-lg border border-[#22c55e]/30 bg-[#22c55e]/5 px-3 py-2 text-center">
-                    <span class="block text-sm font-semibold text-white">{{ node.name }}</span>
-                    @if (node.detail) {
-                      <span class="block text-xs text-slate-400 mt-0.5">{{ node.detail }}</span>
-                    }
-                  </li>
-                }
-              </ul>
-            </li>
-          }
-        </ol>
-      </ng-template>
-
-      <div class="space-y-8 mt-10">
-        @for (project of projects; track project.id; let i = $index) {
-          <!-- Reveal per card: the whole section is too tall to reach the observer threshold. -->
-          <article [id]="'project-' + project.id"
-                   data-reveal
-                   [class.revealed]="isSectionVisible('project-' + project.id)"
-                   class="scroll-mt-20 rounded-2xl bg-[#0f172a] border border-white/10 p-5 sm:p-8">
-            <header>
-              <p class="font-mono text-xs text-slate-500">{{ (i + 1).toString().padStart(2, '0') }} · {{ project.folder }}/</p>
-              <h3 class="text-2xl font-bold mt-1">{{ project.name }}</h3>
-              <p class="text-[#86efac] mt-1">{{ project.tagline }}</p>
-            </header>
-
-            <p class="text-slate-300 leading-relaxed mt-5">{{ project.description }}</p>
-
-            @if (project.challenges; as challenges) {
-              <div class="mt-6">
-                <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Why it is hard</h4>
-                <ul class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 mt-3">
-                  @for (challenge of challenges; track challenge.title) {
-                    <li class="rounded-xl border border-white/10 bg-[#0b1121] p-4">
-                      <p class="flex items-center gap-2 text-sm font-semibold text-white">
-                        <span class="material-symbols-outlined text-lg text-[#86efac]" aria-hidden="true">{{ challenge.icon }}</span>
-                        {{ challenge.title }}
-                      </p>
-                      <p class="text-sm text-slate-400 leading-relaxed mt-2">{{ challenge.text }}</p>
-                    </li>
-                  }
-                </ul>
-              </div>
-            }
-
-            <div class="grid lg:grid-cols-2 gap-6 mt-6">
-              <figure class="rounded-xl border border-white/10 bg-[#0b1121] p-4 sm:p-5">
-                <figcaption class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Architecture</figcaption>
-                <ng-container [ngTemplateOutlet]="layeredDiagram"
-                              [ngTemplateOutletContext]="{$implicit: project.diagram, label: project.name + ' architecture, top to bottom'}"/>
-              </figure>
-
-              <div class="space-y-6">
-                <div>
-                  <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Main features</h4>
-                  <ul class="mt-3 space-y-2 text-sm text-slate-300">
-                    @for (feature of project.features; track feature) {
-                      <li class="flex items-start gap-2">
-                        <span class="material-symbols-outlined text-base text-[#86efac] mt-0.5" aria-hidden="true">check</span>
-                        <span>{{ feature }}</span>
-                      </li>
-                    }
-                  </ul>
-                </div>
-                <div>
-                  <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Tech stack</h4>
-                  <ul class="flex flex-wrap gap-1.5 mt-3">
-                    @for (tech of project.stack; track tech) {
-                      <li class="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-xs text-slate-300">{{ tech }}</li>
-                    }
-                  </ul>
-                </div>
-              </div>
-            </div>
-
-            @if (project.migration; as migration) {
-              <div class="rounded-xl border border-[#22c55e]/25 bg-[#22c55e]/5 p-4 sm:p-5 mt-6">
-                <h4 class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Migration</h4>
-                <p class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-lg font-bold">
-                  <span>{{ migration.from }}</span>
-                  <span class="material-symbols-outlined text-[#86efac]" aria-hidden="true">arrow_forward</span>
-                  <span class="sr-only">to</span>
-                  <span class="text-[#86efac]">{{ migration.to }}</span>
-                </p>
-                <div class="grid lg:grid-cols-2 gap-6 mt-4">
-                  <ul class="space-y-2 text-sm text-slate-300">
-                    @for (point of migration.points; track point) {
-                      <li class="flex items-start gap-2">
-                        <span class="material-symbols-outlined text-base text-[#86efac] mt-0.5" aria-hidden="true">check</span>
-                        <span>{{ point }}</span>
-                      </li>
-                    }
-                  </ul>
-                  @if (migration.diagrams; as diagrams) {
-                    <div class="grid sm:grid-cols-2 gap-3 items-start">
-                      <figure class="rounded-xl border border-white/10 bg-[#0b1121] p-3 sm:p-4">
-                        <figcaption class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">Before</figcaption>
-                        <ng-container [ngTemplateOutlet]="layeredDiagram"
-                                      [ngTemplateOutletContext]="{$implicit: diagrams.before, label: migration.from + ' browser stack, top to bottom'}"/>
-                      </figure>
-                      <figure class="rounded-xl border border-white/10 bg-[#0b1121] p-3 sm:p-4">
-                        <figcaption class="font-mono text-xs font-semibold uppercase tracking-wider text-slate-400">After</figcaption>
-                        <ng-container [ngTemplateOutlet]="layeredDiagram"
-                                      [ngTemplateOutletContext]="{$implicit: diagrams.after, label: migration.to + ' browser stack, top to bottom'}"/>
-                      </figure>
-                    </div>
-                  }
-                </div>
-              </div>
-            }
-          </article>
-        }
-      </div>
-    </section>
-
-    <!-- Contact CTA -->
-    <section id="contact"
-             data-reveal
-             [class.revealed]="isSectionVisible('contact')"
-             class="max-w-6xl mx-auto px-6 py-20 scroll-mt-16">
-      <div class="contact-band rounded-3xl border border-[#22c55e]/25 p-8 sm:p-12 text-center">
-        <h2 class="text-3xl sm:text-4xl font-bold">Let’s connect</h2>
-        <p class="text-slate-300 mt-4 max-w-xl mx-auto leading-relaxed">
-          I am open to Java Backend and Full-Stack Developer opportunities. If my experience matches your
-          team’s needs, I would be happy to discuss the role.
-        </p>
-        <a href="mailto:hao.phamvan2308@gmail.com"
-           class="mt-8 inline-flex items-center gap-2 h-12 px-6 rounded-lg bg-[#22c55e] hover:bg-[#4ade80] text-[#0b1121] font-bold transition-colors focus-ring">
-          <span class="material-symbols-outlined text-xl" aria-hidden="true">mail</span>
-          hao.phamvan2308&#64;gmail.com
-        </a>
-        <div class="flex flex-wrap justify-center gap-2 mt-6">
-          @for (link of socialLinks; track link.url) {
-            <a [href]="link.url" target="_blank" rel="noopener noreferrer"
-               class="inline-flex items-center gap-2 h-11 px-4 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/5 transition-colors focus-ring">
-              <span class="material-symbols-outlined text-lg" aria-hidden="true">{{ link.icon }}</span>
-              {{ link.label }}
-            </a>
-          }
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="max-w-6xl mx-auto px-6 pt-8 pb-12 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-    <p>&copy; {{ currentYear }} Pham Van Hao (KIRA). Built with Angular.</p>
-    <nav class="flex flex-wrap justify-center gap-x-5 gap-y-2" aria-label="Footer">
-      @for (link of navLinks; track link.id) {
-        <a [href]="'#' + link.id" class="hover:text-white transition-colors focus-ring rounded"
-           (click)="$event.preventDefault(); scrollToSection(link.id)">{{ link.label }}</a>
-      }
-    </nav>
-  </footer>
-</div>
+      </li>
+    }
+  </ol>
+</ng-template>
