@@ -11,6 +11,15 @@
       "port": 4200
     },
     {
+      "name": "kira-ui-mac",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd kira-ui && npx ng serve --port 4200"
+      ],
+      "port": 4200
+    },
+    {
       "name": "kira-memory-ui",
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
