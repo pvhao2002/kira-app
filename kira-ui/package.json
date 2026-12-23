@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@angular/build": "^21.2.26",
-    "@angular/cli": "^21.2.26",
+    "@angular/cli": "^21.2.34",
     "@angular/compiler-cli": "^21.2.25",
     "autoprefixer": "^10.4.23",
     "jsdom": "^27.1.0",
