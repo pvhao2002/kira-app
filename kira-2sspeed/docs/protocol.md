@@ -4,9 +4,10 @@ One WebSocket: `GET /ws`. Text frames are JSON objects with a type in `t`; binar
 (`race/Messages.java`, `race/Frames.java`), the client (`src/net/online.ts`, `src/net/frames.ts`) and this file change
 together.
 
-Seats (`slot`) are 0–7 and stay the same while a player is in the room. Times are milliseconds. `look` is six indexes
-into the shop catalog: `[car, paint, smoke, flame, glow, top]`, each 0–63. `map` is an index into `src/sim/maps.ts`
-(0–4; adding a map means raising `Rooms.MAPS`).
+Seats (`slot`) are 0–7 and stay the same while a player is in the room. Times are milliseconds. `look` is seven indexes
+into the shop catalog: `[car, paint, smoke, flame, glow, wear, who]`, each 0–63. `map` is an index into `src/sim/maps.ts`
+(0–9; adding a map means raising `Rooms.MAPS`), or −1 in `create`, `choose` and `room` when the host leaves it to chance:
+the service draws one when the race loads, never the same twice in a row.
 
 ## Client → server
 
@@ -42,9 +43,9 @@ into the shop catalog: `[car, paint, smoke, flame, glow, top]`, each 0–63. `ma
 
 ## Race flow
 
-`LOBBY` → everyone present is ready (at least 2) or the host starts → `load` → each client sends `loaded` → when all
-have, or after 12 s → `go`, 4.5 s ahead → state frames both ways, 20 per second → the first `fin` gives the others
-30 s → `result` → `LOBBY`.
+`LOBBY` → the host starts, with at least 2 players present; the pages offer that once everyone else is ready → `load` →
+each client sends `loaded`, after a dance of 5 s → when all have, or after 25 s → `go`, 4.5 s ahead → state frames both
+ways, 20 per second → the first `fin` gives the others 30 s → `result` → `LOBBY`.
 
 A finish is ignored when it is faster than 15 s per lap, more than 3 s away from the server clock, or when the states
 sent so far do not add up to the distance. A dropped racer has 15 s to come back; the seat itself is kept for 2 minutes.

@@ -12,7 +12,8 @@ import java.util.stream.Stream;
 final class Room {
     enum Phase {LOBBY, LOADING, RACING}
 
-    private static final long LOAD_LIMIT = 12_000;
+    /** Players dance for five seconds while the street loads; the rest is for slow lines and slow phones. */
+    static final long LOAD_LIMIT = 25_000;
     private static final long CLOSE_AFTER = 30_000;
     private static final long RACE_LIMIT = 10 * 60_000;
     /** Without a connection: out of the race, then out of the room. */
@@ -32,6 +33,7 @@ final class Room {
     private final int[] freshSlots = new int[Rooms.SEATS];
     private final byte[][] freshStates = new byte[Rooms.SEATS][];
 
+    /** The host's choice, {@link Rooms#RANDOM} when it is left to chance. */
     int map;
     int laps;
     Phase phase = Phase.LOBBY;
@@ -39,6 +41,8 @@ final class Room {
 
     // --- the current race ---
     private int race;
+    /** The map it runs on. */
+    private int drawn = Rooms.RANDOM;
     private List<Integer> grid = List.of();
     /** Everyone who started, including those who left since. */
     private List<Seat> field = List.of();
@@ -123,7 +127,7 @@ final class Room {
         p.out.send(new Messages.Joined(code, seat.slot, seat.key));
         announce();
         if (!seat.racing) return;
-        if (phase == Phase.LOADING) p.out.send(new Messages.Load(race, map, laps, grid));
+        if (phase == Phase.LOADING) p.out.send(new Messages.Load(race, drawn, laps, grid));
         if (phase == Phase.RACING) p.out.send(new Messages.Go(race, startAt));
     }
 
@@ -148,7 +152,6 @@ final class Room {
         seat.lastAction = now;
         seat.ready = on;
         announce();
-        moveOn(now);
     }
 
     void start(Seat seat, long now) {
@@ -175,11 +178,19 @@ final class Room {
         Collections.shuffle(order, random);
         grid = List.copyOf(order);
         race++;
+        drawn = map == Rooms.RANDOM ? draw() : map;
         finished = false;
         phase = Phase.LOADING;
         loadUntil = now + LOAD_LIMIT;
         announce();
-        field.forEach(s -> s.send(new Messages.Load(race, map, laps, grid)));
+        field.forEach(s -> s.send(new Messages.Load(race, drawn, laps, grid)));
+    }
+
+    /** Any map but the one of the race before. */
+    private int draw() {
+        if (drawn == Rooms.RANDOM) return random.nextInt(Rooms.MAPS);
+        int next = random.nextInt(Rooms.MAPS - 1);
+        return next < drawn ? next : next + 1;
     }
 
     void loaded(Seat seat, int race, long now) {
@@ -234,7 +245,7 @@ final class Room {
                         .thenComparing(s -> -s.progress))
                 .map(s -> new Messages.Row(s.slot, s.name, s.finishMs, s.progress))
                 .toList();
-        present().forEach(s -> s.send(new Messages.Result(race, map, laps, rows)));
+        present().forEach(s -> s.send(new Messages.Result(race, drawn, laps, rows)));
         phase = Phase.LOBBY;
         field = List.of();
         all().forEach(s -> {
@@ -251,7 +262,7 @@ final class Room {
     private void moveOn(long now) {
         switch (phase) {
             case LOBBY -> {
-                if (present().count() >= 2 && present().allMatch(s -> s.ready)) load(now);
+                // The host starts, nobody else: losing them must not send the others off.
             }
             case LOADING -> {
                 List<Seat> waitedFor = field.stream().filter(s -> s.racing && s.present()).toList();
