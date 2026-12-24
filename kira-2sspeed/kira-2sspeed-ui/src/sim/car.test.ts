@@ -7,10 +7,10 @@ import { buildTrack, type MapDef } from './track';
 
 const DT = 1 / 120;
 const base: CarSpec = { vMax: 46, accel: 1, handling: 1, drift: 1, nitro: 1 };
-const def = (over: Partial<MapDef>): MapDef => ({ ...MAPS[0], id: 'thu', heights: [[0, 0]], pads: [], ...over });
+const def = (over: Partial<MapDef>): MapDef => ({ ...MAPS[0], id: 'thu', widths: [[0, 20]], heights: [[0, 0]], pads: [], ...over });
 /** Wide open: room to slide without meeting a wall. */
-const open = buildTrack(def({ width: 500, path: '* L90@300 * L90@300 3000 L90@300 3000 L90@300' }));
-const street = buildTrack(def({ width: 22, path: '* L90@60 * L90@60 900 L90@60 300 L90@60' }));
+const open = buildTrack(def({ widths: [[0, 500]], path: '* L90@300 * L90@300 3000 L90@300 3000 L90@300' }));
+const street = buildTrack(def({ widths: [[0, 22]], path: '* L90@60 * L90@60 900 L90@60 300 L90@60' }));
 
 const keys = (over: Partial<Input> = {}): Input => ({ ...noInput(), ...over });
 
@@ -229,7 +229,7 @@ describe('walls and reset', () => {
     const graze = into(0.2);
     const hard = into(1.3);
     for (const car of [graze, hard]) {
-      expect(Math.abs(car.d)).toBeLessThanOrEqual(street.hw - 1);
+      expect(Math.abs(car.d)).toBeLessThanOrEqual(street.hw[0] - 1);
       expect(car.events & EV.WALL).toBeTruthy();
     }
     expect(graze.speed).toBeGreaterThan(0.7 * base.vMax);
@@ -257,6 +257,50 @@ describe('progress', () => {
     for (let i = 0; i < 120 * 90 && car.progress < 1; i++) car.step(DT, driver.drive(DT, car), 1000);
     expect(car.progress).toBeGreaterThanOrEqual(1);
     expect(car.s).toBeLessThan(5);
+  });
+});
+
+describe('a scooter', () => {
+  it('may brush along the wall where a car would scrape it', () => {
+    const reach = (girth?: number): number => {
+      const car = new Car(street, base);
+      if (girth) car.girth = girth;
+      car.place(20, 3);
+      car.yaw -= 0.3;
+      car.dir -= 0.3;
+      let most = 0;
+      for (let i = 0; i < 120 * 6; i++) {
+        car.step(DT, { ...noInput(), gas: true }, 5000 + i);
+        most = Math.max(most, Math.abs(car.d));
+      }
+      return most;
+    };
+    expect(reach(0.6) - reach()).toBeCloseTo(0.55, 2);
+  });
+});
+
+describe('a steering wheel', () => {
+  const turned = (over: Partial<Input>): number => {
+    const car = new Car(open, { vMax: 46, accel: 1, handling: 1, drift: 1, nitro: 1 });
+    car.place(400, 0);
+    for (let i = 0; i < 90; i++) car.step(1 / 60, { ...noInput(), gas: true }, 5000 + i);
+    const yaw = car.yaw;
+    for (let i = 0; i < 60; i++) car.step(1 / 60, { ...noInput(), gas: true, ...over }, 5000 + i);
+    return car.yaw - yaw;
+  };
+
+  it('turned halfway turns the car about half as much as a key, and to the same side', () => {
+    const key = turned({ left: true });
+    expect(key).toBeGreaterThan(0.3);
+    expect(turned({ turn: 1 })).toBeCloseTo(key, 5);
+    expect(turned({ turn: 0.5 }) / key).toBeGreaterThan(0.35);
+    expect(turned({ turn: 0.5 }) / key).toBeLessThan(0.75);
+    expect(turned({ turn: -1 })).toBeCloseTo(turned({ right: true }), 5);
+  });
+
+  it('cannot be turned further than it goes', () => {
+    expect(turned({ turn: 5 })).toBeCloseTo(turned({ turn: 1 }), 5);
+    expect(turned({ turn: 1, left: true })).toBeCloseTo(turned({ turn: 1 }), 5);
   });
 });
 
@@ -293,11 +337,11 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
     let input = keys();
     for (let i = 0; i < 120 * 300; i++) {
       if (i % 24 === 0) {
-        input = { gas: random() < 0.8, brake: random() < 0.15, left: random() < 0.4, right: random() < 0.4, drift: random() < 0.4, nitro: random() < 0.3, reset: random() < 0.01 };
+        input = { turn: 0, gas: random() < 0.8, brake: random() < 0.15, left: random() < 0.4, right: random() < 0.4, drift: random() < 0.4, nitro: random() < 0.3, reset: random() < 0.01 };
       }
       car.step(DT, input, 1000 + i);
       const sum = car.x + car.y + car.z + car.yaw + car.dir + car.speed + car.progress + car.gauge;
-      if (!Number.isFinite(sum) || Math.abs(car.d) > track.hw) throw new Error(`step ${i}: d ${car.d}, sum ${sum}`);
+      if (!Number.isFinite(sum) || Math.abs(car.d) > track.hw[car.i]) throw new Error(`step ${i}: d ${car.d}, sum ${sum}`);
     }
   });
 });

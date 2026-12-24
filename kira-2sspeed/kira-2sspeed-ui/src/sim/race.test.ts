@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Bot, SKILLS } from './bot';
-import { Car } from './car';
+import { Car, noInput } from './car';
 import { Driver } from './driver.testkit';
 import { MAPS } from './maps';
 import { wrapAngle } from './math';
@@ -11,14 +11,20 @@ const DT = 1 / 120;
 const racer = (slot: number, progress: number, finishMs: number | null = null): Racer => ({ slot, progress, finishMs });
 
 describe('grid', () => {
-  it('has eight separate places on the road, all behind the line', () => {
+  const row = Array.from({ length: 8 }, (_, i) => gridSpot(i));
+
+  it('is one straight row behind the line, everyone level', () => {
+    expect(new Set(row.map((p) => p.s)).size).toBe(1);
+    expect(row[0].s).toBeLessThan(-3);
+    const sides = row.map((p) => p.d).sort((a, b) => a - b);
+    for (let i = 1; i < 8; i++) expect(sides[i] - sides[i - 1]).toBeCloseTo(2.7);
+  });
+
+  it('fits on every road, clear of the walls', () => {
     for (const map of MAPS) {
-      const spots = Array.from({ length: 8 }, (_, i) => gridSpot(i));
-      for (const [i, a] of spots.entries()) {
-        expect(a.s).toBeLessThan(-3);
-        expect(Math.abs(a.d)).toBeLessThan(map.width / 2 - 2);
-        for (const b of spots.slice(i + 1)) expect(Math.hypot(a.s - b.s, a.d - b.d)).toBeGreaterThanOrEqual(5);
-      }
+      const t = buildTrack(map);
+      const hw = t.hw[(t.n + Math.round(row[0].s / t.ds)) % t.n];
+      for (const p of row) expect(Math.abs(p.d), map.id).toBeLessThan(hw - 1.4);
     }
   });
 });
@@ -49,7 +55,7 @@ describe('order', () => {
     const track = buildTrack(MAPS[0]);
     const car = new Car(track, { vMax: 46, accel: 1, handling: 1, drift: 1, nitro: 1 });
     car.place(2, 0);
-    const key = { gas: false, brake: true, left: false, right: false, drift: false, nitro: false, reset: false };
+    const key = { ...noInput(), brake: true };
     for (let i = 0; i < 240; i++) car.step(DT, key, 5000);
     expect(car.progress).toBeLessThan(0);
     for (let i = 0; i < 480; i++) car.step(DT, { ...key, brake: false, gas: true }, 5000);
@@ -66,7 +72,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
     let ms = 0;
     for (; ms < 240_000 && bot.progress < 2; ms += DT * 1000) {
       bot.step(DT, ms, bot.progress);
-      if (Math.abs(bot.d) > track.hw - 1) throw new Error(`bot left the road at ${bot.s}`);
+      if (Math.abs(bot.d) > track.hw[Math.floor(bot.s / track.ds) % track.n] - 1) throw new Error(`bot left the road at ${bot.s}`);
       if (!Number.isFinite(bot.x + bot.y + bot.z + bot.yaw)) throw new Error('bot is nowhere');
     }
     return ms;
@@ -86,8 +92,8 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
     expect(Math.abs(ms / times[2] - 1)).toBeLessThan(0.12);
   });
 
-  it('a pack does not drive inside each other', () => {
-    const bots = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+  it('a pack does not drive inside each other, not even off the grid', () => {
+    const bots = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
       const b = new Bot(track, 0.8, i + 1);
       const g = gridSpot(i);
       b.place(g.s, g.d);

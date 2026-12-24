@@ -1,16 +1,17 @@
 import { clamp, lerp } from './math';
 
-export type ThemeId = 'den' | 'bien' | 'cat' | 'nui' | 'neon';
+export type City = 'sg' | 'hn';
 
 export interface MapDef {
   id: string;
+  city: City;
   name: string;
   /** One line for the map picker. */
   note: string;
   level: 1 | 2 | 3 | 4 | 5;
   laps: number;
-  /** Road width in metres. */
-  width: number;
+  /** Road width: [fraction of the lap, metres], eased in between. Eight vehicles stand abreast at 0. */
+  widths: [at: number, width: number][];
   /**
    * The centre line: `120` a straight in metres, `L90@40` / `R90@40` an arc (degrees @ radius), and exactly two `*`,
    * straights whose lengths are solved so that the lap closes. The two `*` must not point the same way.
@@ -20,7 +21,6 @@ export interface MapDef {
   heights: [at: number, y: number][];
   /** Boost pads: [fraction of the lap, metres right of the centre line]. */
   pads: [at: number, side: number][];
-  theme: ThemeId;
 }
 
 export interface Pad {
@@ -36,8 +36,8 @@ export interface Track {
   n: number;
   ds: number;
   length: number;
-  /** Half width of the road. */
-  hw: number;
+  /** Half width of the road at every sample. */
+  hw: Float32Array;
   x: Float32Array;
   y: Float32Array;
   z: Float32Array;
@@ -149,8 +149,8 @@ function blurLoop(v: Float64Array, sigma: number): Float64Array {
   return v.map((_, i) => weights.reduce((acc, w, j) => acc + w * v[(i + j - reach + n) % n], 0) / sum);
 }
 
-/** Height at every one of `count` metres: straight lines between the knots, eased like the corners. */
-function heightLine(knots: [number, number][], count: number): Float64Array {
+/** A value at every one of `count` metres: straight lines between the knots, eased like the corners. */
+function profile(knots: [number, number][], count: number): Float64Array {
   const pts = [...knots].sort((a, b) => a[0] - b[0]);
   const first = pts[0];
   pts.unshift([pts[pts.length - 1][0] - 1, pts[pts.length - 1][1]]);
@@ -182,7 +182,7 @@ export function buildTrack(def: MapDef): Track {
   const n = Math.round(length / STEP);
   const ds = length / n;
   const t: Track = {
-    n, ds, length, hw: def.width / 2,
+    n, ds, length, hw: new Float32Array(n),
     x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n),
     tx: new Float32Array(n), tz: new Float32Array(n), k: new Float32Array(n),
     pads: def.pads.map(([at, d]) => ({ s: at * length, d, hw: 2.6, hl: 4 })),
@@ -195,7 +195,8 @@ export function buildTrack(def: MapDef): Track {
     t.x[i] = sx[j] + (sx[next] - sx[j]) * f;
     t.z[i] = sz[j] + (sz[next] - sz[j]) * f;
   }
-  const height = heightLine(def.heights, fine);
+  const height = profile(def.heights, fine);
+  const width = profile(def.widths, fine);
   for (let i = 0; i < n; i++) {
     const a = (i - 1 + n) % n;
     const b = (i + 1) % n;
@@ -207,6 +208,7 @@ export function buildTrack(def: MapDef): Track {
     const at = (i * fine) / n;
     const j = Math.floor(at);
     t.y[i] = lerp(height[j], height[(j + 1) % fine], at - j);
+    t.hw[i] = lerp(width[j], width[(j + 1) % fine], at - j) / 2;
   }
   for (let i = 0; i < n; i++) {
     const a = (i - 1 + n) % n;

@@ -1,218 +1,355 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector3, type Material, type Texture,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type Material, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
-import { ITEMS, type ColorItem, type Look } from '../shop/catalog';
+import type { VehicleArt } from '../art/load';
+import type { Look } from '../shop/catalog';
 import type { Pose } from '../sim/car';
 import { clamp, damp, rng, wrapAngle } from '../sim/math';
-import { shapeOf, wheelGeometry, type CarShape } from './car-model';
+import type { Air } from './air';
 import type { Effects } from './effects';
+import { blot, ShadowPicture } from './shadow';
+import { carOf, FRAMES, geometryOf, riderOf, shadowMaterial, vehicleMaterial, VehicleUniforms, wornBy, type Frame, type VehicleGeometry } from './vehicle';
 
 const random = rng(17);
 const m = new Matrix4();
-const base = new Matrix4();
+const t = new Matrix4();
 const q = new Quaternion();
 const pos = new Vector3();
 const size = new Vector3();
 const euler = new Euler(0, 0, 0, 'YXZ');
+const axis = new Vector3();
 const tint = new Color();
 const NONE = new Matrix4().makeScale(0, 0, 0);
 
+/** Closer than this a vehicle shows all its details, when the machine is up to it. */
+const CLOSE = 11;
+/** Further away than this its outline is enough. */
+const DISTANT = 42;
+/** Metres covered by the picture of shadows on the road, and how far in front of the player its middle lies. */
+const MASK = 56;
+const MASK_AHEAD = 17;
+
+export interface Garage {
+  hi: Map<string, VehicleArt>;
+  lo: Map<string, VehicleArt>;
+}
+
+/** Where a vehicle is on the street, for what it mirrors. */
+export interface Spot {
+  s: number;
+  d: number;
+  tx: number;
+  tz: number;
+  wall: number;
+}
+
 interface Unit {
-  shape: CarShape;
+  frame: Frame;
   look: Look;
+  u: VehicleUniforms;
   group: Group;
+  far: Mesh;
+  lo: Mesh[];
+  hi: Mesh[];
+  shadow: Mesh;
+  floor: { value: number };
   pitch: number;
   roll: number;
-  lean: number;
   squat: number;
   spin: number;
   steer: number;
+  turn: number;
   lastSpeed: number;
+  lastDir: number;
   puff: number;
 }
 
-const item = (list: readonly ColorItem[], i: number): ColorItem => list[i] ?? list[0];
+/** Turns `out` about an axis through a point. */
+function around(out: Matrix4, x: number, y: number, z: number, ax: Vector3, angle: number): Matrix4 {
+  out.makeRotationAxis(ax, angle);
+  const e = out.elements;
+  e[12] = x - (e[0] * x + e[4] * y + e[8] * z);
+  e[13] = y - (e[1] * x + e[5] * y + e[9] * z);
+  e[14] = z - (e[2] * x + e[6] * y + e[10] * z);
+  return out;
+}
 
-/** Every car on the road. Bodies are meshes of their own, all the small parts are shared instances. */
+const X = new Vector3(1, 0, 0);
+const Y = new Vector3(0, 1, 0);
+const Z = new Vector3(0, 0, 1);
+
+/** Everybody on the road, with their shadows, lights and flames. */
 export class Fleet {
   readonly group = new Group();
   private readonly units: Unit[];
-  private readonly wheels: InstancedMesh;
-  private readonly shadows: InstancedMesh;
   private readonly glows: InstancedMesh;
   private readonly flames: InstancedMesh;
+  private readonly contacts: InstancedMesh;
+  private readonly beams: InstancedMesh | null = null;
   private readonly own: { dispose(): void }[] = [];
+  private readonly picture: ShadowPicture;
   private time = 0;
 
-  constructor(looks: readonly Look[], detail: number, spot: Texture, night: boolean, private readonly effects: Effects | null) {
-    const body: Material = detail > 0
-      ? new MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.08, envMapIntensity: night ? 0.55 : 0.85 })
-      : new MeshLambertMaterial({ vertexColors: true });
-    const lights = new MeshBasicMaterial({ vertexColors: true });
-    this.own.push(body, lights);
+  constructor(looks: readonly Look[], garage: Garage, detail: number, air: Air, private readonly night: boolean, spot: Texture, private readonly effects: Effects | null, street = true) {
+    this.picture = new ShadowPicture(air, [512, 768, 1024][detail], MASK);
+    this.own.push(this.picture);
+    const above = this.picture.scene;
+    const shapes = new Map<string, VehicleGeometry>();
+    const shapeOf = (look: Look, level: 'hi' | 'lo'): VehicleGeometry | null => {
+      const { model } = carOf(look);
+      const art = garage[level].get(model);
+      if (!art) return null;
+      const key = `${model}.${level}.${riderOf(look)}`;
+      let g = shapes.get(key);
+      if (!g) {
+        g = geometryOf(art, riderOf(look));
+        shapes.set(key, g);
+        this.own.push(g.solid, g.shade);
+        if (g.glass) this.own.push(g.glass);
+      }
+      return g;
+    };
     this.units = looks.map((look) => {
-      const shape = shapeOf(look);
+      const u = new VehicleUniforms();
+      u.wear(look);
+      const solid = vehicleMaterial(air, u, { night, fine: detail > 0, street });
+      const glass = vehicleMaterial(air, u, { night, glass: true, fine: true, street });
+      const floor = { value: 0 };
+      const dark = shadowMaterial(u, air.uSun, floor);
+      this.own.push(solid, glass, dark);
       const group = new Group();
       group.rotation.order = 'YXZ';
-      group.add(new Mesh(shape.solid, body), new Mesh(shape.lights, lights));
+      const meshes = (g: VehicleGeometry | null): Mesh[] => {
+        if (!g) return [];
+        const list = [new Mesh(g.solid, solid)];
+        if (g.glass) {
+          const pane = new Mesh(g.glass, glass);
+          pane.renderOrder = 3;
+          list.push(pane);
+        }
+        group.add(...list);
+        return list;
+      };
+      const lo = meshes(shapeOf(look, 'lo'));
+      const hi = meshes(shapeOf(look, 'hi'));
+      const { shade } = (shapeOf(look, 'lo') ?? shapeOf(look, 'hi'))!;
+      const far = new Mesh(shade, solid);
+      group.add(far);
+      const shadow = new Mesh(shade, dark);
+      shadow.frustumCulled = false;
+      shadow.matrixAutoUpdate = false;
+      above.add(shadow);
       this.group.add(group);
-      this.own.push(shape.solid, shape.lights);
-      return { shape, look, group, pitch: 0, roll: 0, lean: 0, squat: 0, spin: 0, steer: 0, lastSpeed: 0, puff: 0 };
+      return { frame: FRAMES[carOf(look).model], look, u, group, far, lo, hi, shadow, floor, pitch: 0, roll: 0, squat: 0, spin: 0, steer: 0, turn: 0, lastSpeed: 0, lastDir: 0, puff: 0 };
     });
 
     const n = looks.length;
-    const instances = (g: BufferGeometry, mat: Material, count: number, order: number): InstancedMesh => {
+    const instances = (g: BufferGeometry, mat: Material, count: number, order: number, into: Group | Scene): InstancedMesh => {
       const mesh = new InstancedMesh(g, mat, count);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
-      this.group.add(mesh);
+      into.add(mesh);
       this.own.push(g, mat, mesh);
       return mesh;
     };
-    // A material of their own: sharing one between plain and instanced meshes makes three.js pick the shader anew every frame.
-    this.wheels = instances(wheelGeometry(), body.clone(), n * 4, 0);
     const flat = (): BufferGeometry => new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    const decal = { map: spot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
-    this.shadows = instances(flat(), new MeshBasicMaterial({ ...decal, color: 0x05060c, opacity: night ? 0.75 : 0.62 }), n, 1);
-    this.glows = instances(flat(), new MeshBasicMaterial({ ...decal, blending: AdditiveBlending }), n, 2);
-    this.flames = instances(flameGeometry(), new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending }), n * 4, 5);
+    this.glows = instances(flat(), new MeshBasicMaterial({ map: spot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, blending: AdditiveBlending }), n, 2, this.group);
+    this.flames = instances(flameGeometry(), flameMaterial(), n * 2, 5, this.group);
     for (let i = 0; i < n; i++) this.glows.setColorAt(i, tint.setHex(0));
-    for (let i = 0; i < n * 4; i++) this.flames.setColorAt(i, tint.setHex(0));
+    for (let i = 0; i < n * 2; i++) this.flames.setColorAt(i, tint.setHex(0));
+    this.contacts = instances(flat(), blot('gl_FragColor = vec4(0.0, pow(max(0.0, 1.0 - length(vUv)), 0.75), 0.0, 1.0);'), n, 1, above);
+    if (night) {
+      // vUv.y runs from the lamps (-1) to the end of the beam (1).
+      this.beams = instances(flat(), blot('float z = vUv.y * 0.5 + 0.5; float w = 0.16 + 0.60 * z; float b = exp(-2.2 * vUv.x * vUv.x / (w * w)) * smoothstep(0.0, 0.10, z) * exp(-2.6 * z) * smoothstep(1.0, 0.8, z); gl_FragColor = vec4(0.0, 0.0, b, 1.0);'), n, 1, above);
+    }
   }
 
-  shape(n: number): CarShape {
-    return this.units[n].shape;
-  }
-
-  /** Call once per frame before placing the cars. */
   begin(dt: number): void {
     this.time += dt;
   }
 
   hide(n: number): void {
-    this.units[n].group.visible = false;
-    for (let k = 0; k < 4; k++) {
-      this.wheels.setMatrixAt(n * 4 + k, NONE);
-      this.flames.setMatrixAt(n * 4 + k, NONE);
-    }
-    this.shadows.setMatrixAt(n, NONE);
+    const unit = this.units[n];
+    unit.group.visible = unit.shadow.visible = false;
+    for (let k = 0; k < 2; k++) this.flames.setMatrixAt(n * 2 + k, NONE);
     this.glows.setMatrixAt(n, NONE);
+    this.contacts.setMatrixAt(n, NONE);
+    this.beams?.setMatrixAt(n, NONE);
   }
 
-  place(n: number, p: Pose, dt: number): void {
-    const u = this.units[n];
-    const { shape } = u;
-    const grounded = !p.airborne;
-    // The road tilts the whole car, driving style only the body.
+  /** `eye`: distance to the camera. */
+  place(n: number, p: Pose, dt: number, spot: Spot, eye: number): void {
+    const unit = this.units[n];
+    const { frame: f, u, group } = unit;
+    const { two } = f;
+    // The road tilts the whole vehicle, driving style only what sits on the wheels.
     const climb = Math.atan2(p.vy, Math.max(9, Math.abs(p.speed))) * Math.cos(wrapAngle(p.yaw - p.dir));
-    u.pitch += (clamp(climb, -0.5, 0.5) - u.pitch) * damp(grounded ? 16 : 4, dt);
-    const push = dt > 0 ? clamp((p.speed - u.lastSpeed) / dt / 60, -1, 1) : 0;
-    u.lastSpeed = p.speed;
-    u.squat += (push * 0.06 - u.squat) * damp(7, dt);
+    unit.pitch += (clamp(climb, -0.5, 0.5) - unit.pitch) * damp(p.airborne ? 4 : 16, dt);
+    const push = dt > 0 ? clamp((p.speed - unit.lastSpeed) / dt / 60, -1, 1) : 0;
+    unit.lastSpeed = p.speed;
+    unit.squat += (push * (two ? 0.05 : 0.026) - unit.squat) * damp(7, dt);
     const slip = wrapAngle(p.yaw - p.dir);
-    u.lean += ((p.steer * 0.045 + slip * 0.07) * clamp(p.speed / 25, 0, 1) - u.lean) * damp(8, dt);
-    u.steer += (clamp(p.drifting ? -slip * 0.7 + p.steer * 0.15 : p.steer * 0.42, -0.6, 0.6) - u.steer) * damp(14, dt);
-    u.spin = (u.spin + (p.speed / shape.wheels.r) * dt) % (Math.PI * 2);
+    const rate = dt > 0 ? wrapAngle(p.dir - unit.lastDir) / dt : 0;
+    unit.lastDir = p.dir;
+    unit.turn += (clamp(rate, -3, 3) - unit.turn) * damp(10, dt);
+    // Two wheels lean into a bend, four lean out of it.
+    const pull = (unit.turn * p.speed) / 9.8;
+    const roll = two ? -clamp(Math.atan(pull * 0.52) + slip * 0.25, -0.66, 0.66) : clamp(pull * 0.022 + slip * 0.03, -0.075, 0.075);
+    unit.roll += (roll - unit.roll) * damp(two ? 7 : 8, dt);
+    const lock = two ? 0.3 : 0.42;
+    unit.steer += (clamp(p.drifting ? -slip * 0.75 + p.steer * 0.12 : p.steer * lock * (two ? clamp(1.3 - p.speed / 45, 0.3, 1) : 1), -0.6, 0.6) - unit.steer) * damp(14, dt);
+    unit.spin = (unit.spin + (p.speed / f.rf) * dt) % (Math.PI * 2);
 
-    const { group } = u;
-    group.visible = true;
+    group.visible = unit.shadow.visible = true;
+    const close = unit.hi.length > 0 && (unit.lo.length === 0 || eye < CLOSE);
+    const distant = !close && eye > DISTANT;
+    unit.far.visible = distant;
+    for (const it of unit.hi) it.visible = close;
+    for (const it of unit.lo) it.visible = !close && !distant;
     group.position.set(p.x, p.y, p.z);
-    group.rotation.set(-u.pitch - u.squat, p.yaw, u.lean);
+    group.rotation.set(-unit.pitch, p.yaw, two ? unit.roll : 0);
+    group.updateMatrix();
 
-    base.compose(pos.set(p.x, p.y, p.z), q.setFromEuler(euler.set(-u.pitch, p.yaw, 0)), size.set(1, 1, 1));
-    const { wheels } = shape;
-    for (let k = 0; k < 4; k++) {
-      const front = k < 2;
-      const r = front ? wheels.r : (wheels.rear2 ?? wheels.r);
-      const side = k % 2 ? 1 : -1;
-      euler.set(u.spin * (wheels.r / r), front ? u.steer : 0, 0);
-      m.compose(pos.set(side * wheels.x, r, front ? wheels.front : wheels.rear), q.setFromEuler(euler), size.set(wheels.w, r, r));
-      this.wheels.setMatrixAt(n * 4 + k, m.premultiply(base));
+    const { parts } = u;
+    // The body on its springs. The wheels stay on the road.
+    if (two) {
+      around(parts[0], 0, f.rr, f.rear, X, -unit.squat);
+    } else {
+      around(parts[0], 0, 0.4, 0, X, -unit.squat).premultiply(around(t, 0, 0.35, 0, Z, unit.roll));
     }
+    const ratio = f.rf / f.rr;
+    around(parts[2], 0, f.rr, f.rear, X, unit.spin * ratio);
+    if (two) {
+      axis.set(0, Math.cos(f.steer[2]), -Math.sin(f.steer[2]));
+      around(parts[3], 0, f.steer[0], f.steer[1], axis, unit.steer).premultiply(parts[0]);
+      around(parts[1], 0, f.rf, f.front, X, unit.spin);
+      around(t, 0, f.steer[0], f.steer[1], axis, unit.steer);
+      parts[1].premultiply(t);
+      // The rider moves with the machine, a little less than it.
+      around(parts[5], f.hip[0], f.hip[1], f.hip[2], Z, -unit.roll * 0.10).premultiply(parts[0]);
+    } else {
+      axis.set(0, Math.sin(f.steer[2]), -Math.cos(f.steer[2]));
+      around(parts[3], 0.37, f.steer[0], f.steer[1], axis, unit.steer * 1.1).premultiply(parts[0]);
+      for (const side of [1, -1]) {
+        const part = parts[side > 0 ? 1 : 4];
+        around(part, side * f.track, f.rf, f.front, X, unit.spin);
+        part.premultiply(around(t, side * f.track, f.rf, f.front, Y, unit.steer));
+      }
+      around(parts[5], f.hip[0], f.hip[1], f.hip[2], Z, unit.roll * 0.8).premultiply(parts[0]);
+    }
+    around(parts[6], f.neck[0], f.neck[1], f.neck[2], Y, clamp(unit.steer * 0.8 + unit.turn * 0.16, -0.6, 0.6));
+    parts[6].premultiply(around(t, f.neck[0], f.neck[1], f.neck[2], Z, two ? -unit.roll * 0.45 : 0)).premultiply(parts[5]);
+    u.braking = push < -0.14 && p.speed > 1;
 
-    // Shadow and underglow stay on the road when the car leaves it.
     const air = clamp((p.y - p.road) / 5, 0, 1);
-    euler.set(-u.pitch, p.yaw, 0);
-    q.setFromEuler(euler);
-    const w = shape.half.w * 2;
-    const l = shape.half.l * 2;
-    m.compose(pos.set(p.x, p.road + 0.035, p.z), q, size.set(w * (1.55 - air * 0.5), 1, l * (1.35 - air * 0.4)));
-    this.shadows.setMatrixAt(n, m);
-    const glow = item(ITEMS.glow, u.look[4]);
+    u.at.set(spot.s, spot.d, p.y - p.road);
+    u.way.set(spot.tx, spot.tz);
+    u.wall.value = spot.wall;
+    unit.floor.value = p.road;
+    unit.shadow.matrix.copy(group.matrix);
+    unit.shadow.matrixWorldNeedsUpdate = true;
+
+    // Below the vehicle: the dark of its contact with the road, the light of its tubes and lamps.
+    q.setFromEuler(euler.set(0, p.yaw, 0));
+    const w = f.half.w * 2;
+    const l = f.half.l * 2;
+    const fade = 1 - air * 0.8;
+    m.compose(pos.set(p.x, 0, p.z), q, size.set(w * (two ? 2.0 : 1.5) * fade, 1, l * 1.32 * fade));
+    this.contacts.setMatrixAt(n, m);
+    if (this.beams) {
+      const long = 26;
+      const sin = Math.sin(p.yaw);
+      const cos = Math.cos(p.yaw);
+      const ahead = f.lamp + long / 2 - 0.4;
+      // The plane's -z side is where vUv.y is 1.
+      q.setFromEuler(euler.set(0, p.yaw + Math.PI, 0));
+      m.compose(pos.set(p.x + sin * ahead, 0, p.z + cos * ahead), q, size.set(two ? 9 : 14, 1, long));
+      this.beams.setMatrixAt(n, m);
+    }
+    const glow = wornBy(unit.look, 'glow');
     if (glow.color === null) {
       this.glows.setMatrixAt(n, NONE);
     } else {
-      m.compose(pos.set(p.x, p.road + 0.045, p.z), q, size.set(w * 2.3, 1, l * 1.75));
+      q.setFromEuler(euler.set(-unit.pitch, p.yaw, 0));
+      m.compose(pos.set(p.x, p.road + 0.045, p.z), q, size.set(w * (two ? 4.2 : 2.3), 1, l * 1.75));
       this.glows.setMatrixAt(n, m);
-      this.glows.setColorAt(n, this.shade(glow).multiplyScalar(0.85 * (1 - air * 0.6)));
+      this.glows.setColorAt(n, this.shade(glow.color, glow.cycle).multiplyScalar((this.night ? 0.95 : 0.7) * (1 - air * 0.6)));
     }
 
     const heat = p.nitroT > 0 ? 1 : p.boostT > 0 ? 0.55 : 0;
-    const flame = item(ITEMS.flame, u.look[3]);
-    for (let k = 0; k < 4; k++) {
-      const at = shape.exhausts[k];
+    const flame = wornBy(unit.look, 'flame');
+    for (let k = 0; k < 2; k++) {
+      const at = f.exhausts[k];
       if (!at || heat === 0) {
-        this.flames.setMatrixAt(n * 4 + k, NONE);
+        this.flames.setMatrixAt(n * 2 + k, NONE);
         continue;
       }
       const flicker = 0.82 + random() * 0.36;
-      m.compose(pos.set(-at[0], at[1], at[2]), q.identity(), size.set(0.24 + heat * 0.12, 0.24 + heat * 0.12, (0.7 + heat * 1.5) * flicker));
-      this.flames.setMatrixAt(n * 4 + k, m.premultiply(group.matrix.compose(group.position, group.quaternion, group.scale)));
-      this.flames.setColorAt(n * 4 + k, this.shade(flame));
+      const wide = (two ? 0.075 : 0.095) + heat * 0.045;
+      m.compose(pos.set(at[0], at[1], at[2]), q.identity(), size.set(wide, wide, (0.45 + heat * 1.15) * flicker));
+      this.flames.setMatrixAt(n * 2 + k, m.premultiply(group.matrix));
+      this.flames.setColorAt(n * 2 + k, this.shade(flame.color ?? 0xffffff, flame.cycle));
     }
-    this.marks(n, u, p, dt, heat);
+    this.marks(n, unit, p, dt, heat);
   }
 
-  /** Smoke colour of car `n` right now. */
+  /** Smoke colour of vehicle `n` right now. */
   smoke(n: number): number {
-    return this.shade(item(ITEMS.smoke, this.units[n].look[2])).getHex();
+    const s = wornBy(this.units[n].look, 'smoke');
+    return this.shade(s.color ?? 0xffffff, s.cycle).getHex();
   }
 
-  private shade(i: ColorItem): Color {
-    tint.setHex(i.color ?? 0xffffff);
-    if (i.cycle) tint.setHSL((this.time * 0.35) % 1, 0.9, 0.62);
+  private shade(hex: number, cycle?: boolean): Color {
+    tint.setHex(hex);
+    if (cycle) tint.setHSL((this.time * 0.35) % 1, 0.9, 0.62);
     return tint;
   }
 
-  /** Smoke, tyre marks and dust behind this car. */
-  private marks(n: number, u: Unit, p: Pose, dt: number, heat: number): void {
+  /** Smoke, tyre marks and dust behind this vehicle. */
+  private marks(n: number, unit: Unit, p: Pose, dt: number, heat: number): void {
     const { effects } = this;
     if (!effects) return;
+    const f = unit.frame;
     const slip = Math.abs(Math.sin(wrapAngle(p.yaw - p.dir)));
     const sliding = !p.airborne && p.speed > 9 && (p.drifting ? slip > 0.1 : slip > 0.3);
-    const { wheels } = u.shape;
     const sin = Math.sin(p.yaw);
     const cos = Math.cos(p.yaw);
-    for (let side = 0; side < 2; side++) {
-      const s = side ? wheels.x : -wheels.x;
-      effects.skids.draw(n, side, p.x - cos * s + sin * wheels.rear, p.road, p.z + sin * s + cos * wheels.rear, !sliding);
+    for (let side = 0; side < (f.two ? 1 : 2); side++) {
+      const s = f.two ? 0 : side ? f.track : -f.track;
+      effects.skids.draw(n, side, p.x - cos * s + sin * f.rear, p.road, p.z + sin * s + cos * f.rear, !sliding);
     }
-    u.puff += sliding ? dt * (26 + slip * 44) : 0;
-    while (u.puff > 1) {
-      u.puff--;
-      const s = random() < 0.5 ? wheels.x : -wheels.x;
+    unit.puff += sliding ? dt * (30 + slip * 50) * (f.two ? 0.7 : 1) : 0;
+    while (unit.puff > 1) {
+      unit.puff--;
+      const s = f.two ? (random() - 0.5) * 0.2 : random() < 0.5 ? f.track : -f.track;
       effects.particles.emit(
-        p.x - cos * s + sin * wheels.rear, p.road + 0.25, p.z + sin * s + cos * wheels.rear,
-        // The car drags its own smoke along, or it would be behind the camera before it shows.
+        p.x - cos * s + sin * f.rear, p.road + 0.2, p.z + sin * s + cos * f.rear,
+        // The vehicle drags its own smoke along, or it would be behind the camera before it shows.
         Math.sin(p.dir) * p.speed * 0.72 + (random() - 0.5) * 4, 0.7 + random() * 1.8, Math.cos(p.dir) * p.speed * 0.72 + (random() - 0.5) * 4,
-        0.45 + random() * 0.4, 1.3 + random() * 0.8, 3.6, this.smoke(n),
+        0.55 + random() * 0.45, (f.two ? 0.7 : 1.0) + random() * 0.7, 3.0, this.smoke(n),
       );
     }
     if (heat === 1 && random() < dt * 30) {
-      const at = u.shape.exhausts[0];
-      effects.particles.emit(p.x + sin * at[2], p.y + at[1], p.z + cos * at[2], Math.sin(p.dir) * p.speed * 0.5, 0.6, Math.cos(p.dir) * p.speed * 0.5,
-        0.3, 0.5, 2, item(ITEMS.flame, u.look[3]).color ?? 0xffffff, 1);
+      const at = f.exhausts[0];
+      effects.particles.emit(p.x + cos * at[0] + sin * at[2], p.y + at[1], p.z - sin * at[0] + cos * at[2], Math.sin(p.dir) * p.speed * 0.5, 0.6, Math.cos(p.dir) * p.speed * 0.5,
+        0.3, 0.4, 2, wornBy(unit.look, 'flame').color ?? 0xffffff, 1);
     }
   }
 
-  /** Call after all cars are placed. */
+  /** Call after everybody is placed. */
   commit(): void {
-    for (const mesh of [this.wheels, this.shadows, this.glows, this.flames]) {
+    for (const mesh of [this.glows, this.flames, this.contacts, this.beams]) {
+      if (!mesh) continue;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+  }
+
+  /** Draws the shadows around the player. Call before the scene itself. */
+  shadows(renderer: WebGLRenderer, p: Pose, ahead = MASK_AHEAD): void {
+    this.picture.draw(renderer, p.x + Math.sin(p.yaw) * ahead, p.z + Math.cos(p.yaw) * ahead);
   }
 
   dispose(): void {
@@ -220,20 +357,48 @@ export class Fleet {
   }
 }
 
-/** Cone pointing backwards from the exhaust, white hot inside. */
+/** A teardrop pointing backwards from the exhaust: radius at each step of its length. */
 function flameGeometry(): BufferGeometry {
-  const g = new BufferGeometry();
+  const shape = [[0, 0.7], [0.1, 0.98], [0.26, 0.95], [0.5, 0.66], [0.76, 0.3], [1, 0.02]];
+  const around_ = 10;
   const p: number[] = [];
-  const c: number[] = [];
-  const n = 7;
-  for (const [r, l, f] of [[1, 1, 0.75], [0.55, 0.6, 1.6]]) {
-    for (let i = 0; i < n; i++) {
-      const [a, b] = [(i / n) * 6.2832, ((i + 1) / n) * 6.2832];
-      p.push(Math.cos(a) * r, Math.sin(a) * r, 0, 0, 0, -l, Math.cos(b) * r, Math.sin(b) * r, 0);
-      c.push(f, f, f, 0, 0, 0, f, f, f);
+  const n: number[] = [];
+  const index: number[] = [];
+  shape.forEach(([along, r], i) => {
+    const [a0, r0] = shape[Math.max(0, i - 1)];
+    const [a1, r1] = shape[Math.min(shape.length - 1, i + 1)];
+    for (let k = 0; k <= around_; k++) {
+      const a = (k / around_) * Math.PI * 2;
+      p.push(Math.cos(a) * r, Math.sin(a) * r, -along);
+      n.push(Math.cos(a), Math.sin(a), (r1 - r0) / (a1 - a0));
+      if (i === 0 || k === around_) continue;
+      const q = i * (around_ + 1) + k;
+      index.push(q, q + 1, q - around_ - 1, q + 1, q - around_, q - around_ - 1);
     }
-  }
+  });
+  const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(c), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
+  g.setIndex(index);
   return g;
 }
+
+/** Burning gas: thick in the middle, nothing at the edges, white near the exhaust. */
+const flameMaterial = (): ShaderMaterial => new ShaderMaterial({
+  vertexShader: `varying vec3 vN, vP, vC; varying float vAlong;
+    void main() {
+      mat3 m = mat3(modelMatrix * instanceMatrix);
+      vN = m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2])));
+      vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+      vP = w.xyz; vC = instanceColor; vAlong = -position.z;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: `varying vec3 vN, vP, vC; varying float vAlong;
+    void main() {
+      float thick = abs(dot(normalize(vN), normalize(cameraPosition - vP)));
+      float body = thick * thick * (1.0 - vAlong) * smoothstep(0.0, 0.05, vAlong);
+      vec3 c = vC * body * 1.3 + vec3(1.0, 0.97, 0.90) * pow(thick, 5.0) * pow(1.0 - vAlong, 3.0) * 0.9;
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+  blending: AdditiveBlending, transparent: true, depthWrite: false,
+});

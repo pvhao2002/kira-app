@@ -7,10 +7,12 @@ export interface Racer {
   remote?: boolean;
 }
 
-/** Eight places in pairs behind the line. `s` is negative: metres before the line. */
+/** Places in the row, first comers in the middle. */
+const ROW = [3, 4, 2, 5, 1, 6, 0, 7];
+
+/** Eight places side by side in one straight row. `s` is negative: metres before the line. */
 export function gridSpot(index: number): { s: number; d: number } {
-  const right = index % 2 === 1;
-  return { s: -7 - Math.floor(index / 2) * 8 - (right ? 3 : 0), d: right ? 4 : -4 };
+  return { s: -5, d: (ROW[index] - 3.5) * 2.7 };
 }
 
 /** Finishers by time, then everyone else by distance. */

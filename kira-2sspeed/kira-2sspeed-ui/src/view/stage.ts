@@ -1,9 +1,6 @@
-import {
-  BackSide, BoxGeometry, Color, Fog, Mesh, MeshBasicMaterial, NoToneMapping, PerspectiveCamera, PMREMGenerator, Scene, SphereGeometry,
-  WebGLRenderer, type Texture,
-} from 'three';
+import { Fog, PerspectiveCamera, Scene, NoToneMapping, WebGLRenderer, type Texture } from 'three';
 import { pixelRatio, STEPS } from './quality';
-import { spotTexture } from './textures';
+import { puffTexture, spotTexture } from './textures';
 
 /** The device asks for less motion. */
 export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -11,33 +8,26 @@ export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)'
 /** The canvas, the renderer and everything that outlives a single race. */
 export class Stage {
   readonly renderer: WebGLRenderer;
-  readonly camera = new PerspectiveCamera(60, 1, 0.4, 1400);
+  readonly camera = new PerspectiveCamera(60, 1, 0.35, 2600);
   readonly spot: Texture = spotTexture();
+  readonly puff: Texture = puffTexture();
   step = 1;
   /** CSS pixels. */
   width = 1;
   height = 1;
-  private readonly env: Texture;
-  private fogFar = 0;
 
   constructor(readonly canvas: HTMLCanvasElement, step: number) {
     this.renderer = new WebGLRenderer({ canvas, antialias: STEPS[step].detail > 0, powerPreference: 'high-performance', stencil: false });
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.info.autoReset = true;
     this.step = step;
-    this.env = studio(this.renderer);
     this.resize();
   }
 
-  scene(fog: Fog | null, background: number | null = null): Scene {
+  /** `haze`: what smoke and name plates fade into with distance. */
+  scene(haze: { color: number; far: number } | null = null): Scene {
     const scene = new Scene();
-    scene.environment = this.env;
-    if (fog) {
-      scene.fog = fog;
-      this.fogFar = fog.far;
-      fog.far = this.fogFar * STEPS[this.step].far;
-    }
-    if (background !== null) scene.background = new Color(background);
+    if (haze) scene.fog = new Fog(haze.color, haze.far * 0.1, haze.far);
     scene.add(this.camera);
     return scene;
   }
@@ -51,45 +41,27 @@ export class Stage {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Resolution and view distance change at once, the rest with the next map. */
-  setStep(step: number, scene?: Scene): void {
+  /** The resolution changes at once, the rest with the next race. */
+  setStep(step: number): void {
     this.step = step;
     this.resize();
-    if (scene?.fog instanceof Fog) scene.fog.far = this.fogFar * STEPS[step].far;
   }
 
   get detail(): number {
     return STEPS[this.step].detail;
   }
 
+  /** Edges are smoothed by the canvas itself. */
+  get smooth(): boolean {
+    return this.renderer.getContext().getContextAttributes()?.antialias === true;
+  }
+
+  get sharp(): number {
+    return this.renderer.capabilities.getMaxAnisotropy();
+  }
+
   /** Height of the drawing in real pixels, for sizing particles. */
   get pixels(): number {
     return this.height * this.renderer.getPixelRatio();
   }
-}
-
-/** What the car paint mirrors: a bright sky, a dark ground and two softboxes. */
-function studio(renderer: WebGLRenderer): Texture {
-  const scene = new Scene();
-  const dome = new Mesh(new SphereGeometry(10, 16, 12), new MeshBasicMaterial({ color: 0x8b95a8, side: BackSide }));
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, light: number): void => {
-    const m = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial({ color: new Color(light, light, light) }));
-    m.position.set(x, y, z);
-    scene.add(m);
-  };
-  scene.add(dome);
-  box(14, 0.5, 14, 0, -4, 0, 0.12);
-  box(7, 0.2, 3, 0, 7, 2, 5);
-  box(0.2, 3, 8, 7, 3, 0, 1.6);
-  box(0.2, 3, 8, -7, 3, 0, 1.6);
-  const pmrem = new PMREMGenerator(renderer);
-  const { texture } = pmrem.fromScene(scene, 0.03);
-  pmrem.dispose();
-  scene.traverse((o) => {
-    if (o instanceof Mesh) {
-      o.geometry.dispose();
-      (o.material as MeshBasicMaterial).dispose();
-    }
-  });
-  return texture;
 }

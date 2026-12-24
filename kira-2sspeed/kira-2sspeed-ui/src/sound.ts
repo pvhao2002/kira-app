@@ -28,6 +28,13 @@ const EFFECTS = {
 
 export type Effect = keyof typeof EFFECTS;
 
+/** The tune of the loading screen, made up for this game. Four chords, one bar each; bass and melody in half beats. */
+export const HALF_BEAT = 0.25;
+const CHORDS = [[220, 261.6, 329.6], [174.6, 220, 261.6], [261.6, 329.6, 392], [196, 246.9, 293.7]] as const;
+const BASS = [1, 0, 1, 1, 0, 1, 1, 0];
+/** Semitones above A4. */
+const TUNE = [12, null, 10, null, 7, null, 10, 12, null, 7, null, 5, 7, null, 3, null];
+
 interface Engine {
   low: OscillatorNode;
   high: OscillatorNode;
@@ -43,6 +50,8 @@ export class Sound {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private engine: Engine | null = null;
+  private stage: GainNode | null = null;
+  private band = 0;
   private level = 0.7;
 
   get volume(): number {
@@ -81,39 +90,81 @@ export class Sound {
   }
 
   play(name: Effect): void {
-    const { ctx, master, noise } = this;
-    if (!ctx || !master || !noise || this.level === 0 || ctx.state !== 'running') return;
+    const { ctx, master } = this;
+    if (!ctx || !master || this.level === 0 || ctx.state !== 'running') return;
     const effect: { tones?: readonly Tone[]; hiss?: readonly Hiss[] } = EFFECTS[name];
-    const envelope = (at: number, length: number, loud: number): GainNode => {
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.exponentialRampToValueAtTime(loud, at + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + length);
-      g.connect(master);
-      return g;
+    for (const t of effect.tones ?? []) this.tone(ctx, master, ctx.currentTime, t);
+    for (const t of effect.hiss ?? []) this.hiss(ctx, master, ctx.currentTime, t);
+  }
+
+  private envelope(ctx: AudioContext, out: AudioNode, at: number, length: number, loud: number): GainNode {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(loud, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    g.connect(out);
+    return g;
+  }
+
+  private tone(ctx: AudioContext, out: AudioNode, now: number, [type, from, to, delay, length, loud]: Tone): void {
+    const at = now + delay;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, at);
+    o.frequency.exponentialRampToValueAtTime(to, at + length);
+    o.connect(this.envelope(ctx, out, at, length, loud));
+    o.start(at);
+    o.stop(at + length);
+  }
+
+  private hiss(ctx: AudioContext, out: AudioNode, now: number, [from, to, delay, length, loud]: Hiss): void {
+    const at = now + delay;
+    const s = ctx.createBufferSource();
+    s.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(from, at);
+    f.frequency.exponentialRampToValueAtTime(to, at + length);
+    s.connect(f).connect(this.envelope(ctx, out, at, length, loud));
+    s.start(at, Math.random() * 0.5, length);
+  }
+
+  /** The music while everyone dances, 120 beats a minute like the steps. Off fades it out. */
+  dance(on: boolean): void {
+    clearInterval(this.band);
+    const { ctx, master } = this;
+    if (!ctx || !master) return;
+    if (this.stage) {
+      const old = this.stage;
+      old.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+      setTimeout(() => old.disconnect(), 600);
+      this.stage = null;
+    }
+    if (!on) return;
+    const out = ctx.createGain();
+    out.connect(master);
+    this.stage = out;
+    const start = ctx.currentTime + 0.05;
+    let n = 0;
+    // Half beats are written a little ahead, so a busy page does not break the rhythm.
+    const write = (): void => {
+      for (; start + n * HALF_BEAT < ctx.currentTime + 1.5; n++) this.halfBeat(ctx, out, start + n * HALF_BEAT, n);
     };
-    for (const [type, from, to, delay, length, loud] of effect.tones ?? []) {
-      const at = ctx.currentTime + delay;
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.setValueAtTime(from, at);
-      o.frequency.exponentialRampToValueAtTime(to, at + length);
-      o.connect(envelope(at, length, loud));
-      o.start(at);
-      o.stop(at + length);
-    }
-    for (const [from, to, delay, length, loud] of effect.hiss ?? []) {
-      const at = ctx.currentTime + delay;
-      const s = ctx.createBufferSource();
-      s.buffer = noise;
-      const f = ctx.createBiquadFilter();
-      f.type = 'bandpass';
-      f.Q.value = 0.8;
-      f.frequency.setValueAtTime(from, at);
-      f.frequency.exponentialRampToValueAtTime(to, at + length);
-      s.connect(f).connect(envelope(at, length, loud));
-      s.start(at, Math.random() * 0.5, length);
-    }
+    write();
+    this.band = window.setInterval(write, 300);
+  }
+
+  private halfBeat(ctx: AudioContext, out: AudioNode, at: number, n: number): void {
+    const [root, third, fifth] = CHORDS[(n >> 3) % CHORDS.length];
+    const k = n % 8;
+    if (n % 2 === 0) this.tone(ctx, out, at, ['sine', 150, 42, 0, 0.2, 0.75]);
+    else this.hiss(ctx, out, at, [9000, 7000, 0, 0.05, 0.22]);
+    if (k === 2 || k === 6) this.hiss(ctx, out, at, [1900, 1300, 0, 0.14, 0.5]);
+    if (BASS[k]) this.tone(ctx, out, at, ['triangle', root / 4, root / 4, 0, 0.21, 0.42]);
+    if (k === 3 || k === 6) for (const hz of [root, third, fifth]) this.tone(ctx, out, at, ['sawtooth', hz, hz, 0, 0.16, 0.045]);
+    const note = TUNE[n % TUNE.length];
+    if (note !== null) this.tone(ctx, out, at, ['square', 440 * 2 ** (note / 12), 440 * 2 ** (note / 12), 0, 0.17, 0.07]);
   }
 
   private startEngine(): Engine | null {

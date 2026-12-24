@@ -42,6 +42,15 @@ export class RemoteCar implements Pose {
 
   constructor(private readonly track: Track) {}
 
+  /** Metres along the lap and to the right of the middle line. */
+  get s(): number {
+    return this.spot.s;
+  }
+
+  get d(): number {
+    return this.spot.d;
+  }
+
   /** Stands on the grid until the first state arrives. */
   place(x: number, y: number, z: number, yaw: number, progress: number): void {
     Object.assign(this, { x, y, z, yaw, dir: yaw, progress, road: y });

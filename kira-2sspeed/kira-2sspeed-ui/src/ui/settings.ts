@@ -3,7 +3,7 @@ import { h, type Child } from './dom';
 import { choices } from './parts';
 
 /** A modal sign. Escape and the browser's own close work; `closed` runs either way. */
-function openSign(title: string, body: (close: () => void) => Child[], closed: () => void = () => {}): HTMLDialogElement {
+export function openSign(title: string, body: (close: () => void) => Child[], closed: () => void = () => {}): HTMLDialogElement {
   const dialog = h('dialog', { class: 'sign dialog', 'aria-label': title });
   const close = (): void => dialog.close();
   dialog.append(h('h2', {}, title), h('div', { class: 'content' }, body(close)));
@@ -74,12 +74,12 @@ const KEYS: [keys: string[], what: string][] = [
   [['↑'], 'Nhấn lại ngay khi hết drift: phun nhỏ'],
   [['↑'], 'Nhấn đúng lúc đèn xanh: xuất phát nhanh'],
   [['R'], 'Đưa xe về giữa đường'],
-  [['F5'], 'Sẵn sàng, khi đang trong phòng'],
+  [['F5'], 'Sẵn sàng, chọn map, bắt đầu khi đang trong phòng'],
   [['Backspace'], 'Quay lại'],
   [['Esc'], 'Tạm dừng'],
 ];
 const THUMBS: [name: string, what: string][] = [
-  ['Mũi tên', 'Lái. Xe tự giữ ga sau khi xuất phát'],
+  ['Vô lăng', 'Đặt ngón cái lên, càng xa giữa càng cua gắt. Xe tự giữ ga'],
   ['Ga', 'Chạm đúng lúc đèn xanh để xuất phát nhanh'],
   ['Drift', 'Vừa lái vừa giữ để drift, thả ra là phun nhỏ'],
   ['Bình', 'Xả N2O khi bình đã đầy'],

@@ -1,0 +1,495 @@
+import { BufferAttribute, BufferGeometry, Group, Mesh, Vector4, type Material, type Texture, type Vector3 as V3 } from 'three';
+import type { StreetArt } from '../art/load';
+import type { Raw } from '../art/unpack';
+import { clamp, lerp, rng } from '../sim/math';
+import type { Track } from '../sim/track';
+import { air, linear, texture, type Air } from './air';
+import { cutouts, ground, heaven, houses, solids, water } from './materials';
+
+/** Metres of road per piece of the world. Pieces far away are not drawn. */
+const PIECE = 60;
+/** Trees and intricate furniture closer than this are shown in full, by detail. */
+const NEAR = [0, 45, 80];
+const TINTED = 255;
+const GLOWING = 128;
+const WATER_Y = -1.05;
+
+export interface Street {
+  group: Group;
+  air: Air;
+  night: boolean;
+  /** Metres from the middle of the road to the houses at sample i. */
+  wall(i: number): number;
+  /** `far`: how much of the usual view is shown, 1 for all of it. */
+  update(time: number, eye: V3, far: number): void;
+  dispose(): void;
+}
+
+/** Vertices of one material in one piece of the world. */
+class Batch {
+  private n = 0;
+  private count = 0;
+  private readonly jobs: { mesh: Raw; fill: (b: Batch, first: number) => void }[] = [];
+  position!: Float32Array;
+  normal!: Int8Array;
+  uv: Float32Array | null = null;
+  light!: Uint8Array;
+  paint!: Uint8Array;
+
+  constructor(private readonly paintSize: 3 | 4, private readonly mapped: boolean) {}
+
+  add(mesh: Raw, fill: (b: Batch, first: number) => void): void {
+    this.jobs.push({ mesh, fill });
+    this.n += mesh.nv;
+    this.count += mesh.index.length;
+  }
+
+  /** Copies positions and normals of `m`, turned by a about y, scaled, tilted forwards by rise and moved. */
+  put(m: Raw, first: number, x: number, y: number, z: number, a: number, k: number, rise = 0): void {
+    const { position: P, normal: N } = this;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const tilt = Math.sin(rise);
+    for (let i = 0; i < m.nv; i++) {
+      const px = m.position[i * 3] * k;
+      const pz = m.position[i * 3 + 2] * k;
+      const o = first + i;
+      P[o * 3] = x + px * c + pz * s;
+      P[o * 3 + 1] = y + m.position[i * 3 + 1] * k - px * tilt;
+      P[o * 3 + 2] = z - px * s + pz * c;
+      const nx = m.normal![i * 4];
+      const nz = m.normal![i * 4 + 2];
+      N[o * 4] = nx * c + nz * s;
+      N[o * 4 + 1] = m.normal![i * 4 + 1];
+      N[o * 4 + 2] = -nx * s + nz * c;
+    }
+  }
+
+  build(): BufferGeometry | null {
+    const { n, count } = this;
+    if (n === 0) return null;
+    this.position = new Float32Array(n * 3);
+    this.normal = new Int8Array(n * 4);
+    this.light = new Uint8Array(n * 4);
+    this.paint = new Uint8Array(n * this.paintSize);
+    if (this.mapped) this.uv = new Float32Array(n * 2);
+    const index = n > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+    let v = 0;
+    let t = 0;
+    for (const { mesh, fill } of this.jobs) {
+      fill(this, v);
+      if (this.uv && mesh.uv) this.uv.set(mesh.uv, v * 2);
+      for (const i of mesh.index) index[t++] = i + v;
+      v += mesh.nv;
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(this.position, 3));
+    g.setAttribute('normal', new BufferAttribute(this.normal, 4, true));
+    g.setAttribute('light', new BufferAttribute(this.light, 4, true));
+    g.setAttribute(this.paintSize === 3 ? 'tint' : 'paint', new BufferAttribute(this.paint, this.paintSize, true));
+    if (this.uv) g.setAttribute('uv', new BufferAttribute(this.uv, 2));
+    g.setIndex(new BufferAttribute(index, 1));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+/** A flat picture standing upright: its foot in the middle at 0, facing +z, one metre each way. */
+const CARD: Raw = {
+  name: 'card', nv: 4, cols: 0, data: null, lo: [-0.5, 0, 0], hi: [0.5, 1, 0],
+  position: new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]),
+  normal: new Int8Array([0, 60, 112, 0, 0, 60, 112, 0, 0, 60, 112, 0, 0, 60, 112, 0]), uv: null, index: new Uint16Array([0, 1, 2, 0, 2, 3]),
+};
+
+interface Piece {
+  /** Middle, metres along the lap. */
+  at: number;
+  near: Mesh[];
+  far: Mesh[];
+  always: Mesh[];
+  shown: boolean;
+}
+
+/** Puts a street together from its files. `detail` 2, 1 or 0; `sharp` is the anisotropy the graphics card offers. */
+export function buildStreet(art: StreetArt, track: Track, detail: number, sharp: number, smooth: boolean): Street {
+  const { head, meshes, tables } = art.pack;
+  const { night, light: day } = head;
+  const kit = art.kit.meshes;
+  const a = air();
+  const own: { dispose(): void }[] = [];
+  const keep = <T extends { dispose(): void }>(thing: T): T => {
+    own.push(thing);
+    return thing;
+  };
+  const tex = (image: ImageBitmap, options: Parameters<typeof texture>[1]): Texture => keep(texture(image, options));
+
+  a.uSun.value.fromArray(day.sun);
+  a.uSunCol.value.fromArray(day.sunCol);
+  a.uSky.value.fromArray(day.sky);
+  a.uFog.value.copy(linear(day.fog)).multiplyScalar(night ? 1 : 0.95);
+  if (day.high) a.uHigh.value.fromArray(day.high);
+  else a.uHigh.value.copy(a.uFog.value);
+  a.uGlow.value.fromArray(day.sunCol).multiplyScalar(0.22 * (1 - clamp(day.sun[1], 0, 1)));
+  a.uHaze.value.set(day.fogK, day.exposure);
+  a.uRoad.value.set(track.length, head.rows, head.reach, head.lightTop);
+  a.uLight.value = tex(art.light, { data: true, sharp: Math.min(sharp, detail > 0 ? 8 : 2) });
+  a.uDome.value = tex(art.dome, { data: true, repeat: true });
+  a.uWalls.value = tex(art.walls, { data: true, repeat: true });
+  const fronts = tex(art.fronts, { sharp: Math.min(sharp, detail > 0 ? 4 : 1) });
+  // Seen along the road, a fence is squeezed sideways only.
+  const cut = tex(art.cutouts, { sharp: Math.min(sharp, detail > 0 ? 4 : 1) });
+  const tile = tex(art.ground, { data: true, repeat: true, sharp: Math.min(sharp, detail > 0 ? 8 : 2) });
+
+  const mHouse = keep(houses(a, fronts, night));
+  const mSolid = keep(solids(a, night));
+  const mCut = keep(cutouts(a, cut, night, smooth));
+  const mGround = keep(ground(a, tile, { tint: head.tint, night, litter: head.litter, fine: detail > 0 }));
+  mGround.uniforms.uPave.value = head.pave;
+  track.pads.forEach((p, i) => (mGround.uniforms.uPads.value as Vector4[])[i]?.set(p.s, p.d, p.hw, p.hl));
+  (mGround.uniforms.uCross.value as number[]).splice(0, 4, ...crossings(track));
+
+  const group = new Group();
+  const count = Math.max(1, Math.round(track.length / PIECE));
+  const size = track.length / count;
+  const pieceOf = (s: number): number => Math.min(count - 1, Math.floor((((s % track.length) + track.length) % track.length) / size));
+  const make = () => Array.from({ length: count }, () => ({ house: new Batch(3, true), solid: new Batch(4, false), cut: new Batch(4, true), near: new Batch(4, true), far: new Batch(4, true), nearSolid: new Batch(4, false), farSolid: new Batch(4, false) }));
+  const batches = make();
+  const random = rng(5);
+
+  // Houses.
+  head.fronts.forEach(([kind, x, y, z, turn, r, g, b, s], i) => {
+    const m = meshes.get(`front${kind}`)!;
+    const w = -m.lo[0];
+    const h = m.hi[1];
+    const grid = tables.frontLight.subarray(i * 24, i * 24 + 24);
+    batches[pieceOf(s)].house.add(m, (o, first) => {
+      o.put(m, first, x, y, z, turn, 1);
+      for (let v = 0; v < m.nv; v++) {
+        const gx = clamp((-m.position[v * 3] / w - 0.08) / 0.42, 0, 1.999);
+        const gy = clamp(m.position[v * 3 + 1] / h * 3.3 - 0.2, 0, 2.999);
+        const [cx, cy] = [Math.floor(gx), Math.floor(gy)];
+        const q = (first + v) * 4;
+        for (let c = 0; c < 2; c++) {
+          const at = (row: number, col: number): number => grid[(row * 3 + col) * 2 + c];
+          o.light[q + c] = lerp(lerp(at(cy, cx), at(cy, cx + 1), gx - cx), lerp(at(cy + 1, cx), at(cy + 1, cx + 1), gx - cx), gy - cy);
+        }
+        o.paint.set([Math.min(255, r * 1.15), Math.min(255, g * 1.15), Math.min(255, b * 1.15)], (first + v) * 3);
+      }
+    });
+  });
+
+  /** Coloured meshes: five bytes a corner, red, green, blue, what kind of colour, occlusion. */
+  const solid = (batch: Batch, m: Raw, x: number, y: number, z: number, turn: number, k: number, tint: number, sun: number, sky: number, rise = 0): void => {
+    batch.add(m, (o, first) => {
+      o.put(m, first, x, y, z, turn, k, rise);
+      const [tr, tg, tb] = [(tint >> 16) & 255, (tint >> 8) & 255, tint & 255];
+      for (let v = 0; v < m.nv; v++) {
+        const c = v * 5;
+        const q = (first + v) * 4;
+        const flag = m.data![c + 3];
+        const tinted = flag === TINTED;
+        o.paint[q] = tinted ? tr : m.data![c];
+        o.paint[q + 1] = tinted ? tg : m.data![c + 1];
+        o.paint[q + 2] = tinted ? tb : m.data![c + 2];
+        o.light[q] = sun;
+        o.light[q + 1] = (sky * m.data![c + 4]) / 255;
+        o.light[q + 2] = flag === GLOWING ? 255 : 0;
+      }
+    });
+  };
+  const thin = detail === 0;
+  head.props.forEach(([kind, x, y, z, turn, k, tint, s, rise], i) => {
+    const name = head.kinds[kind];
+    if (thin && (name.startsWith('parked') || name === 'stools') && random() < 0.5) return;
+    const b = batches[pieceOf(s)];
+    const put = (batch: Batch, m: Raw): void => solid(batch, m, x, y + (KERBED.has(name) ? 0.15 : 0), z, turn, k, tint, tables.propLight[i * 2], tables.propLight[i * 2 + 1], rise);
+    const near = kit.get(`prop:${name}`)!;
+    const far = kit.get(`far:${name}`);
+    if (!far) return put(b.solid, near);
+    put(b.nearSolid, near);
+    put(b.farSolid, far);
+  });
+
+  // Wires over the street, a few thick ones for many when they are far away.
+  for (const m of meshes.values()) {
+    const [kind, at] = m.name.split(':');
+    if (kind !== 'wires' && kind !== 'cables') continue;
+    const b = batches[pieceOf(Number(at))];
+    solid(kind === 'wires' ? b.nearSolid : b.farSolid, m, 0, 0, 0, 0, 1, 0, 120, 235);
+  }
+
+  // Trees: trunks with the furniture, leaves on their own.
+  head.trees.forEach(([kind, v, x, y, z, turn, k, tint, s, back], i) => {
+    const b = batches[pieceOf(s)];
+    const sun = tables.treeLight[i * 2];
+    const sky = tables.treeLight[i * 2 + 1];
+    const [tr, tg, tb] = tint ? [(tint >> 16) & 255, (tint >> 8) & 255, tint & 255] : [128, 128, 128];
+    // Autumn colours go on leaves without their green (`paint.a`), lifted to come out as they are meant.
+    const lift = tint ? 1.5 : 1;
+    for (const near of back ? [false] : [true, false]) {
+      const tag = `${kind}${v}.${near ? 'near' : 'far'}`;
+      const m = kit.get(`leaf:${tag}`)!;
+      (near ? b.near : b.far).add(m, (o, first) => {
+        o.put(m, first, x, y + 0.12, z, turn, k);
+        const tone = 0.88 + ((i * 37) % 23) / 95;
+        for (let c = 0; c < m.nv; c++) {
+          const q = (first + c) * 4;
+          o.paint[q] = Math.min(255, tr * lift * tone);
+          o.paint[q + 1] = Math.min(255, tg * lift * tone);
+          o.paint[q + 2] = Math.min(255, tb * lift * tone);
+          o.paint[q + 3] = tint ? 255 : 0;
+          o.light[q] = sun;
+          o.light[q + 1] = (sky * m.data![c]) / 255;
+          o.light[q + 2] = 255;
+        }
+      });
+      const wood = kit.get(`wood:${tag}`);
+      if (wood && !back) solid(near ? b.nearSolid : b.farSolid, wood, x, y + 0.12, z, turn, k, 0, sun * 0.45, sky);
+    }
+  });
+
+  // People and barriers.
+  head.cards.forEach(([cell, x, y, z, turn, w, h, s], i) => {
+    if (thin && cell >= 0 && random() < 0.45) return;
+    const at = (head.props.length + i) * 2;
+    const [sun, sky] = [tables.propLight[at], tables.propLight[at + 1]];
+    batches[pieceOf(s)].cut.add(CARD, (o, first) => {
+      const fence = cell < 0;
+      const col = cell % 4;
+      const row = Math.floor(cell / 4);
+      const [u0, u1] = fence ? [0.5, 1] : [0.5 + (col + 0.16) / 8, 0.5 + (col + 0.84) / 8];
+      const [v0, v1] = fence ? [0, 0.12] : [1 - 0.22 * (row + 1), 1 - 0.22 * row];
+      const c = Math.cos(turn);
+      const sn = Math.sin(turn);
+      const width = fence ? w : h * 0.68;
+      for (let k = 0; k < 4; k++) {
+        const p = CARD.position;
+        const q = first + k;
+        // A barrier starts at its corner and runs along our -x, a person stands on the middle of its foot.
+        const px = fence ? -(p[k * 3] + 0.5) * width : p[k * 3] * width;
+        o.position.set([x + px * c, y + (fence ? 0 : 0.15) + p[k * 3 + 1] * h, z - px * sn], q * 3);
+        o.normal.set([Math.round(sn * 100), 78, Math.round(c * 100), 0], q * 4);
+        o.uv!.set([p[k * 3] < 0 ? u0 : u1, p[k * 3 + 1] > 0 ? v1 : v0], q * 2);
+        o.light.set([sun, sky, 0, 0], q * 4);
+        o.paint.set([150, 150, 150, 0], q * 4);
+      }
+    });
+  });
+
+  const pieces: Piece[] = [];
+  const mesh = (g: BufferGeometry | null, m: Material, into: Mesh[]): void => {
+    if (!g) return;
+    const it = new Mesh(keep(g), m);
+    it.matrixAutoUpdate = false;
+    into.push(it);
+    group.add(it);
+  };
+  const strips = roadStrips(track, head, count);
+  batches.forEach((b, i) => {
+    const piece: Piece = { at: (i + 0.5) * size, near: [], far: [], always: [], shown: true };
+    mesh(strips[i], mGround, piece.always);
+    mesh(b.house.build(), mHouse, piece.always);
+    mesh(b.solid.build(), mSolid, piece.always);
+    mesh(b.cut.build(), mCut, piece.always);
+    mesh(b.far.build(), mCut, piece.far);
+    mesh(b.farSolid.build(), mSolid, piece.far);
+    if (detail > 0) {
+      mesh(b.near.build(), mCut, piece.near);
+      mesh(b.nearSolid.build(), mSolid, piece.near);
+    }
+    pieces.push(piece);
+  });
+
+  // What stands alone: landmarks, towers, water, land and sky.
+  const rest: Mesh[] = [];
+  const marks = [...meshes.values()].filter((m) => m.name.startsWith('mark'));
+  if (marks.length && art.marks) {
+    const mMark = keep(houses(a, tex(art.marks, { sharp: Math.min(sharp, 4) }), night));
+    const b = new Batch(3, true);
+    for (const m of marks) {
+      b.add(m, (o, first) => {
+        o.put(m, first, 0, 0, 0, 0, 1);
+        o.light.fill(255, first * 4, (first + m.nv) * 4);
+        o.paint.fill(255, first * 3, (first + m.nv) * 3);
+      });
+    }
+    mesh(b.build(), mMark, rest);
+  }
+  const towers = meshes.get('towers');
+  if (towers) {
+    const b = new Batch(3, true);
+    b.add(towers, (o, first) => {
+      o.put(towers, first, 0, 0, 0, 0, 1);
+      for (let v = 0; v < towers.nv; v++) {
+        o.light.set([230, 235, 0, 0], (first + v) * 4);
+        o.paint.set(towers.data!.subarray(v * 3, v * 3 + 3), (first + v) * 3);
+      }
+    });
+    mesh(b.build(), mHouse, rest);
+  }
+  const loose = new Batch(4, false);
+  for (const [name, x, y, z, turn] of head.free) solid(loose, meshes.get(`prop:${name}`)!, x, y, z, turn, 1, 0xb03024, night ? 0 : 255, 245);
+  mesh(loose.build(), mSolid, rest);
+
+  const kinds = [...head.sides.left, ...head.sides.right].map((q) => q[2]);
+  const wet = kinds.includes('river') || kinds.includes('lake');
+  let mWater: ReturnType<typeof water> | null = null;
+  if (wet) {
+    mWater = keep(water(a, kinds.includes('river') ? 0x57482f : head.id === 'ho-guom' ? 0x2c4a30 : 0x35473f));
+    mesh(flat(track, 1800, WATER_Y), mWater, rest);
+  } else {
+    mesh(land(track), mGround, rest);
+  }
+  const sky = new Mesh(keep(screen()), keep(heaven(a, head.bank)));
+  sky.frustumCulled = false;
+  sky.renderOrder = 10; // last: only where nothing else is
+  group.add(sky);
+
+  const reach = Math.min(640, 1.9 / day.fogK) * [0.7, 0.9, 1][detail];
+  return {
+    group, air: a, night,
+    wall: (i) => track.hw[i] + head.pave,
+    update(time, eye, far) {
+      a.uHaze.value.x = day.fogK / far;
+      mCut.uniforms.uTime.value = time;
+      mGround.uniforms.uTime.value = time;
+      if (mWater) mWater.uniforms.uTime.value = time;
+      for (const p of pieces) {
+        const g = p.always[0].geometry.boundingSphere!;
+        const d = Math.hypot(g.center.x - eye.x, g.center.z - eye.z) - g.radius * 0.6;
+        const on = d < reach * far;
+        const close = d < NEAR[detail];
+        for (const m of p.always) m.visible = on;
+        for (const m of p.near) m.visible = on && close;
+        for (const m of p.far) m.visible = on && !close;
+      }
+    },
+    dispose() {
+      for (const thing of own) thing.dispose();
+      for (const image of [art.fronts, art.marks, art.light, art.dome, art.walls]) image?.close();
+    },
+  };
+}
+
+/** These stand on the pavement, a kerb higher than the road; the barrier stands on the road's edge. */
+const KERBED = new Set(['bench', 'planter', 'bin', 'cabinet', 'pole', 'stools', 'umbrella', 'cart', 'lamp_modern', 'lamp_classic', 'parked_sen', 'parked_loc', 'parked_ha_long', 'balustrade']);
+
+/** Zebra crossings a few metres before the sharpest bends. */
+function crossings(track: Track): number[] {
+  const out: number[] = [];
+  for (let i = 10; i < track.n - 20 && out.length < 4; i++) {
+    const s = i * track.ds;
+    if (Math.abs(track.k[i]) < 1 / 200 && Math.abs(track.k[i + 6]) > 1 / 90 && (!out.length || s - out[out.length - 1] > 160) && s > 40) out.push(s - 6);
+  }
+  while (out.length < 4) out.push(-1e4);
+  return out;
+}
+
+/** Road, kerb stones and pavements, one strip per piece, over exactly the samples of the track. */
+function roadStrips(track: Track, head: StreetArt['pack']['head'], count: number): BufferGeometry[] {
+  const { n, ds } = track;
+  const kindAt = (side: number, i: number): string => {
+    const f = (i % n) / n;
+    return (side < 0 ? head.sides.left : head.sides.right).find(([p, q]) => f >= p && f < q)?.[2] ?? 'houses';
+  };
+  const out: BufferGeometry[] = [];
+  for (let c = 0; c < count; c++) {
+    const from = Math.round((c * n) / count);
+    const to = Math.round(((c + 1) * n) / count);
+    const rows = to - from + 1;
+    // For each side: distance, height, kind. The middle is shared.
+    const P: number[] = [];
+    const N: number[] = [];
+    const R: number[] = [];
+    const W: number[] = [];
+    let cols = 0;
+    for (let r = 0; r < rows; r++) {
+      const j = from + r;
+      const i = j % n;
+      const hw = track.hw[i];
+      const s = j * ds;
+      const bend = Math.max(Math.abs(track.k[i]), Math.abs(track.k[(i + 3) % n]), Math.abs(track.k[(i + n - 3) % n]));
+      const push = (d: number, y: number, kind: number, up: number, out_: number): void => {
+        const side = Math.sign(d);
+        P.push(track.x[i] - track.tz[i] * d, track.y[i] + y, track.z[i] + track.tx[i] * d);
+        N.push(-track.tz[i] * side * out_, up, track.tx[i] * side * out_, 0);
+        R.push(s, d, hw, kind);
+        W.push(track.tx[i], track.tz[i], bend, 0);
+      };
+      const edge = hw + 0.42;
+      const end = hw + head.pave;
+      const strip = (side: number): [number, number, number, number, number][] => {
+        const wet = kindAt(side, i);
+        const isWet = wet === 'lake' || wet === 'river';
+        // On the inside of a bend the land may not reach past its own centre.
+        const most = track.k[i] * side < 0 ? 0.92 / Math.abs(track.k[i]) : Infinity;
+        const back = Math.min(end + (isWet ? 0.5 : 34), Math.max(end, most));
+        const deep = isWet || track.y[i] > 1.5 ? WATER_Y - 1.2 - track.y[i] : 0;
+        return [
+          [edge, 0, 0, 1, 0], [edge, 0, 1, 0, -1], [edge, 0.15, 1, 0, -1], [edge, 0.15, 1, 1, 0], [edge + 0.22, 0.15, 1, 1, 0], [edge + 0.22, 0.15, 2, 1, 0],
+          [end + 0.5, 0.15, 2, 1, 0], [end + 0.5, 0.15, 3, 1, 0], [back, 0.12, 3, 1, 0], [back, 0.12, 1, 0, 1], [back, deep, 1, 0, 1],
+        ];
+      };
+      const left = strip(-1);
+      const right = strip(1);
+      for (const [d, y, k, up, o] of left.reverse()) push(-d, y, k, up, o);
+      push(-hw * 0.5, 0, 0, 1, 0);
+      push(0.0001, 0, 0, 1, 0);
+      push(hw * 0.5, 0, 0, 1, 0);
+      for (const [d, y, k, up, o] of right) push(d, y, k, up, o);
+      if (r === 0) cols = P.length / 3;
+    }
+    const index: number[] = [];
+    for (let r = 0; r + 1 < rows; r++) {
+      for (let k = 0; k + 1 < cols; k++) {
+        const q = r * cols + k;
+        // Neighbours on the same spot only change what the ground is made of.
+        const same = (u: number): boolean => Math.hypot(P[u * 3] - P[u * 3 + 3], P[u * 3 + 1] - P[u * 3 + 4], P[u * 3 + 2] - P[u * 3 + 5]) < 1e-4;
+        if (same(q) && same(q + cols)) continue;
+        index.push(q, q + 1, q + cols, q + 1, q + cols + 1, q + cols);
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 4));
+    g.setAttribute('road', new BufferAttribute(new Float32Array(R), 4));
+    g.setAttribute('way', new BufferAttribute(new Float32Array(W), 4));
+    g.setIndex(index);
+    g.computeBoundingSphere();
+    out.push(g);
+  }
+  return out;
+}
+
+const middle = (track: Track): [number, number] => {
+  let [x, z] = [0, 0];
+  for (let i = 0; i < track.n; i++) {
+    x += track.x[i] / track.n;
+    z += track.z[i] / track.n;
+  }
+  return [x, z];
+};
+
+function flat(track: Track, half: number, y: number): BufferGeometry {
+  const [x, z] = middle(track);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([x - half, y, z - half, x + half, y, z - half, x + half, y, z + half, x - half, y, z + half]), 3));
+  g.setIndex([0, 2, 1, 0, 3, 2]);
+  g.computeBoundingSphere();
+  return g;
+}
+
+/** Everything the houses hide: one plane just below the road, drawn as land. */
+function land(track: Track): BufferGeometry {
+  const g = flat(track, 900, -0.07);
+  g.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]), 4));
+  g.setAttribute('road', new BufferAttribute(new Float32Array([0, 400, 10, 3, 400, 400, 10, 3, 400, 800, 10, 3, 0, 800, 10, 3]), 4));
+  g.setAttribute('way', new BufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]), 4));
+  return g;
+}
+
+function screen(): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+  return g;
+}

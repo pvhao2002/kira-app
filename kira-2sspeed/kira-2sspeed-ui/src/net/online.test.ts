@@ -73,14 +73,14 @@ describe('Online', () => {
     FakeSocket.all = [];
     timers = new FakeTimers();
     online = new Online('ws://test/ws', (url) => new FakeSocket(url) as unknown as WebSocket, timers);
-    online.connect('Hào', [1, 0, 0, 0, 0, 0]);
+    online.connect('Hào', [1, 0, 0, 0, 0, 0, 1]);
   });
 
   it('introduces itself before anything else, also for requests made while connecting', () => {
     online.create(3, 2);
     expect(socket().sent).toEqual([]);
     socket().open();
-    expect(socket().sent[0]).toEqual({ t: 'hello', name: 'Hào', look: [1, 0, 0, 0, 0, 0] });
+    expect(socket().sent[0]).toEqual({ t: 'hello', name: 'Hào', look: [1, 0, 0, 0, 0, 0, 1] });
     expect(socket().sent[1]).toEqual({ t: 'create', map: 3, laps: 2 });
   });
 
@@ -130,7 +130,7 @@ describe('Online', () => {
     }
     socket().open();
     expect(socket().sent.slice(0, 2)).toEqual([
-      { t: 'hello', name: 'Hào', look: [1, 0, 0, 0, 0, 0] },
+      { t: 'hello', name: 'Hào', look: [1, 0, 0, 0, 0, 0, 1] },
       { t: 'back', room: 'ABCDE', key: 'secret' },
     ]);
     expect(states.at(-1)).toBe('open');
@@ -177,7 +177,7 @@ describe('Online', () => {
     timers.pass(60_000);
     expect(FakeSocket.all).toHaveLength(1);
 
-    online.connect('Hào', [0, 0, 0, 0, 0, 0]);
+    online.connect('Hào', [0, 0, 0, 0, 0, 0, 0]);
     socket().open();
     socket().hear(joined);
     const left: string[] = [];

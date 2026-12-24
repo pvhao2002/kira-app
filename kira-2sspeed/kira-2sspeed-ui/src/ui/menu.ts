@@ -1,11 +1,15 @@
 import { cleanName, NAME_MAX } from '../shop/profile';
+import { KINDS, listOf, type Look } from '../shop/catalog';
 import { SKILLS } from '../sim/bot';
+import { RANDOM } from '../party';
 import { MAPS } from '../sim/maps';
 import type { App, Screen } from './app';
 import { h, icon, type Icon } from './dom';
 import { choices, coins, stepper, stones, topBar } from './parts';
 import { garagePage } from './shop';
-import { onlinePage } from './lobby';
+
+/** Place of the driver in a look. */
+const WHO = KINDS.indexOf('who');
 
 const logo = (): HTMLElement => h('p', { class: 'logo' }, h('b', {}, 'QL.2S'), 'Kira 2S Speed');
 
@@ -18,6 +22,11 @@ export function namePage(app: App, next: () => void): Screen {
   });
   const help = h('p', { id: 'name-help', class: 'help' }, first ? 'Gõ tên là chơi, khỏi đăng ký. Xe và xu lưu trong trình duyệt này.' : 'Bạn bè sẽ thấy tên này trên biển số.');
   const stand = h('div', { class: 'stand' });
+  const look = [...app.profile.look] as Look;
+  const who = choices('Người lái', listOf('who').map((w, value) => ({ value, label: w.name })), look[WHO], (value) => {
+    look[WHO] = value;
+    app.garage.show(look);
+  });
   const submit = (e: SubmitEvent): void => {
     e.preventDefault();
     const name = cleanName(input.value);
@@ -29,6 +38,7 @@ export function namePage(app: App, next: () => void): Screen {
       return;
     }
     app.profile.name = name;
+    app.profile.look = look;
     app.save();
     next();
   };
@@ -39,34 +49,32 @@ export function namePage(app: App, next: () => void): Screen {
         h('label', { for: 'name' }, 'Tên trên biển số'),
         h('div', { class: 'plate big' }, h('small', {}, 'KIRA 2S'), input),
         help,
+        h('div', { class: 'who' }, h('h2', {}, 'Người lái'), who),
         h('button', { class: 'btn go' }, first ? 'Lên xe' : 'Đổi tên'),
       )),
     stand, focus: input,
     back: first ? undefined : () => app.home(),
+    leave: () => app.garage.show(app.profile.look),
   };
 }
 
+/** Two ways on: to a race or to the shop. */
 export function homePage(app: App): Screen {
-  const solo = (): void => app.show(mapPage(app));
-  const net = (): void => app.show(onlinePage(app));
+  const race = (): void => app.meet();
   const shop = (): void => app.show(garagePage(app));
-  const row = (arrow: Icon, title: string, note: string, go: () => void): HTMLButtonElement =>
+  const lane = (arrow: Icon, title: string, note: string, go: () => void): HTMLButtonElement =>
     h('button', { type: 'button', onclick: go }, icon(arrow), h('span', {}, title, h('small', {}, note)));
-  const first = row('up', 'Đua với máy', '5 đường đua, 7 đối thủ', solo);
+  const first = lane('up', 'Đua', 'Với bạn hoặc với máy', race);
   const stand = h('div', { class: 'stand' });
-  const keys: Record<string, () => void> = { ArrowUp: solo, ArrowRight: net, ArrowLeft: shop, ArrowDown: () => app.settings() };
+  const keys: Record<string, () => void> = { ArrowUp: race, ArrowRight: shop, ArrowDown: () => app.settings() };
   return {
     el: h('main', { class: 'page home' },
-      h('header', { class: 'top' }, logo(), coins(app)),
-      h('nav', { class: 'sign directions', 'aria-label': 'Chọn lối đi' },
-        first,
-        row('right', 'Đua online', 'Vào phòng hoặc gửi link cho bạn', net),
-        row('left', 'Gara', 'Mua xe, sơn, khói, đèn', shop),
-        row('down', 'Cài đặt', 'Âm thanh, đồ họa, cách chơi', () => app.settings()),
-      ),
+      h('header', { class: 'top' }, logo(), coins(app),
+        h('button', { type: 'button', class: 'btn gear', 'aria-label': 'Cài đặt', title: 'Cài đặt', onclick: () => app.settings() }, icon('gear'))),
       stand,
-      h('button', { type: 'button', class: 'plate', title: 'Đổi tên', onclick: () => app.show(namePage(app, () => app.home())) },
+      h('button', { type: 'button', class: 'plate', title: 'Đổi tên, đổi người lái', onclick: () => app.show(namePage(app, () => app.home())) },
         h('small', {}, 'KIRA 2S'), h('span', {}, app.profile.name)),
+      h('nav', { class: 'sign gantry', 'aria-label': 'Chọn lối đi' }, first, lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
     ),
     stand, focus: first,
     key(e) {
@@ -78,34 +86,50 @@ export function homePage(app: App): Screen {
   };
 }
 
-/** Remembered while the page is open, so "Đổi đường" comes back to the same settings. */
-const last = { map: 0, skill: 1, laps: 0 };
+/** Remembered while the page is open. */
+let level = 1;
 
+/** The host picks a street, or leaves it to chance, and starts. */
 export function mapPage(app: App): Screen {
-  let laps = last.laps || MAPS[last.map].laps;
+  const { online } = app;
+  let { map, laps } = app.party();
+  const about = h('p', { class: 'about', 'aria-live': 'polite' });
   const lapBox = h('div');
-  const drawLaps = (): void => lapBox.replaceChildren(stepper('Số vòng', 'vòng', laps, 1, 5, (n) => (laps = last.laps = n)));
-  const note = h('p', { class: 'about', 'aria-live': 'polite' }, MAPS[last.map].note);
-  const row = stones(last.map, app.profile.best, (map) => {
-    last.map = map;
-    laps = MAPS[map].laps;
-    last.laps = 0;
-    note.textContent = MAPS[map].note;
+  const start = h('button', { type: 'button', class: 'btn go', onclick: () => go() }, 'Bắt đầu', h('kbd', {}, 'F5'));
+  const go = (): void => {
+    if (!start.disabled) app.start(SKILLS[level].skill);
+  };
+  const draw = (): void => {
+    const { settled, waiting } = app.party();
+    about.textContent = settled ? (map === RANDOM ? 'Lên xe mới biết chạy phố nào' : MAPS[map].note) : `Đợi ${waiting.map((m) => m.name).join(', ')} sẵn sàng`;
+  };
+  const drawLaps = (): void => lapBox.replaceChildren(stepper('Số vòng', 'vòng', laps, 1, 5, (n) => app.choose(map, (laps = n))));
+  const row = stones(map, app.profile.best, (next) => {
+    map = next;
+    laps = map === RANDOM ? 2 : MAPS[map].laps;
+    app.choose(map, laps);
     drawLaps();
+    draw();
+  });
+  const back = (): void => app.meet();
+  const off = online.on('room', () => {
+    // Somebody took over, or the friends have started without this page.
+    if (!app.party().host) back();
+    else draw();
   });
   drawLaps();
-  const go = (): void => app.solo(row.map, laps, SKILLS[last.skill].skill);
-  const start = h('button', { type: 'button', class: 'btn go', onclick: go }, 'Đua');
+  draw();
+  const { alone } = app.party();
   return {
     el: h('main', { class: 'page maps' },
-      topBar('Chọn đường đua', () => app.home(), coins(app)),
+      topBar('Chọn map', back, coins(app)),
       row.el,
-      h('div', { class: 'sheet options' }, note,
-        h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), last.skill, (i) => (last.skill = i))),
+      h('div', { class: 'sheet options' }, about,
+        alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null,
         h('div', {}, h('h2', {}, 'Quãng đường'), lapBox),
         start,
       )),
-    back: () => app.home(), focus: start,
+    mode: 'room', back, focus: start, ready: go, leave: off,
     key(e) {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();

@@ -3,25 +3,35 @@ import { autopilot, check, launch, racing, visit } from './lib.mjs';
 const browser = await launch();
 const host = await visit(browser, 'desktop', { name: 'Hào' });
 
-await host.locator('button', { hasText: 'Đua online' }).click();
+await host.locator('.gantry button', { hasText: 'Đua' }).click();
+await host.locator('.btn', { hasText: 'Phòng khác' }).click();
 await host.fill('#code', 'ZZZZ');
 await host.locator('.join .btn').click();
-await host.locator('.line .help', { hasText: 'Không có phòng' }).waitFor();
+await host.locator('.dialog .help', { hasText: 'Không có phòng' }).waitFor();
 check(true, 'a wrong code is explained');
-await host.locator('button', { hasText: 'Tạo phòng riêng' }).click();
-await host.waitForSelector('.room');
+await host.locator('.dialog .btn', { hasText: 'Đóng' }).click();
+await host.locator('.btn', { hasText: 'Mời bạn' }).click();
+await host.waitForFunction(() => /#\/phong\/[A-Z0-9]{5}$/.test(location.href));
+check((await host.locator('.tag:visible').count()) === 8, 'until somebody comes, the computer drivers stay');
 
 // The link is all a friend needs.
 const guest = await visit(browser, 'phone', { name: 'Bảo Trâm' }, host.url());
 await guest.waitForSelector('.room');
-await host.locator('.seats .plate', { hasText: 'Bảo Trâm' }).waitFor();
-check(await guest.locator('.seats .plate', { hasText: 'Hào' }).isVisible(), 'the link leads into the same room');
+await host.locator('.tag', { hasText: 'Bảo Trâm' }).waitFor();
+await host.waitForFunction(() => document.querySelectorAll('.tag:not([hidden])').length === 2);
+check(await guest.locator('.tag', { hasText: 'Hào' }).isVisible(), 'the link leads into the same room, and the computer drivers have left');
+const choose = host.locator('.room .btn', { hasText: 'Chọn map' });
+check(await choose.isDisabled(), 'the host waits for the guest');
+await guest.locator('.room .btn', { hasText: 'Sẵn sàng' }).click();
+await host.waitForFunction(() => !document.querySelector('.room .btn.go').disabled);
+await choose.click();
+await host.locator('.stone', { hasText: 'Nguyễn Huệ' }).click();
 await host.locator('.stepper button').first().click();
-await host.locator('.stepper button').first().click();
-await guest.locator('.about', { hasText: '1 vòng' }).waitFor();
+await guest.locator('.line .help', { hasText: 'Nguyễn Huệ, 1 vòng' }).waitFor();
 check(true, 'the choice of the host reaches the guest');
-await host.keyboard.press('F5');
-await guest.locator('.row .btn', { hasText: 'Sẵn sàng' }).click();
+await host.locator('.options > .btn').click();
+await Promise.all([host, guest].map((page) => page.waitForSelector('.loading')));
+check(await guest.evaluate(() => window.kira.garage.members.length === 2), 'both dance on both screens');
 await Promise.all([host, guest].map(racing));
 
 // Nothing is drawn while the test driver races, so both run in real time on any machine.
@@ -47,7 +57,7 @@ check(one === two && !one.includes('Chưa'), `both see the same result: ${JSON.s
 
 await host.locator('.btn', { hasText: 'Về phòng' }).click();
 await guest.locator('.btn', { hasText: 'Rời phòng' }).click();
-await host.locator('.seats .plate', { hasText: 'Bảo Trâm' }).waitFor({ state: 'detached' });
-check(true, 'leaving frees the seat');
+await host.locator('.tag', { hasText: 'Bảo Trâm' }).waitFor({ state: 'hidden' });
+check((await host.locator('.tag:visible').count()) === 8, 'leaving frees the seat, the computer drivers are back');
 check([host, guest].every((page) => page.problems.length === 0), `no errors in either console ${[...host.problems, ...guest.problems].join(' | ')}`);
 await browser.close();

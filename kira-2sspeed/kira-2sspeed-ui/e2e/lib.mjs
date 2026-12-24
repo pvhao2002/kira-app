@@ -12,7 +12,7 @@ const SCREENS = {
   desktop: { viewport: { width: 1280, height: 720 } },
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
 };
-const KEY = 'kira-2sspeed:profile';
+const KEY = 'kira-2sspeed:v2';
 
 export const launch = () => chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 

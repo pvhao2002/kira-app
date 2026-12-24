@@ -4,23 +4,25 @@ import { Loop } from './loop';
 import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
 import type { Online, ResultRow, RoomView } from './net/online';
 import { RemoteCar } from './net/remote';
-import { CARS, ITEMS, type Look } from './shop/catalog';
+import { CARS, type Look } from './shop/catalog';
 import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
-import { MAPS, trackOf } from './sim/maps';
+import { trackOf } from './sim/maps';
 import { clamp, smoothstep, wrapAngle } from './sim/math';
 import { gridSpot, Race, type Racer } from './sim/race';
 import type { Track } from './sim/track';
+import type { StreetArt } from './art/load';
 import type { Sound } from './sound';
 import { Hud } from './ui/hud';
 import { ChaseCamera } from './view/chase';
 import { Effects, SpeedLines } from './view/effects';
-import { Fleet } from './view/fleet';
-import type { Governor } from './view/quality';
+import { Fleet, type Garage, type Spot } from './view/fleet';
+import { STEPS, type Governor } from './view/quality';
 import { calm, type Stage } from './view/stage';
 import { Tags } from './view/tags';
 import { css } from './view/textures';
-import { buildWorld, type World } from './view/world';
+import { buildStreet, type Street } from './view/street';
+import { carOf, FRAMES, paintOf } from './view/vehicle';
 
 export interface Entrant {
   slot: number;
@@ -36,6 +38,8 @@ export interface RaceSetup {
   entrants: Entrant[];
   /** Strength of the computer drivers, 0 to 1. */
   skill: number;
+  /** Everything there is to see, already loaded. */
+  art: { street: StreetArt; garage: Garage };
   /** Set when the server owns the clock and the result. */
   net?: { online: Online; race: number };
 }
@@ -53,6 +57,9 @@ interface Contender {
   bot: Bot | null;
   remote: RemoteCar | null;
   color: string;
+  /** For bumping into each other a vehicle is two circles: how far from its middle, and how wide. */
+  axle: number;
+  radius: number;
   gone: boolean;
 }
 
@@ -61,9 +68,6 @@ const INTRO_MS = 4200;
 /** Solo: how long the car rolls on before the result. */
 const ROLL_OUT_MS = 2400;
 const SEND_MS = 50;
-/** A car is two circles, one per axle. */
-const AXLE = 1.1;
-const TOUCHING = 1.95;
 
 /** One race, from building the map to the result. */
 export class Game {
@@ -73,7 +77,7 @@ export class Game {
   raceMs = -INTRO_MS;
 
   private readonly track: Track;
-  private readonly world: World;
+  private readonly street: Street;
   private readonly fleet: Fleet;
   private readonly effects: Effects;
   private readonly lines = new SpeedLines();
@@ -85,6 +89,7 @@ export class Game {
   private readonly own: Contender;
   private readonly ownIndex: number;
   private readonly car: Car;
+  private readonly spot: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 20 };
   private readonly calm = calm();
   private readonly loop = new Loop((dt, left) => this.step(dt, left), (dt) => this.draw(dt));
   /** What the car is told to do: the player's keys, or the way home after the finish. */
@@ -118,16 +123,16 @@ export class Game {
     private readonly hooks: GameHooks,
     private governor: Governor,
   ) {
-    const def = MAPS[setup.map];
     const { entrants } = setup;
     const { detail, spot, camera } = stage;
     this.track = trackOf(setup.map);
-    this.world = buildWorld(def, this.track, detail);
-    this.scene = stage.scene(this.world.fog);
-    this.effects = new Effects(entrants.length, detail, spot);
-    this.fleet = new Fleet(entrants.map((e) => e.look), detail, spot, this.world.night, this.effects);
+    const { light, night } = setup.art.street.pack.head;
+    this.street = buildStreet(setup.art.street, this.track, detail, stage.sharp, stage.smooth);
+    this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
+    this.effects = new Effects(entrants.length, detail, stage);
+    this.fleet = new Fleet(entrants.map((e) => e.look), setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
-    this.scene.add(this.world.group, this.effects.group, this.fleet.group, this.tags.mesh);
+    this.scene.add(this.street.group, this.effects.group, this.fleet.group, this.tags.mesh);
     camera.add(this.lines.mesh);
 
     const spec = (look: Look) => (CARS[look[0]] ?? CARS[0]).spec;
@@ -136,6 +141,8 @@ export class Game {
       const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8) : null;
       const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
       const placed = new Car(this.track, spec(entrant.look));
+      const { two } = FRAMES[carOf(entrant.look).model];
+      if (two) placed.girth = 0.6;
       placed.place(s, d);
       bot?.place(s, d);
       remote?.place(placed.x, placed.y, placed.z, placed.yaw, placed.progress);
@@ -143,7 +150,8 @@ export class Game {
         entrant, bot, remote,
         body: bot ?? remote ?? placed,
         racer: { slot: entrant.slot, progress: placed.progress, finishMs: null, remote: remote !== null },
-        color: css((ITEMS.paint[entrant.look[1]] ?? ITEMS.paint[0]).color ?? (CARS[entrant.look[0]] ?? CARS[0]).color),
+        color: css(paintOf(entrant.look)),
+        axle: two ? 0.55 : 1.45, radius: two ? 0.42 : 1,
         gone: false,
       };
     });
@@ -152,12 +160,12 @@ export class Game {
     this.own = this.field[this.ownIndex];
     this.car = this.own.body as Car;
     this.race = new Race(setup.laps, this.field.map((c) => c.racer));
-    this.chase = new ChaseCamera(camera, this.calm);
+    this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
     this.chase.snap(this.car);
 
     this.hud = new Hud(
       this.field.map(({ entrant, color }) => ({ slot: entrant.slot, name: entrant.name, color, own: entrant.kind === 'own' })),
-      setup.laps, this.track, () => hooks.pause(),
+      setup.laps, this.track, carOf(this.own.entrant.look).wheels, () => hooks.pause(),
     );
     if (setup.net) this.listen(setup.net.online, setup.net.race);
   }
@@ -177,7 +185,7 @@ export class Game {
       culled.push(o);
     });
     lines.mesh.visible = true;
-    stage.renderer.render(scene, stage.camera);
+    this.render();
     for (const o of culled) o.frustumCulled = true;
     this.loop.reset();
     this.governor.pause();
@@ -241,9 +249,15 @@ export class Game {
     } else {
       this.loop.frame(now);
       const step = this.governor.frame(ms);
-      if (step !== null) this.stage.setStep(step, this.scene);
+      if (step !== null) this.stage.setStep(step);
     }
-    this.stage.renderer.render(this.scene, this.stage.camera);
+    this.render();
+  }
+
+  private render(): void {
+    const { stage, fleet, car } = this;
+    fleet.shadows(stage.renderer, car);
+    stage.renderer.render(this.scene, stage.camera);
   }
 
   // --- simulation, up to 120 times a second and more ------------------------------------------------------------------------
@@ -298,21 +312,22 @@ export class Game {
 
   /** Cars push each other apart. Everyone works this out for their own car only. */
   private touch(): void {
-    const { car, field, ownIndex, track } = this;
+    const { car, own, field, ownIndex, track } = this;
     for (let n = 0; n < field.length; n++) {
       const other = field[n];
       if (n === ownIndex || other.gone) continue;
       const b = other.body;
       if (Math.abs(b.x - car.x) > 5 || Math.abs(b.z - car.z) > 5 || Math.abs(b.y - car.y) > 1.6) continue;
+      const touching = own.radius + other.radius;
       for (let k = 0; k < 4; k++) {
-        const p = k & 1 ? AXLE : -AXLE;
-        const q = k & 2 ? AXLE : -AXLE;
+        const p = k & 1 ? own.axle : -own.axle;
+        const q = k & 2 ? other.axle : -other.axle;
         const dx = car.x + Math.sin(car.yaw) * p - b.x - Math.sin(b.yaw) * q;
         const dz = car.z + Math.cos(car.yaw) * p - b.z - Math.cos(b.yaw) * q;
         const far = Math.hypot(dx, dz);
-        if (far >= TOUCHING || far < 1e-3) continue;
+        if (far >= touching || far < 1e-3) continue;
         const [nx, nz] = [dx / far, dz / far];
-        const push = (TOUCHING - far) * 0.5;
+        const push = (touching - far) * 0.5;
         const closing = Math.abs((Math.sin(car.dir) * car.speed - Math.sin(b.dir) * b.speed) * nx + (Math.cos(car.dir) * car.speed - Math.cos(b.dir) * b.speed) * nz);
         car.push(nx, nz, push);
         // Metres to the right of the road are what a computer driver understands.
@@ -344,6 +359,7 @@ export class Game {
       }
     }
     fleet.begin(dt);
+    const eye = this.stage.camera.position;
     for (let n = 0; n < field.length; n++) {
       const c = field[n];
       c.racer.progress = c.body.progress;
@@ -352,8 +368,8 @@ export class Game {
         tags.hide(n);
         continue;
       }
-      fleet.place(n, c.body, dt);
-      if (n !== ownIndex) tags.place(n, c.body.x, c.body.y + 2.3, c.body.z);
+      fleet.place(n, c.body, dt, this.spotOf(c.body), Math.hypot(c.body.x - eye.x, c.body.y - eye.y, c.body.z - eye.z));
+      if (n !== ownIndex) tags.place(n, c.body.x, c.body.y + (FRAMES[carOf(c.entrant.look).model].two ? 2.1 : 1.8), c.body.z);
     }
     fleet.commit();
     race.update(raceMs);
@@ -363,11 +379,26 @@ export class Game {
     this.chase.update(dt, car, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : 1 - home * 0.55);
     this.effects.update(dt, this.stage.pixels, this.stage.camera.fov);
     this.lines.update(dt, this.calm ? 0 : car.nitroT > 0 ? 1 : car.boostT > 0 ? 0.55 : 0);
-    this.world.update(this.seconds, this.stage.camera.position);
+    this.street.update(this.seconds, this.stage.camera.position, STEPS[this.stage.step].far);
     if (dt > 0) this.sound.drive(car, this.controls.gas);
     this.show();
     if (this.startAt !== null && raceMs > -500 && raceMs - this.sentAt >= SEND_MS) this.send();
     this.frames++;
+  }
+
+  /** What a vehicle has around it, for the reflections on its paint. */
+  private spotOf(b: Pose): Spot {
+    const { track, spot, street } = this;
+    // Everyone but remote cars knows where on the lap it is.
+    const at = b as Pose & { s?: number; d?: number; i?: number };
+    const s = at.s ?? 0;
+    const i = at.i ?? Math.floor(s / track.ds) % track.n;
+    spot.s = s;
+    spot.d = at.d ?? 0;
+    spot.tx = track.tx[i];
+    spot.tz = track.tz[i];
+    spot.wall = street.wall(i);
+    return spot;
   }
 
   /** A car right in front of the lens would fill the screen. */
@@ -449,14 +480,15 @@ export class Game {
     const { finishMs } = this.own.racer;
     const close = this.closeAt > 0 && this.startAt !== null ? this.closeAt - this.startAt - raceMs : 0;
     hud.update(finishMs ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, finishMs === null && car.miniWindow > 0, close);
+    hud.wheel.set(car.steer);
     if (frames % 6 === 0) hud.standings(race.order, this.own.entrant.slot);
     if (frames % 3 !== 0) return;
     hud.map.clear();
     for (let n = 0; n < field.length; n++) {
       const c = field[n];
-      if (!c.gone && n !== this.ownIndex) hud.map.dot(c.body.x, c.body.z, c.color, false);
+      if (!c.gone && n !== this.ownIndex) hud.map.dot(c.body.x, c.body.z, c.color);
     }
-    hud.map.dot(car.x, car.z, '#ffc526', true);
+    hud.map.arrow(car.x, car.z, car.yaw, '#ffc526');
   }
 
   /** The others drive the rest of the distance in no time, so nobody has to wait for the slowest. */
@@ -496,6 +528,6 @@ export class Game {
     this.tags.dispose();
     this.effects.dispose();
     this.fleet.dispose();
-    this.world.dispose();
+    this.street.dispose();
   }
 }

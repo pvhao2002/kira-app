@@ -1,0 +1,143 @@
+import type { ModelId } from '../shop/catalog';
+import type { PeopleHead } from './motion';
+import { unpack, type Pack } from './unpack';
+
+/** Every file gets a name with its hash from Vite, so browsers may keep it for good. */
+const FILES = import.meta.glob<string>(['./**/*.bin', './**/*.webp'], { query: '?url', import: 'default', eager: true });
+
+const urlOf = (name: string): string => {
+  const url = FILES[`./${name}`];
+  if (!url) throw new Error(`No art file ${name}`);
+  return url;
+};
+
+const has = (name: string): boolean => `./${name}` in FILES;
+
+/** Told how much of the way is done, 0 to 1. */
+export type Progress = (share: number) => void;
+
+async function bytesOf(name: string, seen: (bytes: number) => void): Promise<Uint8Array<ArrayBuffer>> {
+  const res = await fetch(urlOf(name));
+  if (!res.ok || !res.body) throw new Error(`Cannot load ${name}: ${res.status}`);
+  const count = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+    transform(chunk, out) {
+      seen(chunk.byteLength);
+      out.enqueue(chunk);
+    },
+  });
+  return new Uint8Array(await new Response(res.body.pipeThrough(count)).arrayBuffer());
+}
+
+async function read<H>(name: string, seen: (bytes: number) => void): Promise<Pack<H>> {
+  const packed = await bytesOf(name, seen);
+  const plain = new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip')));
+  return unpack<H>(new Uint8Array(await plain.arrayBuffer()));
+}
+
+/** Pictures arrive decoded and the right way up; `shrink` halves them that many times. */
+async function picture(name: string, seen: (bytes: number) => void, shrink = 0): Promise<ImageBitmap> {
+  const blob = new Blob([await bytesOf(name, seen)], { type: 'image/webp' });
+  const options: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none', imageOrientation: 'flipY' };
+  if (shrink === 0) return createImageBitmap(blob, options);
+  const full = await createImageBitmap(blob);
+  const { width, height } = full;
+  full.close();
+  return createImageBitmap(blob, { ...options, resizeWidth: width >> shrink, resizeHeight: height >> shrink, resizeQuality: 'high' });
+}
+
+export const loadRoom = (): Promise<{ room: ImageBitmap; dome: ImageBitmap }> =>
+  once('room', async () => {
+    const [room, dome] = await Promise.all([picture('garage/room.webp', () => {}), picture('garage/dome.webp', () => {})]);
+    return { room, dome };
+  });
+
+const kept = new Map<string, Promise<unknown>>();
+/** Loads once; a failed load may be tried again. */
+function once<T>(key: string, load: () => Promise<T>): Promise<T> {
+  let p = kept.get(key) as Promise<T> | undefined;
+  if (!p) {
+    p = load();
+    kept.set(key, p);
+    p.catch(() => kept.delete(key));
+  }
+  return p;
+}
+
+export interface VehicleArt {
+  /** `body`, `glass` (cars only), `nam`, `nu`. */
+  pack: Pack<object>;
+}
+
+export type Level = 'hi' | 'lo';
+export const loadVehicle = (id: ModelId, level: Level): Promise<VehicleArt> =>
+  once(`${id}.${level}`, async () => ({ pack: await read<object>(`vehicles/${id}.${level}.bin`, () => {}) }));
+
+export interface PeopleArt {
+  pack: Pack<PeopleHead>;
+}
+
+/** The figures of the waiting room, with everything they can do. */
+export const loadPeople = async (): Promise<Record<'nam' | 'nu', PeopleArt>> => {
+  const load = (who: 'nam' | 'nu') => once(`people.${who}`, async () => ({ pack: await read<PeopleHead>(`people/${who}.bin`, () => {}) }));
+  const [nam, nu] = await Promise.all([load('nam'), load('nu')]);
+  return { nam, nu };
+};
+
+export interface StreetHead {
+  id: string;
+  night: boolean;
+  rows: number;
+  reach: number;
+  margin: number;
+  lightTop: number;
+  pave: number;
+  wallHigh: number;
+  /** `high`: the sky some way above the roofs. */
+  light: { sun: [number, number, number]; sunCol: [number, number, number]; sky: [number, number, number]; high: [number, number, number]; fog: number; fogK: number; exposure: number };
+  tint: number;
+  litter: boolean;
+  /** The sky holds the far bank of a river or lake. */
+  bank: boolean;
+  sides: { left: [number, number, string][]; right: [number, number, string][] };
+  kinds: string[];
+  /** Front number, x, y, z, turn, three tints (200 is none), metres along the lap. */
+  fronts: number[][];
+  /** Species, variant, x, y, z, turn, size, colour or 0, metres along the lap, 1 for the screen behind the houses. */
+  trees: [string, number, number, number, number, number, number, number, number, number][];
+  /** Kind, x, y, z, turn, size, colour, metres along the lap, rise. */
+  props: number[][];
+  /** Picture cell or -1 for the crowd barrier, x, y, z, turn, width, height, metres along the lap. */
+  cards: number[][];
+  free: [string, number, number, number, number, number][];
+  marks: number[];
+}
+
+export interface StreetArt {
+  pack: Pack<StreetHead>;
+  kit: Pack<object>;
+  fronts: ImageBitmap;
+  marks: ImageBitmap | null;
+  light: ImageBitmap;
+  dome: ImageBitmap;
+  walls: ImageBitmap;
+  cutouts: ImageBitmap;
+  ground: ImageBitmap;
+}
+
+/** A few megabytes. Shared files stay in memory; a street is let go when the next one is built. */
+export async function loadStreet(id: string, detail: number, progress: Progress = () => {}): Promise<StreetArt> {
+  let bytes = 0;
+  const seen = (n: number): void => {
+    bytes += n;
+    progress(Math.min(0.98, bytes / 2_600_000));
+  };
+  const s = `streets/${id}`;
+  const small = detail === 0 ? 1 : 0;
+  const [pack, kit, fronts, marks, light, dome, walls, cutouts, ground] = await Promise.all([
+    read<StreetHead>(`${s}.bin`, seen), once('kit', () => read<object>('streets/kit.bin', seen)), picture(`${s}.fronts.webp`, seen, small),
+    has(`${s}.marks.webp`) ? picture(`${s}.marks.webp`, seen, small) : null, picture(`${s}.light.webp`, seen), picture(`${s}.sky.webp`, seen, small), picture(`${s}.walls.webp`, seen),
+    once(`cutouts${small}`, () => picture('streets/cutouts.webp', seen, small)), once('ground', () => picture('streets/ground.webp', seen)),
+  ]);
+  progress(1);
+  return { pack, kit, fronts, marks, light, dome, walls, cutouts, ground };
+}

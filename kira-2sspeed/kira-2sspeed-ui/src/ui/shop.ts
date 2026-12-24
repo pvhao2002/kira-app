@@ -12,7 +12,8 @@ const TABS: Record<Kind, { name: string; act: Act }> = {
   smoke: { name: 'Khói', act: 'smoke' },
   flame: { name: 'Lửa', act: 'flame' },
   glow: { name: 'Gầm', act: 'glow' },
-  top: { name: 'Nóc', act: 'rest' },
+  wear: { name: 'Áo mũ', act: 'rest' },
+  who: { name: 'Nam/Nữ', act: 'rest' },
 };
 
 /** Bars show the differences between cars, not absolute numbers: the slowest car still fills a third. */
@@ -49,7 +50,7 @@ export function garagePage(app: App): Screen {
       return h('button', {
         type: 'button', role: 'option', 'aria-selected': String(i === index), class: owns(profile, kind, i) ? 'owned' : undefined,
         onclick: () => pick(i),
-      }, dot, h('span', {}, item.name, h('small', {}, status(kind, i))));
+      }, kind === 'who' ? null : dot, h('span', {}, item.name, h('small', {}, status(kind, i))));
     }));
   };
 
@@ -112,7 +113,7 @@ export function garagePage(app: App): Screen {
   const leave = (): void => app.home();
   return {
     el: h('main', { class: 'page garage' },
-      topBar('Gara', leave, purse), stand,
+      topBar('Shopping', leave, purse), stand,
       h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Loại hàng' }, tabs),
       h('section', { class: 'shelf' }, list, detail)),
     stand, back: leave, focus: tabs[0],

@@ -39,10 +39,13 @@ export class Bot implements Pose {
 
   private slip = 0;
   private aim = 0;
+  private stray = 0;
   private dv = 0;
   private gauge = 0;
   private crowd = 0;
+  private settled = false;
   private hold = 1;
+  /** Its own lane, as a share of the half width. */
   private readonly line: number;
   private readonly reaction: number;
   /** Speed limit at every sample, braking distance included. */
@@ -56,7 +59,7 @@ export class Bot implements Pose {
   ) {
     const random = rng(seed * 7919);
     this.random = random;
-    this.line = (random() - 0.5) * track.hw * 0.9;
+    this.line = (random() - 0.5) * 0.9;
     this.reaction = 80 + random() * 420 * (1.2 - skill);
     const { n, ds, k } = track;
     const turn = 1.08 + 0.42 * skill;
@@ -140,10 +143,15 @@ export class Bot implements Pose {
 
     // Line: a personal lane on the straights, the inside of the bends, whatever is free in a crowd.
     const ahead = t.k[(i + Math.round((this.speed * 0.5) / t.ds)) % t.n];
-    const inside = clamp(-ahead * 260, -1, 1) * t.hw * 0.42;
-    if (this.random() < dt * 0.4) this.aim = this.line + (this.random() - 0.5) * 4;
-    const room = t.hw - 2;
-    const target = clamp(this.aim * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
+    const inside = clamp(-ahead * 260, -1, 1) * t.hw[i] * 0.42;
+    if (this.random() < dt * 0.4) {
+      this.settled = true;
+      this.stray = (this.random() - 0.5) * 4;
+    }
+    // Off the grid everyone keeps its own place, squeezed together where the road narrows.
+    if (this.settled) this.aim = this.line * t.hw[i] + this.stray;
+    const room = t.hw[i] - 2;
+    const target = clamp(clamp(this.aim, -room, room) * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
     this.dv += ((target - this.d) * 5 - this.dv * 4) * dt;
     // A car goes sideways only as far as it rolls forwards.
     const side = Math.min(7, this.speed * 0.3);

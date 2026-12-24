@@ -1,77 +1,202 @@
-import { Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, type Scene } from 'three';
+import { AddEquation, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type Scene, type Texture } from 'three';
+import { loadPeople, loadRoom, loadVehicle, type VehicleArt } from '../art/load';
 import type { Look } from '../shop/catalog';
 import type { Pose } from '../sim/car';
 import { clamp, damp, lerp, rng } from '../sim/math';
-import { shapeOf } from './car-model';
+import { air, texture } from './air';
+import { Crew, CREW_WIDE, PLACES, type Member } from './crew';
 import { Effects } from './effects';
-import { Fleet } from './fleet';
-import { Kit, mix, Panels, tone, type V } from './kit';
-import { pick } from './props';
-import { fixed, flat } from './site';
+import { Fleet, type Spot } from './fleet';
 import { calm, type Stage } from './stage';
-import { SIGNS, signTexture, signUv } from './textures';
-import { disposeAll, FONT } from './world';
+import { carOf, FRAMES, type Frame } from './vehicle';
 
-/** Metres from the camera to the car. */
-const AWAY = 9.4;
+/** Where the camera stands. The picture of the room was taken from exactly here, looking the same way. */
+const EYE = new Vector3(1.1, 1.75, 7.6);
+const LOOK = new Vector3(0, 0.95, 0);
+const AWAY = EYE.distanceTo(LOOK);
+/** Half width and height of the room's picture, one metre in front of the camera, and how far its floor is drawn on below it. */
+const ROOM = { w: 1.25, h: 0.9, below: 0.9 };
 
-/** What the car does while it is being looked at. */
+/** What the vehicle does while it is being looked at. */
 export type Act = 'rest' | 'smoke' | 'flame' | 'glow';
 
-const DAY = new Color(0xa9dcf2);
-const DUSK = new Color(0x54407e);
-const SUN = new Color(0xfff1d2);
-const LAMP = new Color(0xffc27a);
+/** Coloured lamps over the dance floor: hue, how far out and how fast each one circles. */
+const LAMPS = [[0.93, 1.5, 0.9], [0.52, 2.1, -0.7], [0.13, 1.1, 1.3], [0.74, 2.6, 0.5]] as const;
 
-/** The street in front of the repair shop: behind the menu, and where cars are bought and dressed. */
+const SPOT: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 9 };
+
+/** The workshop: behind the menu, where vehicles and riders are dressed, where a room meets and where it dances. */
 export class Garage {
   readonly scene: Scene;
 
-  private readonly sky = new Color(DAY);
-  private readonly sun = new DirectionalLight(SUN, 3.2);
-  private readonly air = new HemisphereLight(0xdff2ff, 0xb58b52, 1.7);
+  private readonly air = air();
+  private readonly room: Mesh<PlaneGeometry, ShaderMaterial>;
+  private readonly floor: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly effects: Effects;
   private readonly car = new Group();
   private fleet: Fleet | null = null;
-  private shape: ReturnType<typeof shapeOf>['wheels'] | null = null;
+  private crew: Crew | null = null;
+  /** Who stands here instead of the vehicle. */
+  private members: readonly Member[] | null = null;
+  /** Seconds since the music began, null when nobody dances. */
+  private beat: number | null = null;
+  private party = 0;
+  private tell: ((x: number[], y: number[]) => void) | null = null;
+  private readonly placesX: number[] = [];
+  private readonly placesY: number[] = [];
+  private frameOf: Frame | null = null;
+  /** The look that was asked for last; its files may still be on the way. */
+  private wanted = '';
   private act: Act = 'rest';
   private dusk = 0;
-  /** Radians per second the car turns by itself. */
-  private readonly idle = calm() ? 0 : 0.35;
+  /** Radians per second the vehicle turns by itself. */
+  private readonly idle = calm() ? 0 : 0.3;
   private spin = this.idle;
   private puff = 0;
-  /** Where the car stands on the screen (shares of its size off the centre) and how many metres fit from top to bottom. */
-  private readonly aim = { x: 0, y: 0, tall: 6 };
-  private readonly at = { x: 0, y: 0, tall: 6 };
+  private place = { left: 0, top: 0, width: 1, height: 1 };
+  /** Where the vehicle stands on the screen (shares of its size off the centre) and how many metres fit from top to bottom. */
+  private readonly aim = { x: 0, y: 0, tall: 4 };
+  private readonly at = { x: 0, y: 0, tall: 4 };
   private readonly random = rng(23);
   private readonly pose: Pose = {
-    x: 0, y: 0, z: 0, yaw: -0.72, dir: 0, speed: 0, steer: 0, vy: 0, airborne: false, drifting: false, driftSide: 1, nitroT: 0, boostT: 0, road: 0,
+    x: 0, y: 0, z: 0, yaw: 0.62, dir: 0, speed: 0, steer: 0, vy: 0, airborne: false, drifting: false, driftSide: 1, nitroT: 0, boostT: 0, road: 0,
   };
+  private readonly sky = new Vector3(0.74, 0.77, 0.82);
+  private readonly lamp = new Vector3(1.05, 1.0, 0.92);
+  private readonly above = new Vector3(-0.38, 0.86, 0.34).normalize();
+  private readonly rim = new Color();
+  private readonly next = new Color();
+  private readonly glow = new Vector3();
 
   constructor(private readonly stage: Stage) {
-    this.scene = stage.scene(null);
-    this.scene.background = this.sky;
-    this.sun.position.set(-5, 7, 8);
-    this.effects = new Effects(1, 1, stage.spot);
-    this.scene.add(fixed(this.sun), fixed(this.air), street(), this.car, this.effects.group);
+    this.scene = stage.scene();
+    const a = this.air;
+    a.uSun.value.copy(this.above);
+    a.uHaze.value.set(0, 1);
+    const down = 1 + ROOM.below / (2 * ROOM.h);
+    this.room = new Mesh(new PlaneGeometry(2 * ROOM.w, 2 * ROOM.h * down).translate(0, -ROOM.below / 2, 0), new ShaderMaterial({
+      uniforms: { map: { value: null }, uDim: { value: new Color(1, 1, 1) }, uBare: { value: new Color(0x20242a) } },
+      vertexShader: `varying vec2 vUv; void main() { vUv = vec2(uv.x, 1.0 - (1.0 - uv.y) * ${down.toFixed(3)}); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 uDim, uBare; varying vec2 vUv;
+        void main() { vec4 t = texture2D(map, vUv); gl_FragColor = vec4(mix(uBare, t.rgb, t.a) * uDim, 1.0); }`,
+      depthWrite: false, depthTest: false,
+    }));
+    // Far enough to be behind everything, and just as large in the picture.
+    this.room.scale.setScalar(300);
+    this.room.position.copy(LOOK).sub(EYE).normalize().multiplyScalar(300).add(EYE);
+    this.room.lookAt(EYE);
+    this.room.renderOrder = -2;
+    this.room.frustumCulled = false;
+    this.floor = new Mesh(new PlaneGeometry(16, 16).rotateX(-Math.PI / 2), new ShaderMaterial({
+      uniforms: { uMask: a.uMask, uMaskAt: a.uMaskAt, uLamps: { value: LAMPS.map(() => new Vector4()) }, uColors: { value: LAMPS.map(() => new Color()) } },
+      vertexShader: 'varying vec3 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform sampler2D uMask; uniform vec3 uMaskAt; uniform vec4 uLamps[${LAMPS.length}]; uniform vec3 uColors[${LAMPS.length}]; varying vec3 vP;
+        void main() {
+          vec2 u = (vP.xz - uMaskAt.xy) * uMaskAt.z + 0.5;
+          vec4 m = vec4(0.0);
+          for (int i = 0; i < 8; i++) { float k = float(i) * 0.7854; m += texture2D(uMask, u + 0.0035 * vec2(cos(k), sin(k))) * 0.125; }
+          float dark = 1.0 - (1.0 - 0.42 * m.r) * (1.0 - 0.72 * m.g);
+          vec3 light = vec3(0.0);
+          for (int i = 0; i < ${LAMPS.length}; i++) { vec2 q = (vP.xz - uLamps[i].xy) / uLamps[i].z; light += uColors[i] * uLamps[i].w * smoothstep(1.0, 0.15, length(q)); }
+          gl_FragColor = vec4(light * (1.0 - dark * 0.85), dark);
+        }`,
+      transparent: true, depthWrite: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    }));
+    this.floor.position.y = 0.002;
+    this.floor.renderOrder = -1;
+    this.effects = new Effects(1, 1, stage);
+    this.scene.add(this.room, this.floor, this.car, this.effects.group);
+    void this.furnish();
+  }
+
+  /** The room arrives a little later than the menu. */
+  private async furnish(): Promise<void> {
+    try {
+      const { room, dome } = await loadRoom();
+      const t: Texture = texture(room, { data: true });
+      this.room.material.uniforms.map.value = t;
+      this.air.uDome.value = texture(dome, { data: true, repeat: true });
+    } catch (e) {
+      console.error(e); // the vehicle stands in the dark, everything else works
+    }
   }
 
   show(look: Look): void {
-    this.fleet?.dispose();
-    this.car.clear();
-    this.fleet = new Fleet([look], 1, this.stage.spot, false, null);
-    this.shape = this.fleet.shape(0).wheels;
-    this.car.add(this.fleet.group);
+    const key = look.join();
+    if (key === this.wanted) return;
+    this.wanted = key;
+    const { model } = carOf(look);
+    void loadVehicle(model, 'hi').then((art) => {
+      if (this.wanted === key) this.dress(look, model, art);
+    }).catch((e: unknown) => {
+      console.error(e);
+      this.wanted = '';
+    });
   }
 
-  /** The page leaves this rectangle (CSS pixels) free for the car. */
+  /** Tells where everybody's name goes, in CSS pixels: now, and whenever that changes. */
+  tellPlaces(tell: ((x: number[], y: number[]) => void) | null): void {
+    this.tell = tell;
+    this.placesX.length = 0;
+  }
+
+  /** People take the place of the vehicle; null sends them away. */
+  gather(members: readonly Member[] | null): void {
+    const before = this.members;
+    this.members = members;
+    if (!members) this.beat = null;
+    this.crew?.set(members ?? []);
+    if (!before !== !members) this.measure();
+    if (members && !this.crew) void this.invite();
+  }
+
+  private async invite(): Promise<void> {
+    try {
+      const people = await loadPeople();
+      if (this.crew) return;
+      this.crew = new Crew(people, this.air, this.stage.detail > 0);
+      this.crew.set(this.members ?? []);
+      this.scene.add(this.crew.group);
+    } catch (e) {
+      console.error(e); // an empty workshop, the names are still there
+    }
+  }
+
+  /** Music on: the lamps go down and the coloured ones up. */
+  dance(on: boolean): void {
+    this.beat = on ? 0 : null;
+  }
+
+  private dress(look: Look, model: string, art: VehicleArt): void {
+    this.fleet?.dispose();
+    this.car.clear();
+    this.fleet = new Fleet([look], { hi: new Map([[model, art]]), lo: new Map() }, Math.max(1, this.stage.detail), this.air, false, this.stage.spot, null, false);
+    this.frameOf = FRAMES[carOf(look).model];
+    this.car.add(this.fleet.group);
+    this.measure();
+  }
+
+  /** The page leaves this rectangle (CSS pixels) free for the vehicle. */
   stand(r: { left: number; top: number; width: number; height: number }, jump = false): void {
+    this.place = { left: r.left, top: r.top, width: r.width, height: r.height };
+    this.measure();
+    if (jump) Object.assign(this.at, this.aim);
+  }
+
+  private measure(): void {
     const { width: w, height: h } = this.stage;
-    const { aim } = this;
+    const { aim, place: r } = this;
+    const f = this.frameOf;
+    const [wide, high] = this.members ? [CREW_WIDE, 3.05] : !f ? [5.4, 2.6] : f.two ? [2.5, 2.25] : [f.half.l * 2.05, 2.5];
     aim.x = (r.left + r.width / 2) / w - 0.5;
-    aim.y = (r.top + r.height / 2) / h - 0.5;
-    aim.tall = clamp(Math.max((5.4 * h) / Math.max(1, r.width), (3 * h) / Math.max(1, r.height)), 5.4, 15);
-    if (jump) Object.assign(this.at, aim);
+    aim.tall = clamp(Math.max((wide * h) / Math.max(1, r.width), (high * h) / Math.max(1, r.height)), 2.4, 13);
+    // People carry their names above their heads, so their middle is higher.
+    aim.y = (r.top + r.height / 2) / h - 0.5 + (this.members ? 0.17 / aim.tall : 0);
+    // Never look past the edge of the room's picture. Tall phones see more floor than it has; there the last of it goes on.
+    const half = aim.tall / 2 / AWAY;
+    const most = (reach: number, seen: number): number => Math.max(0, ((reach * 0.98) / seen - 1) / 2);
+    aim.x = clamp(aim.x, -most(ROOM.w, (half * w) / h), most(ROOM.w, (half * w) / h));
+    aim.y = clamp(aim.y, -most(ROOM.h + ROOM.below, half), most(ROOM.h, half));
   }
 
   /** Takes the camera back from a race. */
@@ -83,14 +208,14 @@ export class Garage {
     this.act = act;
   }
 
-  /** The player drags the car round. */
+  /** The player drags the vehicle round. */
   drag(dx: number): void {
     this.pose.yaw += dx * 0.009;
     this.spin = clamp(dx * 0.35, -4, 4);
   }
 
   frame(dt: number): void {
-    const { stage, pose, effects } = this;
+    const { stage, pose, effects, air: a } = this;
     const { camera } = stage;
     this.spin += (this.idle - this.spin) * damp(1.2, dt);
     pose.yaw = pose.dir = (pose.yaw + this.spin * dt) % (Math.PI * 2);
@@ -98,18 +223,30 @@ export class Garage {
     // Wheels spin on the spot while the smoke is shown.
     pose.speed += ((this.act === 'smoke' ? 17 : 0) - pose.speed) * damp(5, dt);
 
-    // Lamps, flames and smoke want an evening.
-    this.dusk += ((this.act === 'rest' ? 0 : 1) - this.dusk) * damp(3.5, dt);
-    this.sky.lerpColors(DAY, DUSK, this.dusk);
-    this.sun.intensity = lerp(3.2, 0.75, this.dusk);
-    this.sun.color.lerpColors(SUN, LAMP, this.dusk);
-    this.air.intensity = lerp(1.7, 0.75, this.dusk);
+    // Lamps, flames and smoke want the lights turned down.
+    const people = this.members !== null;
+    this.dusk += ((this.act === 'rest' || people ? 0 : 1) - this.dusk) * damp(3.5, dt);
+    const dim = lerp(1, 0.34, this.dusk);
+    (this.room.material.uniforms.uDim.value as Color).setScalar(lerp(1, 0.42, this.dusk));
+    a.uSky.value.copy(this.sky).multiplyScalar(dim);
+    a.uSunCol.value.copy(this.lamp).multiplyScalar(dim);
+    a.uSun.value.copy(this.above);
+    a.uHaze.value.y = lerp(1.05, 0.8, this.dusk);
+    if (this.beat !== null) this.beat += dt;
+    this.party += ((this.beat === null ? 0 : 1) - this.party) * damp(4, dt);
+    this.lights();
 
-    if (this.fleet) {
+    this.car.visible = !people;
+    if (people && this.crew) {
+      this.crew.update(dt, this.beat);
+      this.crew.shadows(stage.renderer);
+    }
+    if (this.fleet && !people) {
       this.fleet.begin(dt);
-      this.fleet.place(0, pose, dt);
+      this.fleet.place(0, pose, dt, SPOT, 0);
       this.fleet.commit();
-      if (this.act === 'smoke' && this.shape) this.burnout(dt);
+      this.fleet.shadows(stage.renderer, pose, 0);
+      if (this.act === 'smoke' && this.frameOf) this.burnout(dt, this.frameOf);
     }
 
     const { at, aim } = this;
@@ -117,25 +254,65 @@ export class Garage {
     at.x += (aim.x - at.x) * glide;
     at.y += (aim.y - at.y) * glide;
     at.tall += (aim.tall - at.tall) * glide;
-    camera.position.set(1.1, 2.15, AWAY);
-    camera.lookAt(0, 0.9, 0);
+    camera.position.copy(EYE);
+    camera.lookAt(LOOK);
     camera.fov = (2 * Math.atan(at.tall / 2 / AWAY) * 180) / Math.PI;
     camera.setViewOffset(stage.width, stage.height, -at.x * stage.width, -at.y * stage.height, stage.width, stage.height);
+    camera.updateMatrixWorld();
+    this.point();
     effects.update(dt, stage.pixels, camera.fov);
   }
 
-  private burnout(dt: number): void {
-    const { rear, x } = this.shape!;
+  /** Coloured light while they dance: pools on the floor, and a rim on everyone that changes sides with every bar. */
+  private lights(): void {
+    const { party, air: a, floor, room } = this;
+    const t = this.beat ?? 0;
+    const pulse = 0.72 + 0.28 * Math.exp(-3.2 * ((t * 2) % 1));
+    const { uLamps, uColors } = floor.material.uniforms as { uLamps: { value: Vector4[] }; uColors: { value: Color[] } };
+    LAMPS.forEach(([hue, out, speed], i) => {
+      const turn = t * speed + i * 1.7;
+      uLamps.value[i].set(Math.sin(turn) * out * 1.25, 0.3 + Math.cos(turn) * out * 0.8, 1.5, party * pulse);
+      uColors.value[i].setHSL((hue + t * 0.03) % 1, 1, 0.5).multiplyScalar(0.55);
+    });
+    if (party < 0.01) return;
+    const bar = Math.floor(t);
+    const mix = clamp((t - bar) * 5, 0, 1);
+    this.rim.setHSL((0.93 + (bar - 1) * 0.38) % 1, 0.9, 0.6).lerp(this.next.setHSL((0.93 + bar * 0.38) % 1, 0.9, 0.6), mix);
+    const side = lerp(bar % 2 ? 1 : -1, bar % 2 ? -1 : 1, mix);
+    a.uSun.value.set(side * 0.75, 0.62, 0.35).normalize().lerp(this.above, 1 - party).normalize();
+    a.uSunCol.value.lerp(this.glow.set(this.rim.r, this.rim.g, this.rim.b).multiplyScalar(2.1 * pulse), party);
+    a.uSky.value.lerp(this.glow.set(0.42, 0.40, 0.52), party);
+    (room.material.uniforms.uDim.value as Color).lerp(this.next.setRGB(0.36 + 0.20 * this.rim.r, 0.34 + 0.16 * this.rim.g, 0.42 + 0.22 * this.rim.b), party);
+  }
+
+  /** Works out where the names go, once the camera stands still or moves. */
+  private point(): void {
+    const { tell, members, stage, placesX, placesY } = this;
+    if (!tell || !members) return;
+    let moved = placesX.length !== members.length;
+    placesX.length = placesY.length = members.length;
+    for (let i = 0; i < members.length; i++) {
+      const [x, z] = PLACES[i];
+      this.glow.set(x, z > 0 ? 1.92 : 2.27, z).project(stage.camera);
+      const [px, py] = [(this.glow.x * 0.5 + 0.5) * stage.width, (0.5 - this.glow.y * 0.5) * stage.height];
+      moved ||= Math.abs(px - placesX[i]) > 0.3 || Math.abs(py - placesY[i]) > 0.3;
+      placesX[i] = px;
+      placesY[i] = py;
+    }
+    if (moved) tell(placesX, placesY);
+  }
+
+  private burnout(dt: number, f: Frame): void {
     const { random, pose } = this;
     const [sin, cos] = [Math.sin(pose.yaw), Math.cos(pose.yaw)];
     this.puff += dt * 26;
     while (this.puff > 1) {
       this.puff--;
-      const side = random() < 0.5 ? x : -x;
+      const side = f.two ? 0 : random() < 0.5 ? f.track : -f.track;
       this.effects.particles.emit(
-        -cos * side + sin * rear, 0.2, sin * side + cos * rear,
+        cos * side + sin * f.rear, 0.15, -sin * side + cos * f.rear,
         -sin * (2 + random() * 2.5) + (random() - 0.5) * 2, 0.8 + random() * 1.4, -cos * (2 + random() * 2.5) + (random() - 0.5) * 2,
-        0.9 + random() * 0.7, 0.7 + random() * 0.4, 1.5, this.fleet!.smoke(0),
+        0.9 + random() * 0.7, 0.5 + random() * 0.3, 1.3, this.fleet!.smoke(0),
       );
     }
   }
@@ -143,153 +320,5 @@ export class Garage {
   /** Gives the camera back to the race. */
   leave(): void {
     this.stage.camera.clearViewOffset();
-  }
-
-  dispose(): void {
-    this.fleet?.dispose();
-    disposeAll(this.scene);
-  }
-}
-
-// --- the street ----------------------------------------------------------------------------------------------------------
-
-const WALL = 0xf0b63c;
-const BACK = -4.6;
-
-function street(): Group {
-  const group = new Group();
-  const k = new Kit().at(0, 0, 0);
-  const rand = rng(8);
-  // Local x points left on the screen here (see Kit); everything below is mirrored accordingly.
-  const wide = 42;
-  k.quad([wide, 0, 16], [-wide, 0, 16], [-wide, 0, -2.4], [wide, 0, -2.4], 0x7b808a, 0x6c717c);
-  for (let i = -11; i <= 11; i++) k.quad([i * 3.4 + 0.9, 0.01, 4.35], [i * 3.4 - 0.9, 0.01, 4.35], [i * 3.4 - 0.9, 0.01, 4.2], [i * 3.4 + 0.9, 0.01, 4.2], 0xf5e7b8);
-  // Kerb in red and white, pavement tiles.
-  for (let i = -28; i < 28; i++) k.box(i * 1.5 + 0.75, 0, -2.52, 1.5, 0.2, 0.26, i % 2 ? 0xd3231f : 0xf6f8fa);
-  for (let i = -63; i < 63; i++) {
-    for (let j = 0; j < 3; j++) {
-      const c = (i + j) % 2 ? 0xc4796a : 0xcfc5b6;
-      const [x0, z0] = [i * 0.66, -2.65 - j * 0.66];
-      k.quad([x0 + 0.66, 0.2, z0], [x0, 0.2, z0], [x0, 0.2, z0 - 0.66], [x0 + 0.66, 0.2, z0 - 0.66], tone(c, 0.96 + rand() * 0.08));
-    }
-  }
-
-  // Yellow plaster with a dark foot and a tiled eave.
-  k.quad([wide, 0.2, BACK], [-wide, 0.2, BACK], [-wide, 1.05, BACK], [wide, 1.05, BACK], 0x8e5f34, 0xa9743d);
-  k.quad([wide, 1.05, BACK], [-wide, 1.05, BACK], [-wide, 4.7, BACK], [wide, 4.7, BACK], tone(WALL, 0.93), tone(WALL, 1.1));
-  k.box(0, 1.0, BACK, wide * 2, 0.1, 0.16, 0xf7d27a);
-  for (let i = -wide; i < wide; i++) {
-    const c = pick([0xa84a30, 0xb85636, 0x9c422b], rand);
-    k.quad([i + 0.96, 4.42, BACK + 1], [i + 0.04, 4.42, BACK + 1], [i + 0.04, 5.3, BACK - 0.6], [i + 0.96, 5.3, BACK - 0.6], tone(c, 0.85), c);
-  }
-  k.quad([-wide, 4.42, BACK + 1], [wide, 4.42, BACK + 1], [wide, 4.7, BACK], [-wide, 4.7, BACK], 0x6b3a26);
-
-  shutter(k, 0, 5.4, 3.3);
-  window_(k, 5.3, 1.35);
-  window_(k, -5.6, 1.35);
-  window_(k, -9.3, 1.35);
-  window_(k, 13.6, 1.35);
-  window_(k, 17.4, 1.35);
-  tyres(k, -3.75, BACK + 0.75, 3);
-  tyres(k, -4.55, BACK + 0.6, 1);
-  stools(k, 6.2, -3.5);
-  milestone(k, -7.1, -3.1, 0.2);
-  bougainvillea(k, 8.4, rand);
-  pole(k, 9.6);
-  group.add(fixed(flat(k)));
-
-  const p = new Panels();
-  const sign = (word: (typeof SIGNS)[number], x: number, y: number, w: number, h: number, z: number, ink: number): void =>
-    // World x runs the other way round from the kit's.
-    p.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], signUv(SIGNS.indexOf(word)), ink);
-  sign('SỬA XE', 0, 3.4, 2.3, 1.15, BACK + 0.33, 0xfff3d0);
-  sign('VÁ LỐP', 4.15, 2.12, 0.98, 0.49, BACK + 0.2, 0xd3231f);
-  const letters = new Mesh(p.geometry()!, new MeshBasicMaterial({ map: signTexture(FONT), vertexColors: true, transparent: true, depthWrite: false }));
-  group.add(fixed(letters));
-  return group;
-}
-
-function shutter(k: Kit, x: number, w: number, h: number): void {
-  k.box(x, 0.2, BACK + 0.02, w + 0.5, h + 0.3, 0.12, 0xe8dfc8);
-  const n = 15;
-  for (let i = 0; i < n; i++) {
-    const y = 0.24 + (i / n) * (h - 0.1);
-    const c = mix(0x4f8f8a, 0x67aaa2, (i % 2) * 0.7 + 0.15);
-    k.quad([x + w / 2, y, BACK + 0.13], [x - w / 2, y, BACK + 0.13], [x - w / 2, y + h / n, BACK + 0.09], [x + w / 2, y + h / n, BACK + 0.09], tone(c, 1.06), tone(c, 0.82));
-  }
-  k.box(x, 0.2, BACK + 0.16, w, 0.12, 0.1, 0x35605c);
-  // Board above the door.
-  k.box(x, 3.62, BACK + 0.16, w + 0.3, 0.76, 0.24, 0x0b4ea2, 0x2a6bc0, true);
-  // The other sign, painted on a plank.
-  k.box(-4.15, 2.16, BACK + 0.1, 1.15, 0.42, 0.08, 0xf6f8fa, 0xffffff, true);
-}
-
-function window_(k: Kit, x: number, y: number): void {
-  const [w, h] = [1.7, 1.9];
-  k.box(x, y - 0.12, BACK + 0.06, w + 0.34, h + 0.3, 0.12, 0xf7e2b0, 0xfff0cc, true);
-  for (const s of [-1, 1]) {
-    const cx = x + (s * w) / 4;
-    k.box(cx, y, BACK + 0.12, w / 2 - 0.05, h, 0.1, 0x2f7a5c);
-    for (let i = 0; i < 8; i++) {
-      const sy = y + 0.14 + i * 0.21;
-      k.quad([cx + 0.31, sy, BACK + 0.19], [cx - 0.31, sy, BACK + 0.19], [cx - 0.31, sy + 0.14, BACK + 0.175], [cx + 0.31, sy + 0.14, BACK + 0.175], 0x4a9c78, 0x276a4f);
-    }
-  }
-}
-
-function tyres(k: Kit, x: number, z: number, count: number): void {
-  for (let i = 0; i < count; i++) {
-    k.lathe(x + (i % 2) * 0.05, 0.2 + i * 0.24, z, [
-      [0.34, 0.02, 0x23262d], [0.42, 0.06, 0x2c3038], [0.42, 0.18, 0x343943], [0.34, 0.23, 0x3a404a], [0.2, 0.2, 0x15171c], [0, 0.12, 0x101216],
-    ], 12);
-  }
-}
-
-/** Red plastic stools round a low table with a glass of iced tea. */
-function stools(k: Kit, x: number, z: number): void {
-  const stool = (sx: number, sz: number, c: number, h: number, w: number): void => {
-    k.box(sx, 0.2 + h - 0.06, sz, w, 0.06, w, c, tone(c, 1.12), true);
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.box(sx + a * w * 0.4, 0.2, sz + b * w * 0.4, 0.06, h - 0.06, 0.06, tone(c, 0.85));
-  };
-  stool(x, z, 0x2f6fd0, 0.5, 0.62);
-  stool(x + 0.72, z + 0.12, 0xd3231f, 0.36, 0.38);
-  stool(x - 0.66, z + 0.2, 0xd3231f, 0.36, 0.38);
-  stool(x + 0.1, z + 0.62, 0xd3231f, 0.36, 0.38);
-  k.lathe(x - 0.08, 0.7, z + 0.05, [[0.05, 0, 0xc88a3a], [0.07, 0.15, 0xe0a85a], [0, 0.15, 0xf6e6c0]], 7);
-}
-
-/** The red-capped kilometre stone of Vietnamese roads. */
-function milestone(k: Kit, x: number, z: number, y: number): void {
-  const [w, h, d] = [0.5, 0.58, 0.22];
-  const n = 8;
-  const arc = (i: number): V => [x + Math.cos((i / n) * Math.PI) * (w / 2), y + h + Math.sin((i / n) * Math.PI) * (w / 2), 0];
-  k.box(x, y, z, w, h, d, 0xf6f8fa);
-  for (let i = 0; i < n; i++) {
-    const [a, b] = [arc(i), arc(i + 1)];
-    k.tri([a[0], a[1], z + d / 2], [b[0], b[1], z + d / 2], [x, y + h, z + d / 2], 0xd3231f);
-    k.quad([a[0], a[1], z - d / 2], [b[0], b[1], z - d / 2], [b[0], b[1], z + d / 2], [a[0], a[1], z + d / 2], 0xe23a34);
-  }
-}
-
-function bougainvillea(k: Kit, x: number, rand: () => number): void {
-  for (let i = 0; i < 34; i++) {
-    const a = rand() * 3.4 - 1.7;
-    const y = 4.9 - Math.abs(a) * 0.5 - rand() * 1.7;
-    const c = rand() < 0.7 ? pick([0xe0357f, 0xf0559a, 0xc92a70], rand) : 0x3f8a4a;
-    k.lathe(x + a, y, BACK + 0.35 + rand() * 0.5, [[0.12, 0, tone(c, 0.7)], [0.3, 0.16, c], [0, 0.4, tone(c, 1.15)]], 5, { by: 0.2, random: rand });
-  }
-}
-
-/** Power pole and its tangle of cables. */
-function pole(k: Kit, x: number): void {
-  k.box(x, 0, -3.1, 0.3, 9, 0.3, 0xa8a69e);
-  k.box(x, 5.7, -3.1, 1.5, 0.12, 0.14, 0x7d7a72);
-  for (let c = 0; c < 6; c++) {
-    const y = 5.5 + c * 0.13;
-    const at = (f: number): V => [x - f * 32, y - Math.sin(f * Math.PI) * (0.55 + c * 0.13), -3.1 + (c % 3) * 0.14];
-    for (let i = 0; i < 10; i++) {
-      const [a, b] = [at(i / 10), at((i + 1) / 10)];
-      k.quad([a[0], a[1], a[2]], [b[0], b[1], b[2]], [b[0], b[1] + 0.035, b[2]], [a[0], a[1] + 0.035, a[2]], 0x2a2c33);
-    }
   }
 }
