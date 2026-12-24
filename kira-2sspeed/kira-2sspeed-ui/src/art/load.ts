@@ -124,12 +124,12 @@ export interface StreetArt {
   ground: ImageBitmap;
 }
 
-/** A few megabytes. Shared files stay in memory; a street is let go when the next one is built. */
+/** About 1.9 MB the first time. Shared files stay in memory; a street is let go when the next one is built. */
 export async function loadStreet(id: string, detail: number, progress: Progress = () => {}): Promise<StreetArt> {
   let bytes = 0;
   const seen = (n: number): void => {
     bytes += n;
-    progress(Math.min(0.98, bytes / 2_600_000));
+    progress(Math.min(0.98, bytes / 1_900_000));
   };
   const s = `streets/${id}`;
   const small = detail === 0 ? 1 : 0;
