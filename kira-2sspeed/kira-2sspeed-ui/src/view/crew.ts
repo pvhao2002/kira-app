@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3, type Texture, type WebGLRenderer } from 'three';
 import type { PeopleArt, Who } from '../art/load';
-import { crossFade, Motion, toMatrix, type Act } from '../art/motion';
+import { crossFade, Motion, toMatrix, type Act, type PeopleHead } from '../art/motion';
 import type { Raw } from '../art/unpack';
 import type { Look } from '../shop/catalog';
 import { texture, type Air } from './air';
@@ -25,8 +25,19 @@ export const AHEAD = 0.14;
 /** Seconds from one movement to the next. */
 const FADE = 0.3;
 
+/** How far an eyelid is down `t` seconds after it began to fall, 0 to 1. */
+const lid = (t: number, hold: number): number => (t < 0 ? 0 : t < 0.07 ? t / 0.07 : t < 0.07 + hold ? 1 : Math.max(0, 1 - (t - 0.07 - hold) / 0.13));
+
+/** Everybody blinks every few seconds, each at times of their own. */
+export const blinkAt = (time: number, place: number): number => lid((time + place * 1.7) % (3.1 + ((place * 0.73) % 1.9)), 0.03);
+
+/** She winks when she is ready, and now and then while she is looked at. `since`: seconds since the movement began. */
+export const winkAt = (who: Who, act: Act, since: number): number =>
+  who !== 'nu' ? 0 : act === 'ready' ? lid(since - 0.25, 0.32) : act === 'cool' ? lid((since % 9) - 1.4, 0.30) : 0;
+
 /** What everyone of one kind shares. */
 interface Kit {
+  head: PeopleHead;
   shape: BufferGeometry;
   motion: Motion;
   map: Texture;
@@ -97,7 +108,7 @@ export class Crew {
   learn(who: Who, { pack, colour, relief }: PeopleArt): void {
     if (this.kits.has(who)) return;
     const sharp = this.fine ? 4 : 1;
-    this.kits.set(who, { shape: figure(pack.meshes.get('body')!), motion: new Motion(pack), map: texture(colour, { sharp }), relief: texture(relief, { data: true, sharp }) });
+    this.kits.set(who, { head: pack.head, shape: figure(pack.meshes.get('body')!), motion: new Motion(pack), map: texture(colour, { sharp }), relief: texture(relief, { data: true, sharp }) });
   }
 
   knows(who: Who): boolean {
@@ -147,8 +158,8 @@ export class Crew {
   }
 
   private make(who: Who): Unit {
-    const { shape, motion, map, relief } = this.kits.get(who)!;
-    const u = new PersonUniforms(motion.joints);
+    const { head, shape, motion, map, relief } = this.kits.get(who)!;
+    const u = new PersonUniforms(motion.joints, head);
     const cloth = personMaterial(this.air, u, map, relief, { fine: this.fine, smooth: this.smooth });
     const dark = shadowMaterial(u, this.air.uSun, this.floor, true);
     const mesh = new Mesh(shape, cloth);
@@ -183,6 +194,8 @@ export class Crew {
         crossFade(unit.pose, unit.old, 1 - since * since * (3 - 2 * since));
       }
       for (let n = 0; n < motion.joints; n++) toMatrix(unit.pose, n, unit.u.parts[n].elements);
+      const blink = blinkAt(this.time, i);
+      unit.u.shut.set(Math.max(blink, winkAt(unit.who, unit.act, this.time - unit.changed)), blink);
     });
     for (let i = 0; i < PLACES.length; i++) {
       const unit = this.units[i];

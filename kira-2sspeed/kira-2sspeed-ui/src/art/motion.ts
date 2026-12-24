@@ -9,6 +9,9 @@ export interface PeopleHead {
   bpm: number;
   /** Name and number of frames. */
   clips: [Act, number][];
+  /** The middle of the left eye in the pose the figure was modelled in, and the turn of its lid that 255 stands for, in radians. */
+  eye: [x: number, y: number, z: number];
+  lid: number;
 }
 
 /** Numbers per joint: a quaternion and metres. */

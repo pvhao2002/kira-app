@@ -1,4 +1,5 @@
-"""Vehicles with their drivers -> src/art/vehicles/<name>.hi.bin (next to the camera) and .lo.bin (everyone else)."""
+"""Vehicles with their drivers -> src/art/vehicles/<name>.hi.bin (next to the camera) and .lo.bin (everyone else).
+The woman wears what `python dancers.py nu` made last."""
 import sys
 
 import cars
@@ -22,6 +23,10 @@ def model(pieces, near=None):
         ao = occlusion_with(v, n, f, w, g)
     else:
         ao = occlusion(v, n, f)
+    hair = mat == 'hair'
+    if hair.any():
+        # Her tips are dyed, some locks further up than others.
+        mat[hair & (v[:, 2] < v[hair, 2].max() - 0.18 + 0.045 * np.cos(v[:, 0] * 160))] = 'tips'
     num = np.array([NAMES.index(m) for m in mat])
     return dict(v=to_game(v), f=f, n=to_game(n), data=np.c_[num, part, np.round(ao * 255)].astype(np.uint8))
 

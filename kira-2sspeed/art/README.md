@@ -16,14 +16,14 @@ source .tools/venv/bin/activate
 
 | Command | Writes | On two cores |
 |---|---|---|
-| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin` | 2–3 min each |
+| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; run `python dancers.py nu` before, she rides in what that made | 1 min each |
 | `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known |
 | `python street.py <map id> quick` | the same, coarser | about half of that |
 | `python street.py <map id> sky` | only `streets/<map id>.sky.webp` | 10 s |
 | `python street.py kit` | `streets/kit.bin`, `streets/ground.webp` | 1 min |
 | `python cutouts.py` | `streets/cutouts.webp` (leaves, people, crowd barrier) | 5 min |
 | `python garage.py [quick]` | `garage/room.webp`, `garage/dome.webp` | 10 min |
-| `python dancers.py [nam nu]` | `people/<nam or nu>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) | 1 min each |
+| `python dancers.py [nam nu]` | `people/<nam or nu>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) | 1–2 min each |
 | `python dancers.py [nam nu] --again` | the same, with the clothes falling anew; needed after changing a body, a pose or `outfit.py` | 5 min each |
 
 After changing a road in `sim/maps.ts`: `npx tsx tracks.ts > .tools/tracks.json`, then `street.py` for that map.
@@ -35,12 +35,12 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 |---|---|
 | `shape.py` | the modelling kit: solids from formulas, tubes, lathes, cutting and painting along formulas, simplifying |
 | `scooters.py`, `cars.py`, `palette.py` | the six vehicles and their materials |
-| `people.py` | riders, drivers and bystanders: body, pose, cloth, helmet |
+| `people.py` | riders, drivers and bystanders: body, pose, cloth, helmet; the woman wears what `dancers.py` made last, bent into the seat |
 | `dancers.py` | the drivers on foot: their 20 joints, how they stand, get ready and dance, and the files |
-| `figures.py` | puts such a person together in full detail, paints cloth, and makes the light model of 12,000 triangles |
-| `face.py` | two invented faces: the free body bent into shape, skin, lips, brows and eyes painted |
-| `hair.py` | strips of hair combed over the skull, and the picture of strands on them |
-| `outfit.py` | jacket, shirt, jeans and belt: cut, then left to fall in Blender's cloth simulation |
+| `figures.py` | puts such a person together in full detail, paints cloth, and makes the light model of up to 13,000 triangles |
+| `face.py` | two builds and two invented faces, his like a real one, hers half way to a drawing: the free body bent into shape, skin, lips, brows, eyes and make-up painted |
+| `hair.py` | strips of hair combed over the skull or hung along lines, and the picture of strands on them |
+| `outfit.py` | his jacket, shirt, jeans and belt, her short bomber, crop top, denim shorts, high boots and choker: cut, then left to fall in Blender's cloth simulation |
 | `bake.py` | takes the picture of the detailed person for the light one: colour, folds, how open each spot is |
 | `facades.py`, `signs.py`, `atlas.py` | house fronts, their shop signs, and the picture taken of them |
 | `landmarks.py` | the buildings people know, as fronts |

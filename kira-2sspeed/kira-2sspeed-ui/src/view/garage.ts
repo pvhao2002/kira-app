@@ -1,12 +1,11 @@
 import { AddEquation, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type Scene, type Texture } from 'three';
 import { loadPerson, loadRoom, loadVehicle, type VehicleArt, type Who } from '../art/load';
-import type { Look } from '../shop/catalog';
 import type { Pose } from '../sim/car';
 import { clamp, damp, lerp, rng } from '../sim/math';
 import { air, texture } from './air';
 import { AHEAD, Crew, CREW_WIDE, PLACES, type Member } from './crew';
 import { Effects } from './effects';
-import { Fleet, type Spot } from './fleet';
+import { Fleet, type Rider, type Spot } from './fleet';
 import { calm, type Stage } from './stage';
 import { carOf, FRAMES, riderOf, type Frame } from './vehicle';
 
@@ -40,8 +39,8 @@ export class Garage {
   private coming = false;
   /** Who stands here instead of the vehicle. */
   private members: readonly Member[] | null = null;
-  /** One person alone, to be looked at from close by, and the way they are turned. */
-  private close = false;
+  /** One person alone, to be looked at from close by (their clothes or their face), and the way they are turned. */
+  private close: false | 'clothes' | 'face' = false;
   private turned = AHEAD;
   /** Seconds since the music began, null when nobody dances. */
   private beat: number | null = null;
@@ -126,13 +125,13 @@ export class Garage {
     }
   }
 
-  show(look: Look): void {
-    const key = look.join();
+  show({ look, name }: Rider): void {
+    const key = `${look.join()} ${name}`;
     if (key === this.wanted) return;
     this.wanted = key;
     const { model } = carOf(look);
     void loadVehicle(model, 'hi').then((art) => {
-      if (this.wanted === key) this.dress(look, model, art);
+      if (this.wanted === key) this.dress({ look, name }, model, art);
     }).catch((e: unknown) => {
       console.error(e);
       this.wanted = '';
@@ -151,11 +150,11 @@ export class Garage {
   }
 
   /** One person takes the place of the vehicle, to be looked at from close by; `gather(null)` ends it. */
-  model(member: Member): void {
-    this.receive([member], true);
+  model(member: Member, close: 'clothes' | 'face'): void {
+    this.receive([member], close);
   }
 
-  private receive(members: readonly Member[] | null, close: boolean): void {
+  private receive(members: readonly Member[] | null, close: Garage['close']): void {
     const changed = !this.members !== !members || this.close !== close;
     if (close && !this.close) this.turned = AHEAD;
     this.members = members;
@@ -194,7 +193,7 @@ export class Garage {
       console.error(e); // an empty workshop, the names are still there
     }
     this.coming = false;
-    if (!this.wanted && this.members) this.show(this.members[0].look);
+    if (!this.wanted && this.members) this.show(this.members[0]);
   }
 
   /** Music on: the lamps go down and the coloured ones up. */
@@ -202,11 +201,11 @@ export class Garage {
     this.beat = on ? 0 : null;
   }
 
-  private dress(look: Look, model: string, art: VehicleArt): void {
+  private dress(rider: Rider, model: string, art: VehicleArt): void {
     this.fleet?.dispose();
     this.car.clear();
-    this.fleet = new Fleet([look], { hi: new Map([[model, art]]), lo: new Map() }, Math.max(1, this.stage.detail), this.air, false, this.stage.spot, null, false);
-    this.frameOf = FRAMES[carOf(look).model];
+    this.fleet = new Fleet([rider], { hi: new Map([[model, art]]), lo: new Map() }, Math.max(1, this.stage.detail), this.air, false, this.stage.spot, null, false);
+    this.frameOf = FRAMES[carOf(rider.look).model];
     this.car.add(this.fleet.group);
     this.measure();
     void this.invite();
@@ -223,13 +222,16 @@ export class Garage {
     const { width: w, height: h } = this.stage;
     const { aim, place: r } = this;
     const f = this.frameOf;
-    // Somebody alone: from head to foot where there is room for it, otherwise down to the knees.
-    const whole = r.height > 430;
-    const [wide, high] = this.close ? (whole ? [1.3, 1.95] : [1.1, 1.42]) : this.members ? [CREW_WIDE, 3.05] : !f ? [5.4, 2.6] : f.two ? [2.5, 2.25] : [f.half.l * 2.05, 2.5];
+    // Metres to show across and up, and how far the middle of that lies above the spot the camera looks at. Somebody alone is seen from
+    // the chest up for their face; for their clothes from head to foot where there is room for it, otherwise down to the knees. People in
+    // a room carry their names above their heads.
+    const [wide, high, lift] = this.close === 'face' ? [0.66, 0.68, 0.52]
+      : this.close ? (r.height > 430 ? [1.3, 1.95, -0.07] : [1.1, 1.42, 0.19])
+      : this.members ? [CREW_WIDE, 3.05, 0.17]
+      : f ? [f.two ? 2.5 : f.half.l * 2.05, f.two ? 2.25 : 2.5, 0]
+      : [5.4, 2.6, 0];
     aim.x = (r.left + r.width / 2) / w - 0.5;
-    aim.tall = clamp(Math.max((wide * h) / Math.max(1, r.width), (high * h) / Math.max(1, r.height)), this.close ? 1.4 : 2.4, 13);
-    // How far the middle of what is shown lies above the spot the camera looks at. People in a room carry their names above their heads.
-    const lift = this.close ? (whole ? -0.07 : 0.19) : this.members ? 0.17 : 0;
+    aim.tall = clamp(Math.max((wide * h) / Math.max(1, r.width), (high * h) / Math.max(1, r.height)), this.close ? 0.7 : 2.4, 13);
     aim.y = (r.top + r.height / 2) / h - 0.5 + lift / aim.tall;
     // Never look past the edge of the room's picture. Tall phones see more floor than it has; there the last of it goes on.
     const half = aim.tall / 2 / AWAY;

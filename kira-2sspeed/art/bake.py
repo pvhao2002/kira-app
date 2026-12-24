@@ -87,6 +87,18 @@ def charts(v, f, n):
     return keep, g, uv * scale[part][:, None], part
 
 
+def unroll(v, f, n):
+    """Like `charts`, for a tube that stands upright: one piece, cut open at the back."""
+    p = v[:, :2] - (v[:, :2].max(0) + v[:, :2].min(0)) / 2
+    a = np.arctan2(p[:, 0], p[:, 1])
+    # Triangles that reach over the cut keep to one side of it, with corners of their own.
+    over = np.ptp(a[f], axis=1) > np.pi
+    key, g = np.unique(f + len(v) * (over[:, None] & (a[f] < 0)), return_inverse=True)
+    keep = key % len(v)
+    turn = a[keep] + 2 * np.pi * (key >= len(v))
+    return keep, g.reshape(-1, 3), np.c_[turn * np.linalg.norm(p, axis=1).mean(), v[keep, 2]], np.zeros(len(keep), int)
+
+
 def place(flats, free, cell=4):
     """Finds room for charts in the free cells of the picture, as large as they fit. flats: (uv in metres, triangles, weight) each.
     Returns uv in pixels."""
@@ -231,7 +243,7 @@ def picture(lights, surfaces, others=(), size=1024, rays=72, seed=4):
         e1, e2, d1, d2 = (q[k] for q in frames(L))
         a1, a2 = np.cross(e2, N), np.cross(N, e1)
         T, B = a1 * d1[:, :1] + a2 * d2[:, :1], a1 * d1[:, 1:] + a2 * d2[:, 1:]
-        most = np.sqrt(np.maximum((T * T).sum(1), (B * B).sum(1)))[:, None]
+        most = np.maximum(np.sqrt(np.maximum((T * T).sum(1), (B * B).sum(1)))[:, None], 1e-12)
         T, B = T / most, B / most
         q = np.linalg.solve(np.stack([T, B, N], -1) + np.eye(3) * 1e-9, n[..., None])[..., 0]
         q[:, 2] = np.maximum(q[:, 2], 0.25)
