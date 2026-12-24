@@ -1,0 +1,59 @@
+export interface Racer {
+  slot: number;
+  progress: number;
+  /** Race time when the distance was done; null while driving. */
+  finishMs: number | null;
+  /** Driven elsewhere: its finish is announced by the server, not measured here. */
+  remote?: boolean;
+}
+
+/** Eight places in pairs behind the line. `s` is negative: metres before the line. */
+export function gridSpot(index: number): { s: number; d: number } {
+  const right = index % 2 === 1;
+  return { s: -7 - Math.floor(index / 2) * 8 - (right ? 3 : 0), d: right ? 4 : -4 };
+}
+
+/** Finishers by time, then everyone else by distance. */
+const ahead = (a: Racer, b: Racer): boolean => {
+  if (a.finishMs !== null || b.finishMs !== null) return (a.finishMs ?? Infinity) < (b.finishMs ?? Infinity);
+  return a.progress > b.progress;
+};
+
+export class Race {
+  /** Current order, best first. Re-sorted in place by `update`. */
+  readonly order: Racer[];
+
+  constructor(
+    readonly laps: number,
+    racers: Racer[],
+  ) {
+    this.order = [...racers];
+  }
+
+  get over(): boolean {
+    return this.order.every((r) => r.finishMs !== null);
+  }
+
+  update(raceMs: number): void {
+    const { order } = this;
+    for (const r of order) {
+      if (!r.remote && r.finishMs === null && r.progress >= this.laps) r.finishMs = raceMs;
+    }
+    // Insertion sort: the order barely changes between two frames, and nothing is allocated.
+    for (let i = 1; i < order.length; i++) {
+      const r = order[i];
+      let j = i - 1;
+      while (j >= 0 && ahead(r, order[j])) {
+        order[j + 1] = order[j];
+        j--;
+      }
+      order[j + 1] = r;
+    }
+  }
+
+  /** 1 for the leader. */
+  rank(slot: number): number {
+    for (let i = 0; i < this.order.length; i++) if (this.order[i].slot === slot) return i + 1;
+    return this.order.length;
+  }
+}

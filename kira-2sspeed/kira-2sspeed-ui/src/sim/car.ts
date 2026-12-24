@@ -30,6 +30,23 @@ export interface CarSpec {
 /** Things that happened since `events` was last cleared by whoever draws and plays sounds. */
 export const EV = { MINI: 1, NITRO: 2, BOTTLE: 4, WALL: 8, START: 16, PAD: 32, LAND: 64, RESET: 128 } as const;
 
+/** What a car of any kind (own, computer, remote) shows to the camera, the effects and the sound. */
+export interface Pose {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  dir: number;
+  speed: number;
+  steer: number;
+  vy: number;
+  airborne: boolean;
+  drifting: boolean;
+  driftSide: number;
+  nitroT: number;
+  boostT: number;
+}
+
 const G = 26;
 const V_REF = 46;
 const MAX_SLIP = 1.05;
@@ -44,11 +61,32 @@ const WALL_GAP = 1.15;
 const RESET_SECONDS = 0.6;
 
 /**
+ * Keeps a body on the road, or lets it fly where the road drops away faster than it falls. `climb` is the vertical
+ * speed the road gives it. Returns true at the moment it touches down.
+ */
+export function fall(b: Pose, road: number, climb: number, dt: number): boolean {
+  const vy = b.vy - G * dt;
+  const y = b.y + vy * dt;
+  if (y > road) {
+    b.y = y;
+    b.vy = vy;
+    // A few centimetres of air over a bump still count as grip.
+    b.airborne = y - road > 0.12;
+    return false;
+  }
+  const landed = b.airborne;
+  b.y = road;
+  b.vy = climb;
+  b.airborne = false;
+  return landed;
+}
+
+/**
  * Arcade car. `yaw` is where the nose points, `dir` where the car travels; their difference is the slip. Gripping
  * tyres pull `dir` onto `yaw` at once, a drift lets it lag, which is what makes a corner tight and slow. Angles are
  * atan2(x, z), so turning left makes them grow.
  */
-export class Car {
+export class Car implements Pose {
   x = 0;
   y = 0;
   z = 0;
@@ -295,21 +333,9 @@ export class Car {
     this.s = spot.s;
     this.progress += ds / t.length;
 
-    // Over a crest the road can fall away faster than the car does.
-    const vy = this.vy - G * dt;
-    const y = this.y + vy * dt;
-    if (y > spot.y) {
-      this.y = y;
-      this.vy = vy;
-      this.airborne = y - spot.y > 0.12;
-      if (this.airborne) this.airT += dt;
-    } else {
-      this.y = spot.y;
-      this.vy = spot.slope * this.speed * Math.cos(this.dir - Math.atan2(t.tx[spot.i], t.tz[spot.i]));
-      if (this.airT > 0.25) this.events |= EV.LAND;
-      this.airborne = false;
-      this.airT = 0;
-    }
+    const forward = Math.cos(this.dir - Math.atan2(t.tx[spot.i], t.tz[spot.i]));
+    if (fall(this, spot.y, spot.slope * this.speed * forward, dt) && this.airT > 0.25) this.events |= EV.LAND;
+    this.airT = this.airborne ? this.airT + dt : 0;
 
     if (this.airborne) return;
     for (const pad of t.pads) {
