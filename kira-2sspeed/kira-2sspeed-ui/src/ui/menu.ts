@@ -7,7 +7,7 @@ import { choices, coins, stepper, stones, topBar } from './parts';
 import { garagePage } from './shop';
 import { onlinePage } from './lobby';
 
-export const logo = (): HTMLElement => h('p', { class: 'logo' }, h('b', {}, 'QL.2S'), 'Kira 2S Speed');
+const logo = (): HTMLElement => h('p', { class: 'logo' }, h('b', {}, 'QL.2S'), 'Kira 2S Speed');
 
 /** First visit, or a new name. `next` runs with the name saved. */
 export function namePage(app: App, next: () => void): Screen {

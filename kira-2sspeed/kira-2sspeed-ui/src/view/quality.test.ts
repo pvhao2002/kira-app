@@ -54,6 +54,12 @@ describe('automatic quality', () => {
     expect(play(g, 30, 60)).toEqual([]);
   });
 
+  it('keeps going down when a step helps only a little', () => {
+    const g = new Governor(1);
+    expect(play(g, 38, 3.2)).toEqual([2]);
+    expect(play(g, 39, 5.2)).toEqual([3]);
+  });
+
   it('leaves a step the player chose alone', () => {
     const g = new Governor(0, true);
     expect(play(g, 15, 60)).toEqual([]);
@@ -74,8 +80,19 @@ describe('resolution', () => {
   });
 
   it('starts lower on phones', () => {
-    expect(startStep('auto', true)).toBeGreaterThan(startStep('auto', false));
-    expect(startStep('cao', true)).toBe(0);
-    expect(startStep('thap', false)).toBeGreaterThan(startStep('vua', false));
+    const hd = 1920 * 1080;
+    expect(startStep('auto', true, hd)).toBeGreaterThan(startStep('auto', false, hd));
+    expect(startStep('cao', true, hd)).toBe(0);
+    expect(startStep('thap', false, hd)).toBeGreaterThan(startStep('vua', false, hd));
+  });
+
+  it('starts where the next step down makes a difference', () => {
+    // A Full HD screen fits both best steps, a sharp one only the first.
+    expect(startStep('auto', false, 1920 * 1080)).toBe(1);
+    expect(startStep('auto', false, 2560 * 1440)).toBe(0);
+    for (const pixels of [1366 * 768, 1920 * 1080, 2560 * 1440, 3840 * 2160]) {
+      const step = startStep('auto', false, pixels);
+      expect(STEPS[step + 1].pixels < pixels || STEPS[step + 1].detail < STEPS[step].detail, `${pixels}`).toBe(true);
+    }
   });
 });

@@ -8,7 +8,7 @@ import { Fleet } from './fleet';
 import { Kit, mix, Panels, tone, type V } from './kit';
 import { pick } from './props';
 import { fixed, flat } from './site';
-import type { Stage } from './stage';
+import { calm, type Stage } from './stage';
 import { SIGNS, signTexture, signUv } from './textures';
 import { disposeAll, FONT } from './world';
 
@@ -36,7 +36,9 @@ export class Garage {
   private shape: ReturnType<typeof shapeOf>['wheels'] | null = null;
   private act: Act = 'rest';
   private dusk = 0;
-  private spin = 0.35;
+  /** Radians per second the car turns by itself. */
+  private readonly idle = calm() ? 0 : 0.35;
+  private spin = this.idle;
   private puff = 0;
   /** Where the car stands on the screen (shares of its size off the centre) and how many metres fit from top to bottom. */
   private readonly aim = { x: 0, y: 0, tall: 6 };
@@ -90,7 +92,7 @@ export class Garage {
   frame(dt: number): void {
     const { stage, pose, effects } = this;
     const { camera } = stage;
-    this.spin += (0.35 - this.spin) * damp(1.2, dt);
+    this.spin += (this.idle - this.spin) * damp(1.2, dt);
     pose.yaw = pose.dir = (pose.yaw + this.spin * dt) % (Math.PI * 2);
     pose.nitroT = this.act === 'flame' ? 1 : 0;
     // Wheels spin on the spot while the smoke is shown.
@@ -257,7 +259,7 @@ function stools(k: Kit, x: number, z: number): void {
 }
 
 /** The red-capped kilometre stone of Vietnamese roads. */
-export function milestone(k: Kit, x: number, z: number, y: number): void {
+function milestone(k: Kit, x: number, z: number, y: number): void {
   const [w, h, d] = [0.5, 0.58, 0.22];
   const n = 8;
   const arc = (i: number): V => [x + Math.cos((i / n) * Math.PI) * (w / 2), y + h + Math.sin((i / n) * Math.PI) * (w / 2), 0];

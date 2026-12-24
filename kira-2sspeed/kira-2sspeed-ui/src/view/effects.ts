@@ -11,7 +11,7 @@ const color = new Color();
  * Smoke, dust and sparks. A particle is written once when it is born and then moved by the graphics card alone, so a
  * full screen of smoke costs the main thread nothing.
  */
-export class Particles {
+class Particles {
   readonly points: Points<BufferGeometry, ShaderMaterial>;
   private readonly a: BufferAttribute;
   private readonly v: BufferAttribute;
@@ -123,7 +123,7 @@ export class Particles {
 }
 
 /** Black tyre marks, the newest `max` pieces for the whole field. They fade by themselves. */
-export class Skids {
+class Skids {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly p: BufferAttribute;
   private readonly t: BufferAttribute;

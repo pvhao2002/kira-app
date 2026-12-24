@@ -19,9 +19,13 @@ export const STEPS: readonly Step[] = [
   { pixels: 380_000, detail: 0, far: 0.55 },
 ];
 
-export function startStep(choice: QualityChoice, phone: boolean): number {
-  if (choice === 'auto') return phone ? 2 : 1;
-  return { cao: 0, vua: 2, thap: 4 }[choice];
+/** `screen`: real pixels of the window. */
+export function startStep(choice: QualityChoice, phone: boolean, screen: number): number {
+  if (choice !== 'auto') return { cao: 0, vua: 2, thap: 4 }[choice];
+  let step = phone ? 2 : 0;
+  // A step that fits the screen as well as the next one would be a drop that changes nothing.
+  while (STEPS[step + 1].pixels >= screen && STEPS[step + 1].detail === STEPS[step].detail) step++;
+  return step;
 }
 
 export function pixelRatio(width: number, height: number, dpr: number, step: number): number {
@@ -32,8 +36,9 @@ const SLOW_FPS = 50;
 const SLOW_WINDOWS = 3;
 /** Seconds after a change that say nothing yet. */
 const SETTLE = 2;
-/** A step has to bring at least this much, or graphics are not what holds the game back. */
-const WORTH_IT = 1.08;
+/** Browsers in battery saver draw exactly this often, whatever the picture costs. */
+const SAVER_FPS = 30;
+const atSaver = (fps: number): boolean => Math.abs(fps - SAVER_FPS) < 1.5;
 
 /**
  * Watches the frame rate and lowers the quality when the machine cannot keep up. It never raises it: browsers cap the
@@ -78,7 +83,7 @@ export class Governor {
     if (++this.slow < SLOW_WINDOWS) return null;
     const mean = this.sum / this.slow;
     this.slow = this.sum = 0;
-    if (this.before > 0 && mean < this.before * WORTH_IT) {
+    if (atSaver(mean) && atSaver(this.before)) {
       // Lowering changed nothing: the browser itself is holding the frame rate down.
       this.pinned = true;
       return --this.step;

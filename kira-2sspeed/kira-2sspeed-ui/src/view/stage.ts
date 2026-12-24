@@ -5,6 +5,9 @@ import {
 import { pixelRatio, STEPS } from './quality';
 import { spotTexture } from './textures';
 
+/** The device asks for less motion. */
+export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** The canvas, the renderer and everything that outlives a single race. */
 export class Stage {
   readonly renderer: WebGLRenderer;

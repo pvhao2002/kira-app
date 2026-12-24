@@ -58,7 +58,7 @@ describe('order', () => {
   });
 });
 
-describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (id, map) => {
+describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
   const track = buildTrack(map);
   const finish = (skill: number, seed: number): number => {
     const bot = new Bot(track, skill, seed);
@@ -79,7 +79,6 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (id, map) => {
     const driver = new Driver(track, map.level >= 3);
     let ms = 0;
     for (; ms < 240_000 && car.progress < 2; ms += DT * 1000) car.step(DT, driver.drive(DT, car), ms);
-    console.log(`${id}: person ${(ms / 1000).toFixed(1)}, bots ${times.map((t) => (t / 1000).toFixed(1)).join(' / ')}`);
     expect(times[0]).toBeGreaterThan(times[1] * 1.02);
     expect(times[1]).toBeGreaterThan(times[2] * 1.02);
     // The same person in the free car: always beats the easy ones, and is in the fight with the hard ones.

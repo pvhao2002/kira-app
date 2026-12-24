@@ -40,15 +40,22 @@ export function buildWorld(def: MapDef, track: Track, detail: number): World {
   site.add(fixed(sun));
   site.add(fixed(new HemisphereLight(theme.light.sky, theme.light.ground, theme.light.ambient * Math.PI)));
 
+  const fog = new Fog(theme.fog.color, theme.fog.near, theme.fog.far);
+  const parts = site.group.children.filter((o): o is Mesh => ['road', 'land', 'scenery'].includes(o.name));
   return {
     group: site.group,
-    fog: new Fog(theme.fog.color, theme.fog.near, theme.fog.far),
+    fog,
     night: theme.night === true,
     update(seconds, camera) {
       sky.position.set(camera.x, 0, camera.z);
       sky.updateMatrix();
       sky.updateMatrixWorld();
       for (const move of site.moving) move(seconds);
+      // What the fog has swallowed need not be drawn.
+      for (const part of parts) {
+        const { center, radius } = part.geometry.boundingSphere!;
+        part.visible = Math.hypot(center.x - camera.x, center.z - camera.z) - radius < fog.far;
+      }
     },
     dispose() {
       disposeAll(site.group);

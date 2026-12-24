@@ -37,7 +37,11 @@ function start(): void {
   const phone = matchMedia('(pointer: coarse)').matches;
   let touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
 
-  let governor = new Governor(startStep(profile.settings.quality, phone), profile.settings.quality !== 'auto');
+  const govern = (): Governor => {
+    const { quality } = profile.settings;
+    return new Governor(startStep(quality, phone, innerWidth * innerHeight * devicePixelRatio ** 2), quality !== 'auto');
+  };
+  let governor = govern();
   const stage = new Stage(canvas, governor.step);
   const garage = new Garage(stage);
   const sound = new Sound();
@@ -55,6 +59,7 @@ function start(): void {
   let seat: App['seat'] = null;
   let room: RoomView | null = null;
   let line: Status = 'closed';
+  let paused = false;
 
   // --- pages ------------------------------------------------------------------------------------------------------------
 
@@ -85,7 +90,16 @@ function start(): void {
     if (!seat) return;
     seat = room = null;
     online.leave();
-    history.replaceState(null, '', location.pathname + location.search);
+    forgetLink();
+  };
+
+  /** The address names a room only while this player sits in it. */
+  const forgetLink = (): void => history.replaceState(null, '', location.pathname + location.search);
+
+  /** Takes open dialogs away without running what they do on closing. */
+  const clearSigns = (): void => {
+    paused = false;
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
   };
 
   let toastTimer = 0;
@@ -108,7 +122,7 @@ function start(): void {
       if (!saveProfile(store, profile)) toast('Trình duyệt không cho lưu, tắt trang là mất xu và xe.');
     },
     show, toast, home,
-    solo: (map, laps, skill) => void race({ map, laps, skill, entrants: field(map) }),
+    solo: (map, laps, skill) => race({ map, laps, skill, entrants: field(map) }),
     dial() {
       if (line === 'closed') online.connect(profile.name, profile.look);
     },
@@ -122,6 +136,7 @@ function start(): void {
 
   const settings = (closed: () => void = () => {}): void => {
     let help = false;
+    const { quality } = profile.settings;
     openSettings(profile, {
       changed() {
         sound.volume = profile.settings.sound;
@@ -133,10 +148,11 @@ function start(): void {
         document.querySelector('dialog')?.close();
       },
       closed() {
-        const { quality } = profile.settings;
-        governor = new Governor(startStep(quality, phone), quality !== 'auto');
-        stage.setStep(governor.step, game?.scene);
-        game?.watch(governor);
+        if (profile.settings.quality !== quality) {
+          governor = govern();
+          stage.setStep(governor.step, game?.scene);
+          game?.watch(governor);
+        }
         if (help) openHelp(touch, closed);
         else closed();
       },
@@ -165,11 +181,18 @@ function start(): void {
     game.dispose();
     game = null;
     garage.enter();
-    delete document.body.dataset.racing;
   };
 
-  const race = async (setup: RaceSetup): Promise<void> => {
-    document.querySelectorAll('dialog').forEach((d) => d.remove());
+  const race = (setup: RaceSetup): void => {
+    void build(setup).catch((e: unknown) => {
+      console.error(e);
+      home();
+      toast('Không dựng được đường đua này. Thử lại xem.');
+    });
+  };
+
+  const build = async (setup: RaceSetup): Promise<void> => {
+    clearSigns();
     dropGame();
     const mine = starts;
     screen?.leave?.();
@@ -184,8 +207,7 @@ function start(): void {
     game = next;
     next.thumbs = touch;
     await next.warmUp();
-    if (mine !== starts) return; // dropGame() has cleaned up already
-    document.body.dataset.racing = '';
+    if (mine !== starts) return;
     ui.replaceChildren(next.hud.el, ...(touch ? [touchControls(keys)] : []));
     keys.mode = 'race';
     keys.online = setup.net !== undefined;
@@ -193,7 +215,6 @@ function start(): void {
     setup.net?.online.loaded(setup.net.race);
   };
 
-  let paused = false;
   const pause = (setup: RaceSetup): void => {
     if (paused || !game) return;
     paused = true;
@@ -211,7 +232,7 @@ function start(): void {
       resume,
       restart: () => {
         paused = false;
-        void race(setup);
+        race(setup);
       },
       settings: () => settings(resume),
       quit: () => {
@@ -222,21 +243,32 @@ function start(): void {
     });
   };
 
+  /** Escape, and a solo race in a tab nobody looks at. */
+  const halt = (): void => {
+    if (game && playing) document.querySelector<HTMLButtonElement>('.hud .pause')?.click();
+  };
+
+  /** Away for too long: the race went on, or ended, without this player. */
+  const missed = (): void => {
+    clearSigns();
+    show(roomPage(app));
+    toast('Mất mạng hơi lâu nên trận vừa rồi không tính cho bạn.');
+  };
+
   const over = (setup: RaceSetup, rows: ResultRow[]): void => {
     const slot = setup.entrants.find((e) => e.kind === 'own')!.slot;
     const at = rows.findIndex((r) => r.slot === slot);
-    if (at < 0) return;
+    if (at < 0) return missed();
     const { ms } = rows[at];
     const def = MAPS[setup.map];
     const coins = reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: ms !== null });
     const { record } = award(profile, def.id, coins, setup.laps === def.laps ? ms : null);
     app.save();
-    paused = false;
-    document.querySelectorAll('dialog').forEach((d) => d.remove());
+    clearSigns();
     const toRoom = (): void => show(roomPage(app));
     show(resultPage({
       map: setup.map, rows, slot, coins, purse: profile.coins, record,
-      again: setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => void race({ ...setup, entrants: field(setup.map) }) },
+      again: setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => race({ ...setup, entrants: field(setup.map) }) },
       out: setup.net ? { label: 'Rời phòng', go: () => app.leaveRoom() } : { label: 'Đổi đường', go: () => show(mapPage(app)) },
       ready: setup.net && (() => {
         toRoom();
@@ -261,7 +293,12 @@ function start(): void {
     history.replaceState(null, '', `#/phong/${e.room}`);
     if (!again) show(roomPage(app));
   });
-  online.on('room', (r) => (room = r));
+  online.on('room', (r) => {
+    room = r;
+    const mine = r.seats.find((s) => s.slot === seat?.slot);
+    // The result comes right before the room is free again; without one this player was not in the race any more.
+    if (game?.online && playing && mine && !mine.racing) missed();
+  });
   online.on('load', (e) => {
     if (!seat || !room) return;
     const own = seat.slot;
@@ -270,14 +307,13 @@ function start(): void {
       const s = seats.find((v) => v.slot === slot);
       return s ? [{ slot, name: s.name, look: s.look, kind: slot === own ? 'own' : 'remote' }] : [];
     });
-    if (entrants.some((v) => v.kind === 'own')) void race({ map: e.map, laps: e.laps, skill: 0, entrants, net: { online, race: e.race } });
+    if (entrants.some((v) => v.kind === 'own')) race({ map: e.map, laps: e.laps, skill: 0, entrants, net: { online, race: e.race } });
   });
   online.on('left', ({ reason }) => {
     if (!seat) return;
     seat = room = null;
-    paused = false;
-    document.querySelectorAll('dialog').forEach((d) => d.remove());
-    history.replaceState(null, '', location.pathname + location.search);
+    clearSigns();
+    forgetLink();
     show(onlinePage(app, REASONS[reason] ?? ''));
   });
 
@@ -285,6 +321,7 @@ function start(): void {
     const code = location.hash.startsWith('#/phong/') ? codeFrom(location.hash) : null;
     if (!code || seat?.room === code) return false;
     leaveSeat();
+    forgetLink();
     show(onlinePage(app));
     online.join(code);
     return true;
@@ -294,11 +331,10 @@ function start(): void {
 
   keys.onCommand = (command) => {
     if (document.querySelector('dialog')) return;
-    if (command === 'pause') game && playing && pauseCurrent();
+    if (command === 'pause') halt();
     else if (command === 'ready') screen?.ready?.();
     else screen?.back?.();
   };
-  const pauseCurrent = (): void => document.querySelector<HTMLButtonElement>('.hud .pause')?.click();
 
   addEventListener('keydown', (e) => {
     sound.unlock();
@@ -333,7 +369,7 @@ function start(): void {
   document.addEventListener('visibilitychange', () => {
     sound.sleep(document.hidden);
     if (!document.hidden) online.wake();
-    else if (game && playing && !game.online) pauseCurrent();
+    else if (!game?.online) halt();
   });
   document.addEventListener('contextmenu', (e) => {
     if (game) e.preventDefault();
@@ -351,6 +387,11 @@ function start(): void {
     dragged = e.clientX;
   });
   for (const type of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(type, () => (dragged = null));
+
+  canvas.addEventListener('webglcontextlost', () => {
+    toast('Trình duyệt vừa ngắt đồ họa, đang tải lại…');
+    setTimeout(() => location.reload(), 1500);
+  });
 
   const fpsBox = h('p', { class: 'fps', hidden: !profile.settings.fps });
   document.body.append(fpsBox);

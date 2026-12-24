@@ -3,7 +3,7 @@ import { h, type Child } from './dom';
 import { choices } from './parts';
 
 /** A modal sign. Escape and the browser's own close work; `closed` runs either way. */
-export function openSign(title: string, body: (close: () => void) => Child[], closed: () => void = () => {}): HTMLDialogElement {
+function openSign(title: string, body: (close: () => void) => Child[], closed: () => void = () => {}): HTMLDialogElement {
   const dialog = h('dialog', { class: 'sign dialog', 'aria-label': title });
   const close = (): void => dialog.close();
   dialog.append(h('h2', {}, title), h('div', { class: 'content' }, body(close)));

@@ -3,8 +3,6 @@ import { Outline } from '../view/minimap';
 import type { App } from './app';
 import { count, h, icon, raceTime, shape, type Child } from './dom';
 
-/** Kilometre stones: one per map. Shared by the map page and the lobby. */
-
 export const coins = (app: App): HTMLElement => h('p', { class: 'coins' }, h('b', {}, count(app.profile.coins)), ' xu');
 
 export function topBar(title: string, back: () => void, ...right: Child[]): HTMLElement {

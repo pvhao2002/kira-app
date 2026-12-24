@@ -12,7 +12,8 @@ export class ChaseCamera {
   private kick = 0;
   private time = 0;
 
-  constructor(readonly camera: PerspectiveCamera) {}
+  /** `calm`: no shaking, for people who asked their device for less motion. */
+  constructor(readonly camera: PerspectiveCamera, private readonly calm = false) {}
 
   snap(p: Pose): void {
     this.yaw = p.yaw;
@@ -43,7 +44,7 @@ export class ChaseCamera {
     const cos = Math.cos(yaw);
 
     this.kick = Math.max(0, this.kick - dt * 2.6);
-    const tremble = this.kick * 0.28 + boost * 0.022 * speed;
+    const tremble = this.calm ? 0 : this.kick * 0.28 + boost * 0.022 * speed;
     const jx = Math.sin(this.time * 61) * tremble;
     const jy = Math.sin(this.time * 47 + 1.3) * tremble;
 

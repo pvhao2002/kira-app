@@ -17,7 +17,7 @@ import { ChaseCamera } from './view/chase';
 import { Effects, SpeedLines } from './view/effects';
 import { Fleet } from './view/fleet';
 import type { Governor } from './view/quality';
-import type { Stage } from './view/stage';
+import { calm, type Stage } from './view/stage';
 import { Tags } from './view/tags';
 import { css } from './view/textures';
 import { buildWorld, type World } from './view/world';
@@ -85,6 +85,7 @@ export class Game {
   private readonly own: Contender;
   private readonly ownIndex: number;
   private readonly car: Car;
+  private readonly calm = calm();
   private readonly loop = new Loop((dt, left) => this.step(dt, left), (dt) => this.draw(dt));
   /** What the car is told to do: the player's keys, or the way home after the finish. */
   private readonly controls = noInput();
@@ -106,6 +107,8 @@ export class Game {
   private bumpT = 0;
   private done = false;
   private paused = false;
+  private warming = false;
+  private dropped = false;
 
   constructor(
     private readonly stage: Stage,
@@ -149,7 +152,7 @@ export class Game {
     this.own = this.field[this.ownIndex];
     this.car = this.own.body as Car;
     this.race = new Race(setup.laps, this.field.map((c) => c.racer));
-    this.chase = new ChaseCamera(camera);
+    this.chase = new ChaseCamera(camera, this.calm);
     this.chase.snap(this.car);
 
     this.hud = new Hud(
@@ -163,7 +166,10 @@ export class Game {
   async warmUp(): Promise<void> {
     const { stage, scene, lines } = this;
     this.draw(0);
+    this.warming = true;
     await stage.renderer.compileAsync(scene, stage.camera);
+    this.warming = false;
+    if (this.dropped) return this.dispose();
     const culled: Object3D[] = [];
     scene.traverse((o) => {
       if (!(o as Partial<Mesh>).geometry || !o.frustumCulled) return;
@@ -356,7 +362,7 @@ export class Game {
     const home = this.own.racer.finishMs === null ? 0 : smoothstep(0, 2500, raceMs - this.own.racer.finishMs);
     this.chase.update(dt, car, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : 1 - home * 0.55);
     this.effects.update(dt, this.stage.pixels, this.stage.camera.fov);
-    this.lines.update(dt, car.nitroT > 0 ? 1 : car.boostT > 0 ? 0.55 : 0);
+    this.lines.update(dt, this.calm ? 0 : car.nitroT > 0 ? 1 : car.boostT > 0 ? 0.55 : 0);
     this.world.update(this.seconds, this.stage.camera.position);
     if (dt > 0) this.sound.drive(car, this.controls.gas);
     this.show();
@@ -477,15 +483,19 @@ export class Game {
   }
 
   dispose(): void {
-    for (const off of this.unsubscribe) off();
-    this.sound.drive(null, false);
+    // At once, because the camera and the line are shared with the next race.
+    for (const off of this.unsubscribe.splice(0)) off();
     this.stage.camera.remove(this.lines.mesh);
+    this.sound.drive(null, false);
+    this.hud.el.remove();
+    // three.js trips over materials that vanish while it waits for their shaders; warmUp() comes back here.
+    this.dropped = true;
+    if (this.warming) return;
     this.lines.mesh.geometry.dispose();
     this.lines.mesh.material.dispose();
     this.tags.dispose();
     this.effects.dispose();
     this.fleet.dispose();
     this.world.dispose();
-    this.hud.el.remove();
   }
 }

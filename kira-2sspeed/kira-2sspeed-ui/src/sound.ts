@@ -57,7 +57,8 @@ export class Sound {
   /** Must be called from a key press or a tap: browsers keep sound locked until then. */
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
+      // Suspended by the browser, or interrupted by a phone call.
+      if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
       return;
     }
     if (typeof AudioContext === 'undefined') return;

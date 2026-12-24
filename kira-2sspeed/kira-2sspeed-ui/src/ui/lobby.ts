@@ -9,7 +9,7 @@ const SEATS = 8;
 /** Room codes as the service makes them: no letters or digits that look alike. */
 const CODE = /^[A-Z0-9]{4,8}$/;
 
-export const roomLink = (code: string): string => `${location.origin}${location.pathname}#/phong/${code}`;
+const roomLink = (code: string): string => `${location.origin}${location.pathname}#/phong/${code}`;
 
 /** The code in a link or typed by hand, or null. */
 export function codeFrom(text: string): string | null {

@@ -44,7 +44,9 @@ export function cleanName(raw: string): string | null {
   const name = raw.normalize('NFC').replace(/\s+/g, ' ').replace(INVISIBLE, '').trim();
   const visible = name.replace(/[\u200c\u200d]/g, '');
   if (!visible || name.length > 48) return null;
-  return [...new Intl.Segmenter('vi').segment(name)].length <= NAME_MAX ? name : null;
+  // Letters as people count them; browsers from before 2024 may count code points instead.
+  const letters = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('vi').segment(name) : name;
+  return [...letters].length <= NAME_MAX ? name : null;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

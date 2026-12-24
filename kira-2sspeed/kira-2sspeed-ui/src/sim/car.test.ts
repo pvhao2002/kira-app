@@ -260,7 +260,7 @@ describe('progress', () => {
   });
 });
 
-describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (id, map) => {
+describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
   const track = buildTrack(map);
   const lap = (drifts: boolean): { ms: number; car: Car; walls: number; bottles: number } => {
     const car = new Car(track, base);
@@ -281,7 +281,6 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (id, map) => {
   it('a human-like driver finishes a lap, and drifting pays off', () => {
     const plain = lap(false);
     const drift = lap(true);
-    console.log(`${id}: no drift ${(plain.ms / 1000).toFixed(1)} s (${plain.walls} walls), drift ${(drift.ms / 1000).toFixed(1)} s (${drift.walls} walls, ${drift.bottles} bottles)`);
     expect(plain.car.progress).toBeGreaterThanOrEqual(1);
     expect(drift.car.progress).toBeGreaterThanOrEqual(1);
     if (map.level >= 4) expect(drift.ms).toBeLessThan(plain.ms);
