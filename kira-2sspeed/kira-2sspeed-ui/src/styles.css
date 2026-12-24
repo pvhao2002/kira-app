@@ -441,8 +441,7 @@ button:disabled {
 }
 
 .name-page {
-  grid-template: 'logo' auto 'stand' 1fr 'form' auto / 1fr;
-  justify-items: center;
+  grid-template: 'logo form' auto 'stand form' 1fr / 1fr minmax(20rem, 26rem);
 }
 
 .name-page .logo {
@@ -457,9 +456,10 @@ button:disabled {
 
 .name-page form {
   grid-area: form;
+  align-self: center;
   display: grid;
   gap: 12px;
-  width: min(100%, 26rem);
+  margin-right: clamp(0px, 5cqw, 80px);
 }
 
 .name-page label,
@@ -1784,6 +1784,16 @@ button:disabled {
     grid-template: 'top' auto 'stand' minmax(120px, 1fr) 'tabs' auto 'shelf' minmax(0, 1.55fr) / 1fr;
   }
 
+  .name-page {
+    grid-template: 'logo' auto 'stand' 1fr 'form' auto / 1fr;
+  }
+
+  .name-page form {
+    justify-self: center;
+    width: min(100%, 26rem);
+    margin-right: 0;
+  }
+
   .result {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1911,11 +1921,11 @@ button:disabled {
   }
 
   .name-page {
-    grid-template: 'logo form' auto 'stand form' 1fr / 1fr minmax(280px, 24rem);
+    grid-template-columns: 1fr minmax(280px, 24rem);
   }
 
   .name-page form {
-    align-self: center;
+    margin-right: 0;
   }
 
   .maps .stone {

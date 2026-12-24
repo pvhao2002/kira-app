@@ -313,7 +313,7 @@ function start(): void {
     ui.replaceChildren(h('main', { class: 'page loading', onpointerdown: () => skip() }, dancing,
       h('div', { class: 'sign', role: 'status' }, h('p', {}, 'Đang ra ', h('b', {}, MAPS[plan.map].name)), hint, h('div', { class: 'way' }, bar))));
     const crew = [...plan.entrants].sort((a, b) => Number(b.kind === 'own') - Number(a.kind === 'own'));
-    garage.gather(crew.map((e) => ({ look: e.look, act: 'dance' })));
+    garage.gather(crew.map((e) => ({ name: e.name, look: e.look, act: 'dance' })));
     garage.dance(true);
     sound.dance(true);
     place();
@@ -564,12 +564,15 @@ function start(): void {
     since = now;
   };
 
-  garage.show(profile.look);
   const enter = (): void => {
     if (!joinFromLink()) home();
   };
-  if (profile.name) enter();
-  else show(namePage(app, enter));
+  if (profile.name) {
+    garage.show(profile.look);
+    enter();
+  } else {
+    show(namePage(app, enter));
+  }
   requestAnimationFrame(frame);
 
   if (import.meta.env.DEV) {

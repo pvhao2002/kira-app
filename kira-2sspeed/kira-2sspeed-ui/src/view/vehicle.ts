@@ -1,5 +1,5 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Matrix4, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
-import type { VehicleArt } from '../art/load';
+import type { VehicleArt, Who } from '../art/load';
 import type { Raw } from '../art/unpack';
 import { CARS, ITEMS, KINDS, type ColorItem, type Look, type ModelId } from '../shop/catalog';
 import { AIR, linear, type Air } from './air';
@@ -16,8 +16,6 @@ const PALETTE: [name: string, color: number, rough: number, metal: number, coat:
   ['jeans', 0x2b3a50, 0.95, 0, 0, 0], ['shoe', 0xe6e4de, 0.7, 0, 0, 0], ['helmet', 0xffffff, 0.3, 0, 1, 0],
   ['mask', 0x9fc0d8, 0.9, 0, 0, 0], ['visor', 0x15181c, 0.06, 0.1, 1, 0], ['zip', 0x3a3d42, 0.5, 0.5, 0, 0],
   ['inside', 0x0c0c0e, 0.95, 0, 0, 0], ['window', 0x0b0e12, 0.03, 0, 1, 0],
-  ['lip', 0xad6055, 0.55, 0, 0, 0], ['sclera', 0xeee4d9, 0.32, 0, 0, 0],
-  ['iris', 0x44291d, 0.24, 0, 0, 0], ['brow', 0x35231e, 0.85, 0, 0, 0],
 ];
 const slot = (name: string): number => PALETTE.findIndex((p) => p[0] === name);
 const PAINT = slot('paint');
@@ -69,7 +67,7 @@ const item = (list: readonly ColorItem[], i: number): ColorItem => list[i] ?? li
 export const carOf = (look: Look) => CARS[look[0]] ?? CARS[0];
 export const wornBy = (look: Look, kind: Exclude<(typeof KINDS)[number], 'car'>): ColorItem => item(ITEMS[kind], look[KINDS.indexOf(kind)]);
 export const paintOf = (look: Look): number => wornBy(look, 'paint').color ?? carOf(look).color;
-export const riderOf = (look: Look): 'nam' | 'nu' => (look[KINDS.indexOf('who')] === 1 ? 'nu' : 'nam');
+export const riderOf = (look: Look): Who => (look[KINDS.indexOf('who')] === 1 ? 'nu' : 'nam');
 
 /** Geometry of one or more parts of a vehicle file in a single buffer. */
 function join(raws: Raw[]): BufferGeometry {
@@ -151,7 +149,7 @@ export class VehicleUniforms {
 }
 
 /** Where a corner belongs: on a vehicle to one moving piece, on a dancer to three joints with their shares. */
-const JOINED = /* glsl */ `
+export const JOINED = /* glsl */ `
   attribute vec4 part;
   uniform mat4 uParts[PIECES];
   #ifdef SKIN
@@ -167,16 +165,16 @@ const VERTEX = /* glsl */ `
   centroid varying vec3 vN; varying vec3 vP, vBase; varying vec4 vSkin; varying float vAo;
   flat varying vec3 vFall;
 `;
-const PLACE = /* glsl */ `
+export const PLACE = /* glsl */ `
   mat4 m = piece();
   vec4 w = modelMatrix * (m * vec4(position, 1.0));
 `;
 
 /** Paint, metal, glass, cloth and skin of vehicles and riders. Mirrors the street it drives through. */
-export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: boolean; glass?: boolean; fine: boolean; street: boolean; skin?: boolean }): ShaderMaterial {
+export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: boolean; glass?: boolean; fine: boolean; street: boolean }): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { ...air, uParts: { value: u.parts }, uBase: { value: u.base }, uKind: { value: u.kind }, uAt: { value: u.at }, uWay: { value: u.way }, uWall: u.wall },
-    defines: { PIECES: u.parts.length, ...(options.skin ? { SKIN: 1 } : {}), ...(options.night ? { NIGHT: 1 } : {}), ...(options.glass ? { GLASS: 1 } : {}), ...(options.fine ? { FINE: 1 } : {}), ...(options.street ? { STREET: 1 } : {}) },
+    defines: { PIECES: u.parts.length, ...(options.night ? { NIGHT: 1 } : {}), ...(options.glass ? { GLASS: 1 } : {}), ...(options.fine ? { FINE: 1 } : {}), ...(options.street ? { STREET: 1 } : {}) },
     transparent: options.glass === true,
     depthWrite: options.glass !== true,
     vertexShader: /* glsl */ `
@@ -266,7 +264,7 @@ export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: 
 }
 
 /** Draws a vehicle's shadow: every corner slides along the sunlight down to the road. */
-export function shadowMaterial(u: VehicleUniforms, sun: { value: Vector3 }, floor: { value: number }, skin = false): ShaderMaterial {
+export function shadowMaterial(u: { parts: Matrix4[] }, sun: { value: Vector3 }, floor: { value: number }, skin = false): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { uParts: { value: u.parts }, uSun: sun, uFloor: floor },
     defines: { PIECES: u.parts.length, ...(skin ? { SKIN: 1 } : {}) },

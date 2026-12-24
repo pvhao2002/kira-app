@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { CARS } from '../shop/catalog';
@@ -91,6 +91,22 @@ describe('art files', () => {
       motion.sample('dance', 3.1, other);
       crossFade(pose, other, 0.5);
       for (let j = 0; j < pose.length; j += 7) expect(Math.hypot(pose[j], pose[j + 1], pose[j + 2], pose[j + 3])).toBeCloseTo(1, 5);
+    }
+  });
+
+  it('has people light enough for eight in one room, every corner with its place in their picture', () => {
+    const size = (name: string): number => statSync(dir + name).size / 1024;
+    for (const who of ['nam', 'nu']) {
+      const body = open<PeopleHead>(`people/${who}.bin`).meshes.get('body')!;
+      expect(body.index.length / 3, who).toBeLessThan(13_000);
+      expect(size(`people/${who}.bin`) + size(`people/${who}.webp`) + size(`people/${who}.relief.webp`), who).toBeLessThan(330);
+      const kinds = new Set<number>();
+      for (let v = 0; v < body.nv; v++) {
+        kinds.add(body.data![v * 8]);
+        for (const q of body.uv!.subarray(v * 2, v * 2 + 2)) expect(q >= 0 && q <= 1, `${who} ${v}`).toBe(true);
+      }
+      // Skin, cloth, jacket, hair, eyes, leather, metal, trousers.
+      expect([...kinds].sort(), who).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     }
   });
 

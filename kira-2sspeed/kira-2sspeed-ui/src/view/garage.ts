@@ -1,14 +1,14 @@
 import { AddEquation, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type Scene, type Texture } from 'three';
-import { loadPeople, loadRoom, loadVehicle, type VehicleArt } from '../art/load';
+import { loadPerson, loadRoom, loadVehicle, type VehicleArt, type Who } from '../art/load';
 import type { Look } from '../shop/catalog';
 import type { Pose } from '../sim/car';
 import { clamp, damp, lerp, rng } from '../sim/math';
 import { air, texture } from './air';
-import { Crew, CREW_WIDE, PLACES, type Member } from './crew';
+import { AHEAD, Crew, CREW_WIDE, PLACES, type Member } from './crew';
 import { Effects } from './effects';
 import { Fleet, type Spot } from './fleet';
 import { calm, type Stage } from './stage';
-import { carOf, FRAMES, type Frame } from './vehicle';
+import { carOf, FRAMES, riderOf, type Frame } from './vehicle';
 
 /** Where the camera stands. The picture of the room was taken from exactly here, looking the same way. */
 const EYE = new Vector3(1.1, 1.75, 7.6);
@@ -36,8 +36,13 @@ export class Garage {
   private readonly car = new Group();
   private fleet: Fleet | null = null;
   private crew: Crew | null = null;
+  /** People are on their way here. */
+  private coming = false;
   /** Who stands here instead of the vehicle. */
   private members: readonly Member[] | null = null;
+  /** One person alone, to be looked at from close by, and the way they are turned. */
+  private close = false;
+  private turned = AHEAD;
   /** Seconds since the music began, null when nobody dances. */
   private beat: number | null = null;
   private party = 0;
@@ -142,24 +147,54 @@ export class Garage {
 
   /** People take the place of the vehicle; null sends them away. */
   gather(members: readonly Member[] | null): void {
-    const before = this.members;
-    this.members = members;
-    if (!members) this.beat = null;
-    this.crew?.set(members ?? []);
-    if (!before !== !members) this.measure();
-    if (members && !this.crew) void this.invite();
+    this.receive(members, false);
   }
 
+  /** One person takes the place of the vehicle, to be looked at from close by; `gather(null)` ends it. */
+  model(member: Member): void {
+    this.receive([member], true);
+  }
+
+  private receive(members: readonly Member[] | null, close: boolean): void {
+    const changed = !this.members !== !members || this.close !== close;
+    if (close && !this.close) this.turned = AHEAD;
+    this.members = members;
+    this.close = close;
+    if (!members) this.beat = null;
+    this.arrange();
+    if (changed) this.measure();
+    void this.invite();
+  }
+
+  /** Everyone takes their place as soon as the files of all of them are here. */
+  private arrange(): void {
+    const { crew, members } = this;
+    if (crew && (members ?? []).every((m) => crew.knows(riderOf(m.look)))) crew.set(members ?? [], this.close ? this.turned : null);
+  }
+
+  /** Whoever is asked for comes first, the others and the vehicle while nobody waits for them. */
   private async invite(): Promise<void> {
+    const missing = (['nam', 'nu'] as const).filter((who) => !this.crew?.knows(who));
+    if (this.coming || !missing.length) return;
+    this.coming = true;
+    const bring = async (who: Who): Promise<void> => {
+      const art = await loadPerson(who, this.stage.detail > 0 ? 0 : 1);
+      if (!this.crew) {
+        this.crew = new Crew(this.air, this.stage.detail > 0, this.stage.smooth);
+        this.scene.add(this.crew.group);
+      }
+      this.crew.learn(who, art);
+      this.arrange();
+    };
+    const asked = missing.filter((who) => this.members?.some((m) => riderOf(m.look) === who));
     try {
-      const people = await loadPeople();
-      if (this.crew) return;
-      this.crew = new Crew(people, this.air, this.stage.detail > 0);
-      this.crew.set(this.members ?? []);
-      this.scene.add(this.crew.group);
+      await Promise.all(asked.map(bring));
+      await Promise.all(missing.filter((who) => !asked.includes(who)).map(bring));
     } catch (e) {
       console.error(e); // an empty workshop, the names are still there
     }
+    this.coming = false;
+    if (!this.wanted && this.members) this.show(this.members[0].look);
   }
 
   /** Music on: the lamps go down and the coloured ones up. */
@@ -174,6 +209,7 @@ export class Garage {
     this.frameOf = FRAMES[carOf(look).model];
     this.car.add(this.fleet.group);
     this.measure();
+    void this.invite();
   }
 
   /** The page leaves this rectangle (CSS pixels) free for the vehicle. */
@@ -187,11 +223,14 @@ export class Garage {
     const { width: w, height: h } = this.stage;
     const { aim, place: r } = this;
     const f = this.frameOf;
-    const [wide, high] = this.members ? [CREW_WIDE, 3.05] : !f ? [5.4, 2.6] : f.two ? [2.5, 2.25] : [f.half.l * 2.05, 2.5];
+    // Somebody alone: from head to foot where there is room for it, otherwise down to the knees.
+    const whole = r.height > 430;
+    const [wide, high] = this.close ? (whole ? [1.3, 1.95] : [1.1, 1.42]) : this.members ? [CREW_WIDE, 3.05] : !f ? [5.4, 2.6] : f.two ? [2.5, 2.25] : [f.half.l * 2.05, 2.5];
     aim.x = (r.left + r.width / 2) / w - 0.5;
-    aim.tall = clamp(Math.max((wide * h) / Math.max(1, r.width), (high * h) / Math.max(1, r.height)), 2.4, 13);
-    // People carry their names above their heads, so their middle is higher.
-    aim.y = (r.top + r.height / 2) / h - 0.5 + (this.members ? 0.17 / aim.tall : 0);
+    aim.tall = clamp(Math.max((wide * h) / Math.max(1, r.width), (high * h) / Math.max(1, r.height)), this.close ? 1.4 : 2.4, 13);
+    // How far the middle of what is shown lies above the spot the camera looks at. People in a room carry their names above their heads.
+    const lift = this.close ? (whole ? -0.07 : 0.19) : this.members ? 0.17 : 0;
+    aim.y = (r.top + r.height / 2) / h - 0.5 + lift / aim.tall;
     // Never look past the edge of the room's picture. Tall phones see more floor than it has; there the last of it goes on.
     const half = aim.tall / 2 / AWAY;
     const most = (reach: number, seen: number): number => Math.max(0, ((reach * 0.98) / seen - 1) / 2);
@@ -208,8 +247,13 @@ export class Garage {
     this.act = act;
   }
 
-  /** The player drags the vehicle round. */
+  /** The player drags the vehicle, or whoever stands there alone, round. */
   drag(dx: number): void {
+    if (this.close) {
+      this.turned += dx * 0.011;
+      this.crew?.turn(this.turned);
+      return;
+    }
     this.pose.yaw += dx * 0.009;
     this.spin = clamp(dx * 0.35, -4, 4);
   }
@@ -319,6 +363,7 @@ export class Garage {
 
   /** Gives the camera back to the race. */
   leave(): void {
+    this.crew?.rest();
     this.stage.camera.clearViewOffset();
   }
 }

@@ -88,6 +88,9 @@ export function garagePage(app: App): Screen {
     look[KINDS.indexOf(kind)] = i;
     garage.show(look);
     garage.play(TABS[kind].act);
+    // Clothes are tried on by the driver, on foot and without the helmet.
+    if (kind === 'wear' || kind === 'who') garage.model({ name: profile.name, look, act: 'cool' });
+    else garage.gather(null);
     draw();
     list.children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
@@ -126,6 +129,7 @@ export function garagePage(app: App): Screen {
       (list.children[index] as HTMLElement).focus();
     },
     leave() {
+      garage.gather(null);
       garage.show(profile.look);
       garage.play('rest');
     },

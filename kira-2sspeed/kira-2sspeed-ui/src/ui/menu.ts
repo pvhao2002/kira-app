@@ -25,8 +25,10 @@ export function namePage(app: App, next: () => void): Screen {
   const look = [...app.profile.look] as Look;
   const who = choices('Người lái', listOf('who').map((w, value) => ({ value, label: w.name })), look[WHO], (value) => {
     look[WHO] = value;
-    app.garage.show(look);
+    show();
   });
+  const show = (): void => app.garage.model({ name: app.profile.name, look, act: 'cool' });
+  show();
   const submit = (e: SubmitEvent): void => {
     e.preventDefault();
     const name = cleanName(input.value);
@@ -55,7 +57,10 @@ export function namePage(app: App, next: () => void): Screen {
       )),
     stand, focus: input, upright: true,
     back: first ? undefined : () => app.home(),
-    leave: () => app.garage.show(app.profile.look),
+    leave: () => {
+      app.garage.gather(null);
+      app.garage.show(app.profile.look);
+    },
   };
 }
 
