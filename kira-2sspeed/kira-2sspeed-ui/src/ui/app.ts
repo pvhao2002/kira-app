@@ -9,6 +9,8 @@ import type { Garage } from '../view/garage';
 export interface Screen {
   el: HTMLElement;
   mode?: Mode;
+  /** For typing: on a phone this page stays as the phone is held. */
+  upright?: boolean;
   /** Part of the page that is left free for the vehicle or the people. */
   stand?: HTMLElement;
   /** Backspace, Escape and the back sign. */

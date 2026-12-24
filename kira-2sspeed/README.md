@@ -45,10 +45,21 @@ Xe chỉ hơn kém nhau vài phần trăm, lái giỏi vẫn thắng.
 | `F5` | Sẵn sàng, chọn map, bắt đầu (trong phòng) |
 | `Backspace` / `Esc` | Quay lại / tạm dừng |
 
-Trên điện thoại thì đặt ngón cái lên vô lăng (đi xe máy là tay lái): càng xa giữa càng cua gắt. Xe tự giữ ga và tự phun
-nhỏ.
+### Trên điện thoại
 
 ![Trên điện thoại](docs/images/dien-thoai.jpg)
+
+Cầm dọc hay ngang đều được, game tự nằm ngang và mở toàn màn hình. iPhone không cho trang web mở toàn màn hình: trong
+Safari bấm **Chia sẻ**, chọn **Thêm vào Màn hình chính**, rồi mở game từ biểu tượng đó.
+
+Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
+
+| Nút | Tác dụng |
+|---|---|
+| `←` `→` | Rẽ, trượt ngón cái qua lại được. Thích vô lăng thì đổi ở Cài đặt, mục Lái bằng |
+| Drift | Vừa rẽ vừa giữ: bình N2O đầy dần, thả ra là phun nhỏ |
+| Bình | Xả N2O |
+| Phanh | Giữ để chậm lại hoặc lùi |
 
 Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Xu, xe và kỷ lục lưu trong trình duyệt, đổi máy
 hoặc xóa dữ liệu trang là mất.

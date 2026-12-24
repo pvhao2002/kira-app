@@ -1,4 +1,5 @@
 import { Fog, PerspectiveCamera, Scene, NoToneMapping, WebGLRenderer, type Texture } from 'three';
+import { display } from '../screen';
 import { pixelRatio, STEPS } from './quality';
 import { puffTexture, spotTexture } from './textures';
 
@@ -33,8 +34,8 @@ export class Stage {
   }
 
   resize(): void {
-    this.width = Math.max(1, window.innerWidth);
-    this.height = Math.max(1, window.innerHeight);
+    this.width = display.width;
+    this.height = display.height;
     this.renderer.setPixelRatio(pixelRatio(this.width, this.height, window.devicePixelRatio || 1, this.step));
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;

@@ -64,7 +64,7 @@ export class Hud {
     for (let i = 0; i < CHEVRONS; i++) this.bars.push(h('i'));
     for (let i = 0; i < 7; i++) this.segments.push(h('i'));
     this.light.append(h('span', { class: 'lamp red' }), h('span', { class: 'lamp amber' }), h('span', { class: 'lamp green' }), h('span', { class: 'led' }, this.segments));
-    this.el = h('div', { class: 'hud grid' },
+    this.el = h('div', { class: 'hud' },
       h('div', { class: 'place' },
         h('p', { class: 'rank' }, this.rank, `/${riders.length}`),
         this.list,
@@ -79,11 +79,6 @@ export class Hud {
       ),
       this.light, this.note, this.cue, this.close,
     );
-  }
-
-  /** Waiting on the grid: thumbs get a throttle instead of the drift button. */
-  set grid(on: boolean) {
-    this.el.classList.toggle('grid', on);
   }
 
   /** A line in the middle of the screen; the newest one wins. */

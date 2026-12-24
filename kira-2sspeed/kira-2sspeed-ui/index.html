@@ -9,11 +9,19 @@
     <meta property="og:title" content="Kira 2S Speed" />
     <meta property="og:description" content="Đua xe 3D ngay trên trình duyệt. Gõ tên là chơi, không cần đăng ký." />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Kira 2S" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   </head>
   <body>
-    <canvas id="view" aria-hidden="true"></canvas>
-    <div id="ui"></div>
-    <p id="toast" role="status" hidden></p>
+    <div id="screen">
+      <canvas id="view" aria-hidden="true"></canvas>
+      <div id="ui"></div>
+      <p id="toast" role="status" hidden></p>
+    </div>
     <noscript>Trò chơi cần JavaScript để chạy.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -7,6 +7,7 @@ import { Online, type ResultRow, type RoomView, type Status } from './net/online
 import type { Look } from './shop/catalog';
 import { award, loadProfile, reward, saveProfile, STORE_KEY } from './shop/profile';
 import { drawMap, Party, RANDOM, type PartyView } from './party';
+import { display, freeScreen, takeScreen } from './screen';
 import { MAPS } from './sim/maps';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
@@ -26,6 +27,7 @@ import { carOf } from './view/vehicle';
 /** The dance goes on at least this long, however fast the street arrives. */
 const DANCE_MS = 5000;
 
+const page = document.getElementById('screen')!;
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const toastBox = document.getElementById('toast')!;
@@ -40,10 +42,11 @@ function start(): void {
   const profile = loadProfile(store);
   const phone = matchMedia('(pointer: coarse)').matches;
   let touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
+  display.mount(page, touch);
 
   const govern = (): Governor => {
     const { quality } = profile.settings;
-    return new Governor(startStep(quality, phone, innerWidth * innerHeight * devicePixelRatio ** 2), quality !== 'auto');
+    return new Governor(startStep(quality, phone, display.width * display.height * devicePixelRatio ** 2), quality !== 'auto');
   };
   let governor = govern();
   const stage = new Stage(canvas, governor.step);
@@ -75,9 +78,26 @@ function start(): void {
 
   // --- pages ------------------------------------------------------------------------------------------------------------
 
+  /** The window, the phone or the page has changed its shape. */
+  const refit = (): void => {
+    const { width, height, free } = display;
+    display.fit();
+    if (display.free && !free) freeScreen();
+    else if (free && !display.free && document.fullscreenElement) void takeScreen();
+    if (width !== display.width || height !== display.height) stage.resize();
+  };
+
+  /** A phone plays on its whole screen. Whoever leaves that on purpose is left alone until the next race. */
+  let whole = touch;
+  const widen = (): void => {
+    if (whole && !display.free && !document.fullscreenElement && navigator.userActivation?.isActive !== false) void takeScreen();
+  };
+
   const place = (jump = false): void => {
     // Pages without a place for the car look at the wall further down the street.
-    garage.stand((screen?.stand ?? dancing)?.getBoundingClientRect() ?? { left: innerWidth * 0.85, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 }, jump);
+    const { width: w, height: h } = display;
+    const free = screen?.stand ?? dancing;
+    garage.stand(free ? display.box(free) : { left: w * 0.85, top: h * 0.3, width: w, height: h * 0.6 }, jump);
   };
 
   const show = (next: Screen): void => {
@@ -86,6 +106,9 @@ function start(): void {
     screen?.leave?.();
     screen = next;
     ui.replaceChildren(next.el);
+    display.upright = next.upright === true;
+    refit();
+    widen();
     keys.mode = next.mode ?? 'menu';
     keys.online = false;
     place(first);
@@ -187,20 +210,24 @@ function start(): void {
       race({ map: map === RANDOM ? drawMap(Math.random, lastMap) : map, laps, skill, entrants });
     },
     settings: () => settings(),
-    help: () => openHelp(touch),
+    help: () => help(),
   };
 
+  const help = (closed?: () => void): void => openHelp(!touch ? 'keys' : profile.settings.wheel ? 'wheel' : 'arrows', closed);
+
   const settings = (closed: () => void = () => {}): void => {
-    let help = false;
+    let asked = false;
     const { quality } = profile.settings;
     openSettings(profile, {
+      touch,
       changed() {
         sound.volume = profile.settings.sound;
         fpsBox.hidden = !profile.settings.fps;
+        if (playing) thumbs();
         app.save();
       },
       help() {
-        help = true;
+        asked = true;
         document.querySelector('dialog')?.close();
       },
       closed() {
@@ -209,7 +236,7 @@ function start(): void {
           stage.setStep(governor.step);
           game?.watch(governor);
         }
-        if (help) openHelp(touch, closed);
+        if (asked) help(closed);
         else closed();
       },
     });
@@ -259,9 +286,19 @@ function start(): void {
     sound.dance(false);
   };
 
+  /** What the thumbs press, over the race and right after its display. */
+  const thumbs = (): void => {
+    ui.querySelector('.touch')?.remove();
+    if (touch) ui.append(touchControls(keys, profile.settings.wheel));
+  };
+
   const build = async (plan: Plan): Promise<void> => {
     clearSigns();
     dropGame();
+    whole = touch;
+    display.upright = false;
+    refit();
+    widen();
     const mine = starts;
     screen?.leave?.();
     screen = null;
@@ -298,7 +335,8 @@ function start(): void {
     next.thumbs = touch;
     await next.warmUp();
     if (mine !== starts) return;
-    ui.replaceChildren(next.hud.el, ...(touch ? [touchControls(keys)] : []));
+    ui.replaceChildren(next.hud.el);
+    thumbs();
     keys.mode = 'race';
     keys.online = setup.net !== undefined;
     playing = true;
@@ -453,16 +491,23 @@ function start(): void {
     touch = true;
     if (game && playing) {
       game.thumbs = true;
-      ui.append(touchControls(keys));
+      thumbs();
     }
   });
   ui.addEventListener('click', (e) => {
     if ((e.target as Element).closest('button')) sound.play('click');
   });
-  addEventListener('resize', () => {
-    stage.resize();
-    place();
+  addEventListener('click', widen);
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) whole = false;
   });
+  const reshape = (): void => {
+    refit();
+    place();
+  };
+  addEventListener('resize', reshape);
+  // A text field takes and gives back the keyboard.
+  for (const type of ['focusin', 'focusout'] as const) page.addEventListener(type, () => setTimeout(reshape));
   addEventListener('hashchange', () => void joinFromLink());
   addEventListener('online', () => online.wake());
   addEventListener('storage', (e) => {
@@ -481,13 +526,14 @@ function start(): void {
   // Turn the car by hand while no page element is in the way.
   let dragged: number | null = null;
   canvas.addEventListener('pointerdown', (e) => {
-    dragged = e.clientX;
+    dragged = display.at(e.clientX, e.clientY)[0];
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (dragged === null || game) return;
-    garage.drag(e.clientX - dragged);
-    dragged = e.clientX;
+    const x = display.at(e.clientX, e.clientY)[0];
+    garage.drag(x - dragged);
+    dragged = x;
   });
   for (const type of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(type, () => (dragged = null));
 
@@ -497,7 +543,7 @@ function start(): void {
   });
 
   const fpsBox = h('p', { class: 'fps', hidden: !profile.settings.fps });
-  document.body.append(fpsBox);
+  page.append(fpsBox);
   let before = 0;
   let counted = 0;
   let since = 0;

@@ -5,7 +5,7 @@ import { RANDOM } from '../party';
 import { MAPS } from '../sim/maps';
 import type { App, Screen } from './app';
 import { h, icon, type Icon } from './dom';
-import { choices, coins, stepper, stones, topBar } from './parts';
+import { choices, coins, iphoneHint, stepper, stones, topBar } from './parts';
 import { garagePage } from './shop';
 
 /** Place of the driver in a look. */
@@ -51,8 +51,9 @@ export function namePage(app: App, next: () => void): Screen {
         help,
         h('div', { class: 'who' }, h('h2', {}, 'Người lái'), who),
         h('button', { class: 'btn go' }, first ? 'Lên xe' : 'Đổi tên'),
+        first ? iphoneHint() : null,
       )),
-    stand, focus: input,
+    stand, focus: input, upright: true,
     back: first ? undefined : () => app.home(),
     leave: () => app.garage.show(app.profile.look),
   };

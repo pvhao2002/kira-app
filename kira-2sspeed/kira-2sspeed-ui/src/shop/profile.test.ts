@@ -161,6 +161,7 @@ describe('saving', () => {
     p.coins = 5000;
     buy(p, 'smoke', 2);
     p.settings.quality = 'thap';
+    p.settings.wheel = true;
     expect(saveProfile(store, p)).toBe(true);
     expect(loadProfile(store)).toEqual(p);
   });
@@ -173,7 +174,7 @@ describe('saving', () => {
     for (const coins of [-5, 1e999, '9', null, 2.5]) expect(stored({ coins }).coins, String(coins)).toBe(500);
     const p = stored({
       name: 'x'.repeat(50), coins: 77, look: [99, 1, 0, 0, 0, 'a', 1], owned: { car: [0, 3, 99, 3, 'x'], paint: 'all', who: [0] },
-      best: { 'nguyen-hue': 61000, bad: 'x', 'pho-co': -1 }, settings: { quality: 'ultra', sound: 7, fps: 'yes' },
+      best: { 'nguyen-hue': 61000, bad: 'x', 'pho-co': -1 }, settings: { quality: 'ultra', sound: 7, fps: 'yes', wheel: 1 },
     });
     expect(p.name).toBe('');
     expect(p.coins).toBe(77);
@@ -181,7 +182,7 @@ describe('saving', () => {
     expect(p.owned.paint).toEqual([0]);
     expect(p.look).toEqual([0, 0, 0, 0, 0, 0, 1]); // paint 1 was never owned
     expect(p.best).toEqual({ 'nguyen-hue': 61000 });
-    expect(p.settings).toEqual({ quality: 'auto', sound: 1, fps: false });
+    expect(p.settings).toEqual({ quality: 'auto', sound: 1, fps: false, wheel: false });
   });
 
   it('plays on without storage', () => {

@@ -37,6 +37,10 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
 - Keys: arrows, `Shift` drift, `Ctrl` or `Space` N2O, `R` reset, `F5` ready in a room, `Backspace` back. `W A S D` stay
   free because `Ctrl + W` closes the tab. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
   wheel on the screen is `Keys.steer`.
+- On a phone the game is wide and takes the whole screen (owner's rule). While the phone is held upright `src/screen.ts`
+  turns `#screen`, so nothing may measure the window: sizes are `display.width` / `height`, places go through `display.at`
+  and `display.box`, CSS uses `cqw` / `cqh` and `@container screen`. A page with a text field is `upright`. Thumbs steer,
+  drift, fire N2O and brake; the throttle, the start boost and the mini boost come by themselves (`Game.thumbs`).
 - Vehicles are our own designs. No badge, name, mascot or shape that stands for a real make, in the game or in its texts.
   Shop signs are invented (`art/signs.py`). No real shop, no real person.
 - Nothing downloaded goes into the game: no models, photos, textures, fonts from a CDN, music, cookies or analytics. The
@@ -51,7 +55,8 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
 - UI: `cd kira-2sspeed/kira-2sspeed-ui && npm test && npm run build`
 - Service: `cd kira-2sspeed/kira-2sspeed-service && mvn -q verify` (JDK 25; with 21 add `-Djava.version=21`)
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
-  `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs` and `e2e/online.mjs` (see `e2e/lib.mjs`).
+  `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs` and `e2e/online.mjs`
+  (see `e2e/lib.mjs`).
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
 - Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s
   kira-2sspeed/deploy -p 'test_*.py'` from the repo root. Needs nginx.

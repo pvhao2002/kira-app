@@ -12,6 +12,8 @@ export interface Settings {
   /** 0 is silent. */
   sound: number;
   fps: boolean;
+  /** A thumb turns the wheel on the screen; otherwise it presses one of two buttons. */
+  wheel: boolean;
 }
 
 export interface Profile {
@@ -33,7 +35,7 @@ const blank = (): Profile => ({
   owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], wear: [0], who: [0, 1] },
   look: [0, 0, 0, 0, 0, 0, 0],
   best: {},
-  settings: { quality: 'auto', sound: 0.7, fps: false },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -82,10 +84,11 @@ export function loadProfile(store: Store | null): Profile {
     }
   }
   if (isObject(raw.settings)) {
-    const { quality, sound, fps } = raw.settings;
+    const { quality, sound, fps, wheel } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
+    p.settings.wheel = wheel === true;
   }
   return p;
 }

@@ -2,7 +2,7 @@
  * Browser checks, run by hand against the dev server:
  *   npm run dev                                (and the service on port 8092 for online.mjs)
  *   npm i --no-save playwright-core            (needs an installed Chrome)
- *   node e2e/solo.mjs && node e2e/online.mjs
+ *   node e2e/solo.mjs && node e2e/phone.mjs && node e2e/online.mjs
  * They use `window.kira`, which only the dev server exposes. Without a graphics card everything is slower, not wrong.
  */
 import { chromium } from 'playwright-core';
@@ -16,9 +16,10 @@ const KEY = 'kira-2sspeed:v2';
 
 export const launch = () => chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-/** A new visitor, or one with a saved profile. */
-export async function visit(browser, screen, profile, url = URL) {
+/** A new visitor, or one with a saved profile. `first` runs in the page before anything else. */
+export async function visit(browser, screen, profile, url = URL, first) {
   const context = await browser.newContext(SCREENS[screen]);
+  if (first) await context.addInitScript(first);
   const page = await context.newPage();
   page.problems = [];
   page.on('pageerror', (e) => page.problems.push(e.message));

@@ -1,4 +1,5 @@
 import type { Keys } from '../input';
+import { display } from '../screen';
 import { clamp } from '../sim/math';
 import { h, icon } from './dom';
 
@@ -9,8 +10,64 @@ export function wheelTurn(x: number, radius: number): number {
   return far <= dead ? 0 : -Math.sign(x) * ((far - dead) / (1 - dead)) ** 1.25;
 }
 
-/** Thumb controls. The buttons press the same keys as the keyboard. The throttle is automatic after the start. */
-export function touchControls(keys: Keys): HTMLElement {
+/**
+ * Where the left thumb steers. The glass is larger than what it covers, so that it is found without a look. `move` hears how many
+ * pixels right of its middle the thumb is, and half the width.
+ */
+function glass(content: Node[], move: (x: number, half: number) => void, lift: () => void): HTMLElement {
+  const pad = h('div', { class: 'steer', 'aria-label': 'Lái trái phải' }, content);
+  let finger: number | null = null;
+  const follow = (e: PointerEvent): void => {
+    const { left, width } = display.box(pad);
+    move(display.at(e.clientX, e.clientY)[0] - left - width / 2, width / 2);
+  };
+  pad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (finger !== null) return;
+    finger = e.pointerId;
+    pad.setPointerCapture(e.pointerId);
+    pad.classList.add('held');
+    follow(e);
+  });
+  pad.addEventListener('pointermove', (e) => {
+    if (e.pointerId === finger) follow(e);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    pad.addEventListener(type, (e) => {
+      if (e.pointerId !== finger) return;
+      finger = null;
+      pad.classList.remove('held');
+      lift();
+    });
+  }
+  return pad;
+}
+
+const SIDES = [['ArrowLeft', 'Rẽ trái', 'left'], ['ArrowRight', 'Rẽ phải', 'right']] as const;
+
+/** Two buttons for the arrow keys. The thumb may slide from one to the other. */
+function arrows(keys: Keys): HTMLElement {
+  const buttons = SIDES.map(([, label, name]) => h('span', { class: 'thumb arrow', role: 'button', 'aria-label': label }, icon(name)));
+  let held = -1;
+  const hold = (side: number): void => {
+    if (side === held) return;
+    if (held >= 0) keys.release(SIDES[held][0]);
+    if (side >= 0) keys.press(SIDES[side][0]);
+    held = side;
+    buttons.forEach((b, i) => b.classList.toggle('down', i === side));
+  };
+  return glass(buttons, (x, half) => {
+    // Right between them the last one counts, or it would flutter.
+    if (held < 0 || Math.abs(x) > half * 0.1) hold(x < 0 ? 0 : 1);
+  }, () => hold(-1));
+}
+
+/** The wheel itself is drawn by the HUD. */
+const wheelGlass = (keys: Keys): HTMLElement =>
+  glass([icon('left'), icon('right')], (x, half) => keys.steer(wheelTurn(x, half)), () => keys.steer(0));
+
+/** Thumb controls. The buttons press the same keys as the keyboard. The throttle needs none: it holds itself (`Game.thumbs`). */
+export function touchControls(keys: Keys, wheel: boolean): HTMLElement {
   const button = (code: string, cls: string, label: string, content: Node | string): HTMLElement => {
     const el = h('button', { type: 'button', class: `thumb ${cls}`, 'aria-label': label, tabindex: -1 }, content);
     const off = (): void => {
@@ -26,41 +83,12 @@ export function touchControls(keys: Keys): HTMLElement {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) el.addEventListener(type, off);
     return el;
   };
-
-  // The wheel itself is drawn by the HUD; this is the glass over it that the thumb touches.
-  const pad = h('div', { class: 'steer', 'aria-label': 'Lái trái phải' }, icon('left'), icon('right'));
-  let finger: number | null = null;
-  const follow = (e: PointerEvent): void => {
-    const box = pad.getBoundingClientRect();
-    keys.steer(wheelTurn(e.clientX - box.left - box.width / 2, box.width / 2));
-  };
-  pad.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (finger !== null) return;
-    finger = e.pointerId;
-    pad.setPointerCapture(e.pointerId);
-    pad.classList.add('down');
-    follow(e);
-  });
-  pad.addEventListener('pointermove', (e) => {
-    if (e.pointerId === finger) follow(e);
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
-    pad.addEventListener(type, (e) => {
-      if (e.pointerId !== finger) return;
-      finger = null;
-      pad.classList.remove('down');
-      keys.steer(0);
-    });
-  }
-
-  return h('div', { class: 'touch' },
-    pad,
+  return h('div', { class: wheel ? 'touch' : 'touch arrows' },
+    wheel ? wheelGlass(keys) : arrows(keys),
     h('div', { class: 'actions' },
       button('ShiftLeft', 'round drift', 'Drift', 'Drift'),
       button('ControlLeft', 'round nitro', 'Xả N2O', icon('bottle')),
       button('ArrowDown', 'round brake', 'Phanh', 'Phanh'),
-      button('ArrowUp', 'round go', 'Đạp ga', 'Ga'),
     ),
     button('KeyR', 'round reset', 'Đưa xe về đường', icon('reset')),
   );
