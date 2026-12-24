@@ -97,12 +97,12 @@ function oldHouse(site: Site, i: number, side: number, d: number, w: number, dep
   }
   const world = (lx: number, ly: number, lz: number): V => [x - lx * Math.cos(yaw) + lz * Math.sin(yaw), y + ly, z + lx * Math.sin(yaw) + lz * Math.cos(yaw)];
   if (rand() < 0.4) {
-    site.sign(i, world(0, 3.75, front + 0.35), yaw, w * 0.62, 1, pick([0x8c1f1a, 0x2c4a3a, 0x5a2c16], rand), 0xffd98a);
+    site.sign(i, world(0, 3.75, front + (floors > 1 ? 1 : 0.35)), yaw, w * 0.62, 1, pick([0x8c1f1a, 0x2c4a3a, 0x5a2c16], rand), 0xffd98a);
   }
   if (rand() < 0.55) {
     const color = pick(LANTERNS, rand);
-    for (const s of [-1, 1]) lantern(glow, solid, world(s * w * 0.36, 2.8, front + 1.25), 0.34, color);
-    site.flare(world(0, 2.4, front + 1.3), 4.5, tone(color, 0.35));
+    for (const s of [-1, 1]) lantern(glow, solid, world(s * w * 0.36, 2.5, front + 1.4), 0.34, color);
+    site.flare(world(0, 2.2, front + 1.4), 4.5, tone(color, 0.35));
   }
 }
 

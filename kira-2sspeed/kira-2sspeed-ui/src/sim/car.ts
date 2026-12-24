@@ -45,6 +45,8 @@ export interface Pose {
   driftSide: number;
   nitroT: number;
   boostT: number;
+  /** Height of the road below. */
+  road: number;
 }
 
 const G = 26;
@@ -67,6 +69,7 @@ const RESET_SECONDS = 0.6;
 export function fall(b: Pose, road: number, climb: number, dt: number): boolean {
   const vy = b.vy - G * dt;
   const y = b.y + vy * dt;
+  b.road = road;
   if (y > road) {
     b.y = y;
     b.vy = vy;
@@ -114,6 +117,7 @@ export class Car implements Pose {
   events = 0;
   /** Touch play: the throttle is held for the player, so the mini boost fires without a fresh ↑. */
   autoMini = false;
+  road = 0;
 
   private boostTop = 1;
   private boostPush = 0;
@@ -160,7 +164,7 @@ export class Car implements Pose {
     this.i = this.spot.i;
     this.s = this.spot.s;
     this.d = this.spot.d;
-    this.y = this.spot.y;
+    this.y = this.road = this.spot.y;
     this.yaw = this.dir = Math.atan2(t.tx[this.i], t.tz[this.i]);
     this.speed = this.vy = this.steer = 0;
     this.nitroT = this.boostT = this.miniWindow = this.kickT = this.airT = 0;

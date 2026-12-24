@@ -261,8 +261,10 @@ export class Site {
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
     // Seen from the front, the body's right-hand side is on the left.
-    const at = (x: number, y: number): V => [p[0] - x * cos + 0.12 * sin, p[1] + y, p[2] + x * sin + 0.12 * cos];
-    signs.quad(at(w / 2, 0), at(-w / 2, 0), at(-w / 2, h), at(w / 2, h), signUv(word), ink);
+    const at = (x: number, y: number): V => [p[0] - x * cos + 0.12 * sin, p[1] + h / 2 + y, p[2] + x * sin + 0.12 * cos];
+    // Words keep their proportions: a cell of the atlas is twice as wide as it is high.
+    const half = Math.min(h * 1.25, w * 0.52);
+    signs.quad(at(half, -half / 2), at(-half, -half / 2), at(-half, half / 2), at(half, half / 2), signUv(word), ink);
   }
 
   // --- packing ---------------------------------------------------------------------------------------------------------

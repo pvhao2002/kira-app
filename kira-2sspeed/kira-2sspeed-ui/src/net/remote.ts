@@ -28,6 +28,7 @@ export class RemoteCar implements Pose {
   driftSide = 1;
   nitroT = 0;
   boostT = 0;
+  road = 0;
   /** Laps, as of now. */
   progress = 0;
 
@@ -43,7 +44,7 @@ export class RemoteCar implements Pose {
 
   /** Stands on the grid until the first state arrives. */
   place(x: number, y: number, z: number, yaw: number, progress: number): void {
-    Object.assign(this, { x, y, z, yaw, dir: yaw, progress });
+    Object.assign(this, { x, y, z, yaw, dir: yaw, progress, road: y });
     Object.assign(this.p, { x, y, z, yaw, progress });
     this.findRoad();
   }
@@ -133,6 +134,8 @@ export class RemoteCar implements Pose {
     else this.dir = this.yaw;
 
     locate(track, this.x, this.z, spot.i, spot);
+    this.road = spot.y;
+    this.vy = this.airborne ? rate.y : spot.slope * this.speed;
     this.y = this.airborne ? Math.max(spot.y, p.y + rate.y * age + off.y) : spot.y;
     // The reported distance, brought up to where the car stands now.
     const ahead = spot.s / track.length - (p.progress - Math.floor(p.progress));

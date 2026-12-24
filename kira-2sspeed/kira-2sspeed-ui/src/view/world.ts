@@ -18,7 +18,8 @@ export interface World {
   dispose(): void;
 }
 
-const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
+/** Also used by the plates in the interface; `main.ts` waits for it before the first sign is painted. */
+export const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
 
 /** Builds a whole map from its data. Everything is made here, so the only download is this code. */
 export function buildWorld(def: MapDef, track: Track, detail: number): World {

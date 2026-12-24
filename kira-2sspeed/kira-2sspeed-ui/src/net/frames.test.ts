@@ -7,7 +7,7 @@ const SAMPLE = '0103ce0000401c460000c03f000020410000c8c2000020c1000020420000003f
 
 const pose = (over: Partial<Pose> = {}): Pose & { progress: number } => ({
   x: 1.5, y: 10, z: -100, yaw: 0.5, dir: Math.atan2(-10, 40), speed: Math.hypot(10, 40), steer: -0.5, vy: 0,
-  airborne: false, drifting: true, driftSide: 1, nitroT: 0, boostT: 0, progress: 1.25, ...over,
+  airborne: false, drifting: true, driftSide: 1, nitroT: 0, boostT: 0, road: 10, progress: 1.25, ...over,
 });
 const hex = (v: DataView): string => [...new Uint8Array(v.buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
