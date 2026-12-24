@@ -1,0 +1,77 @@
+# kira-2sspeed protocol
+
+One WebSocket: `GET /ws`. Text frames are JSON objects with a type in `t`; binary frames carry car states. The service
+(`race/Messages.java`, `race/Frames.java`), the client (`src/net/online.ts`, `src/net/frames.ts`) and this file change
+together.
+
+Seats (`slot`) are 0–7 and stay the same while a player is in the room. Times are milliseconds. `look` is six indexes
+into the shop catalog: `[car, paint, smoke, flame, glow, top]`, each 0–63. `map` is an index into `src/sim/maps.ts`
+(0–4; adding a map means raising `Rooms.MAPS`).
+
+## Client → server
+
+| `t` | Fields | Effect |
+|---|---|---|
+| `hello` | `name`, `look` | Must come first. The name is cleaned; an unusable one is answered with `err` `name` |
+| `look` | `look` | New look, shown to the room. Ignored while racing |
+| `quick` | | Joins the fullest open room that is waiting, or opens a new one |
+| `create` | `map`, `laps` | New private room; laps 1–5 |
+| `join` | `room` | Joins by code, open or private |
+| `back` | `room`, `key` | Takes the own seat again after a dropped connection |
+| `leave` | | Leaves the room, also in the middle of a race |
+| `choose` | `map`, `laps` | Host only, in the lobby |
+| `ready` | `on` | In the lobby |
+| `start` | | Host only, in the lobby, at least 2 players present |
+| `loaded` | `race` | The map is built, ready for the countdown |
+| `fin` | `race`, `ms` | Finished after `ms` of race time. Send a last state frame first |
+| `ping` | `c` | Any number; answered with `pong` |
+
+## Server → client
+
+| `t` | Fields | Meaning |
+|---|---|---|
+| `joined` | `room`, `slot`, `key` | You have a seat. `key` is the secret for `back` |
+| `room` | `code`, `open`, `map`, `laps`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away}` |
+| `load` | `race`, `map`, `laps`, `grid` | Build the map. `grid` lists the slots in starting order. `race` numbers the races of a room |
+| `go` | `race`, `startAt` | Everyone has loaded: GO is at `startAt` (server clock) |
+| `fin` | `race`, `slot`, `ms`, `closeAt` | Someone finished. The race closes at `closeAt` (server clock) |
+| `result` | `race`, `map`, `laps`, `rows` | Final order: `{slot, name, ms, progress}`, `ms` null when not finished |
+| `left` | `reason` | You are out of the room: `left`, `idle` |
+| `err` | `code` | `name`, `not-found`, `full`, `gone` (seat or room lost), `alone` (needs 2 players), `crowded` (no more rooms) |
+| `pong` | `c`, `s` | `s` is the server clock |
+
+## Race flow
+
+`LOBBY` → everyone present is ready (at least 2) or the host starts → `load` → each client sends `loaded` → when all
+have, or after 12 s → `go`, 4.5 s ahead → state frames both ways, 20 per second → the first `fin` gives the others
+30 s → `result` → `LOBBY`.
+
+A finish is ignored when it is faster than 15 s per lap, more than 3 s away from the server clock, or when the states
+sent so far do not add up to the distance. A dropped racer has 15 s to come back; the seat itself is kept for 2 minutes.
+
+## Binary frames (little-endian)
+
+State, client → server, 36 bytes:
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u8 | kind = 1 |
+| 1 | u8 | flags: 1 drifting, 2 drifting to the left, 4 N2O, 8 boost, 16 in the air |
+| 2 | i8 | steering, −100 (right) … 100 (left) |
+| 3 | u8 | 0 |
+| 4 | f32 | race time, ms since GO |
+| 8, 12, 16 | f32 | x, y, z |
+| 20, 24 | f32 | velocity x, z in m/s |
+| 28 | f32 | yaw, radians |
+| 32 | f32 | progress in laps |
+
+Snapshot, server → client: `u8` kind = 2, `u8` number of cars, `u16` 0, then for each car the same 36 bytes with the
+slot in place of the kind. It holds only cars that sent something since the last one.
+
+A state is dropped when its size is wrong, a number is not finite or out of range (|x|, |z| ≤ 20 000, |y| ≤ 5 000,
+speed ≤ 150 m/s), or progress grows faster than one lap per 15 s.
+
+## Limits
+
+Text frames up to 2 KB, binary up to 64 bytes, 60 messages per second with bursts of 120, 45 s of silence closes the
+socket (send `ping`), 200 rooms.

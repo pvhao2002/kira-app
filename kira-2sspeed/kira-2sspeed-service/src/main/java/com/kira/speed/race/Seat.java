@@ -1,0 +1,52 @@
+package com.kira.speed.race;
+
+import java.util.List;
+
+/** A place in a room. */
+final class Seat {
+    final Room room;
+    final int slot;
+    /** Proves that a returning connection is the one that left. */
+    final String key;
+    final String name;
+    /** Order of arrival; the earliest present player is the host. */
+    final long order;
+    List<Integer> look;
+    /** Null while the connection is gone. */
+    Player player;
+    long awaySince;
+    long lastAction;
+    boolean ready;
+
+    // --- the current race ---
+    boolean racing;
+    boolean loaded;
+    double progress;
+    Integer finishMs;
+    /** Newest state, and whether it still has to go out. */
+    byte[] state;
+    boolean fresh;
+    /** Laps this car may still advance right now; refilled with time. */
+    double budget;
+    long budgetAt;
+    /** Race time at which the connection was lost; a finish may lie that far back. */
+    long gapFrom;
+
+    Seat(Room room, int slot, String key, long order, Player player) {
+        this.room = room;
+        this.slot = slot;
+        this.key = key;
+        this.order = order;
+        this.name = player.name;
+        this.look = player.look;
+        this.player = player;
+    }
+
+    boolean present() {
+        return player != null;
+    }
+
+    void send(Object message) {
+        if (player != null) player.out.send(message);
+    }
+}
