@@ -84,6 +84,25 @@ button:disabled {
   outline-offset: 3px;
 }
 
+/* What the game is drawn on; screen.ts gives it its size and turns it on a phone that is held upright. */
+#screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  transform-origin: 0 0;
+  container: screen / size;
+}
+
+.turned {
+  --top: max(var(--gap), env(safe-area-inset-right));
+  --right: max(var(--gap), env(safe-area-inset-bottom));
+  --bottom: max(var(--gap), env(safe-area-inset-left));
+  --left: max(var(--gap), env(safe-area-inset-top));
+}
+
 #view {
   position: absolute;
   inset: 0;
@@ -499,7 +518,7 @@ button:disabled {
 .stones {
   position: relative;
   display: flex;
-  gap: clamp(12px, 1.8vw, 26px);
+  gap: clamp(12px, 1.8cqw, 26px);
   align-items: flex-end;
   min-height: 0;
   margin-inline: calc(var(--left) * -1) calc(var(--right) * -1);
@@ -515,7 +534,7 @@ button:disabled {
 }
 
 .stone {
-  --w: clamp(146px, 13.8vw, 206px);
+  --w: clamp(146px, 13.8cqw, 206px);
   --head: calc(var(--w) * 0.4);
   --shot: calc(var(--w) * 0.6);
   position: relative;
@@ -541,7 +560,7 @@ button:disabled {
   align-self: end;
   padding-bottom: 6px;
   color: #fff;
-  font: 700 clamp(22px, 2.5vw, 32px) / 1 var(--plate);
+  font: 700 clamp(22px, 2.5cqw, 32px) / 1 var(--plate);
 }
 
 .photo {
@@ -570,7 +589,7 @@ button:disabled {
 }
 
 .lot .cap {
-  font-size: clamp(34px, 3.6vw, 48px);
+  font-size: clamp(34px, 3.6cqw, 48px);
 }
 
 /* The lap, laid over a corner of the picture. */
@@ -1035,11 +1054,24 @@ button:disabled {
 }
 
 .dialog {
-  width: min(33rem, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
+  /* In the middle of the glass, whichever way the page lies. */
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  left: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  width: min(33rem, calc(100cqw - 24px));
+  /* Browsers limit it by the width of the glass, which is the short side of a phone that is held upright. */
+  max-width: none;
+  max-height: calc(100cqh - 24px);
   padding: 24px 28px;
   border: 0;
   overflow-y: auto;
+}
+
+.turned .dialog {
+  transform: translate(-50%, -50%) rotate(90deg);
 }
 
 .dialog::backdrop {
@@ -1166,7 +1198,7 @@ button:disabled {
   position: fixed;
   left: 50%;
   bottom: calc(var(--bottom) + 84px);
-  max-width: calc(100vw - 32px);
+  max-width: calc(100cqw - 32px);
   padding: 12px 20px 9px;
   border-radius: 10px;
   background: var(--ink);
@@ -1370,7 +1402,7 @@ button:disabled {
   top: 27%;
   left: 50%;
   width: max-content;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100cqw - 32px);
   font-size: clamp(24px, 6vmin, 46px);
   font-weight: 900;
   line-height: 1.15;
@@ -1586,8 +1618,31 @@ button:disabled {
   opacity: 0.9;
 }
 
-.steer.down .icon {
+.steer.held .icon {
   opacity: 0;
+}
+
+/* Two buttons for the thumb. The wheel still shows how the vehicle steers, small and above them. */
+.arrows .steer {
+  gap: 12px;
+  width: auto;
+  height: auto;
+  padding: 28px var(--left) var(--bottom);
+}
+
+.arrow {
+  --size: clamp(76px, 23vmin, 100px);
+}
+
+.arrows .steer .icon {
+  font-size: 40px;
+  filter: none;
+  opacity: 1;
+}
+
+.hud:has(+ .arrows) .wheel {
+  --wheel: clamp(84px, 25vmin, 120px);
+  bottom: calc(var(--bottom) + clamp(76px, 23vmin, 100px) + 12px);
 }
 
 .actions {
@@ -1602,8 +1657,7 @@ button:disabled {
   position: absolute;
 }
 
-.actions .drift,
-.actions .go {
+.actions .drift {
   --size: clamp(84px, 25vmin, 112px);
   right: 0;
   bottom: 0;
@@ -1626,12 +1680,6 @@ button:disabled {
   position: absolute;
   top: calc(var(--top) + 58px);
   left: var(--left);
-}
-
-/* Before the start there is nothing to slide, but a start to hit. */
-.hud:not(.grid) + .touch .go,
-.hud.grid + .touch .drift {
-  display: none;
 }
 
 /* Between the thumbs, below the car. */
@@ -1659,7 +1707,7 @@ button:disabled {
 
 /* --- small and short screens ---------------------------------------------------------------------------------------------------------- */
 
-@media (max-width: 760px) and (orientation: portrait) {
+@container screen (max-width: 760px) and (orientation: portrait) {
   .gantry > button {
     flex-direction: column;
     gap: 6px;
@@ -1755,6 +1803,10 @@ button:disabled {
     font-size: 54px;
   }
 
+  .hud:has(+ .arrows) .wheel {
+    display: none;
+  }
+
   .hud .note {
     top: 34%;
   }
@@ -1765,13 +1817,49 @@ button:disabled {
   }
 }
 
-@media (max-height: 520px) and (orientation: landscape) {
-  body {
+@container screen (max-height: 520px) and (orientation: landscape) {
+  #ui,
+  .dialog {
     font-size: 14.5px;
   }
 
   .btn {
     min-height: 42px;
+  }
+
+  .dialog {
+    width: min(37rem, calc(100cqw - 24px));
+    max-height: calc(100cqh - 16px);
+    padding: 14px 22px;
+  }
+
+  .dialog h2 {
+    font-size: 1.45rem;
+  }
+
+  .content,
+  .content .column {
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .field {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .field input[type='range'] {
+    max-width: 20em;
+    height: 34px;
+  }
+
+  .dialog .choices button {
+    min-height: 40px;
+    padding-inline: 0.85em;
+  }
+
+  .keys {
+    gap: 5px 14px;
   }
 
   .home {
@@ -1838,6 +1926,15 @@ button:disabled {
     padding: 0 6px 8px;
   }
 
+  /* No room to rise. */
+  .stone[aria-checked='true'] {
+    transform: none;
+  }
+
+  .streets > .choices button {
+    min-height: 40px;
+  }
+
   .maps .best {
     display: none;
   }
@@ -1847,11 +1944,12 @@ button:disabled {
   }
 
   .stones {
-    padding-block: 18px 6px;
+    padding-block: 7px;
   }
 
   .options {
     align-items: center;
+    gap: 10px clamp(12px, 3cqw, 28px);
     padding: 10px 18px;
   }
 
@@ -1864,6 +1962,7 @@ button:disabled {
   }
 
   .options > .btn {
+    min-width: 7.4em;
     min-height: 48px;
   }
 
@@ -1908,6 +2007,29 @@ button:disabled {
 
   .actions {
     height: 180px;
+  }
+}
+
+/* The smallest phones: speed and gauge have to fit between the thumbs. */
+@container screen (max-width: 740px) and (orientation: landscape) {
+  .hud:has(+ .touch) .dash {
+    gap: 8px;
+  }
+
+  .hud:has(+ .touch) .speed {
+    font-size: 32px;
+  }
+
+  .hud:has(+ .touch) .bars i {
+    width: 14px;
+    height: 20px;
+    margin-left: -5px;
+  }
+
+  .hud:has(+ .touch) .bottle {
+    width: 28px;
+    height: 36px;
+    font-size: 21px;
   }
 }
 

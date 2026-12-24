@@ -106,7 +106,6 @@ export class Game {
   private frames = 0;
   private lap = 0;
   private rollOut = 0;
-  private waiting = true;
   private lost = 0;
   private stuck = 0;
   private bumpT = 0;
@@ -251,6 +250,8 @@ export class Game {
       const step = this.governor.frame(ms);
       if (step !== null) this.stage.setStep(step);
     }
+    // That was the end of the race, and the street is gone: drawing it now would load it all again, for good.
+    if (this.dropped) return;
     this.render();
   }
 
@@ -294,8 +295,8 @@ export class Game {
     c.drift = input.drift;
     c.nitro = input.nitro;
     c.reset = input.reset;
-    // Thumbs are busy steering, so the throttle holds itself, but only once the start boost can no longer be earned.
-    c.gas = input.gas || (car.autoMini && this.raceMs > 320 && !input.brake);
+    // Thumbs are busy steering, so the throttle holds itself. It comes on with the green light, which earns the start boost.
+    c.gas = input.gas || (car.autoMini && this.raceMs >= 0 && !input.brake);
   }
 
   /** Along the middle of the road at walking pace, for a racing car. */
@@ -438,8 +439,6 @@ export class Game {
       if (raceMs < 0 && raceMs >= -3000) sound.play('tick');
       else if (raceMs >= 0 && raceMs < 500) sound.play('go');
     }
-
-    if (this.waiting && raceMs > 320) hud.grid = this.waiting = false;
 
     const { finishMs } = this.own.racer;
     if (finishMs !== null) {

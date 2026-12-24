@@ -187,10 +187,13 @@ jobs:
       # The DNS record is not in the hands of this pipeline, so this only tells.
       - name: Look at the public address
         run: |
-          if [[ $(curl -fsS --max-time 20 https://speed.kira.id.vn/) == *'<title>Kira 2S Speed</title>'* ]]; then
+          code=$(curl -sS --max-time 20 -o page.html -w '%{http_code}' https://speed.kira.id.vn/ || true)
+          if grep -qs '<title>Kira 2S Speed</title>' page.html; then
             echo "::notice title=speed.kira.id.vn::The game is live"
+          elif [[ $code == 403 || $code == 429 ]]; then
+            echo "::notice title=speed.kira.id.vn::Cloudflare keeps bots out, this one too (HTTP $code). Look at it in a browser"
           else
-            echo "::warning title=speed.kira.id.vn::The game does not show there yet. In Cloudflare, the DNS record 'speed' has to point to this server (the one in MATCHMIND_VPS_HOST), proxied"
+            echo "::warning title=speed.kira.id.vn::The game does not show there (HTTP $code). In Cloudflare, the DNS record 'speed' has to point to this server (the one in MATCHMIND_VPS_HOST), proxied"
           fi
 
       - name: Clean up SSH key

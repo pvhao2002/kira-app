@@ -1,6 +1,7 @@
 import type { Profile, QualityChoice } from '../shop/profile';
+import { canTakeScreen, takeScreen } from '../screen';
 import { h, type Child } from './dom';
-import { choices } from './parts';
+import { choices, iphoneHint } from './parts';
 
 /** A modal sign. Escape and the browser's own close work; `closed` runs either way. */
 export function openSign(title: string, body: (close: () => void) => Child[], closed: () => void = () => {}): HTMLDialogElement {
@@ -11,8 +12,10 @@ export function openSign(title: string, body: (close: () => void) => Child[], cl
     dialog.remove();
     closed();
   });
-  document.body.append(dialog);
+  document.getElementById('screen')!.append(dialog);
   dialog.showModal();
+  // The button that has the focus is at the end; on a low screen the reader starts at the top all the same.
+  dialog.scrollTop = 0;
   return dialog;
 }
 
@@ -20,7 +23,11 @@ const QUALITY: { value: QualityChoice; label: string }[] = [
   { value: 'auto', label: 'Tự động' }, { value: 'thap', label: 'Thấp' }, { value: 'vua', label: 'Vừa' }, { value: 'cao', label: 'Cao' },
 ];
 
+const STEERING = [{ value: false, label: 'Nút ← →' }, { value: true, label: 'Vô lăng' }];
+
 export interface SettingsHooks {
+  /** Played with thumbs. */
+  touch: boolean;
   /** Called after every change. */
   changed(): void;
   help(): void;
@@ -42,6 +49,10 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       hooks.changed();
     })),
     h('p', { class: 'help' }, 'Tự động sẽ giảm hình khi máy đuối. Mức mới áp dụng đầy đủ từ trận sau.'),
+    hooks.touch ? h('div', { class: 'field' }, 'Lái bằng', choices('Lái bằng', STEERING, settings.wheel, (wheel) => {
+      settings.wheel = wheel;
+      hooks.changed();
+    })) : null,
     h('label', { class: 'field' }, 'Hiện số khung hình', h('input', {
       type: 'checkbox', checked: settings.fps,
       onchange: (e: Event) => {
@@ -49,22 +60,12 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
         hooks.changed();
       },
     })),
+    iphoneHint(),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn', onclick: hooks.help }, 'Cách chơi'),
-      document.fullscreenEnabled ? h('button', { type: 'button', class: 'btn', onclick: () => void full() }, 'Toàn màn hình') : null,
+      canTakeScreen() ? h('button', { type: 'button', class: 'btn', onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : takeScreen()) }, 'Toàn màn hình') : null,
       h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Xong')),
   ], hooks.closed);
-}
-
-async function full(): Promise<void> {
-  try {
-    if (document.fullscreenElement) return await document.exitFullscreen();
-    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    // Phones only, and only some of them; the rest just turn the screen by hand.
-    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
-  } catch {
-    // Not allowed here: nothing changes.
-  }
 }
 
 const KEYS: [keys: string[], what: string][] = [
@@ -79,18 +80,20 @@ const KEYS: [keys: string[], what: string][] = [
   [['Esc'], 'Tạm dừng'],
 ];
 const THUMBS: [name: string, what: string][] = [
-  ['Vô lăng', 'Đặt ngón cái lên, càng xa giữa càng cua gắt. Xe tự giữ ga'],
-  ['Ga', 'Chạm đúng lúc đèn xanh để xuất phát nhanh'],
-  ['Drift', 'Vừa lái vừa giữ để drift, thả ra là phun nhỏ'],
+  ['Drift', 'Vừa rẽ vừa giữ: bình N2O đầy dần, thả ra là phun nhỏ'],
   ['Bình', 'Xả N2O khi bình đã đầy'],
   ['Phanh', 'Giữ để chậm lại hoặc lùi'],
 ];
+const WHEEL: (typeof THUMBS)[number] = ['Vô lăng', 'Đặt ngón cái lên, càng xa giữa càng cua gắt'];
+const ARROWS: (typeof THUMBS)[number] = ['← →', 'Giữ để rẽ, trượt ngón cái qua lại được'];
 
-export function openHelp(touch: boolean, closed: () => void = () => {}): void {
+/** `by`: what the player drives with. */
+export function openHelp(by: 'keys' | 'arrows' | 'wheel', closed: () => void = () => {}): void {
+  const touch = by !== 'keys';
   openSign('Cách chơi', (close) => [
-    h('p', {}, 'Drift qua cua để đầy bình, xả N2O trên đường thẳng, về trước là có nhiều xu.'),
+    h('p', {}, touch ? 'Xe tự ga. Drift qua cua để đầy bình, xả N2O trên đường thẳng, về trước là có nhiều xu.' : 'Drift qua cua để đầy bình, xả N2O trên đường thẳng, về trước là có nhiều xu.'),
     touch
-      ? h('dl', { class: 'keys' }, THUMBS.flatMap(([name, what]) => [h('dt', {}, name), h('dd', {}, what)]))
+      ? h('dl', { class: 'keys' }, [by === 'wheel' ? WHEEL : ARROWS, ...THUMBS].flatMap(([name, what]) => [h('dt', {}, name), h('dd', {}, what)]))
       : h('dl', { class: 'keys' }, KEYS.flatMap(([keys, what]) => [h('dt', {}, keys.map((k) => h('kbd', {}, k))), h('dd', {}, what)])),
     touch ? null : h('p', { class: 'help' }, 'Windows hiện bảng Sticky Keys khi nhấn Shift liên tục? Chọn No, rồi tắt phím tắt đó trong Cài đặt, mục Trợ năng, Bàn phím.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đã hiểu')),
