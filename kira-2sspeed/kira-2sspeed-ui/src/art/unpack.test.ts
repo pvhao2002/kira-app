@@ -105,8 +105,24 @@ describe('art files', () => {
         kinds.add(body.data![v * 8]);
         for (const q of body.uv!.subarray(v * 2, v * 2 + 2)) expect(q >= 0 && q <= 1, `${who} ${v}`).toBe(true);
       }
-      // Skin, cloth, jacket, hair, eyes, leather, metal, trousers.
-      expect([...kinds].sort(), who).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      // Skin, cloth, jacket, hair, eyes, leather, metal, trousers; lashes only on her.
+      expect([...kinds].sort(), who).toEqual([0, 1, 2, 3, 4, 5, 6, 7, ...(who === 'nu' ? [8] : [])]);
+    }
+  });
+
+  it('has lids that close over both eyes, and nothing else in a face that moves with them', () => {
+    for (const who of ['nam', 'nu']) {
+      const { head, meshes } = open<PeopleHead>(`people/${who}.bin`);
+      const body = meshes.get('body')!;
+      const lids = [0, 0];
+      for (let v = 0; v < body.nv; v++) {
+        const [kind, turn] = body.data!.subarray(v * 8);
+        if ((kind !== 0 && kind !== 8) || turn === 0) continue;
+        const [x, y, z] = body.position.subarray(v * 3);
+        expect(Math.hypot(Math.abs(x) - head.eye[0], y - head.eye[1], z - head.eye[2]), `${who} ${v}`).toBeLessThan(0.04);
+        lids[x > 0 ? 0 : 1]++;
+      }
+      expect(Math.min(...lids), who).toBeGreaterThan(10);
     }
   });
 

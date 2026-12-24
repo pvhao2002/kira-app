@@ -20,7 +20,8 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
   of a lap; ≤ 2 ms of main-thread work per frame; ≤ 1.5 MB per street. No shadow maps, no post-processing: light is baked
   by `art/street.py`. What is far away has a version of its own (`far:` in the kit, `shade` of a vehicle).
 - A room of eight people: ≤ 15 draw calls and ≤ 105k triangles; ≤ 330 KB per person on foot, and only the one who is asked for is
-  waited for. Everybody of one sex shares model and pictures; name and look set skin, hair, clothes and height (`view/person.ts`).
+  waited for. Everybody of one sex shares model and pictures; name and look set skin, hair, clothes and height, on foot
+  and on the road alike (`view/taste.ts`).
 - `src/sim` and `src/net/frames.ts` import neither three.js nor the DOM. Nothing is allocated on purpose in code that
   runs every frame (`sim` steps, `view` updates, `Hud.update`).
 - Each player simulates only their own vehicle; the server relays states and decides who finished when. Never make the

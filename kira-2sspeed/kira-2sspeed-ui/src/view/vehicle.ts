@@ -3,6 +3,7 @@ import type { VehicleArt, Who } from '../art/load';
 import type { Raw } from '../art/unpack';
 import { CARS, ITEMS, KINDS, type ColorItem, type Look, type ModelId } from '../shop/catalog';
 import { AIR, linear, type Air } from './air';
+import { tasteOf } from './taste';
 
 /** Materials in the order of `art/palette.py`: colour, roughness, metal, clear coat, glow. */
 const PALETTE: [name: string, color: number, rough: number, metal: number, coat: number, glow: number][] = [
@@ -12,15 +13,21 @@ const PALETTE: [name: string, color: number, rough: number, metal: number, coat:
   ['glass', 0x0b0e12, 0.05, 0, 1, 0], ['lens', 0xe8eef4, 0.08, 0.2, 1, 0], ['head', 0xfff6e6, 0.3, 0, 0, 1],
   ['tail', 0xc3140f, 0.15, 0, 1, 0.5], ['amber', 0xe8820c, 0.2, 0, 1, 0], ['seat', 0x1c1b1c, 0.6, 0, 0, 0],
   ['leather', 0x6b4a33, 0.5, 0, 0, 0], ['plate', 0xf4f5f2, 0.5, 0, 0, 0], ['brake', 0xb01a16, 0.4, 0.2, 0.5, 0],
-  ['skin', 0xc78f6b, 0.6, 0, 0, 0], ['hair', 0x14100e, 0.45, 0, 0.2, 0], ['jacket', 0xffffff, 0.8, 0, 0, 0],
+  ['skin', 0xc78f6b, 0.6, 0, 0, 0], ['hair', 0x14100e, 0.66, 0, 0.04, 0], ['jacket', 0xffffff, 0.8, 0, 0, 0],
   ['jeans', 0x2b3a50, 0.95, 0, 0, 0], ['shoe', 0xe6e4de, 0.7, 0, 0, 0], ['helmet', 0xffffff, 0.3, 0, 1, 0],
   ['mask', 0x9fc0d8, 0.9, 0, 0, 0], ['visor', 0x15181c, 0.06, 0.1, 1, 0], ['zip', 0x3a3d42, 0.5, 0.5, 0, 0],
-  ['inside', 0x0c0c0e, 0.95, 0, 0, 0], ['window', 0x0b0e12, 0.03, 0, 1, 0],
+  ['inside', 0x0c0c0e, 0.95, 0, 0, 0], ['window', 0x0b0e12, 0.03, 0, 1, 0], ['rib', 0x808080, 0.95, 0, 0, 0],
+  ['tips', 0x14100e, 0.66, 0, 0.04, 0],
 ];
 const slot = (name: string): number => PALETTE.findIndex((p) => p[0] === name);
 const PAINT = slot('paint');
 const JACKET = slot('jacket');
+const RIB = slot('rib');
 const HELMET = slot('helmet');
+const HAIR = slot('hair');
+const TIPS = slot('tips');
+const JEANS = slot('jeans');
+const SKIN = slot('skin');
 const TAIL = slot('tail');
 
 /** Pieces that move on their own: 0 body, 1 front wheel (left on cars), 2 rear wheels, 3 handlebar or steering wheel, 4 right front wheel, 5 rider, 6 the rider's head. */
@@ -126,10 +133,10 @@ export class VehicleUniforms {
     this.parts = Array.from({ length: pieces }, () => new Matrix4());
   }
 
-  wear(look: Look): void {
-    const set = (i: number, hex: number): void => {
+  wear(look: Look, name: string): void {
+    const set = (i: number, hex: number, share = 1): void => {
       const l = linear(hex);
-      this.base[i].set(l.x, l.y, l.z, this.base[i].w);
+      this.base[i].set(l.x * share, l.y * share, l.z * share, this.base[i].w);
     };
     const paint = paintOf(look);
     set(PAINT, paint);
@@ -138,8 +145,16 @@ export class VehicleUniforms {
     this.kind[PAINT].x = light > 0.8 ? 0.02 : 0.42;
     const wear = wornBy(look, 'wear');
     set(JACKET, wear.color ?? 0x59616b);
+    set(RIB, wear.color ?? 0x59616b, 0.4);
     set(HELMET, wear.helmet ?? 0xe9ebee);
     this.base[JACKET].w = wear.leather ? 0.42 : 0.8;
+    // The rest as on foot.
+    const who = riderOf(look);
+    const { hair, tips, legs } = tasteOf(name, who);
+    set(HAIR, hair);
+    set(TIPS, tips);
+    set(JEANS, legs);
+    set(SKIN, who === 'nu' ? 0xe8bea4 : 0xc78f6b);
   }
 
   /** Lights up the tail when braking. */

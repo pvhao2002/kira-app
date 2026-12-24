@@ -86,10 +86,10 @@ export function garagePage(app: App): Screen {
     index = i;
     const look = [...profile.look] as Look;
     look[KINDS.indexOf(kind)] = i;
-    garage.show(look);
+    garage.show({ name: profile.name, look });
     garage.play(TABS[kind].act);
     // Clothes are tried on by the driver, on foot and without the helmet.
-    if (kind === 'wear' || kind === 'who') garage.model({ name: profile.name, look, act: 'cool' });
+    if (kind === 'wear' || kind === 'who') garage.model({ name: profile.name, look, act: 'cool' }, kind === 'who' ? 'face' : 'clothes');
     else garage.gather(null);
     draw();
     list.children[i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -130,7 +130,7 @@ export function garagePage(app: App): Screen {
     },
     leave() {
       garage.gather(null);
-      garage.show(profile.look);
+      garage.show(profile);
       garage.play('rest');
     },
   };

@@ -1,6 +1,7 @@
 """Hair as strips of strands that follow the way it is combed over the skull, and the picture of strands on them."""
 import cv2
 import numpy as np
+from scipy.interpolate import CubicSpline
 from scipy.spatial import cKDTree
 
 from face import smoothstep
@@ -103,26 +104,28 @@ def comb(skull, roots, source, length, lift, n=11, fall=None, sweep=(0, 0, 0), c
     d = unit(d - out * (d * out).sum(1, keepdims=True) + 1e-6)
     path, up = [p], [out]
     free = np.zeros(m, bool)
-    front = np.where(p[:, 1] > skull.mid[1] + 0.004, 1.0, -1.0)
+    front, aside = np.where(p[:, 1] > skull.mid[1] + 0.004, 1.0, -1.0), np.sign(away(p)[:, 0])
+
+    def beside(p):
+        # Beside the face, not over it: from the hairline down it opens like a curtain.
+        if face is not None:
+            e = p - face
+            edge = np.interp(-e[:, 2], [-0.066, -0.03, 0.03, 0.10, 0.16, 0.24], [0, 0.050, 0.066, 0.058, 0.066, 0.070]) * smoothstep(-0.075, -0.045, e[:, 1])
+            p[:, 0] = np.where(np.abs(e[:, 0]) < edge, face[0] + aside * edge, p[:, 0])
+        return p
     for k in range(1, n):
         t = k / (n - 1)
         off = np.interp(t, [0, 0.45, 1], lift) * high
         w = away(p) + np.asarray(sweep, float) * 0.05
         w = unit(w - out * (w * out).sum(1, keepdims=True) + 1e-9)
         d = unit(d + w * 0.8)
-        q, o = skull.on(p + d * ds[:, None], off)
+        q, o = skull.on(beside(p + d * ds[:, None]), off)
         if fall is not None:
             free |= (p[:, 2] < fall) | (o[:, 2] < -0.12)
             g = unit(d * (1, 1, 1) + (0, 0, -0.75))
             h = p + g * ds[:, None]
             h[:, :2] += unit(out * (1, 1, 0))[:, :2] * (curl * (t - 0.5) * ds)[:, None]
-            if face is not None:
-                # Beside the face, not over it.
-                e = h - face
-                edge = np.interp(-e[:, 2], [-0.03, 0.03, 0.10, 0.16, 0.24], [0.060, 0.066, 0.058, 0.066, 0.070]) * smoothstep(-0.075, -0.045, e[:, 1])
-                way = np.sign(roots[:, 0] - face[0])
-                h[:, 0] = np.where(np.abs(e[:, 0]) < edge, face[0] + way * edge, h[:, 0])
-            h = skull.clear(h, 0.009 + off * 0.6, front)
+            h = skull.clear(beside(h), 0.009 + off * 0.6, front)
             keep, keep_n = skull.on(h, np.zeros(m))
             inside = ((h - keep) * keep_n).sum(1)
             h += keep_n * np.clip(off - inside, 0, None)[:, None] * (np.linalg.norm(h - keep, axis=1) < 0.05)[:, None]
@@ -222,15 +225,53 @@ class Style:
     def local(s, p):
         return (p - s.eyes) * 1000
 
-    def lay(s, roots, source, length, lift, wide, strip, tips=0.45, end=None, **k):
-        """One layer, in millimetres. end: the height it is cut at, whatever length that takes."""
+    def lay(s, roots, source, length, lift, wide, strip, tips=0.45, end=None, wave=None, at=None, **k):
+        """One layer, in millimetres. end: the height it is cut at, whatever length that takes; wave: how wide its waves swing and how
+        long they are once it hangs, and how far strips spread there; at: where along it a waving strip has corners."""
         go = lambda long: comb(s.skull, roots, s.mm(*source), long, np.asarray(lift) / 1000, **k)
         long = np.broadcast_to(np.asarray(length) / 1000, len(roots))
         if end is not None:
             long = np.maximum(long + go(long)[0][:, -1, 2] - s.eyes[2] - np.asarray(end) / 1000, 0.08)
         path, up = go(long)
+        if wave:
+            # Neighbours swing together, the two sides of the head against each other; wider towards the tips.
+            swing, period, loose = wave
+            down = np.clip(s.eyes[2] - 0.030 - path[..., 2], 0, None)
+            turn = 2 * np.pi * down / (period / 1000) + s.r.normal(0, 0.22, len(path))[:, None] + 3.0 * np.abs(path[:, -1:, 1] - s.eyes[1]) / 0.1
+            free = smoothstep(0.0, 0.18, down)
+            # Down the middle of the back the two sides meet and may not part.
+            free = free * smoothstep(-0.010, 0.050, np.abs(path[:, -1:, 0] - s.eyes[0]))
+            flat = unit(up * (1, 1, 0))
+            side = np.cross(flat, (0, 0, 1.0)) * np.where(path[:, -1:, :1] < s.eyes[0], -1, 1)
+            aside, out = s.r.normal(0, loose / 1000, (len(path), 1)), np.abs(s.r.normal(0, loose / 1000, (len(path), 1))) * 0.6
+            path = path + side * (free * (swing / 1000 * np.sin(turn) + aside))[..., None] + flat * (free * (swing / 1000 * 0.55 * (1 + np.cos(turn)) + out))[..., None]
+            # Shaded across its own direction, or strips that hang side by side would mirror different things.
+            along = unit(np.gradient(path, axis=1))
+            up = unit(up - along * (up * along).sum(-1, keepdims=True))
+            at = np.array(at) * (path.shape[1] - 1)
+            k = np.minimum(at.astype(int), path.shape[1] - 2)
+            path, up = (q[:, k] + (q[:, k + 1] - q[:, k]) * (at - k)[:, None] for q in (path, up))
         s.parts.append(ribbon(path, up, np.asarray(wide) / 1000, strip, tips, int(s.r.integers(1 << 30))))
         return path
+
+    def locks(s, inner, outer, n, lift, wide, strip, tips=0.45, loose=2.0):
+        """Locks that hang between two lines, each a list of points in millimetres, at least `lift` above the skin."""
+        a, b = (CubicSpline(np.linspace(0, 1, len(q)), np.array(q, float)) for q in (inner, outer))
+        t = np.array([0, 0.05, 0.11, 0.18, 0.26, 0.35, 0.45, 0.56, 0.67, 0.78, 0.89, 1])
+        share = ((np.arange(n) + s.r.uniform(0.1, 0.9, n)) / n)[:, None, None]
+        path = a(t) * (1 - share) + b(t) * share + s.r.normal(0, loose, (n, 1, 3)) * (t[:, None] + 0.15)
+        p = path.reshape(-1, 3) / 1000 + s.eyes
+        q, o = s.skull.on(p, np.zeros(len(p)))
+        above = ((p - q) * o).sum(1)
+        lift = np.tile(0.001 + lift / 1000 * smoothstep(0, 0.22, t), n)
+        p = p + o * (np.clip(lift - above, 0, 0.03) * (np.linalg.norm(p - q, axis=1) < 0.05))[:, None]
+        p = p.reshape(path.shape)
+        for _ in range(2):
+            p[:, 1:-1] = (p[:, :-2] + 2 * p[:, 1:-1] + p[:, 2:]) / 4
+        p = p.reshape(-1, 3)
+        # They face away from the middle of the head.
+        out = unit(unit(p - s.skull.mid - (0, 0, 0.02)) + 0.6 * o)
+        s.parts.append(ribbon(p.reshape(path.shape), out.reshape(path.shape), np.asarray(wide) / 1000, strip, tips, int(s.r.integers(1 << 30))))
 
     def mesh(s):
         n, out = 0, [[], [], [], [], []]
@@ -252,28 +293,42 @@ def far(p, line):
 
 
 def long_cut(skull, eyes, ear):
-    """Past the shoulders, parted a little off the middle, with a light fringe."""
+    """Down over the chest in wide waves, parted on one side and swept over to the other, with a fringe like a curtain."""
     s = Style(skull, eyes, ear)
     r = s.r
-    part = [(-13, 60, 40), (-12, 0, 80), (-11, -40, 105), (-9, -70, 114), (-6, -108, 112)]
+    part = np.array([(24, 58, 50), (24, 0, 84), (20, -40, 106), (12, -70, 114), (0, -108, 112)], float)
     q = s.local(s.scalp)
-    d = far(q, np.array(part, float))
-    deep = dict(fall=eyes[2] - 0.012, n=10, face=s.eyes)
-    # Nearly one length; shorter beside the face.
-    end = lambda p, loose: np.interp(s.local(p)[:, 1], [-90, -40], [-262, -232]) + r.uniform(-loose, loose, len(p))
-    for lo, hi, n, lift, long, wide, kind in ((78, 125, 30, (1, 7, 7), 270, 32, 0), (44, 76, 34, (2, 12, 11), 330, 30, 0), (4, 38, 40, (2, 16, 14), 375, 28, 0), (6, 60, 26, (2, 19, 18), 375, 22, 1)):
-        p = pick(s.scalp[(d > lo) & (d < hi)], n, r)
-        s.lay(p, part, long, lift, wide * r.uniform(0.85, 1.15, n), kind, tips=0.8, end=end(p, 9), curl=0.10, **deep)
+    d = far(q, part)
+    deep = dict(tips=0.6, curl=0.10, fall=eyes[2] - 0.012, n=24, face=s.eyes, wave=(27, 150, 9), at=(0, 0.05, 0.13, 0.24, 0.38, 0.52, 0.62, 0.72, 0.82, 0.91, 1))
+    # What is seen has more corners where it bends: over the skull and in the waves.
+    fine = {**deep, 'at': (0, 0.04, 0.09, 0.15, 0.22, 0.30, 0.40, 0.50, 0.57, 0.64, 0.705, 0.77, 0.83, 0.89, 0.945, 1)}
+    # Longest behind, a little shorter beside the face.
+    end = lambda p, loose: np.interp(s.local(p)[:, 1], [-90, -40], [-345, -318]) + r.uniform(-loose, loose, len(p))
+    # Below, for fullness. No ends show where the hair fans out behind the parting.
+    clear = (q[:, 1] > -55) | (q[:, 2] < 86)
+    for lo, hi, n, lift, long, wide in ((78, 135, 15, (1, 7, 9), 340, 41), (40, 78, 18, (1, 11, 13), 400, 39), (12, 44, 16, (1, 16, 17), 440, 37)):
+        p = pick(s.scalp[(d > lo) & (d < hi) & clear], n, r)
+        s.lay(p, part, long, lift, wide * r.uniform(0.85, 1.15, n), 0, end=end(p, 16), **deep)
     # Down the middle of the back, where the two halves would leave a gap.
-    p = pick(s.scalp[(np.abs(q[:, 0]) < 34) & (q[:, 1] < -100) & (q[:, 2] > 10)], 12, r)
-    s.lay(p, [(0, -50, 125), (0, -52, 125)], 300, (1, 13, 12), 30, 0, tips=0.8, end=end(p, 9), curl=0.10, **deep)
-    p = pick(s.scalp[(d > 12) & (d < 90)], 16, r)
-    s.lay(p, part, 360, (3, 22, 22), 22, np.where(r.random(16) < 0.5, 2, 3), end=end(p, 26) + 14, curl=0.2, **deep)
-    # The fringe, thin enough to see the brows through it.
-    for n, wide, kinds, long, lift in ((9, 17, (1, 2), 76, (1, 12, 8)), (20, 14, (2,), 88, (2, 13, 9)), (14, 14, (3,), 92, (2, 15, 11))):
-        p = pick(s.scalp[(np.abs(q[:, 0]) < 35) & (q[:, 1] > -42) & (q[:, 2] > 80)], n, r)
-        x = s.local(p)[:, 0]
-        s.lay(p, [(0, -62, 116), (0, -60, 116)], long + 0.012 * x ** 2 + r.uniform(-5, 5, n), lift, wide, r.choice(kinds, n), tips=0.75, n=7)
+    p = pick(s.scalp[(np.abs(q[:, 0]) < 34) & (q[:, 1] < -100) & (q[:, 2] > 10) & clear], 7, r)
+    s.lay(p, [(0, -50, 125), (0, -52, 125)], 380, (1, 14, 14), 34, 0, end=end(p, 16), **deep)
+    # What covers it all, side by side from the parting and around its end.
+    t = np.linspace(0.235, 0.97, 11)                # from the hairline on
+    line = np.stack([np.interp(t, (0, 0.36, 0.64, 0.82, 1), part[:, k]) for k in range(3)], 1)
+    turn = np.radians(np.linspace(-82, 82, 11))
+    p = np.concatenate([line + (-7, 0, 0), line + (7, 0, 0), part[-1] + 8 * np.c_[np.sin(turn), -np.cos(turn), 0 * turn]])
+    p = skull.on(p / 1000 + s.eyes, np.zeros(len(p)))[0]
+    s.lay(p, part, 440, (2, 21, 22), 40 * r.uniform(0.9, 1.1, len(p)), 0, end=end(p, 16), **fine)
+    # Loose strands.
+    p = pick(s.scalp[(d > 2) & (d < 12)], 10, r)
+    s.lay(p, part, 420, (2, 24, 27), 22, np.where(r.random(10) < 0.5, 2, 3), end=end(p, 34) + 18, **{**fine, 'tips': 0.45, 'curl': 0.2})
+    # The fringe: from the parting to both sides, past the corner of the eye, to the cheek and the jaw.
+    for inner, outer in ((((22, -8, 76), (2, 13, 70), (-22, 20, 54), (-43, 13, 33), (-56, 4, 8), (-61, 1, -22), (-60, -1, -54), (-57, -4, -84), (-65, -11, -110)),
+                          ((18, -40, 106), (-8, -12, 100), (-36, -6, 80), (-58, -14, 52), (-71, -18, 20), (-79, -20, -15), (-79, -20, -56), (-75, -20, -98), (-83, -26, -134))),
+                         (((26, -8, 76), (38, 9, 66), (50, 6, 42), (58, 2, 14), (61, 1, -16), (60, -1, -46), (57, -4, -76), (65, -11, -104)),
+                          ((24, -38, 104), (46, -14, 84), (62, -16, 54), (73, -18, 20), (79, -20, -15), (79, -20, -56), (75, -20, -98), (83, -26, -134)))):
+        for n, wide, kinds, lift, loose in ((7, 21, (0, 1), 9, 1.5), (5, 15, (1, 2), 13, 3.0), (2, 11, (3,), 16, 4.0)):
+            s.locks(inner, outer, n, lift, wide * r.uniform(0.85, 1.15, n), r.choice(kinds, n), 0.5, loose)
     return s.mesh()
 
 

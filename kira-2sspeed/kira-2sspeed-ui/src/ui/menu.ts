@@ -27,7 +27,7 @@ export function namePage(app: App, next: () => void): Screen {
     look[WHO] = value;
     show();
   });
-  const show = (): void => app.garage.model({ name: app.profile.name, look, act: 'cool' });
+  const show = (): void => app.garage.model({ name: app.profile.name, look, act: 'cool' }, 'clothes');
   show();
   const submit = (e: SubmitEvent): void => {
     e.preventDefault();
@@ -59,7 +59,7 @@ export function namePage(app: App, next: () => void): Screen {
     back: first ? undefined : () => app.home(),
     leave: () => {
       app.garage.gather(null);
-      app.garage.show(app.profile.look);
+      app.garage.show(app.profile);
     },
   };
 }

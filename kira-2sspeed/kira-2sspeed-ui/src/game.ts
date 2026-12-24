@@ -129,7 +129,7 @@ export class Game {
     this.street = buildStreet(setup.art.street, this.track, detail, stage.sharp, stage.smooth);
     this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
     this.effects = new Effects(entrants.length, detail, stage);
-    this.fleet = new Fleet(entrants.map((e) => e.look), setup.art.garage, detail, this.street.air, night, spot, this.effects);
+    this.fleet = new Fleet(entrants, setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
     this.scene.add(this.street.group, this.effects.group, this.fleet.group, this.tags.mesh);
     camera.add(this.lines.mesh);

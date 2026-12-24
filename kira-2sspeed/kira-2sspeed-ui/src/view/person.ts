@@ -1,23 +1,12 @@
-import { CustomBlending, DoubleSide, Matrix4, OneFactor, ShaderMaterial, Vector3, Vector4, ZeroFactor, type Texture } from 'three';
+import { CustomBlending, DoubleSide, Matrix4, OneFactor, ShaderMaterial, Vector2, Vector3, Vector4, ZeroFactor, type Texture } from 'three';
+import type { PeopleHead } from '../art/motion';
 import type { Look } from '../shop/catalog';
 import { AIR, linear, type Air } from './air';
-import { JOINED, PLACE, wornBy } from './vehicle';
+import { tasteOf } from './taste';
+import { JOINED, PLACE, riderOf, wornBy } from './vehicle';
 
 /** What a corner is made of. The numbers are the ones of `KINDS` in `art/figures.py`. */
-const KIND = { SKIN: 0, CLOTH: 1, JACKET: 2, HAIR: 3, EYE: 4, LEATHER: 5, METAL: 6, TROUSERS: 7 };
-
-/** No two of a room should look like twins: skin (times the painted one), hair, trousers (colour and how much of it), shirt, height. */
-const TONES = [[1, 1, 1], [0.86, 0.80, 0.74], [1.05, 1.04, 1.03], [0.94, 0.90, 0.86], [0.76, 0.68, 0.60]];
-const HAIR = [0x1a1411, 0x241914, 0x120f0f, 0x4c3324, 0x3a271c];
-const LEGS: [color: number, share: number][] = [[0x3a3d44, 1], [0xffffff, 0], [0x9d8b72, 1], [0xffffff, 0], [0x59616b, 1]];
-const TOPS = [0x24272c, 0xffffff, 0xe9dcc6, 0xffffff, 0xb9c7d6];
-
-/** A number that stays with a name. */
-export function seedOf(name: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
+const KIND = { SKIN: 0, CLOTH: 1, JACKET: 2, HAIR: 3, EYE: 4, LEATHER: 5, METAL: 6, TROUSERS: 7, LASH: 8 };
 
 /** Joints and colours of one person. */
 export class PersonUniforms {
@@ -25,12 +14,15 @@ export class PersonUniforms {
   readonly jacket = new Vector4(1, 1, 1, 0);
   readonly tone = new Vector3(1, 1, 1);
   readonly hair = new Vector3();
+  readonly tips = new Vector3();
   readonly legs = new Vector4(1, 1, 1, 0);
   readonly top = new Vector3(1, 1, 1);
+  /** How far the left and the right eye are closed, 0 to 1. */
+  readonly shut = new Vector2();
   /** Compared with the figure in the file. */
   tall = 1;
 
-  constructor(joints: number) {
+  constructor(joints: number, readonly head: Pick<PeopleHead, 'eye' | 'lid'>) {
     this.parts = Array.from({ length: joints }, () => new Matrix4());
   }
 
@@ -38,15 +30,14 @@ export class PersonUniforms {
     const wear = wornBy(look, 'wear');
     const c = linear(wear.color ?? 0x59616b);
     this.jacket.set(c.x, c.y, c.z, wear.leather ? 1 : 0);
-    const seed = seedOf(name);
-    const pick = <T>(list: readonly T[], shift: number): T => list[(seed >>> shift) % list.length];
-    this.tone.fromArray(pick(TONES, 2));
-    this.hair.copy(linear(pick(HAIR, 7)));
-    const [legs, share] = pick(LEGS, 12);
+    const { skin, hair, tips, legs, dyed, top, tall } = tasteOf(name, riderOf(look));
+    this.tone.set(...skin);
+    this.hair.copy(linear(hair));
+    this.tips.copy(linear(tips));
     const l = linear(legs);
-    this.legs.set(l.x, l.y, l.z, share);
-    this.top.copy(linear(pick(TOPS, 17)));
-    this.tall = 0.965 + (((seed >>> 22) % 100) / 100) * 0.07;
+    this.legs.set(l.x, l.y, l.z, dyed);
+    this.top.copy(linear(top));
+    this.tall = tall;
   }
 }
 
@@ -59,27 +50,42 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
   const m = new ShaderMaterial({
     uniforms: {
       ...air, uParts: { value: u.parts }, uMap: { value: map }, uRelief: { value: relief },
-      uJacket: { value: u.jacket }, uTone: { value: u.tone }, uHair: { value: u.hair }, uLegs: { value: u.legs }, uTop: { value: u.top },
+      uJacket: { value: u.jacket }, uTone: { value: u.tone }, uHair: { value: u.hair }, uTips: { value: u.tips }, uLegs: { value: u.legs }, uTop: { value: u.top },
+      uShut: { value: u.shut }, uEye: { value: new Vector4(...u.head.eye, u.head.lid) },
     },
     defines: { PIECES: u.parts.length, SKIN: 1, ...(options.fine ? { FINE: 1 } : {}), ...(options.smooth ? { SMOOTH: 1 } : {}) },
     side: DoubleSide,
     vertexShader: /* glsl */ `
       ${JOINED}
-      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen; flat varying int vKind;
+      uniform vec2 uShut; uniform vec4 uEye;
+      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vTip; varying vec2 vLook; flat varying int vKind;
+      /** Lids and lashes turn about the middle of the eye. */
+      vec3 blink(vec3 p) {
+        if (part.y < 0.5 || (part.x > 0.5 && part.x < ${KIND.LASH - 0.5})) return p;
+        float a = part.y / 255.0 * uEye.w * (p.x > 0.0 ? uShut.x : uShut.y);
+        vec2 d = p.yz - uEye.yz;
+        return vec3(p.x, uEye.yz + vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a)));
+      }
       void main() {
+        vec3 lidded = blink(position);
+        #define position lidded
         ${PLACE}
+        #undef position
         vUv = uv;
         vN = mat3(modelMatrix) * (mat3(m) * normal);
         vP = w.xyz;
         vKind = int(part.x + 0.5);
         vOpen = part.y / 255.0;
+        vLook = normal.xy;
+        // Dyed from the jaw down.
+        vTip = smoothstep(0.08, 0.34, uEye.y - position.y);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
       ${AIR}
       uniform sampler2D uMap, uRelief;
-      uniform vec4 uJacket, uLegs; uniform vec3 uTone, uHair, uTop;
-      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen; flat varying int vKind;
+      uniform vec4 uJacket, uLegs; uniform vec3 uTone, uHair, uTips, uTop;
+      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vTip; varying vec2 vLook; flat varying int vKind;
       /** The room as something dull mirrors it. */
       vec3 room(vec3 r, float lod) {
         return dome(normalize(vec3(r.x, abs(r.y) + 0.08, r.z)), lod) * mix(0.25, 1.0, smoothstep(-0.45, 0.35, r.y));
@@ -117,19 +123,25 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
         } else if (vKind == ${KIND.HAIR}) {
           open = vOpen;
           vec3 strand = normalize(up);
-          vec3 base = uHair * (0.40 + 1.7 * t.r);
+          vec3 base = mix(uHair, uTips, vTip) * (0.40 + 1.7 * t.r);
           float shift = (t.b - 0.3) * 0.55, soft = clamp(dot(flat_, uSun) * 0.6 + 0.4, 0.0, 1.0);
           float s1 = dot(normalize(strand + flat_ * (shift - 0.10)), h), s2 = dot(normalize(strand + flat_ * (shift + 0.20)), h);
           c = base * (amb + sun * soft) * open;
           c += sun * soft * open * (0.075 * pow(max(1.0 - s1 * s1, 0.0), 70.0) + base * 1.5 * pow(max(1.0 - s2 * s2, 0.0), 16.0));
           #ifdef FINE
-            c += room(reflect(-v, flat_), 4.5) * (0.02 + 0.10 * edge) * open * open;
+            // Every strand mirrors the room at its own height: no lamp shows as one bright patch.
+            c += room(reflect(-v, normalize(flat_ + strand * (t.b - 0.5) * 1.3)), 5.5) * (0.02 + 0.10 * edge) * open * open;
           #endif
           // Small versions of the picture lose their strands; lift them, so that hair stays full from afar.
           alpha = t.a * (1.0 + 0.30 * max(0.0, log2(max(length(abs(u1) + abs(u2)) * 700.0, 1.0))));
+        } else if (vKind == ${KIND.LASH}) {
+          c = (vec3(0.012, 0.009, 0.008) + t.rgb) * (amb + sun * 0.3);
+          alpha = t.a * (1.0 + 0.30 * max(0.0, log2(max(length(abs(u1) + abs(u2)) * 700.0, 1.0))));
         } else if (vKind == ${KIND.EYE}) {
           c = t.rgb * (amb + sun * max(nl, 0.0) * shade) * mix(open, 1.0, 0.25);
-          c += room(reflect(-v, flat_), 1.5) * (0.035 + 0.5 * edge) * shade + sun * pow(nh, 500.0) * 4.0 * shade;
+          // As drawn: a large light above the pupil and a small one across from it, on the same side of both eyes, wherever they look.
+          float lights = smoothstep(0.115, 0.085, distance(vLook, vec2(-0.19, 0.21))) + 0.5 * smoothstep(0.060, 0.040, distance(vLook, vec2(0.20, -0.20)));
+          c += (amb * 0.75 + sun * 0.35) * lights * open + room(reflect(-v, flat_), 3.0) * (0.015 + 0.5 * edge) * shade;
         } else {
           float gloss = 9.0, shine = 0.03, mirror = 0.0;
           vec3 base = t.rgb;

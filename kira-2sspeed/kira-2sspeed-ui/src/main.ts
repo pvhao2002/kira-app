@@ -568,7 +568,7 @@ function start(): void {
     if (!joinFromLink()) home();
   };
   if (profile.name) {
-    garage.show(profile.look);
+    garage.show(profile);
     enter();
   } else {
     show(namePage(app, enter));

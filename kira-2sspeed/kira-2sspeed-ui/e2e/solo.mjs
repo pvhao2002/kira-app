@@ -39,6 +39,10 @@ const jacket = () => read(() => window.kira.garage.crew.units[0].u.jacket.toArra
 const old = await jacket();
 await page.locator('.goods button').nth(2).click();
 check((await jacket()) !== old, 'another jacket is put on at once');
+const tall = () => read(() => window.kira.garage.aim.tall);
+const whole = await tall();
+await page.locator('.tabs button', { hasText: 'Nam/Nữ' }).click();
+check((await alone('nu')) && (await tall()) < whole / 2, 'her face is seen from close by');
 await page.locator('.tabs button', { hasText: 'Sơn' }).click();
 await page.waitForFunction(() => window.kira.garage.car.visible);
 await page.keyboard.press('Escape');

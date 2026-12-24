@@ -79,6 +79,11 @@ const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
 
+export interface Rider {
+  look: Look;
+  name: string;
+}
+
 /** Everybody on the road, with their shadows, lights and flames. */
 export class Fleet {
   readonly group = new Group();
@@ -91,7 +96,7 @@ export class Fleet {
   private readonly picture: ShadowPicture;
   private time = 0;
 
-  constructor(looks: readonly Look[], garage: Garage, detail: number, air: Air, private readonly night: boolean, spot: Texture, private readonly effects: Effects | null, street = true) {
+  constructor(riders: readonly Rider[], garage: Garage, detail: number, air: Air, private readonly night: boolean, spot: Texture, private readonly effects: Effects | null, street = true) {
     this.picture = new ShadowPicture(air, [512, 768, 1024][detail], MASK);
     this.own.push(this.picture);
     const above = this.picture.scene;
@@ -110,9 +115,9 @@ export class Fleet {
       }
       return g;
     };
-    this.units = looks.map((look) => {
+    this.units = riders.map(({ look, name }) => {
       const u = new VehicleUniforms();
-      u.wear(look);
+      u.wear(look, name);
       const solid = vehicleMaterial(air, u, { night, fine: detail > 0, street });
       const glass = vehicleMaterial(air, u, { night, glass: true, fine: true, street });
       const floor = { value: 0 };
@@ -144,7 +149,7 @@ export class Fleet {
       return { frame: FRAMES[carOf(look).model], look, u, group, far, lo, hi, shadow, floor, pitch: 0, roll: 0, squat: 0, spin: 0, steer: 0, turn: 0, lastSpeed: 0, lastDir: 0, puff: 0 };
     });
 
-    const n = looks.length;
+    const n = riders.length;
     const instances = (g: BufferGeometry, mat: Material, count: number, order: number, into: Group | Scene): InstancedMesh => {
       const mesh = new InstancedMesh(g, mat, count);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
