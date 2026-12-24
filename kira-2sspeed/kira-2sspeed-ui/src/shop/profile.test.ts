@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest';
+import { CARS, ITEMS, KINDS, listOf } from './catalog';
+import { award, buy, cleanName, equip, loadProfile, reward, saveProfile, STORE_KEY, type Profile } from './profile';
+
+class MemoryStore {
+  data = new Map<string, string>();
+  getItem = (k: string): string | null => this.data.get(k) ?? null;
+  setItem = (k: string, v: string): void => void this.data.set(k, v);
+}
+const fresh = (): Profile => loadProfile(new MemoryStore());
+const stored = (value: unknown): Profile => {
+  const store = new MemoryStore();
+  store.setItem(STORE_KEY, typeof value === 'string' ? value : JSON.stringify(value));
+  return loadProfile(store);
+};
+
+describe('catalog', () => {
+  it('has eight cars, and the first of every kind is free', () => {
+    expect(CARS).toHaveLength(8);
+    for (const kind of KINDS) {
+      const list = listOf(kind);
+      expect(list[0].price, kind).toBe(0);
+      for (const item of list.slice(1)) {
+        expect(Number.isInteger(item.price) && item.price > 0, item.name).toBe(true);
+      }
+      expect(new Set(list.map((i) => i.name)).size).toBe(list.length);
+      expect(list.length).toBeLessThanOrEqual(64);
+    }
+  });
+
+  it('keeps the best car within a few percent of the free one', () => {
+    const [free] = CARS;
+    for (const car of CARS) {
+      expect(car.spec.vMax / free.spec.vMax).toBeLessThanOrEqual(1.055);
+      expect(car.spec.vMax).toBeGreaterThanOrEqual(free.spec.vMax);
+    }
+    expect(ITEMS.paint.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('a new player', () => {
+  it('has 500 coins, the free car and no name yet', () => {
+    const p = fresh();
+    expect(p.coins).toBe(500);
+    expect(p.look).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(p.name).toBe('');
+  });
+});
+
+describe('buying', () => {
+  it('takes the price once and puts the item on', () => {
+    const p = fresh();
+    p.coins = CARS[1].price + 7;
+    expect(buy(p, 'car', 1)).toBe('ok');
+    expect(p.coins).toBe(7);
+    expect(p.look[0]).toBe(1);
+    expect(buy(p, 'car', 1)).toBe('owned');
+    expect(p.coins).toBe(7);
+  });
+
+  it('refuses when one coin is missing', () => {
+    const p = fresh();
+    p.coins = CARS[1].price - 1;
+    expect(buy(p, 'car', 1)).toBe('poor');
+    expect(p.coins).toBe(CARS[1].price - 1);
+    expect(p.look[0]).toBe(0);
+  });
+
+  it('refuses an item that does not exist', () => {
+    const p = fresh();
+    p.coins = 1e6;
+    for (const index of [-1, 99, 1.5, NaN]) expect(buy(p, 'paint', index)).toBe('poor');
+    expect(p.coins).toBe(1e6);
+  });
+
+  it('only wears what is owned', () => {
+    const p = fresh();
+    expect(equip(p, 'top', 1)).toBe(false);
+    p.coins = 1e5;
+    buy(p, 'top', 1);
+    expect(equip(p, 'top', 0)).toBe(true);
+    expect(equip(p, 'top', 1)).toBe(true);
+    expect(p.look[5]).toBe(1);
+  });
+});
+
+describe('coins for a race', () => {
+  const win = { distance: 1, online: false, finished: true };
+
+  it('pays more for better places, harder maps and real opponents', () => {
+    for (let level = 1; level <= 5; level++) {
+      for (let rank = 1; rank < 8; rank++) {
+        expect(reward({ ...win, level, rank })).toBeGreaterThan(reward({ ...win, level, rank: rank + 1 }));
+      }
+    }
+    expect(reward({ ...win, level: 5, rank: 1 })).toBeGreaterThan(reward({ ...win, level: 1, rank: 1 }));
+    expect(reward({ ...win, level: 3, rank: 1, online: true })).toBe(Math.round(reward({ ...win, level: 3, rank: 1 }) * 1.5));
+    expect(reward({ ...win, level: 5, rank: 1, finished: false })).toBe(20);
+  });
+
+  it('pays short races less, so nobody farms one-lap wins', () => {
+    expect(reward({ ...win, level: 1, rank: 1, distance: 1 / 3 })).toBeLessThan(0.4 * reward({ ...win, level: 1, rank: 1 }));
+    expect(reward({ ...win, level: 1, rank: 1, distance: 5 })).toBeLessThanOrEqual(2 * reward({ ...win, level: 1, rank: 1 }));
+  });
+
+  it('makes the first car a short-term and the last a long-term goal', () => {
+    const typical = reward({ ...win, level: 3, rank: 1 });
+    expect(CARS[1].price / typical).toBeGreaterThanOrEqual(4);
+    expect(CARS[1].price / typical).toBeLessThanOrEqual(8);
+    const top = Math.max(...CARS.map((c) => c.price));
+    expect(top / typical).toBeGreaterThanOrEqual(40);
+    expect(top / typical).toBeLessThanOrEqual(90);
+  });
+
+  it('is added together with a best time', () => {
+    const p = fresh();
+    expect(award(p, 'pho-long-den', 130, 61_000)).toEqual({ record: true });
+    expect(award(p, 'pho-long-den', 130, 62_000)).toEqual({ record: false });
+    expect(award(p, 'pho-long-den', 20, null)).toEqual({ record: false });
+    expect(p.coins).toBe(500 + 280);
+    expect(p.best['pho-long-den']).toBe(61_000);
+  });
+});
+
+describe('names', () => {
+  it('accepts Vietnamese in either form, and emoji', () => {
+    expect(cleanName('  Hào  ')).toBe('Hào');
+    expect(cleanName('Ha\u0300o')).toBe('Hào');
+    expect(cleanName('Nguyễn  Văn\tA')).toBe('Nguyễn Văn A');
+    expect(cleanName('👨‍👩‍👧‍👦 nhà tao')).toBe('👨‍👩‍👧‍👦 nhà tao');
+    expect(cleanName('Đường Tăng 12345')).toBe('Đường Tăng 12345');
+  });
+
+  it('refuses empty, invisible and endless ones', () => {
+    for (const bad of ['', '   ', '\u200b\u200b', '\u202e', 'a'.repeat(17), 'x' + '\u0301'.repeat(60)]) {
+      expect(cleanName(bad), JSON.stringify(bad)).toBeNull();
+    }
+  });
+
+  it('drops characters that rewrite the text around them, and keeps markup as plain text', () => {
+    expect(cleanName('ab\u202ecd')).toBe('abcd');
+    expect(cleanName('<b>Hào</b>')).toBe('<b>Hào</b>');
+  });
+});
+
+describe('saving', () => {
+  it('survives a round trip', () => {
+    const store = new MemoryStore();
+    const p = loadProfile(store);
+    p.name = 'Hào';
+    p.coins = 5000;
+    buy(p, 'smoke', 2);
+    p.settings.quality = 'thap';
+    expect(saveProfile(store, p)).toBe(true);
+    expect(loadProfile(store)).toEqual(p);
+  });
+
+  it('starts over from damaged data', () => {
+    for (const bad of ['{', 'null', '[]', '"x"', '12']) expect(stored(bad)).toEqual(fresh());
+  });
+
+  it('repairs what it can', () => {
+    for (const coins of [-5, 1e999, '9', null, 2.5]) expect(stored({ coins }).coins, String(coins)).toBe(500);
+    const p = stored({
+      name: 'x'.repeat(50), coins: 77, look: [99, 1, 0, 0, 0, 'a'], owned: { car: [0, 3, 99, 3, 'x'], paint: 'all' },
+      best: { 'pho-long-den': 61000, bad: 'x', 'vinh-da-voi': -1 }, settings: { quality: 'ultra', sound: 7, fps: 'yes' },
+    });
+    expect(p.name).toBe('');
+    expect(p.coins).toBe(77);
+    expect(p.owned.car).toEqual([0, 3]);
+    expect(p.owned.paint).toEqual([0]);
+    expect(p.look).toEqual([0, 0, 0, 0, 0, 0]); // paint 1 was never owned
+    expect(p.best).toEqual({ 'pho-long-den': 61000 });
+    expect(p.settings).toEqual({ quality: 'auto', sound: 1, fps: false });
+  });
+
+  it('plays on without storage', () => {
+    const broken = {
+      getItem: (): string => { throw new Error('blocked'); },
+      setItem: (): void => { throw new Error('blocked'); },
+    };
+    const p = loadProfile(broken);
+    expect(p).toEqual(fresh());
+    expect(saveProfile(broken, p)).toBe(false);
+    expect(loadProfile(null)).toEqual(fresh());
+  });
+});
