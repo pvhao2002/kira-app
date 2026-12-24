@@ -20,13 +20,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RoomsTest {
     private static final int[] LOOK = {0, 0, 0, 0, 0, 0};
 
     private long now = 1_000_000;
-    private final Rooms rooms = new Rooms(() -> now, new Random(1));
+    private Rooms rooms = new Rooms(() -> now, new Random(1), "");
 
     /** A connection that remembers what it was told. */
     private static final class Wire implements Outbound {
@@ -240,6 +241,26 @@ class RoomsTest {
             assertEquals("name", c.wire.error());
             rooms.create(c.player, 0, 1);
             assertNull(c.wire.last(Joined.class), "nobody plays without a name");
+        }
+    }
+
+    @Test
+    void codesTellWhichServerHoldsTheRoom() {
+        rooms = new Rooms(() -> now, new Random(1), "S");
+        var codes = new java.util.HashSet<String>();
+        for (int i = 0; i < Rooms.MAX_ROOMS; i++) {
+            Client c = new Client("C");
+            rooms.create(c.player, 0, 1);
+            codes.add(c.code());
+        }
+        assertEquals(Rooms.MAX_ROOMS, codes.size());
+        for (String code : codes) assertTrue(code.matches("S[A-HJ-NP-Z2-9]{4}"), code);
+    }
+
+    @Test
+    void theLetterOfAServerIsOneThatCanBeReadOutLoud() {
+        for (String bad : List.of("s", "O", "SM", "1", "-")) {
+            assertThrows(IllegalArgumentException.class, () -> new Rooms(() -> now, new Random(1), bad), bad);
         }
     }
 

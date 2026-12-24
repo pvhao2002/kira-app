@@ -73,6 +73,8 @@ export class Online {
 
   private socket: WebSocket | null = null;
   private seat: { room: string; key: string } | null = null;
+  /** What room codes start with on the server at the other end; empty while that is not known. */
+  private home = '';
   private hello: { name: string; look: Look } = { name: '', look: [0, 0, 0, 0, 0, 0, 0] };
   private waiting: object[] = [];
   private pings: { rtt: number; offset: number }[] = [];
@@ -110,12 +112,13 @@ export class Online {
     return this.timers.now() + this.offset;
   }
 
-  connect(name: string, look: Look): void {
+  /** `room`: where the player wants to go, if anywhere yet. */
+  connect(name: string, look: Look, room = ''): void {
     this.hello = { name, look };
     this.seat = null;
     this.waiting = [];
     this.tries = 0;
-    this.dial('connecting');
+    this.dial('connecting', room);
   }
 
   /** Hangs up for good. */
@@ -135,12 +138,14 @@ export class Online {
     socket.close();
   }
 
-  private dial(status: Status): void {
+  /** There may be several servers. The address names the room, so that a proxy can send us to the one that holds it. */
+  private dial(status: Status, room = this.seat?.room ?? ''): void {
     this.hangUp();
+    this.home = room.slice(0, 1);
     this.emit('status', status);
     let socket: WebSocket;
     try {
-      socket = this.open(this.url);
+      socket = this.open(room ? `${this.url}?room=${encodeURIComponent(room)}` : this.url);
     } catch {
       this.lost(''); // refused before it began, e.g. by a content policy
       return;
@@ -216,6 +221,7 @@ export class Online {
       case 'joined': {
         const joined = m as unknown as Events['joined'];
         this.seat = { room: joined.room, key: joined.key };
+        this.home = joined.room.slice(0, 1);
         return this.emit('joined', joined);
       }
       case 'err':
@@ -264,6 +270,12 @@ export class Online {
   }
 
   join(room: string): void {
+    if (this.socket && this.home !== room.slice(0, 1)) {
+      const seated = this.seat !== null;
+      if (seated) this.leave();
+      this.dial('connecting', room);
+      if (seated) this.emit('left', { reason: 'moved' });
+    }
     this.send({ t: 'join', room });
   }
 

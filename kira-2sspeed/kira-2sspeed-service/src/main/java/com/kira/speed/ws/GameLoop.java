@@ -4,6 +4,7 @@ import com.kira.speed.race.Rooms;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
@@ -24,8 +25,8 @@ class GameLoop {
     private final ScheduledExecutorService thread =
             Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().name("game-loop").factory());
 
-    GameLoop(LongSupplier clock) {
-        rooms = new Rooms(clock, new SecureRandom());
+    GameLoop(LongSupplier clock, @Value("${app.room-letter}") String roomLetter) {
+        rooms = new Rooms(clock, new SecureRandom(), roomLetter);
         every(TICK_MS, () -> rooms.tick());
     }
 

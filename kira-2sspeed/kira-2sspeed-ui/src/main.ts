@@ -104,8 +104,8 @@ function start(): void {
     show(roomPage(app, notice));
   };
 
-  const dial = (): void => {
-    if (line === 'closed') online.connect(profile.name, profile.look);
+  const dial = (room?: string): void => {
+    if (line === 'closed') online.connect(profile.name, profile.look, room);
   };
 
   const view = (): PartyView => {
@@ -171,7 +171,7 @@ function start(): void {
       online.create(choice.map, choice.laps);
     },
     enter(code) {
-      dial();
+      dial(code ?? undefined);
       if (code === null) online.quick();
       else online.join(code);
     },

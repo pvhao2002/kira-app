@@ -11,8 +11,9 @@ import java.util.random.RandomGenerator;
 /**
  * All rooms, and everything a player can ask for. Not thread-safe on purpose: the game loop is the only caller, which
  * is what lets rooms work without a single lock.
- * ponytail: rooms live in this process, so there can be one instance only. Route players by room code if it ever has
- * to scale out.
+ * <p>
+ * Rooms live in this process. With several servers each has a letter that starts its room codes, and the proxy in front
+ * sends everyone who names a room to the server that holds it (deploy/nginx.conf).
  */
 public final class Rooms {
     /** Number of maps in the client's {@code src/sim/maps.ts}. */
@@ -28,12 +29,21 @@ public final class Rooms {
 
     private final LongSupplier clock;
     private final RandomGenerator random;
+    private final String letter;
     private final Map<String, Room> rooms = new HashMap<>();
 
-    /** Production passes a secure generator: it also makes the keys that protect seats. */
-    public Rooms(LongSupplier clock, RandomGenerator random) {
+    /**
+     * Production passes a secure generator: it also makes the keys that protect seats.
+     *
+     * @param letter what room codes start with on this server; empty when it is the only one
+     */
+    public Rooms(LongSupplier clock, RandomGenerator random, String letter) {
+        if (letter.length() > 1 || !LETTERS.contains(letter)) {
+            throw new IllegalArgumentException("Room codes cannot start with '" + letter + "': use one of " + LETTERS);
+        }
         this.clock = clock;
         this.random = random;
+        this.letter = letter;
     }
 
     static boolean validRace(int map, int laps) {
@@ -84,7 +94,7 @@ public final class Rooms {
             return;
         }
         String code;
-        do code = text(5); while (rooms.containsKey(code));
+        do code = letter + text(5 - letter.length()); while (rooms.containsKey(code));
         Room room = new Room(code, open, map, laps, random);
         rooms.put(code, room);
         sit(p, room);

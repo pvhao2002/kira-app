@@ -136,6 +136,50 @@ describe('Online', () => {
     expect(states.at(-1)).toBe('open');
   });
 
+  describe('with rooms on several servers', () => {
+    it('says in the address which room it wants, because a proxy sends it there', () => {
+      expect(socket().url).toBe('ws://test/ws');
+      online.connect('Hào', [0, 0, 0, 0, 0, 0, 0], 'SXYZ2');
+      expect(socket().url).toBe('ws://test/ws?room=SXYZ2');
+      socket().open();
+      socket().hear({ ...joined, room: 'SXYZ2' });
+      socket().drop();
+      timers.pass(500);
+      expect(socket().url).toBe('ws://test/ws?room=SXYZ2');
+    });
+
+    it('stays on the line for a room on the same server', () => {
+      socket().open();
+      socket().hear(joined);
+      online.join('AXYZ2');
+      expect(FakeSocket.all).toHaveLength(1);
+      expect(socket().said('join')).toEqual([{ t: 'join', room: 'AXYZ2' }]);
+    });
+
+    it('leaves politely and dials again for a room on another one', () => {
+      const left: string[] = [];
+      online.on('left', (m) => left.push(m.reason));
+      socket().open();
+      socket().hear(joined);
+      const old = socket();
+      online.join('MXYZ2');
+      expect(old.said('leave')).toHaveLength(1);
+      expect(left).toEqual(['moved']);
+      expect(FakeSocket.all).toHaveLength(2);
+      expect(socket().url).toBe('ws://test/ws?room=MXYZ2');
+      socket().open();
+      expect(socket().sent.slice(0, 2)).toEqual([{ t: 'hello', name: 'Hào', look: [1, 0, 0, 0, 0, 0, 1] }, { t: 'join', room: 'MXYZ2' }]);
+    });
+
+    it('goes there directly when it was just dialling for that room', () => {
+      online.connect('Hào', [0, 0, 0, 0, 0, 0, 0], 'MXYZ2');
+      online.join('MXYZ2');
+      expect(FakeSocket.all).toHaveLength(2);
+      socket().open();
+      expect(socket().said('join')).toEqual([{ t: 'join', room: 'MXYZ2' }]);
+    });
+  });
+
   it('gives the seat up when the server no longer has it', () => {
     const left: string[] = [];
     online.on('left', (m) => left.push(m.reason));
