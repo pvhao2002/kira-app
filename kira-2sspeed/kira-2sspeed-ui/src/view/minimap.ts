@@ -42,8 +42,8 @@ export class Minimap {
   private readonly outline: Outline;
   private readonly dpr = Math.min(2, window.devicePixelRatio || 1);
 
-  constructor(track: Track, size = 150) {
-    this.outline = new Outline(track, size, 12);
+  constructor(track: Track, size = 180) {
+    this.outline = new Outline(track, size, 20);
     for (const c of [this.canvas, this.road]) c.width = c.height = Math.round(size * this.dpr);
     this.canvas.className = 'minimap';
     this.g = this.canvas.getContext('2d')!;
@@ -51,20 +51,20 @@ export class Minimap {
     r.scale(this.dpr, this.dpr);
     const path = new Path2D(this.outline.d);
     r.lineJoin = 'round';
-    r.strokeStyle = 'rgba(12,27,51,.75)';
+    r.strokeStyle = '#fff';
     r.lineWidth = 9;
     r.stroke(path);
-    r.strokeStyle = '#fff';
-    r.lineWidth = 5;
+    r.strokeStyle = '#3c4653';
+    r.lineWidth = 6;
     r.stroke(path);
     // Start line, across the road.
     const [x, y] = [this.outline.x(track.x[0]), this.outline.y(track.z[0])];
     const [nx, ny] = [track.tz[0], -track.tx[0]];
     r.strokeStyle = '#d3231f';
-    r.lineWidth = 3;
+    r.lineWidth = 4;
     r.beginPath();
-    r.moveTo(x - nx * 6, y - ny * 6);
-    r.lineTo(x + nx * 6, y + ny * 6);
+    r.moveTo(x - nx * 7, y - ny * 7);
+    r.lineTo(x + nx * 7, y + ny * 7);
     r.stroke();
   }
 
@@ -74,16 +74,36 @@ export class Minimap {
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.drawImage(this.road, 0, 0);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    g.strokeStyle = '#0c1b33';
   }
 
-  dot(x: number, z: number, color: string, own: boolean): void {
+  dot(x: number, z: number, color: string): void {
     const { g } = this;
     g.fillStyle = color;
-    g.strokeStyle = '#0c1b33';
-    g.lineWidth = own ? 2 : 1.2;
+    g.lineWidth = 1.5;
     g.beginPath();
-    g.arc(this.outline.x(x), this.outline.y(z), own ? 5.5 : 4, 0, 6.2832);
+    g.arc(this.outline.x(x), this.outline.y(z), 5, 0, 6.2832);
     g.fill();
     g.stroke();
+  }
+
+  /** The player: a pointer that shows which way the vehicle is heading. */
+  arrow(x: number, z: number, yaw: number, color: string): void {
+    const { g } = this;
+    g.save();
+    g.translate(this.outline.x(x), this.outline.y(z));
+    g.rotate(-yaw);
+    g.fillStyle = color;
+    g.lineWidth = 2;
+    g.lineJoin = 'round';
+    g.beginPath();
+    g.moveTo(0, -11);
+    g.lineTo(8, 9);
+    g.lineTo(0, 4.5);
+    g.lineTo(-8, 9);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.restore();
   }
 }

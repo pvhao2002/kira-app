@@ -2,7 +2,7 @@ import { MAPS } from '../sim/maps';
 import { clamp } from '../sim/math';
 import { KINDS, listOf, type Kind, type Look } from './catalog';
 
-export const STORE_KEY = 'kira-2sspeed:profile';
+export const STORE_KEY = 'kira-2sspeed:v2';
 export const NAME_MAX = 16;
 
 export type QualityChoice = 'auto' | 'thap' | 'vua' | 'cao';
@@ -30,8 +30,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const blank = (): Profile => ({
   name: '',
   coins: 500,
-  owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], top: [0] },
-  look: [0, 0, 0, 0, 0, 0],
+  owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], wear: [0], who: [0, 1] },
+  look: [0, 0, 0, 0, 0, 0, 0],
   best: {},
   settings: { quality: 'auto', sound: 0.7, fps: false },
 });
@@ -66,7 +66,7 @@ export function loadProfile(store: Store | null): Profile {
   if (isObject(raw.owned)) {
     for (const kind of KINDS) {
       const list = raw.owned[kind];
-      if (Array.isArray(list)) p.owned[kind] = [...new Set([0, ...list.filter((v) => validIndex(kind, v))])];
+      if (Array.isArray(list)) p.owned[kind] = [...new Set([...p.owned[kind], ...list.filter((v) => validIndex(kind, v))])];
     }
   }
   if (Array.isArray(raw.look)) {

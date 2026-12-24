@@ -148,9 +148,9 @@ class RaceSocket extends AbstractWebSocketHandler {
         return m.path(field).textValue();
     }
 
-    /** -1 when missing or not a whole number; no rule accepts that. */
+    /** Anything that is not a whole number becomes one that no rule accepts. */
     private static int number(JsonNode m, String field) {
-        return m.path(field).canConvertToInt() && m.path(field).isIntegralNumber() ? m.path(field).intValue() : -1;
+        return m.path(field).canConvertToInt() && m.path(field).isIntegralNumber() ? m.path(field).intValue() : Integer.MIN_VALUE;
     }
 
     private static int[] look(JsonNode m) {

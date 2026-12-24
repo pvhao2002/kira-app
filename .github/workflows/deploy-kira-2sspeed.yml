@@ -143,7 +143,9 @@ jobs:
             sleep 5
           done
           [ "$s" = healthy ] || fail "service is $s"
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 -o /dev/null http://127.0.0.1:4212/ || fail "no page"
+          # Docker opens the port before nginx listens on it: the first calls may be reset.
+          for i in $(seq 1 15); do curl -fsS -o /dev/null http://127.0.0.1:4212/ && break; sleep 2; done
+          curl -fsS -o /dev/null http://127.0.0.1:4212/ || fail "no page"
           # The socket answers "101 Switching Protocols" and then stays open, so curl is cut off after 3 s.
           code=$(curl -s -o /dev/null -w '%{http_code}' --http1.1 --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
             -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: a2lyYS0yc3NwZWVkLWNpIQ==' -H 'Origin: https://speed.kira.id.vn' \

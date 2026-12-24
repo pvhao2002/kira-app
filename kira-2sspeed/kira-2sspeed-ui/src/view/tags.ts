@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, ShaderMaterial, type Texture } from 'three';
 import { canvasTexture } from './textures';
-import { FONT } from './world';
+import { FONT } from './textures';
 
 const W = 256;
 const H = 56;

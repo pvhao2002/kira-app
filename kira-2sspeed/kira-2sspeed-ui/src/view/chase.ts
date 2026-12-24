@@ -12,8 +12,8 @@ export class ChaseCamera {
   private kick = 0;
   private time = 0;
 
-  /** `calm`: no shaking, for people who asked their device for less motion. */
-  constructor(readonly camera: PerspectiveCamera, private readonly calm = false) {}
+  /** `calm`: no shaking, for people who asked their device for less motion. `near`: a scooter is smaller than a car. */
+  constructor(readonly camera: PerspectiveCamera, private readonly calm = false, private readonly near = false) {}
 
   snap(p: Pose): void {
     this.yaw = p.yaw;
@@ -38,8 +38,9 @@ export class ChaseCamera {
 
     const e = smoothstep(0, 1, intro);
     const yaw = this.yaw + (1 - e) * 2.7;
-    const back = lerp(5.6, 6.9 + speed * 0.9 + boost * 0.7, e);
-    const up = lerp(1.5, 2.95, e);
+    const { near } = this;
+    const back = lerp(near ? 3.6 : 6.2, (near ? 4.2 : 6.7) + speed * 0.6 + boost * 0.6, e);
+    const up = lerp(near ? 1.35 : 1.5, near ? 2.35 : 2.8, e);
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
 
@@ -52,9 +53,9 @@ export class ChaseCamera {
     const portrait = camera.aspect < 1;
     camera.position.set(p.x - sin * back + cos * jx, Math.max(p.road + 1, this.y + up + (portrait ? 0.7 : 0) + jy), p.z - cos * back - sin * jx);
     const ahead = lerp(0, 5.5, e);
-    camera.lookAt(p.x + sin * ahead, this.y + lerp(0.7, 1.15, e) + jy * 0.5, p.z + cos * ahead);
+    camera.lookAt(p.x + sin * ahead, this.y + lerp(near ? 0.95 : 0.7, near ? 1.25 : 1.1, e) + jy * 0.5, p.z + cos * ahead);
 
-    this.fov += (60 + speed * 11 + boost * 9 - this.fov) * damp(4, dt);
+    this.fov += (59 + speed * 9 + boost * 8 - this.fov) * damp(4, dt);
     // On a narrow screen keep enough of the road in view sideways.
     const least = 2 * Math.atan(Math.tan((portrait ? 27 : 24) / DEG) / camera.aspect) * DEG;
     const fov = clamp(Math.max(this.fov, least), 40, 96);

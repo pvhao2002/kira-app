@@ -1,10 +1,10 @@
 import type { CarSpec } from '../sim/car';
 
 /** The order of kinds and of the items in every list is wire format: append, never reorder or remove. */
-export const KINDS = ['car', 'paint', 'smoke', 'flame', 'glow', 'top'] as const;
+export const KINDS = ['car', 'paint', 'smoke', 'flame', 'glow', 'wear', 'who'] as const;
 export type Kind = (typeof KINDS)[number];
 /** One index per kind, in the order of KINDS. */
-export type Look = [car: number, paint: number, smoke: number, flame: number, glow: number, top: number];
+export type Look = [car: number, paint: number, smoke: number, flame: number, glow: number, wear: number, who: number];
 
 export interface Item {
   name: string;
@@ -15,14 +15,18 @@ export interface Item {
 export interface ColorItem extends Item {
   color: number | null;
   cycle?: true;
+  helmet?: number;
+  /** Shines a little. */
+  leather?: true;
 }
 
-/** Shapes the model builder knows how to make. */
-export type BodyId = 'hatch' | 'buggy' | 'coupe' | 'muscle' | 'wedge' | 'formula' | 'capsule' | 'dragon';
+/** Models in `src/art/vehicles`, made by `art/build_vehicles.py`. Own designs: no real maker's shape, name or badge. */
+export type ModelId = 'sen' | 'loc' | 'ha-long' | 'thang-long' | 'cuu-long' | 'bao';
 
 export interface CarItem extends Item {
   note: string;
-  body: BodyId;
+  model: ModelId;
+  wheels: 2 | 4;
   /** Factory colour. */
   color: number;
   spec: CarSpec;
@@ -33,14 +37,12 @@ const spec = (vMax: number, accel: number, handling: number, drift: number, nitr
 });
 
 export const CARS: CarItem[] = [
-  { name: 'Cào Cào', price: 0, note: 'Xe đầu đời, nhỏ mà lì', body: 'hatch', color: 0x3fae5a, spec: spec(46, 1, 1, 1, 1) },
-  { name: 'Bọ Hung', price: 800, note: 'Bốc nhanh, thoát cua lẹ', body: 'buggy', color: 0xe0a021, spec: spec(46.2, 1.06, 1, 1, 1) },
-  { name: 'Chuồn Chuồn', price: 1600, note: 'Nhẹ tay lái, dễ canh cua', body: 'coupe', color: 0x2f8fd6, spec: spec(46.6, 1, 1.06, 1.03, 1) },
-  { name: 'Trâu Điên', price: 2800, note: 'Máy khỏe, xả N2O dài hơi', body: 'muscle', color: 0x7a2230, spec: spec(47.2, 1.05, 0.98, 1, 1.06) },
-  { name: 'Cá Mập', price: 4500, note: 'Lao thẳng cực gắt', body: 'wedge', color: 0x5b6f86, spec: spec(47.4, 1.03, 1.03, 1.04, 1.04) },
-  { name: 'Kiến Lửa', price: 7000, note: 'Bánh hở, bám đường như dán', body: 'formula', color: 0xe2432a, spec: spec(47.6, 1.1, 1.06, 1.04, 1.02) },
-  { name: 'Đom Đóm', price: 10_000, note: 'Drift là đầy bình', body: 'capsule', color: 0x1fb9a6, spec: spec(47.9, 1.08, 1.04, 1.1, 1.08) },
-  { name: 'Rồng Lửa', price: 15_000, note: 'Trùm cuối của gara', body: 'dragon', color: 0xc21f1f, spec: spec(48.3, 1.12, 1.05, 1.1, 1.12) },
+  { name: 'Sen 110', price: 0, note: 'Tay ga phổ thông, nhỏ gọn, dễ lái', model: 'sen', wheels: 2, color: 0xb3202c, spec: spec(46, 1, 1, 1, 1) },
+  { name: 'Lốc 155', price: 1200, note: 'Tay ga thể thao, bốc ở tốc độ thấp', model: 'loc', wheels: 2, color: 0x1f4fa8, spec: spec(46.5, 1.08, 1.03, 1.02, 1) },
+  { name: 'Hạ Long 160', price: 3000, note: 'Tay ga cao cấp, bánh lớn, vào cua đầm', model: 'ha-long', wheels: 2, color: 0xe6e8e6, spec: spec(46.9, 1.03, 1.08, 1.05, 1.03) },
+  { name: 'Thăng Long', price: 6000, note: 'Sedan hạng sang, êm và chắc lái', model: 'thang-long', wheels: 4, color: 0x14181f, spec: spec(47.4, 1.06, 1.05, 1.03, 1.06) },
+  { name: 'Cửu Long', price: 10_000, note: 'Limousine siêu sang, N2O dài hơi', model: 'cuu-long', wheels: 4, color: 0x3a1420, spec: spec(47.8, 1.05, 1.02, 1.05, 1.15) },
+  { name: 'Bão 12', price: 15_000, note: 'Siêu xe, nhanh nhất gara', model: 'bao', wheels: 4, color: 0xd8481a, spec: spec(48.3, 1.12, 1.07, 1.1, 1.1) },
 ];
 
 export const ITEMS: Record<Exclude<Kind, 'car'>, ColorItem[]> = {
@@ -84,14 +86,20 @@ export const ITEMS: Record<Exclude<Kind, 'car'>, ColorItem[]> = {
     { name: 'Đèn gầm cam', price: 600, color: 0xff8a2a },
     { name: 'Đèn gầm đổi màu', price: 2000, color: 0x2ea8ff, cycle: true },
   ],
-  top: [
-    { name: 'Không gắn', price: 0, color: null },
-    { name: 'Nón lá', price: 700, color: 0xe8d5a0 },
-    { name: 'Lồng đèn', price: 900, color: 0xe03a2a },
-    { name: 'Tai mèo', price: 900, color: 0x2b2d33 },
-    { name: 'Ổ bánh mì', price: 1200, color: 0xd99a4a },
-    { name: 'Ván lướt', price: 1200, color: 0x2fb6c9 },
-    { name: 'Vương miện', price: 2000, color: 0xf0c23a },
+  // The rider's jacket; the helmet goes with it.
+  wear: [
+    { name: 'Áo khoác xám', price: 0, color: 0x59616b, helmet: 0xe9ebee },
+    { name: 'Áo khoác jean', price: 400, color: 0x35557f, helmet: 0x20262e },
+    { name: 'Áo đỏ', price: 500, color: 0xb4212a, helmet: 0xb4212a },
+    { name: 'Áo xanh ngọc', price: 500, color: 0x128a86, helmet: 0xf1f2ef },
+    { name: 'Áo hồng', price: 500, color: 0xd9718f, helmet: 0xf4d3dc },
+    { name: 'Áo phản quang', price: 700, color: 0xc8d420, helmet: 0xf08a1c },
+    { name: 'Áo trắng', price: 900, color: 0xe8e6e0, helmet: 0x15181d },
+    { name: 'Áo da đen', price: 1600, color: 0x1a1b1e, helmet: 0x1a1b1e, leather: true },
+  ],
+  who: [
+    { name: 'Nam', price: 0, color: null },
+    { name: 'Nữ', price: 0, color: null },
   ],
 };
 

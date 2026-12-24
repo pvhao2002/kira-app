@@ -73,7 +73,7 @@ export class Online {
 
   private socket: WebSocket | null = null;
   private seat: { room: string; key: string } | null = null;
-  private hello: { name: string; look: Look } = { name: '', look: [0, 0, 0, 0, 0, 0] };
+  private hello: { name: string; look: Look } = { name: '', look: [0, 0, 0, 0, 0, 0, 0] };
   private waiting: object[] = [];
   private pings: { rtt: number; offset: number }[] = [];
   private offset = 0;

@@ -55,7 +55,7 @@ export class Driver {
     const reach = 9 + v * (car.drifting ? 0.45 : 0.55);
     const look = this.at(s + reach);
     const bend = t.k[look];
-    const inside = -Math.sign(bend) * t.hw * 0.25 * clamp(Math.abs(bend) * 45, 0, 1);
+    const inside = -Math.sign(bend) * t.hw[look] * 0.25 * clamp(Math.abs(bend) * 45, 0, 1);
     const tx = t.x[look] - t.tz[look] * inside - (car.x + Math.sin(car.dir) * v * 0.15);
     const tz = t.z[look] + t.tx[look] * inside - (car.z + Math.cos(car.dir) * v * 0.15);
     // The arc from here through that point, as a turn rate at this speed.
@@ -64,8 +64,9 @@ export class Driver {
     // Sharpest bend coming up, eased by the width of the road.
     let sharp = 0;
     for (let m = 0; m < 10 + v * 0.9; m += 4) {
-      const k = Math.abs(t.k[this.at(s + m)]);
-      sharp = Math.max(sharp, k / (1 + k * t.hw * 0.6));
+      const i = this.at(s + m);
+      const k = Math.abs(t.k[i]);
+      sharp = Math.max(sharp, k / (1 + k * t.hw[i] * 0.6));
     }
     const grip = car.gripTurn(v);
     const most = this.drifts ? 1.5 : grip * 0.92;

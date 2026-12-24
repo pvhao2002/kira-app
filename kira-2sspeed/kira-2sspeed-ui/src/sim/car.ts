@@ -6,13 +6,15 @@ export interface Input {
   brake: boolean;
   left: boolean;
   right: boolean;
+  /** A steering wheel on a touch screen: 1 all the way to the left, -1 to the right. Adds to the keys. */
+  turn: number;
   drift: boolean;
   nitro: boolean;
   reset: boolean;
 }
 
 export const noInput = (): Input => ({
-  gas: false, brake: false, left: false, right: false, drift: false, nitro: false, reset: false,
+  gas: false, brake: false, left: false, right: false, turn: 0, drift: false, nitro: false, reset: false,
 });
 
 export interface CarSpec {
@@ -100,6 +102,8 @@ export class Car implements Pose {
   vy = 0;
   /** Smoothed wheel, -1 (right) to 1 (left). */
   steer = 0;
+  /** Half its width with a hand to spare: how near the wall its middle may come. */
+  girth = WALL_GAP;
   s = 0;
   d = 0;
   i = 0;
@@ -176,7 +180,7 @@ export class Car implements Pose {
     const now = (input.gas ? 1 : 0) | (input.drift ? 2 : 0) | (input.nitro ? 4 : 0) | (input.reset ? 8 : 0);
     const pressed = now & ~this.held;
     this.held = now;
-    const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    const turn = clamp((input.left ? 1 : 0) - (input.right ? 1 : 0) + input.turn, -1, 1);
     this.steer += (turn - this.steer) * damp(turn === 0 || turn * this.steer < 0 ? 16 : this.drifting ? 13 : 9, dt);
 
     if (!this.started) {
@@ -324,7 +328,7 @@ export class Car implements Pose {
     this.z += Math.cos(this.dir) * this.speed * dt;
     locate(t, this.x, this.z, this.i, spot);
 
-    const limit = t.hw - WALL_GAP;
+    const limit = t.hw[spot.i] - this.girth;
     if (Math.abs(spot.d) > limit) {
       this.hitWall(dt, limit);
       locate(t, this.x, this.z, spot.i, spot);

@@ -67,7 +67,7 @@ describe('game loop', () => {
   });
 
   it('does not let the frame rate decide a race', () => {
-    const track = buildTrack(MAPS[1]);
+    const track = buildTrack({ ...MAPS[0], widths: [[0, 40]], path: '900 L90@60 * L90@60 * L90@60 300 L90@60' });
     const drive = (fps: number): Car => {
       const car = new Car(track, { vMax: 46, accel: 1, handling: 1, drift: 1, nitro: 1 });
       car.place(0, 0);

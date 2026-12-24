@@ -25,6 +25,25 @@ const down = (code: string, init: KeyboardEventInit = {}, target: EventTarget = 
 };
 const up = (code: string): void => void window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true, cancelable: true }));
 
+describe('the steering wheel', () => {
+  it('turns only in a race and springs back when the race stops', () => {
+    keys.steer(0.6);
+    expect(keys.input.turn).toBe(0);
+    keys.mode = 'race';
+    keys.steer(0.6);
+    expect(keys.input.turn).toBe(0.6);
+    keys.mode = 'menu';
+    expect(keys.input.turn).toBe(0);
+  });
+
+  it('is let go when the window loses the keyboard', () => {
+    keys.mode = 'race';
+    keys.steer(-1);
+    window.dispatchEvent(new Event('blur'));
+    expect(keys.input.turn).toBe(0);
+  });
+});
+
 describe('driving keys', () => {
   beforeEach(() => {
     keys.mode = 'race';

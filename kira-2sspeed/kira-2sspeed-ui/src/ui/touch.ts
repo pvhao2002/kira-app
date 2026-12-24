@@ -1,7 +1,15 @@
 import type { Keys } from '../input';
+import { clamp } from '../sim/math';
 import { h, icon } from './dom';
 
-/** Thumb controls. They press the same keys as the keyboard. The throttle is automatic after the start. */
+/** How far the wheel is turned by a thumb `x` pixels right of its middle: 1 is all the way to the left, as for the car. */
+export function wheelTurn(x: number, radius: number): number {
+  const far = clamp(Math.abs(x) / (radius * 0.8), 0, 1);
+  const dead = 0.08;
+  return far <= dead ? 0 : -Math.sign(x) * ((far - dead) / (1 - dead)) ** 1.25;
+}
+
+/** Thumb controls. The buttons press the same keys as the keyboard. The throttle is automatic after the start. */
 export function touchControls(keys: Keys): HTMLElement {
   const button = (code: string, cls: string, label: string, content: Node | string): HTMLElement => {
     const el = h('button', { type: 'button', class: `thumb ${cls}`, 'aria-label': label, tabindex: -1 }, content);
@@ -19,32 +27,32 @@ export function touchControls(keys: Keys): HTMLElement {
     return el;
   };
 
-  // The two steering signs are one pad: the thumb slides from one to the other without lifting.
-  const left = h('span', { class: 'thumb round' }, icon('left'));
-  const right = h('span', { class: 'thumb round' }, icon('right'));
-  const pad = h('div', { class: 'steer', 'aria-label': 'Lái trái phải' }, left, right);
-  let side = 0;
-  const steer = (next: number): void => {
-    if (next === side) return;
-    if (side) keys.release(side < 0 ? 'ArrowLeft' : 'ArrowRight');
-    if (next) keys.press(next < 0 ? 'ArrowLeft' : 'ArrowRight');
-    side = next;
-    left.classList.toggle('down', side < 0);
-    right.classList.toggle('down', side > 0);
-  };
+  // The wheel itself is drawn by the HUD; this is the glass over it that the thumb touches.
+  const pad = h('div', { class: 'steer', 'aria-label': 'Lái trái phải' }, icon('left'), icon('right'));
+  let finger: number | null = null;
   const follow = (e: PointerEvent): void => {
     const box = pad.getBoundingClientRect();
-    steer(e.clientX < box.left + box.width / 2 ? -1 : 1);
+    keys.steer(wheelTurn(e.clientX - box.left - box.width / 2, box.width / 2));
   };
   pad.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    if (finger !== null) return;
+    finger = e.pointerId;
     pad.setPointerCapture(e.pointerId);
+    pad.classList.add('down');
     follow(e);
   });
   pad.addEventListener('pointermove', (e) => {
-    if (pad.hasPointerCapture(e.pointerId)) follow(e);
+    if (e.pointerId === finger) follow(e);
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) pad.addEventListener(type, () => steer(0));
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    pad.addEventListener(type, (e) => {
+      if (e.pointerId !== finger) return;
+      finger = null;
+      pad.classList.remove('down');
+      keys.steer(0);
+    });
+  }
 
   return h('div', { class: 'touch' },
     pad,

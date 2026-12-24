@@ -76,7 +76,7 @@ class RaceSocketIT {
             socket = http.newWebSocketBuilder().header("Origin", origin)
                     .buildAsync(URI.create("ws://localhost:" + port + "/ws"), this).join();
             tabs.add(this);
-            say("{\"t\":\"hello\",\"name\":\"" + name + "\",\"look\":[0,1,2,3,4,5]}");
+            say("{\"t\":\"hello\",\"name\":\"" + name + "\",\"look\":[0,1,2,3,4,5,1]}");
         }
 
         void say(String json) {
@@ -143,10 +143,10 @@ class RaceSocketIT {
         assertEquals(1, b.hear("joined").get("slot").asInt());
         JsonNode room = b.hear("room");
         assertEquals("Hào", room.at("/seats/0/name").asText());
-        assertEquals("[0,1,2,3,4,5]", room.at("/seats/0/look").toString());
+        assertEquals("[0,1,2,3,4,5,1]", room.at("/seats/0/look").toString());
 
-        a.say("{\"t\":\"ready\",\"on\":true}");
         b.say("{\"t\":\"ready\",\"on\":true}");
+        a.say("{\"t\":\"start\"}");
         int race = a.hear("load").get("race").asInt();
         b.hear("load");
         a.say("{\"t\":\"loaded\",\"race\":" + race + "}");
@@ -199,8 +199,8 @@ class RaceSocketIT {
     void nonsenseDoesNotDisturbAnyone() throws Exception {
         Tab a = new Tab("Hào");
         for (String bad : List.of("", "{", "[]", "null", "7", "{}", "{\"t\":5}", "{\"t\":\"rm -rf\"}", "{\"t\":\"create\"}",
-                "{\"t\":\"create\",\"map\":\"x\",\"laps\":[]}", "{\"t\":\"join\"}", "{\"t\":\"back\"}", "{\"t\":\"fin\"}",
-                "{\"t\":\"look\",\"look\":{\"a\":1}}", "{\"t\":\"look\",\"look\":[1,2,\"x\",null,5,6]}")) {
+                "{\"t\":\"create\",\"map\":\"x\",\"laps\":[]}", "{\"t\":\"create\",\"laps\":2}", "{\"t\":\"create\",\"map\":\"x\",\"laps\":2}", "{\"t\":\"join\"}", "{\"t\":\"back\"}", "{\"t\":\"fin\"}",
+                "{\"t\":\"look\",\"look\":{\"a\":1}}", "{\"t\":\"look\",\"look\":[1,2,\"x\",null,5,6,1]}")) {
             a.say(bad);
         }
         a.socket.sendBinary(ByteBuffer.wrap(new byte[5]), true).join();

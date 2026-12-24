@@ -4,7 +4,10 @@ import { noInput, type Input } from './sim/car';
 export type Mode = 'menu' | 'room' | 'race';
 export type Command = 'ready' | 'back' | 'pause';
 
-const BINDINGS: Record<string, keyof Input> = {
+/** Everything that is either on or off. */
+type Control = Exclude<keyof Input, 'turn'>;
+
+const BINDINGS: Record<string, Control> = {
   ArrowUp: 'gas',
   ArrowDown: 'brake',
   ArrowLeft: 'left',
@@ -17,8 +20,8 @@ const BINDINGS: Record<string, keyof Input> = {
   Space: 'nitro',
   KeyR: 'reset',
 };
-const OPPOSITE: Partial<Record<keyof Input, keyof Input>> = { left: 'right', right: 'left', gas: 'brake', brake: 'gas' };
-const FIELDS = Object.keys(noInput()) as (keyof Input)[];
+const OPPOSITE: Partial<Record<Control, Control>> = { left: 'right', right: 'left', gas: 'brake', brake: 'gas' };
+const FIELDS = [...new Set(Object.values(BINDINGS))];
 
 const isField = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -100,8 +103,14 @@ export class Keys {
     this.refresh();
   }
 
+  /** The steering wheel on a touch screen: 1 all the way to the left, -1 to the right. */
+  steer(turn: number): void {
+    this.input.turn = this.current === 'race' ? turn : 0;
+  }
+
   releaseAll(): void {
     this.held = [];
+    this.input.turn = 0;
     this.refresh();
   }
 

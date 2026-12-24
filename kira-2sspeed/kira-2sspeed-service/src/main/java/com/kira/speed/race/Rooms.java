@@ -16,7 +16,9 @@ import java.util.random.RandomGenerator;
  */
 public final class Rooms {
     /** Number of maps in the client's {@code src/sim/maps.ts}. */
-    static final int MAPS = 5;
+    static final int MAPS = 10;
+    /** Instead of a map: one of them is drawn when the race loads. */
+    static final int RANDOM = -1;
     static final int SEATS = 8;
     static final int MAX_ROOMS = 200;
     static final long GO_LEAD = 4_500;
@@ -35,7 +37,7 @@ public final class Rooms {
     }
 
     static boolean validRace(int map, int laps) {
-        return map >= 0 && map < MAPS && laps >= 1 && laps <= MAX_LAPS;
+        return (map == RANDOM || map >= 0 && map < MAPS) && laps >= 1 && laps <= MAX_LAPS;
     }
 
     public int size() {
@@ -68,7 +70,7 @@ public final class Rooms {
                 .max(Comparator.comparingInt(Room::taken))
                 .orElse(null);
         if (room != null) sit(p, room);
-        else open(p, true, random.nextInt(MAPS), 2);
+        else open(p, true, RANDOM, 2);
     }
 
     public void create(Player p, int map, int laps) {

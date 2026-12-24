@@ -1,4 +1,6 @@
+import { RANDOM } from '../party';
 import { MAPS, trackOf } from '../sim/maps';
+import type { City } from '../sim/track';
 import { Outline } from '../view/minimap';
 import type { App } from './app';
 import { count, h, icon, raceTime, shape, type Child } from './dom';
@@ -53,40 +55,58 @@ const outline = (map: number): string => (outlines[map] ??= new Outline(trackOf(
 
 export interface Stones {
   el: HTMLElement;
-  select(map: number): void;
+  /** To the next stone in the row; past the end comes the other city. */
   move(by: number): void;
-  readonly map: number;
 }
 
-/** Pick a map from a row of kilometre stones. `change` is null for those who may only look. */
-export function stones(selected: number, best: Record<string, number>, change: ((map: number) => void) | null): Stones {
+/** A look down each street, taken in the game (art/README.md). */
+const PHOTOS = import.meta.glob<string>('../art/maps/*.webp', { eager: true, query: '?url', import: 'default' });
+const photoOf = (map: number): string | undefined => PHOTOS[`../art/maps/${MAPS[map].id}.webp`];
+
+export const CITIES: Record<City, string> = { sg: 'Sài Gòn', hn: 'Hà Nội' };
+
+/** Pick a street from a row of kilometre stones, one city at a time. The first stone leaves it to chance (`RANDOM`). */
+export function stones(selected: number, best: Record<string, number>, change: (map: number) => void): Stones {
   let map = selected;
-  const list = MAPS.map((def, i) =>
-    h('button', { type: 'button', class: 'stone', role: 'radio', 'aria-checked': String(i === map), disabled: change === null, onclick: () => pick(i) },
-      h('span', { class: 'cap' }, `${(trackOf(i).length / 1000).toFixed(1).replace('.', ',')} km`),
-      shape(outline(i), '0 0 100 100', 'lapline'),
-      h('span', { class: 'name' }, def.name),
-      h('span', { class: 'level', role: 'img', 'aria-label': `Độ khó: ${LEVELS[def.level]}`, title: LEVELS[def.level] },
-        Array.from({ length: 5 }, (_, k) => icon('chevron', k < def.level ? 'icon on' : 'icon'))),
-      best[def.id] ? h('span', { class: 'best' }, `Kỷ lục ${raceTime(best[def.id])}`) : null,
-    ));
-  const el = h('div', { class: 'stones', role: 'radiogroup', 'aria-label': 'Đường đua' }, list);
-  const select = (next: number): void => {
-    map = next;
-    list.forEach((b, i) => b.setAttribute('aria-checked', String(i === map)));
-    const b = list[map];
-    // Scrolls the row only, never the page.
-    el.scrollTo({ left: b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+  let city: City = map === RANDOM ? 'sg' : MAPS[map].city;
+  const picture = (i: number): Child => (photoOf(i) ? h('img', { src: photoOf(i), alt: '', width: 480, height: 300, decoding: 'async' }) : null);
+  const stone = (i: number, cap: string, ...rest: Child[]): HTMLButtonElement =>
+    h('button', { type: 'button', class: i === RANDOM ? 'stone lot' : 'stone', role: 'radio', onclick: () => pick(i) }, h('span', { class: 'cap' }, cap), rest);
+  const lot = stone(RANDOM, '?',
+    h('span', { class: 'photo' }, [1, 5, 3, 9].map(picture)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} phố`));
+  const list = MAPS.map((def, i) => stone(i, `${(trackOf(i).length / 1000).toFixed(1).replace('.', ',')} km`,
+    h('span', { class: 'photo' }, picture(i), shape(outline(i), '0 0 100 100', 'lapline')),
+    h('span', { class: 'name' }, def.name),
+    h('span', { class: 'level', role: 'img', 'aria-label': `Độ khó: ${LEVELS[def.level]}`, title: LEVELS[def.level] },
+      Array.from({ length: 5 }, (_, k) => icon('chevron', k < def.level ? 'icon on' : 'icon'))),
+    best[def.id] ? h('span', { class: 'best' }, `Kỷ lục ${raceTime(best[def.id])}`) : null,
+  ));
+  const row = h('div', { class: 'stones', role: 'radiogroup', 'aria-label': 'Đường đua' }, lot, list);
+  const cities = choices('Thành phố', (Object.keys(CITIES) as City[]).map((value) => ({ value, label: CITIES[value] })), city, (next) => {
+    city = next;
+    show();
+    row.scrollTo({ left: 0 });
+  });
+  const show = (): void => {
+    lot.setAttribute('aria-checked', String(map === RANDOM));
+    list.forEach((b, i) => {
+      b.setAttribute('aria-checked', String(i === map));
+      b.hidden = MAPS[i].city !== city;
+    });
+    cities.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-checked', String(Object.keys(CITIES)[i] === city)));
   };
   const pick = (next: number): void => {
-    select(next);
-    change?.(next);
+    map = next;
+    if (map !== RANDOM) city = MAPS[map].city;
+    show();
+    const b = map === RANDOM ? lot : list[map];
+    // Scrolls the row only, never the page.
+    row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+    change(next);
   };
+  show();
   return {
-    el, select,
-    move: (by) => pick((map + by + MAPS.length) % MAPS.length),
-    get map() {
-      return map;
-    },
+    el: h('div', { class: 'streets' }, cities, row),
+    move: (by) => pick(((map + 1 + by + MAPS.length + 1) % (MAPS.length + 1)) - 1),
   };
 }

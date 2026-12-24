@@ -341,75 +341,82 @@ button:disabled {
 }
 
 .home {
-  grid-template: 'top top' auto 'nav stand' 1fr 'nav plate' auto / minmax(300px, 25rem) 1fr;
+  grid-template: 'top' auto 'stand' minmax(0, 1fr) 'plate' auto 'nav' auto / 1fr;
+  justify-items: center;
 }
 
 .home > .top {
   grid-area: top;
+  justify-self: stretch;
 }
 
 .home > .stand {
   grid-area: stand;
+  justify-self: stretch;
 }
 
 .home > .plate {
   grid-area: plate;
-  place-self: end center;
   max-width: min(100%, 22rem);
 }
 
-.directions {
+.top .gear {
+  min-width: 48px;
+  padding-inline: 10px;
+}
+
+.top .coins:not(:last-child) {
+  margin-left: auto;
+}
+
+.top .coins + .gear {
+  margin-left: 0;
+}
+
+/* The sign over the road: one lane to the race, one to the shop. */
+.gantry {
   grid-area: nav;
-  align-self: center;
-  position: relative;
-  padding: 10px 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, 48rem);
+  padding: 10px 8px;
 }
 
-/* The posts it stands on. */
-.directions::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 100% 14% -100vh;
-  border: solid #8e979f;
-  border-width: 0 12px;
-}
-
-.directions > button {
+.gantry > button {
   display: flex;
   align-items: center;
-  gap: 18px;
-  width: 100%;
-  padding: 15px 4px 11px;
-  font-size: clamp(19px, 3.2vmin, 25px);
-  font-weight: 800;
-  line-height: 1.15;
+  gap: 0.6em;
+  padding: 18px 24px 14px;
+  font-size: clamp(27px, 5.2vmin, 42px);
+  font-weight: 900;
+  line-height: 1.1;
   text-align: left;
 }
 
-.directions > * + * {
-  border-top: 3px solid #fff;
+.gantry > button + button {
+  border-left: 4px solid #fff;
 }
 
-.directions > button .icon {
-  font-size: 1.6em;
+.gantry .icon {
   margin-top: -0.1em;
+  font-size: 1.5em;
 }
 
-.directions small {
+.gantry small {
   display: block;
-  margin-top: 3px;
-  font-size: 0.92rem;
+  margin-top: 4px;
+  font-size: 1rem;
   font-weight: 500;
+  line-height: 1.25;
 }
 
-.directions > button:focus-visible {
-  outline-offset: -3px;
-  border-radius: 8px;
+.gantry > button:focus-visible {
+  outline-offset: -4px;
+  border-radius: 10px;
 }
 
 @media (hover: hover) {
-  .directions > button:hover .icon {
+  .gantry > button:hover .icon {
     color: var(--warn);
   }
 }
@@ -436,9 +443,21 @@ button:disabled {
   width: min(100%, 26rem);
 }
 
-.name-page label {
+.name-page label,
+.name-page h2 {
   font-weight: 800;
   font-size: 1.1rem;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.who button {
+  min-width: 5.5em;
 }
 
 .plate.big {
@@ -496,17 +515,19 @@ button:disabled {
 }
 
 .stone {
-  --w: clamp(136px, 15.5vw, 206px);
+  --w: clamp(146px, 13.8vw, 206px);
+  --head: calc(var(--w) * 0.4);
+  --shot: calc(var(--w) * 0.6);
   position: relative;
   display: grid;
   flex: none;
-  grid-template-rows: calc(var(--w) * 0.5) auto auto auto auto;
+  grid-template-rows: var(--head) var(--shot) auto auto auto;
   justify-items: center;
-  gap: 6px;
+  gap: 0 6px;
   width: var(--w);
-  padding: 0 12px 14px;
+  padding-bottom: 14px;
   border-radius: calc(var(--w) / 2) calc(var(--w) / 2) 8px 8px;
-  background: linear-gradient(var(--cap) calc(var(--w) * 0.5), var(--enamel) 0);
+  background: linear-gradient(var(--cap) var(--head), var(--enamel) 0);
   box-shadow: inset -9px 0 0 rgb(12 27 51 / 13%), 0 3px 0 rgb(12 27 51 / 45%);
   transition: transform 0.16s ease-out;
 }
@@ -523,18 +544,80 @@ button:disabled {
   font: 700 clamp(22px, 2.5vw, 32px) / 1 var(--plate);
 }
 
+.photo {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: #8d99a6;
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Left to chance: a bit of four streets. */
+.lot .photo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.lot .photo img {
+  min-height: 0;
+  height: calc(var(--shot) / 2);
+}
+
+.lot .cap {
+  font-size: clamp(34px, 3.6vw, 48px);
+}
+
+/* The lap, laid over a corner of the picture. */
 .lapline {
-  width: 72%;
-  margin-top: 4px;
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 36%;
+  border-radius: 6px;
+  background: rgb(11 78 162 / 82%);
   fill: none;
-  stroke: var(--ink);
-  stroke-width: 6;
+  stroke: #fff;
+  stroke-width: 7;
   stroke-linejoin: round;
 }
 
 .stone .name {
+  margin-top: 8px;
+  padding-inline: 8px;
   font-weight: 800;
   line-height: 1.15;
+}
+
+.stone .level {
+  margin-top: 5px;
+}
+
+.stone .best {
+  margin-top: 7px;
+}
+
+.streets {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.streets > .choices button {
+  min-width: 7.5em;
+  font-size: 1.05rem;
+}
+
+.streets > .stones {
+  justify-self: stretch;
 }
 
 .level {
@@ -570,8 +653,9 @@ button:disabled {
 }
 
 .options .about {
-  flex: 0 1 17em;
+  flex: 1 1 13em;
   align-self: center;
+  max-width: 17em;
 }
 
 .options h2 {
@@ -753,11 +837,7 @@ button:disabled {
   transition: transform 0.25s ease-out;
 }
 
-/* --- online ------------------------------------------------------------------------------------------------------------------- */
-
-.online {
-  grid-template: 'top top' auto 'nav stand' 1fr 'nav line' auto / minmax(300px, 27rem) 1fr;
-}
+/* --- the room ----------------------------------------------------------------------------------------------------------------- */
 
 .join {
   display: grid;
@@ -784,13 +864,81 @@ button:disabled {
   gap: 10px 20px;
 }
 
-.online .line {
-  grid-area: line;
-  place-self: end;
+.room {
+  grid-template: 'top' auto 'stand' minmax(0, 1fr) 'line' auto / 1fr;
 }
 
-.room {
-  grid-template-rows: auto auto 1fr auto;
+.room .stand {
+  grid-area: stand;
+}
+
+.room .line {
+  grid-area: line;
+  justify-self: center;
+  width: min(100%, 62rem);
+}
+
+/* Names float over the heads of the people in the workshop. */
+.page > .tags {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  pointer-events: none;
+}
+
+.tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 150px;
+  padding: 5px 10px 3px;
+  border-radius: 7px;
+  background: var(--enamel);
+  box-shadow: 0 2px 0 rgb(12 27 51 / 50%);
+  color: var(--ink);
+  font: 700 clamp(15px, 2.7vmin, 21px) / 1.15 var(--plate);
+  white-space: nowrap;
+}
+
+.tag span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag small {
+  font-size: 0.72em;
+  opacity: 0.75;
+}
+
+.tag small:empty {
+  display: none;
+}
+
+.tag .lamp {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: var(--cap);
+}
+
+.tag.ready .lamp {
+  background: #18b557;
+}
+
+.tag.own {
+  background: var(--warn);
+}
+
+.tag.away {
+  opacity: 0.55;
 }
 
 .code {
@@ -799,92 +947,12 @@ button:disabled {
   letter-spacing: 0.08em;
 }
 
-.top > .code + .btn {
-  margin-left: 0;
-}
-
 .top > .code {
   margin-left: auto;
 }
 
-.seats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 15rem));
-  justify-content: center;
-  gap: 10px;
-}
-
-.seats li {
-  position: relative;
-  min-width: 0;
-  min-height: 72px;
-  font-size: 24px;
-}
-
-.seats .plate {
-  padding: 11px 26px 7px;
-}
-
-.seats .plate small {
-  font-size: 14px;
-  letter-spacing: 0;
-}
-
-.seats .free {
-  display: grid;
-  place-items: center;
-  border: 3px dashed #fff;
-  border-radius: 12px;
-  color: #fff;
-  font: 700 20px var(--plate);
-  background: rgb(12 27 51 / 38%);
-}
-
-.seats .own {
-  outline: 4px solid var(--warn);
-}
-
-.seats .away {
-  opacity: 0.55;
-}
-
-.seats .lamp {
-  position: absolute;
-  top: 13px;
-  right: 13px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: #b9c2cc;
-}
-
-.seats .ready .lamp {
-  background: #18b557;
-  box-shadow: 0 0 0 3px rgb(24 181 87 / 30%);
-}
-
-.course {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 8px;
-  min-height: 0;
-}
-
-.course .stones {
-  max-width: 100vw;
-}
-
-.course .stone {
-  --w: clamp(112px, 11vw, 150px);
-}
-
-.course .stone:disabled:not([aria-checked='true']) {
-  display: none;
-}
-
-.course .stone .best {
-  display: none;
+.top > .code:not([hidden]) + .coins {
+  margin-left: 0;
 }
 
 /* --- result and dialogs --------------------------------------------------------------------------------------------------------- */
@@ -1046,11 +1114,21 @@ button:disabled {
 }
 
 .loading {
-  place-items: center;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+}
+
+.loading:not(:has(.stand)) {
+  grid-template-rows: 1fr;
+  align-items: center;
+}
+
+.loading .stand {
+  justify-self: stretch;
 }
 
 .loading .sign {
-  max-width: 36rem;
+  width: min(100%, 34rem);
   padding: 26px 34px 20px;
   font-size: clamp(20px, 4.4vmin, 30px);
   text-align: center;
@@ -1058,6 +1136,30 @@ button:disabled {
 
 .loading p {
   text-wrap: balance;
+}
+
+.loading .city {
+  margin-top: 2px;
+  font-size: 0.7em;
+  opacity: 0.85;
+}
+
+/* A stretch of road that is laid out while the files arrive. */
+.way {
+  height: 14px;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: rgb(12 27 51 / 45%);
+}
+
+.way i {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, var(--warn) 0 26px, #fff 26px 30px);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.2s linear;
 }
 
 #toast {
@@ -1076,13 +1178,23 @@ button:disabled {
 
 .fps {
   position: fixed;
-  left: var(--left);
-  bottom: 4px;
+  top: calc(var(--top) + clamp(112px, 25vmin, 190px) + 6px);
+  right: var(--right);
   font: 700 16px var(--plate);
   pointer-events: none;
 }
 
 /* --- race ----------------------------------------------------------------------------------------------------------------------- */
+
+.hud,
+.touch {
+  --wheel: clamp(128px, 27vmin, 220px);
+}
+
+.hud:has(+ .touch),
+.touch {
+  --wheel: clamp(136px, 40vmin, 190px);
+}
 
 .hud {
   position: absolute;
@@ -1150,8 +1262,36 @@ button:disabled {
 .minimap {
   top: var(--top);
   right: var(--right);
-  width: clamp(96px, 22vmin, 160px);
-  height: clamp(96px, 22vmin, 160px);
+  width: clamp(112px, 25vmin, 190px);
+  height: clamp(112px, 25vmin, 190px);
+  border-radius: 14px;
+  background: rgb(11 78 162 / 78%);
+  box-shadow: inset 0 0 0 3px rgb(11 78 162 / 78%), inset 0 0 0 5px #fff;
+}
+
+.wheel {
+  left: var(--left);
+  bottom: var(--bottom);
+  width: var(--wheel);
+  height: var(--wheel);
+}
+
+.wheel > span {
+  display: grid;
+  height: 100%;
+  align-content: end;
+  transform-origin: 50% 50%;
+  filter: drop-shadow(0 3px 6px rgb(0 0 0 / 45%));
+  will-change: transform;
+}
+
+.wheel svg {
+  width: 100%;
+}
+
+.wheel.handlebar > span {
+  align-content: center;
+  transform-origin: 50% 65%;
 }
 
 .hud .pause {
@@ -1425,17 +1565,29 @@ button:disabled {
   color: var(--ink);
 }
 
+/* Glass over the wheel. It is larger than the wheel, so the thumb finds it without a look. */
 .steer {
   position: absolute;
-  left: calc(var(--left) - 6px);
-  bottom: calc(var(--bottom) - 6px);
+  left: 0;
+  bottom: 0;
   display: flex;
-  gap: 14px;
-  padding: 26px 22px 14px 10px;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: calc(var(--wheel) + 2 * var(--left));
+  height: calc(var(--wheel) + var(--bottom) + 34px);
+  padding: 34px 2px var(--bottom);
+  color: #fff;
+  font-size: 22px;
 }
 
-.steer .thumb {
-  --size: clamp(72px, 21vmin, 98px);
+.steer .icon {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 80%));
+  opacity: 0.9;
+}
+
+.steer.down .icon {
+  opacity: 0;
 }
 
 .actions {
@@ -1508,16 +1660,42 @@ button:disabled {
 /* --- small and short screens ---------------------------------------------------------------------------------------------------------- */
 
 @media (max-width: 760px) and (orientation: portrait) {
-  .home {
-    grid-template: 'top' auto 'stand' 1fr 'plate' auto 'nav' auto / 1fr;
+  .gantry > button {
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px 8px 10px;
+    text-align: center;
   }
 
-  .directions {
-    padding: 4px 22px;
+  .gantry small {
+    font-size: 0.92rem;
   }
 
-  .directions::before {
+  .tag {
+    max-width: 88px;
+    padding: 4px 7px 2px;
+    gap: 4px;
+  }
+
+  .tag small {
     display: none;
+  }
+
+  .room .line {
+    gap: 12px;
+  }
+
+  .room .line .row {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .room .line .btn.go,
+  .room .line .btn:last-child {
+    grid-column: 1 / -1;
+    min-height: 58px;
+    font-size: 1.2rem;
   }
 
   .top .btn.back {
@@ -1533,6 +1711,7 @@ button:disabled {
 
   .options .about {
     flex: 1 1 100%;
+    max-width: none;
   }
 
   .options > div {
@@ -1557,37 +1736,13 @@ button:disabled {
     grid-template: 'top' auto 'stand' minmax(120px, 1fr) 'tabs' auto 'shelf' minmax(0, 1.55fr) / 1fr;
   }
 
-  .online {
-    grid-template: 'top' auto 'stand' 1fr 'line' auto 'nav' auto / 1fr;
-  }
-
-  .online .line {
-    place-self: stretch;
-  }
-
-  .seats {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .seats li {
-    min-height: 62px;
-  }
-
-  .room .line .row {
-    flex: 1 1 100%;
-  }
-
-  .room .line .btn {
-    flex: 1;
-  }
-
   .result {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .hud:has(+ .touch) .dash {
     right: auto;
-    bottom: calc(var(--bottom) + 124px);
+    bottom: calc(var(--bottom) + var(--wheel) + 14px);
     left: calc(var(--left) + 6px);
     display: grid;
     justify-items: start;
@@ -1600,12 +1755,13 @@ button:disabled {
     font-size: 54px;
   }
 
-  .steer {
-    gap: 8px;
+  .hud .note {
+    top: 34%;
   }
 
-  .hud .note {
-    top: 24%;
+  /* Below the small map. */
+  .light {
+    top: calc(var(--top) + 132px);
   }
 }
 
@@ -1614,22 +1770,56 @@ button:disabled {
     font-size: 14.5px;
   }
 
-  .directions {
-    padding: 2px 18px;
-  }
-
-  .directions > button {
-    gap: 14px;
-    padding: 9px 2px 6px;
-    font-size: 18px;
-  }
-
-  .directions small {
-    font-size: 0.8rem;
-  }
-
   .btn {
     min-height: 42px;
+  }
+
+  .home {
+    grid-template: 'top top' auto 'stand nav' minmax(0, 1fr) 'plate nav' auto / 1fr minmax(300px, 24rem);
+  }
+
+  .gantry {
+    align-self: center;
+    grid-template-columns: 1fr;
+    padding: 4px 8px;
+  }
+
+  .gantry > button {
+    padding: 12px 18px 8px;
+  }
+
+  .gantry > button + button {
+    border-top: 3px solid #fff;
+    border-left: 0;
+  }
+
+  .tag {
+    max-width: 92px;
+    padding: 3px 7px 1px;
+  }
+
+  .tag small {
+    display: none;
+  }
+
+  .loading .sign {
+    width: min(100%, 27rem);
+    padding: 12px 24px;
+    font-size: 19px;
+  }
+
+  .way {
+    height: 10px;
+    margin-top: 8px;
+  }
+
+  .room .line,
+  .room .line .row {
+    flex-wrap: nowrap;
+  }
+
+  .room .line {
+    padding: 8px 16px;
   }
 
   .name-page {
@@ -1642,8 +1832,14 @@ button:disabled {
 
   .maps .stone {
     --w: 118px;
+    --head: 44px;
+    --shot: 56px;
     gap: 3px;
     padding: 0 6px 8px;
+  }
+
+  .maps .best {
+    display: none;
   }
 
   .maps .name {
@@ -1684,40 +1880,6 @@ button:disabled {
 
   .goods button {
     padding: 6px 8px 4px;
-  }
-
-  .online .line {
-    flex-wrap: nowrap;
-  }
-
-  .seats {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .seats li {
-    min-height: 54px;
-    font-size: 17px;
-  }
-
-  .seats .plate {
-    padding: 9px 8px 5px;
-  }
-
-  .seats .lamp {
-    top: -5px;
-    right: -5px;
-  }
-
-  .course {
-    grid-template-columns: auto auto;
-    justify-content: center;
-    align-items: center;
-  }
-
-  .course .stone {
-    --w: 96px;
-    font-size: 0.8rem;
   }
 
   .board {

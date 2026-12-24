@@ -22,7 +22,7 @@ class Particles {
   private from = -1;
   private time = 0;
 
-  constructor(private readonly max: number, spot: Texture) {
+  constructor(private readonly max: number, spot: Texture, puff: Texture) {
     const g = new BufferGeometry();
     const make = (size: number): BufferAttribute => {
       const b = new BufferAttribute(new Float32Array(max * size), size);
@@ -41,16 +41,19 @@ class Particles {
     /** Colour, and how much it shines instead of covers. */
     g.setAttribute('tint', this.c);
     const m = new ShaderMaterial({
-      uniforms: UniformsUtils.merge([UniformsLib.fog, { map: { value: null }, time: { value: 0 }, scale: { value: 800 }, light: { value: 1 } }]),
+      uniforms: UniformsUtils.merge([UniformsLib.fog, { map: { value: null }, puff: { value: null }, time: { value: 0 }, scale: { value: 800 }, light: { value: 1 } }]),
       vertexShader: `
         attribute vec3 velocity; attribute vec4 timing; attribute vec4 tint;
-        uniform float time; uniform float scale; varying vec4 vTint; varying float vAlpha;
+        uniform float time; uniform float scale; varying vec4 vTint; varying float vAlpha; varying float vAge; varying vec2 vTurn;
         #include <fog_pars_vertex>
         void main() {
           float age = time - timing.x;
           float f = age / timing.y;
           vTint = tint;
           vAlpha = f < 0.0 || f > 1.0 ? 0.0 : (1.0 - f) * min(1.0, f * 9.0);
+          vAge = f;
+          float turn = fract(timing.x * 37.7) * 6.2832 + age * (fract(timing.x * 91.3) - 0.5) * 1.6;
+          vTurn = vec2(cos(turn), sin(turn));
           float drag = (1.0 - exp(-2.6 * age)) / 2.6;
           vec3 p = position + velocity * drag + vec3(0.0, mix(0.5, -9.0 * age, tint.a) * age, 0.0);
           vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
@@ -65,13 +68,14 @@ class Particles {
           #include <fog_vertex>
         }`,
       fragmentShader: `
-        uniform sampler2D map; uniform float light; varying vec4 vTint; varying float vAlpha;
+        uniform sampler2D map, puff; uniform float light; varying vec4 vTint; varying float vAlpha; varying float vAge; varying vec2 vTurn;
         #include <fog_pars_fragment>
         void main() {
-          float a = texture2D(map, gl_PointCoord).a;
-          // Puffs with a body, sparks as they are.
-          a = mix(smoothstep(0.02, 0.5, a) * 0.6, a, vTint.a) * vAlpha;
-          vec3 c = vTint.rgb * mix(light, 1.0, vTint.a);
+          vec2 q = gl_PointCoord - 0.5;
+          vec4 ball = texture2D(puff, vec2(q.x * vTurn.x - q.y * vTurn.y, q.x * vTurn.y + q.y * vTurn.x) + 0.5);
+          // Smoke thins out from its edges, sparks stay as they are.
+          float a = mix(smoothstep(vAge * 0.45, vAge * 0.45 + 0.65, ball.a) * 0.62, texture2D(map, gl_PointCoord).a, vTint.a) * vAlpha;
+          vec3 c = mix(vTint.rgb * light * ball.r * 1.25, vTint.rgb, vTint.a);
           #ifdef USE_FOG
             c = mix(c, fogColor, smoothstep(fogNear, fogFar, vFogDepth) * (1.0 - vTint.a));
           #endif
@@ -83,6 +87,7 @@ class Particles {
       blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     });
     m.uniforms.map.value = spot;
+    m.uniforms.puff.value = puff;
     this.points = new Points(g, m);
     this.points.frustumCulled = false;
     this.points.renderOrder = 4;
@@ -256,8 +261,8 @@ export class Effects {
   readonly particles: Particles;
   readonly skids: Skids;
 
-  constructor(cars: number, detail: number, spot: Texture) {
-    this.particles = new Particles([160, 340, 520][detail], spot);
+  constructor(cars: number, detail: number, { spot, puff }: { spot: Texture; puff: Texture }) {
+    this.particles = new Particles([160, 340, 520][detail], spot, puff);
     this.skids = new Skids([240, 480, 700][detail], cars);
     this.group.add(this.particles.points, this.skids.mesh);
   }
@@ -267,7 +272,7 @@ export class Effects {
     this.skids.update(dt);
   }
 
-  /** The spot texture is shared and stays. */
+  /** The textures are shared and stay. */
   dispose(): void {
     for (const { geometry, material } of [this.particles.points, this.skids.mesh]) {
       geometry.dispose();

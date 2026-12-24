@@ -6,7 +6,7 @@ import type { CarState } from './frames';
 import { RemoteCar } from './remote';
 
 /** A wide flat field, so only the network matters. */
-const track = buildTrack({ ...MAPS[0], id: 'thu', heights: [[0, 0]], pads: [], width: 400, path: '* L90@300 * L90@300 900 L90@300 900 L90@300' });
+const track = buildTrack({ ...MAPS[0], id: 'thu', heights: [[0, 0]], pads: [], widths: [[0, 400]], path: '* L90@300 * L90@300 900 L90@300 900 L90@300' });
 
 /** Steady circle: 40 m/s on a 30 m radius is a hard drift. */
 const truth = (ms: number): CarState => {

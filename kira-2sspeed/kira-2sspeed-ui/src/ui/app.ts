@@ -1,5 +1,6 @@
 import type { Mode } from '../input';
-import type { Online, RoomView } from '../net/online';
+import type { Online } from '../net/online';
+import type { PartyView } from '../party';
 import type { Profile } from '../shop/profile';
 import type { Sound } from '../sound';
 import type { Garage } from '../view/garage';
@@ -8,7 +9,7 @@ import type { Garage } from '../view/garage';
 export interface Screen {
   el: HTMLElement;
   mode?: Mode;
-  /** Part of the page that is left free for the car. */
+  /** Part of the page that is left free for the vehicle or the people. */
   stand?: HTMLElement;
   /** Backspace, Escape and the back sign. */
   back?: () => void;
@@ -18,6 +19,8 @@ export interface Screen {
   /** What gets the keyboard first. */
   focus?: HTMLElement;
   leave?: () => void;
+  /** Set on the page of the room, which follows every change by itself. */
+  refresh?: () => void;
 }
 
 /** What the pages need from the program around them. */
@@ -26,18 +29,24 @@ export interface App {
   readonly online: Online;
   readonly garage: Garage;
   readonly sound: Sound;
-  /** The seat this player has in a room, and the room as last heard of. */
-  readonly seat: { room: string; slot: number } | null;
-  readonly room: RoomView | null;
   save(): void;
   show(screen: Screen): void;
   toast(text: string): void;
   home(): void;
-  solo(map: number, laps: number, skill: number): void;
-  /** Dials the service unless the line is open already. */
-  dial(): void;
-  /** Leaves the room and waits on the online page. */
+  /** The room this player is in, as it is now. */
+  party(): PartyView;
+  /** To the room; opens one when there is none. */
+  meet(): void;
+  /** Opens the room to others, if it is not open yet, and hands out its link. */
+  invite(): void;
+  /** Into someone else's room: by its code, or with null into any that is waiting for people. */
+  enter(code: string | null): void;
+  /** Out of the room, back to the menu. */
   leaveRoom(): void;
+  /** The host's choice; `RANDOM` leaves the street to chance. */
+  choose(map: number, laps: number): void;
+  /** `skill` of the computer drivers, 0 to 1. */
+  start(skill: number): void;
   settings(): void;
   help(): void;
 }

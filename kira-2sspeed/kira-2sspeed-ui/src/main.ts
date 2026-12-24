@@ -1,26 +1,30 @@
 import './fonts.css';
 import './styles.css';
+import { loadStreet, loadVehicle, type VehicleArt } from './art/load';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Keys } from './input';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
-import { CARS, ITEMS, KINDS, type Look } from './shop/catalog';
+import type { Look } from './shop/catalog';
 import { award, loadProfile, reward, saveProfile, STORE_KEY } from './shop/profile';
+import { drawMap, Party, RANDOM, type PartyView } from './party';
 import { MAPS } from './sim/maps';
-import { rng } from './sim/math';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
 import { h } from './ui/dom';
-import { codeFrom, onlinePage, REASONS, roomPage } from './ui/lobby';
-import { homePage, mapPage, namePage } from './ui/menu';
+import { homePage, namePage } from './ui/menu';
+import { CITIES } from './ui/parts';
 import { resultPage } from './ui/result';
+import { codeFrom, REASONS, roomLink, roomPage } from './ui/room';
 import { openHelp, openPause, openSettings } from './ui/settings';
 import { touchControls } from './ui/touch';
 import { Garage } from './view/garage';
 import { Governor, startStep } from './view/quality';
 import { Stage } from './view/stage';
-import { FONT } from './view/world';
+import { FONT } from './view/textures';
+import { carOf } from './view/vehicle';
 
-const BOT_NAMES = ['Tí', 'Tèo', 'Sửu', 'Bờm', 'Cuội', 'Mận', 'Bưởi', 'Ổi', 'Xoài', 'Nhãn', 'Mít', 'Na', 'Khế', 'Dừa'];
+/** The dance goes on at least this long, however fast the street arrives. */
+const DANCE_MS = 5000;
 
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -56,8 +60,16 @@ function start(): void {
   let playing = false;
   /** Counts race starts, so a start that was overtaken by another one stops. */
   let starts = 0;
-  let seat: App['seat'] = null;
+  /** The computer drivers this player waits with; null outside of a room. */
+  let party: Party | null = null;
+  /** The seat this player has in a room of the service, and that room as last heard of. */
+  let seat: { room: string; slot: number } | null = null;
   let room: RoomView | null = null;
+  /** The street and laps of a room nobody else can enter yet. */
+  let choice = { map: RANDOM, laps: 2 };
+  let lastMap: number | null = null;
+  /** The next room this player gets is their own and its link is wanted. */
+  let inviting = false;
   let line: Status = 'closed';
   let paused = false;
 
@@ -65,7 +77,7 @@ function start(): void {
 
   const place = (jump = false): void => {
     // Pages without a place for the car look at the wall further down the street.
-    garage.stand(screen?.stand?.getBoundingClientRect() ?? { left: innerWidth * 0.85, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 }, jump);
+    garage.stand((screen?.stand ?? dancing)?.getBoundingClientRect() ?? { left: innerWidth * 0.85, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 }, jump);
   };
 
   const show = (next: Screen): void => {
@@ -83,7 +95,41 @@ function start(): void {
   const home = (): void => {
     leaveSeat();
     online.close();
+    party = null;
     show(homePage(app));
+  };
+
+  const meet = (notice?: string): void => {
+    party ??= new Party(Math.random, performance.now());
+    show(roomPage(app, notice));
+  };
+
+  const dial = (): void => {
+    if (line === 'closed') online.connect(profile.name, profile.look);
+  };
+
+  const view = (): PartyView => {
+    const v = (party ??= new Party(Math.random, performance.now())).view({ name: profile.name, look: profile.look }, room, seat?.slot ?? null, performance.now());
+    return room ? v : { ...v, ...choice };
+  };
+
+  const share = async (code: string): Promise<void> => {
+    const url = roomLink(code);
+    // Phones have a proper share sheet; elsewhere the clipboard is quicker.
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+      try {
+        await navigator.share({ title: 'Kira 2S Speed', text: `Vào phòng ${code} đua với tôi`, url });
+        return;
+      } catch (e) {
+        if (e instanceof Error && e.name === 'AbortError') return; // closed without sending
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(`Đã chép link phòng ${code}`);
+    } catch {
+      toast(url);
+    }
   };
 
   const leaveSeat = (): void => {
@@ -112,23 +158,33 @@ function start(): void {
 
   const app: App = {
     profile, online, garage, sound,
-    get seat() {
-      return seat;
-    },
-    get room() {
-      return room;
-    },
     save() {
       if (!saveProfile(store, profile)) toast('Trình duyệt không cho lưu, tắt trang là mất xu và xe.');
     },
     show, toast, home,
-    solo: (map, laps, skill) => race({ map, laps, skill, entrants: field(map) }),
-    dial() {
-      if (line === 'closed') online.connect(profile.name, profile.look);
+    party: view,
+    meet: () => meet(),
+    invite() {
+      if (seat) return void share(seat.room);
+      inviting = true;
+      dial();
+      online.create(choice.map, choice.laps);
     },
-    leaveRoom() {
-      leaveSeat();
-      show(onlinePage(app));
+    enter(code) {
+      dial();
+      if (code === null) online.quick();
+      else online.join(code);
+    },
+    leaveRoom: home,
+    choose(map, laps) {
+      choice = { map, laps };
+      if (seat) online.choose(map, laps);
+    },
+    start(skill) {
+      const { alone, members, map, laps } = view();
+      if (!alone) return online.start();
+      const entrants = members.map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
+      race({ map: map === RANDOM ? drawMap(Math.random, lastMap) : map, laps, skill, entrants });
     },
     settings: () => settings(),
     help: () => openHelp(touch),
@@ -150,7 +206,7 @@ function start(): void {
       closed() {
         if (profile.settings.quality !== quality) {
           governor = govern();
-          stage.setStep(governor.step, game?.scene);
+          stage.setStep(governor.step);
           game?.watch(governor);
         }
         if (help) openHelp(touch, closed);
@@ -161,19 +217,6 @@ function start(): void {
 
   // --- races ------------------------------------------------------------------------------------------------------------
 
-  /** Seven computer drivers and the player, who starts near the back. */
-  const field = (map: number): Entrant[] => {
-    const random = rng(Date.now() ^ (map * 7919));
-    const names = [...BOT_NAMES].sort(() => random() - 0.5);
-    const any = (n: number): number => Math.floor(random() * n);
-    const bots = names.slice(0, 7).map((name, i): Entrant => ({
-      slot: i + 1, name, kind: 'bot',
-      look: KINDS.map((k) => (k === 'car' ? any(CARS.length) : random() < 0.6 ? any(ITEMS[k].length) : 0)) as Look,
-    }));
-    bots.splice(5, 0, { slot: 0, name: profile.name, look: profile.look, kind: 'own' });
-    return bots;
-  };
-
   const dropGame = (): void => {
     starts++;
     if (!game) return;
@@ -183,27 +226,74 @@ function start(): void {
     garage.enter();
   };
 
-  const race = (setup: RaceSetup): void => {
+  /** What is needed to set up a race; its pictures and models are fetched on the way. */
+  type Plan = Omit<RaceSetup, 'art'>;
+
+  const race = (setup: Plan): void => {
     void build(setup).catch((e: unknown) => {
       console.error(e);
-      home();
-      toast('Không dựng được đường đua này. Thử lại xem.');
+      hush();
+      if (setup.net) home();
+      else meet();
+      toast('Không tải được đường đua. Kiểm tra mạng rồi thử lại.');
     });
   };
 
-  const build = async (setup: RaceSetup): Promise<void> => {
+  /** The street and everyone's vehicle. The player's own comes in full detail, and on a fast machine all of them. */
+  const fetchArt = async (plan: Plan, progress: (share: number) => void): Promise<RaceSetup['art']> => {
+    const { detail } = stage;
+    const models = (looks: Look[]) => [...new Set(looks.map((l) => carOf(l).model))];
+    const all = plan.entrants.map((e) => e.look);
+    const fine = detail === 2 ? all : plan.entrants.filter((e) => e.kind === 'own').map((e) => e.look);
+    const get = async (list: Look[], level: 'hi' | 'lo') => new Map<string, VehicleArt>(await Promise.all(models(list).map(async (m) => [m, await loadVehicle(m, level)] as const)));
+    const [street, hi, lo] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo')]);
+    return { street, garage: { hi, lo } };
+  };
+
+  /** Where the dancers are while a race is being set up. */
+  let dancing: HTMLElement | null = null;
+  const hush = (): void => {
+    dancing = null;
+    garage.dance(false);
+    garage.gather(null);
+    sound.dance(false);
+  };
+
+  const build = async (plan: Plan): Promise<void> => {
     clearSigns();
     dropGame();
     const mine = starts;
     screen?.leave?.();
     screen = null;
     keys.mode = 'menu';
-    ui.replaceChildren(h('main', { class: 'page loading' }, h('p', { class: 'sign', role: 'status' }, 'Đang ra ', h('b', {}, MAPS[setup.map].name))));
-    // Let the sign appear before the machine is busy.
+    lastMap = plan.map;
+    const bar = h('i');
+    const hint = h('p', { class: 'city' }, CITIES[MAPS[plan.map].city]);
+    dancing = h('div', { class: 'stand' });
+    // Everyone who is going to race dances until the street is there.
+    let skip = (): void => {};
+    const skipped = new Promise<void>((done) => (skip = done));
+    ui.replaceChildren(h('main', { class: 'page loading', onpointerdown: () => skip() }, dancing,
+      h('div', { class: 'sign', role: 'status' }, h('p', {}, 'Đang ra ', h('b', {}, MAPS[plan.map].name)), hint, h('div', { class: 'way' }, bar))));
+    const crew = [...plan.entrants].sort((a, b) => Number(b.kind === 'own') - Number(a.kind === 'own'));
+    garage.gather(crew.map((e) => ({ look: e.look, act: 'dance' })));
+    garage.dance(true);
+    sound.dance(true);
+    place();
+    const enough = new Promise((done) => setTimeout(done, DANCE_MS));
+    const art = await fetchArt(plan, (share) => (bar.style.transform = `scaleX(${share.toFixed(3)})`));
+    if (mine !== starts) return;
+    hint.textContent = touch ? 'Chạm để vào luôn' : 'Nhấn chuột để vào luôn';
+    await Promise.race([enough, skipped]);
+    if (mine !== starts) return;
+    hint.textContent = 'Lên xe!';
+    // Let the page show that before the machine is busy.
     await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
     if (mine !== starts) return;
+    hush();
     garage.leave();
-    const next = new Game(stage, keys, sound, setup, { over: (rows) => over(setup, rows), pause: () => pause(setup) }, governor);
+    const setup: RaceSetup = { ...plan, art };
+    const next = new Game(stage, keys, sound, setup, { over: (rows) => over(plan, rows), pause: () => pause(plan) }, governor);
     game = next;
     next.thumbs = touch;
     await next.warmUp();
@@ -215,7 +305,7 @@ function start(): void {
     setup.net?.online.loaded(setup.net.race);
   };
 
-  const pause = (setup: RaceSetup): void => {
+  const pause = (setup: Plan): void => {
     if (paused || !game) return;
     paused = true;
     game.pause = true;
@@ -237,8 +327,8 @@ function start(): void {
       settings: () => settings(resume),
       quit: () => {
         paused = false;
-        if (setup.net) app.leaveRoom();
-        else show(mapPage(app));
+        if (setup.net) home();
+        else meet();
       },
     });
   };
@@ -251,11 +341,11 @@ function start(): void {
   /** Away for too long: the race went on, or ended, without this player. */
   const missed = (): void => {
     clearSigns();
-    show(roomPage(app));
+    meet();
     toast('Mất mạng hơi lâu nên trận vừa rồi không tính cho bạn.');
   };
 
-  const over = (setup: RaceSetup, rows: ResultRow[]): void => {
+  const over = (setup: Plan, rows: ResultRow[]): void => {
     const slot = setup.entrants.find((e) => e.kind === 'own')!.slot;
     const at = rows.findIndex((r) => r.slot === slot);
     if (at < 0) return missed();
@@ -265,14 +355,14 @@ function start(): void {
     const { record } = award(profile, def.id, coins, setup.laps === def.laps ? ms : null);
     app.save();
     clearSigns();
-    const toRoom = (): void => show(roomPage(app));
+    const toRoom = (): void => meet();
     show(resultPage({
       map: setup.map, rows, slot, coins, purse: profile.coins, record,
-      again: setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => race({ ...setup, entrants: field(setup.map) }) },
-      out: setup.net ? { label: 'Rời phòng', go: () => app.leaveRoom() } : { label: 'Đổi đường', go: () => show(mapPage(app)) },
+      again: setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => race(setup) },
+      out: setup.net ? { label: 'Rời phòng', go: home } : { label: 'Về phòng', go: toRoom },
       ready: setup.net && (() => {
         toRoom();
-        online.ready(true);
+        if (!view().host) online.ready(true);
       }),
     }));
     sound.play('coin');
@@ -283,19 +373,29 @@ function start(): void {
   online.on('status', (s) => {
     const lost = line === 'retrying';
     line = s;
+    if (s === 'closed' && inviting) {
+      inviting = false;
+      toast('Không nối được máy chủ nên chưa mời được. Đua với máy thì vẫn chơi được.');
+    }
     if (!game?.online) return;
     if (s === 'retrying') game.hud.say('Mất mạng, đang nối lại…', 60_000);
     else if (s === 'open' && lost) game.hud.say('Đã nối lại');
   });
   online.on('joined', (e) => {
-    const again = seat?.room === e.room && seat.slot === e.slot;
+    if (seat?.room === e.room && seat.slot === e.slot) return;
     seat = { room: e.room, slot: e.slot };
+    room = null;
     history.replaceState(null, '', `#/phong/${e.room}`);
-    if (!again) show(roomPage(app));
+    if (inviting) void share(e.room);
+    inviting = false;
+    if (!screen?.refresh) meet();
   });
+  online.on('err', () => (inviting = false));
   online.on('room', (r) => {
+    const before = room?.seats.length ?? 1;
     room = r;
     const mine = r.seats.find((s) => s.slot === seat?.slot);
+    if (game && !game.online && r.seats.length > before) game.hud.say(`${r.seats[r.seats.length - 1].name} vừa vào phòng`);
     // The result comes right before the room is free again; without one this player was not in the race any more.
     if (game?.online && playing && mine && !mine.racing) missed();
   });
@@ -311,10 +411,13 @@ function start(): void {
   });
   online.on('left', ({ reason }) => {
     if (!seat) return;
+    const racing = game !== null && !game.online;
     seat = room = null;
-    clearSigns();
     forgetLink();
-    show(onlinePage(app, REASONS[reason] ?? ''));
+    if (racing) return; // a race against computer drivers needs no room
+    clearSigns();
+    party = null;
+    meet(REASONS[reason] ?? '');
   });
 
   const joinFromLink = (): boolean => {
@@ -322,8 +425,8 @@ function start(): void {
     if (!code || seat?.room === code) return false;
     leaveSeat();
     forgetLink();
-    show(onlinePage(app));
-    online.join(code);
+    meet(`Đang vào phòng ${code}…`);
+    app.enter(code);
     return true;
   };
 
