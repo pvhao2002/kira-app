@@ -1,0 +1,161 @@
+name: CI/CD kira-2sspeed
+
+on:
+  push:
+    branches: [master]
+    paths: ['kira-2sspeed/**', '.github/workflows/deploy-kira-2sspeed.yml']
+  pull_request:
+    paths: ['kira-2sspeed/**', '.github/workflows/deploy-kira-2sspeed.yml']
+  workflow_dispatch:
+
+# One deploy at a time; never cancel a deploy half way through.
+concurrency:
+  group: deploy-kira-2sspeed-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kira-2sspeed/kira-2sspeed-service
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      # Room rules on a fake clock, then a whole race over real sockets.
+      - run: mvn -B -q verify
+
+  test-ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kira-2sspeed/kira-2sspeed-ui
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: kira-2sspeed/kira-2sspeed-ui/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  # Nothing is pushed: the VPS builds its own arm64 images. This only proves that both Dockerfiles work.
+  image:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [kira-2sspeed-service, kira-2sspeed-ui]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./kira-2sspeed/${{ matrix.image }}
+          load: true
+          tags: ${{ matrix.image }}:ci
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Check the patched JVM
+        if: matrix.image == 'kira-2sspeed-service'
+        run: python3 scripts/check_java_image.py kira-2sspeed-service:ci
+      - name: Check the nginx configuration
+        if: matrix.image == 'kira-2sspeed-ui'
+        run: docker run --rm kira-2sspeed-ui:ci nginx -t
+
+  # Ship kira-2sspeed/ to the shared ARM64 VPS (same host and secrets as deploy-matchmind.yml) and rebuild there with
+  # docker-compose.vps.yml. A restart closes every open room, so races in progress end.
+  deploy:
+    needs: [test-service, test-ui, image]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VPS_HOST: ${{ secrets.MATCHMIND_VPS_HOST }}
+      VPS_USER: ${{ secrets.MATCHMIND_VPS_USER }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Package kira-2sspeed
+        run: |
+          tar czf "$RUNNER_TEMP/kira-2sspeed.tgz" \
+            --exclude='.env' --exclude='node_modules' --exclude='dist' --exclude='target' \
+            kira-2sspeed
+
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.MATCHMIND_VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.MATCHMIND_VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host vps\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  StrictHostKeyChecking yes\n' "$VPS_HOST" "$VPS_USER" > ~/.ssh/config
+
+      - name: Upload
+        run: scp "$RUNNER_TEMP/kira-2sspeed.tgz" vps:/tmp/kira-2sspeed-${{ github.sha }}.tgz
+
+      - name: Deploy
+        run: |
+          ssh vps "SHA=${{ github.sha }} bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd ~
+          PKG=/tmp/kira-2sspeed-$SHA.tgz
+          BAK=~/kira-2sspeed.bak-ci-$(date -u +%Y%m%d%H%M%S)-${SHA:0:7}
+
+          rm -rf kira-2sspeed.new && mkdir kira-2sspeed.new
+          tar xzf "$PKG" -C kira-2sspeed.new --strip-components=1
+          rm -f "$PKG"
+
+          # Swap: the live tree becomes the backup. On the first install there is none, and .env is optional.
+          if [ -d kira-2sspeed ]; then
+            if [ -f kira-2sspeed/.env ]; then cp -p kira-2sspeed/.env kira-2sspeed.new/.env; fi
+            mv kira-2sspeed "$BAK"
+          fi
+          mv kira-2sspeed.new kira-2sspeed
+
+          cd ~/kira-2sspeed
+          fail() {
+            docker compose -f docker-compose.vps.yml logs --tail 80 kira-2sspeed-service || true
+            echo "Deploy FAILED: $1"
+            if [ -d "$BAK" ]; then
+              echo "Rollback: cd ~ && mv kira-2sspeed kira-2sspeed.failed && mv $BAK kira-2sspeed && cd kira-2sspeed && docker compose -f docker-compose.vps.yml up -d --build"
+            fi
+            exit 1
+          }
+          docker compose -f docker-compose.vps.yml up -d --build --remove-orphans || fail "compose up"
+
+          c=kira-2sspeed-kira-2sspeed-service-1
+          s=missing
+          for i in $(seq 1 40); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' "$c" 2>/dev/null || echo missing)
+            [ "$s" = healthy ] && break
+            sleep 5
+          done
+          [ "$s" = healthy ] || fail "service is $s"
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 -o /dev/null http://127.0.0.1:4212/ || fail "no page"
+          # The socket answers "101 Switching Protocols" and then stays open, so curl is cut off after 3 s.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --http1.1 --max-time 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: a2lyYS0yc3NwZWVkLWNpIQ==' -H 'Origin: https://speed.kira.id.vn' \
+            http://127.0.0.1:4212/ws || true)
+          [ "$code" = 101 ] || fail "the socket answered $code"
+
+          # Keep the 3 newest CI backups (none yet after the first install) and drop dangling images from the rebuild.
+          (ls -1dt ~/kira-2sspeed.bak-ci-* 2>/dev/null || true) | tail -n +4 | xargs -r rm -rf
+          docker image prune -f >/dev/null
+          echo "Deployed $SHA"
+          REMOTE
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

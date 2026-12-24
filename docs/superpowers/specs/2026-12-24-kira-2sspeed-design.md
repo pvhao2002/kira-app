@@ -61,8 +61,9 @@ kira-2sspeed/
 
 ### Who decides what
 
-- **The client drives its own car.** Physics runs at a fixed 120 Hz in the browser and is interpolated for drawing, so
-  steering has no network delay. The server never simulates cars.
+- **The client drives its own car.** Physics runs in the browser, in equal steps of at most 1/120 s that end exactly at
+  the frame, so steering has neither network nor interpolation delay and the frame rate does not decide a race. The
+  server never simulates cars.
 - **The server owns the room**: who is in, who is host, map and laps, when the race starts, finish order, when it ends.
 - Other cars are drawn at their predicted present position (last state + velocity × age), corrected smoothly. At 20
   updates per second and 100 ms of delay the error stays well under half a metre, and what you see matches the result.
@@ -97,12 +98,14 @@ The builder makes the road, walls, terrain, scenery and minimap from it. Maps: *
 - Room phases: `LOBBY → LOADING → RACING → LOBBY`. A race starts when everyone is ready, or when the host starts it;
   at least 2 players. The countdown begins only after everyone has built the map (12 s at most).
 - The first finisher starts a 30 s limit for the rest. Unfinished cars rank by distance.
-- A dropped connection keeps its seat for 15 s and the car keeps driving locally; the client reconnects by itself.
+- After a dropped connection the car keeps driving locally and the client reconnects by itself. It has 15 s to come back
+  into the race; the seat in the room stays for 2 minutes, because sharing the link on a phone suspends the browser.
 - Joining during a race waits in the room for the next one.
 - One game-loop thread owns every room, so there are no locks. Each connection has its own writer that keeps only the
   newest unsent snapshot, so one slow player cannot delay anyone.
-- Limits: 200 rooms, 8 seats, bounded message sizes and rate, 45 s silence closes a socket, 3 min idle in a lobby
-  leaves the room, allowed origins from configuration.
+- Limits: 200 rooms, 8 seats, bounded message sizes and rate, 45 s silence closes a socket, allowed origins from
+  configuration. Someone idle for 3 minutes in an open room while others wait has to leave; nobody else is hurried
+  (30 minutes).
 
 ### Shop and save
 

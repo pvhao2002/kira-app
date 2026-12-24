@@ -63,6 +63,24 @@
         "cd kira-travel/worker && npx wrangler dev --port 8788"
       ],
       "port": 8788
+    },
+    {
+      "name": "kira-2sspeed",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd kira-2sspeed/kira-2sspeed-ui && npm run dev"
+      ],
+      "port": 4212
+    },
+    {
+      "name": "kira-2sspeed-mac",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd kira-2sspeed/kira-2sspeed-ui && npm run dev"
+      ],
+      "port": 4212
     }
   ]
 }
