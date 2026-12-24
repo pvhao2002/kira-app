@@ -3,6 +3,12 @@
 Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 5 đường đua, gara mua xe, đua với máy hoặc với bạn bè.
 Gõ tên là chơi, không cần đăng ký.
 
+![Drift ở Phố Lồng Đèn](docs/images/dua.jpg)
+
+| Gara | Chọn đường đua |
+|---|---|
+| ![Gara](docs/images/gara.jpg) | ![Chọn đường đua](docs/images/duong-dua.jpg) |
+
 ## Cách chơi
 
 | Phím | Tác dụng |
