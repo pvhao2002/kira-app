@@ -2,8 +2,8 @@
 
 Production: `https://speed.kira.id.vn`, on the Oracle Ampere A1 VPS (arm64) shared with MatchMind and kira-memory.
 
-Request path: Cloudflare (proxied, SSL mode Full (strict)) → host nginx vhost `speed.kira.id.vn` → `127.0.0.1:4212` (UI
-container) → `/ws` to the service.
+Request path: Cloudflare (proxied, SSL mode Full (strict)) → host nginx, site `kira-2sspeed` (`deploy/nginx.conf`) →
+`127.0.0.1:4212` (UI container) → `/ws` to the service.
 
 Two containers, defined in `docker-compose.vps.yml` (compose project `kira-2sspeed`, built on the server from this
 folder, in `~/kira-2sspeed`):
@@ -15,10 +15,14 @@ folder, in `~/kira-2sspeed`):
 
 ## Pipeline
 `.github/workflows/deploy-kira-2sspeed.yml`, on every push to `master` touching `kira-2sspeed/**`:
-1. service `mvn verify`, UI unit tests and build, both images built once (nothing is pushed to a registry);
+1. service `mvn verify`, UI unit tests and build, the nginx site on a real nginx, both images built once (nothing is
+   pushed to a registry);
 2. upload this folder to the VPS over SSH, swap it into `~/kira-2sspeed` (the old tree stays as
    `~/kira-2sspeed.bak-ci-<time>-<sha>`, the newest 3 are kept), `docker compose up -d --build`, wait for the health
-   check, then probe the page and the socket.
+   check, then probe the page and the socket;
+3. `sudo deploy/nginx.sh` on the VPS: writes `/etc/nginx/sites-available/kira-2sspeed`, links it into `sites-enabled` and
+   reloads nginx, only when the site changed. If `nginx -t` fails, the old site comes back and the deploy fails. Then
+   probe the page and the socket again, now over TLS. A look at the public address only warns.
 
 Pull requests run step 1 only. GitHub secrets, shared with MatchMind's deploy (environment `production`):
 `MATCHMIND_VPS_HOST`, `MATCHMIND_VPS_USER`, `MATCHMIND_VPS_SSH_KEY`, `MATCHMIND_VPS_KNOWN_HOSTS`.
@@ -26,43 +30,12 @@ Pull requests run step 1 only. GitHub secrets, shared with MatchMind's deploy (e
 A deploy restarts the service: open rooms and running races end. Solo races do not notice.
 
 ## First install (once)
-The first pipeline run creates `~/kira-2sspeed` and starts both containers; there is nothing to fill in. To make the
-game reachable:
+The pipeline does everything on the server, there is nothing to fill in. What it cannot do:
 
-1. Cloudflare DNS: `speed` → the VPS, proxied. WebSockets are on by default (Network → WebSockets).
-2. Host nginx: `/etc/nginx/sites-available/kira-2sspeed`, symlinked into `sites-enabled`:
+- Cloudflare DNS: `speed` → the VPS (`MATCHMIND_VPS_HOST`), proxied. WebSockets are on by default (Network → WebSockets).
+- The Cloudflare origin certificate for `*.kira.id.vn` has to be in `/etc/ssl/cloudflare/`. The other apps use it too.
 
-   ```nginx
-   server {
-     listen 80;
-     server_name speed.kira.id.vn;
-     return 301 https://$host$request_uri;
-   }
-
-   server {
-     listen 443 ssl;
-     server_name speed.kira.id.vn;
-     ssl_certificate /etc/ssl/cloudflare/kira.id.vn.pem;
-     ssl_certificate_key /etc/ssl/cloudflare/kira.id.vn.key;
-
-     location / {
-       proxy_pass http://127.0.0.1:4212;
-       proxy_http_version 1.1;
-       proxy_set_header Host $host;
-       proxy_set_header Upgrade $http_upgrade;
-       proxy_set_header Connection $speed_connection;
-       proxy_read_timeout 60s;
-     }
-   }
-
-   map $http_upgrade $speed_connection {
-     default upgrade;
-     '' '';
-   }
-   ```
-
-   Back up `/etc/nginx` and run `sudo nginx -t` before `sudo systemctl reload nginx`. No security headers there: the UI
-   container sets them. MatchMind's vhost is the `default_server`, so without this vhost the domain shows MatchMind.
+MatchMind's site is the `default_server` there, so a domain without a site of its own shows MatchMind.
 
 ## Environment (`~/kira-2sspeed/.env`, optional)
 | Variable | Default | Notes |

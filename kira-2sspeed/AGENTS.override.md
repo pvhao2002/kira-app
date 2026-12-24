@@ -53,3 +53,5 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
   `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs` and `e2e/online.mjs` (see `e2e/lib.mjs`).
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
+- Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s
+  kira-2sspeed/deploy -p 'test_*.py'` from the repo root. Needs nginx.
