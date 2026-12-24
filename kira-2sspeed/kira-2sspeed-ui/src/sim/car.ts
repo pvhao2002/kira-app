@@ -1,0 +1,382 @@
+import { clamp, damp, lerp, wrapAngle } from './math';
+import { locate, type Spot, type Track } from './track';
+
+export interface Input {
+  gas: boolean;
+  brake: boolean;
+  left: boolean;
+  right: boolean;
+  drift: boolean;
+  nitro: boolean;
+  reset: boolean;
+}
+
+export const noInput = (): Input => ({
+  gas: false, brake: false, left: false, right: false, drift: false, nitro: false, reset: false,
+});
+
+export interface CarSpec {
+  /** Top speed without a boost, m/s. */
+  vMax: number;
+  /** The rest are factors around 1. */
+  accel: number;
+  handling: number;
+  /** How fast a drift fills the gauge. */
+  drift: number;
+  /** How long a bottle lasts. */
+  nitro: number;
+}
+
+/** Things that happened since `events` was last cleared by whoever draws and plays sounds. */
+export const EV = { MINI: 1, NITRO: 2, BOTTLE: 4, WALL: 8, START: 16, PAD: 32, LAND: 64, RESET: 128 } as const;
+
+const G = 26;
+const V_REF = 46;
+const MAX_SLIP = 1.05;
+const NITRO_SECONDS = 2.5;
+const MINI_WINDOW = 0.5;
+/** Slide needed before the mini boost counts: seconds × sin(slip). */
+const MINI_WORK = 0.2;
+const GAUGE_RATE = 0.55;
+const DRIFT_MIN_SPEED = 13;
+/** Distance kept from the wall: half a car and a bit. */
+const WALL_GAP = 1.15;
+const RESET_SECONDS = 0.6;
+
+/**
+ * Arcade car. `yaw` is where the nose points, `dir` where the car travels; their difference is the slip. Gripping
+ * tyres pull `dir` onto `yaw` at once, a drift lets it lag, which is what makes a corner tight and slow. Angles are
+ * atan2(x, z), so turning left makes them grow.
+ */
+export class Car {
+  x = 0;
+  y = 0;
+  z = 0;
+  yaw = 0;
+  dir = 0;
+  /** Along `dir`, m/s. Negative in reverse. */
+  speed = 0;
+  vy = 0;
+  /** Smoothed wheel, -1 (right) to 1 (left). */
+  steer = 0;
+  s = 0;
+  d = 0;
+  i = 0;
+  /** Laps driven, negative on the grid. */
+  progress = 0;
+  drifting = false;
+  /** 1 sliding left, -1 sliding right. */
+  driftSide = 1;
+  gauge = 0;
+  bottles = 0;
+  nitroT = 0;
+  boostT = 0;
+  miniWindow = 0;
+  airborne = false;
+  events = 0;
+  /** Touch play: the throttle is held for the player, so the mini boost fires without a fresh ↑. */
+  autoMini = false;
+
+  private boostTop = 1;
+  private boostPush = 0;
+  private kickT = 0;
+  private driftWork = 0;
+  private airT = 0;
+  private wallT = 0;
+  private resetT = 0;
+  private startReady = false;
+  private started = false;
+  private held = 0;
+  private readonly spot: Spot = { i: 0, s: 0, d: 0, y: 0, slope: 0 };
+
+  constructor(
+    private readonly track: Track,
+    readonly spec: CarSpec,
+  ) {}
+
+  get slip(): number {
+    return wrapAngle(this.yaw - this.dir);
+  }
+
+  /** Fastest turn (rad/s) the tyres hold at this speed without a drift. */
+  gripTurn(speed: number): number {
+    const v = Math.abs(speed);
+    return this.spec.handling * lerp(2.1, 0.92, clamp(v / V_REF, 0, 1)) * clamp(v / 6, 0, 1);
+  }
+
+  /** Puts the car on the road, facing forward and standing still. Negative `s` is behind the line. */
+  place(s: number, d: number): void {
+    const t = this.track;
+    const at = ((s % t.length) + t.length) % t.length;
+    this.i = Math.round(at / t.ds) % t.n;
+    const along = at - this.i * t.ds;
+    this.x = t.x[this.i] + t.tx[this.i] * along - t.tz[this.i] * d;
+    this.z = t.z[this.i] + t.tz[this.i] * along + t.tx[this.i] * d;
+    this.progress = s / t.length;
+    this.settle();
+  }
+
+  private settle(): void {
+    const t = this.track;
+    locate(t, this.x, this.z, this.i, this.spot);
+    this.i = this.spot.i;
+    this.s = this.spot.s;
+    this.d = this.spot.d;
+    this.y = this.spot.y;
+    this.yaw = this.dir = Math.atan2(t.tx[this.i], t.tz[this.i]);
+    this.speed = this.vy = this.steer = 0;
+    this.nitroT = this.boostT = this.miniWindow = this.kickT = this.airT = 0;
+    this.drifting = this.airborne = false;
+  }
+
+  /** `raceMs` counts from GO; the car is held on the grid while it is negative. */
+  step(dt: number, input: Input, raceMs: number): void {
+    const now = (input.gas ? 1 : 0) | (input.drift ? 2 : 0) | (input.nitro ? 4 : 0) | (input.reset ? 8 : 0);
+    const pressed = now & ~this.held;
+    this.held = now;
+    const turn = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    this.steer += (turn - this.steer) * damp(turn === 0 || turn * this.steer < 0 ? 16 : this.drifting ? 13 : 9, dt);
+
+    if (!this.started) {
+      if (pressed & 1 && raceMs >= -150 && raceMs <= 300) this.startReady = true;
+      if (raceMs < 0) return;
+      if (this.startReady) {
+        this.boost(1, 1.1, 20, EV.START);
+        this.started = true;
+      } else if (raceMs > 300) {
+        this.started = true;
+      }
+    }
+
+    if (pressed & 8 && this.resetT <= 0) {
+      const { progress } = this;
+      this.place(this.s, 0);
+      this.progress = progress;
+      this.resetT = RESET_SECONDS;
+      this.events |= EV.RESET;
+    }
+    if (this.resetT > 0) {
+      this.resetT -= dt;
+      return;
+    }
+
+    this.miniWindow = Math.max(0, this.miniWindow - dt);
+    if (pressed & 1 && this.miniWindow > 0) this.mini();
+    if (pressed & 4 && this.bottles > 0 && this.nitroT <= 0) {
+      this.bottles--;
+      this.nitroT = NITRO_SECONDS * this.spec.nitro;
+      this.events |= EV.NITRO;
+    }
+
+    this.turn(dt, turn, input.drift, (pressed & 2) !== 0);
+    this.accelerate(dt, input);
+    this.move(dt);
+    this.nitroT = Math.max(0, this.nitroT - dt);
+    this.boostT = Math.max(0, this.boostT - dt);
+    this.wallT = Math.max(0, this.wallT - dt);
+  }
+
+  private boost(seconds: number, top: number, push: number, event: number): void {
+    this.boostT = seconds;
+    this.boostTop = top;
+    this.boostPush = push;
+    this.events |= event;
+  }
+
+  private mini(): void {
+    this.miniWindow = 0;
+    this.boost(0.55, 1.2, 24, EV.MINI);
+  }
+
+  private turn(dt: number, turn: number, held: boolean, pressed: boolean): void {
+    if (this.airborne) {
+      this.yaw += this.steer * 0.35 * dt;
+      return;
+    }
+    const wantsDrift = held && turn !== 0 && this.speed > DRIFT_MIN_SPEED;
+    if (wantsDrift && (!this.drifting || (pressed && turn !== this.driftSide))) {
+      this.drifting = true;
+      this.driftSide = turn;
+      this.driftWork = 0;
+      this.kickT = 0.16;
+      this.miniWindow = 0;
+    }
+    if (!this.drifting) {
+      this.yaw += this.steer * this.gripTurn(this.speed) * dt * Math.sign(this.speed);
+      this.dir += this.slip * damp(9, dt);
+      return;
+    }
+
+    const side = this.driftSide;
+    let rate = held ? side * 1.7 + this.steer * 1.1 : this.steer * 1.9;
+    if (this.kickT > 0) {
+      rate += side * 2.6;
+      this.kickT -= dt;
+    }
+    this.yaw += rate * this.spec.handling * dt;
+    // The tail comes round, but the car never spins.
+    const slip = clamp(this.slip * side, -0.3, MAX_SLIP) * side;
+    this.yaw = this.dir + slip;
+    this.dir += slip * damp(held ? 2 : 3, dt);
+
+    const slide = Math.abs(Math.sin(slip));
+    this.driftWork += slide * dt;
+    this.gauge += slide * clamp(this.speed / V_REF, 0, 1.2) * GAUGE_RATE * this.spec.drift * dt;
+    if (this.gauge >= 1) {
+      if (this.bottles < 2) {
+        this.bottles++;
+        this.gauge -= 1;
+        this.events |= EV.BOTTLE;
+      } else {
+        this.gauge = 1;
+      }
+    }
+    if ((!held && this.slip * side < 0.12 && this.kickT <= 0) || this.speed < 9) this.endDrift();
+  }
+
+  private endDrift(): void {
+    this.drifting = false;
+    this.kickT = 0;
+    if (this.driftWork < MINI_WORK || this.speed < 9) return;
+    if (this.autoMini) this.mini();
+    else this.miniWindow = MINI_WINDOW;
+  }
+
+  private accelerate(dt: number, input: Input): void {
+    if (this.airborne) return;
+    const slip = Math.sin(this.slip);
+    let top = this.spec.vMax;
+    let push = input.gas ? 17 * this.spec.accel : 0;
+    if (this.boostT > 0) {
+      top *= this.boostTop;
+      push += this.boostPush;
+    }
+    if (this.nitroT > 0) {
+      top = Math.max(top, this.spec.vMax * 1.34);
+      push += 28;
+    }
+    if (this.drifting) push *= 0.75 * Math.cos(this.slip);
+
+    let v = this.speed;
+    if (input.brake && !input.gas) {
+      v -= (v > 0 ? 34 : 12) * dt;
+      if (v < -12) v = -12;
+    } else if (push > 0) {
+      if (v < 0) v += 40 * dt;
+      else if (v < top) v += push * (1 - (v / top) ** 2) * dt;
+    } else {
+      v -= Math.sign(v) * Math.min(Math.abs(v), (4 + 0.12 * Math.abs(v)) * dt);
+    }
+    if (v > top) v += (top - v) * damp(0.95, dt);
+    if (v > 0) {
+      v -= v * (this.drifting ? slip * slip * (input.drift ? 0.55 : 0.3) : Math.abs(this.steer) * 0.05) * dt;
+      v -= G * 0.35 * this.spot.slope * dt;
+    }
+    this.speed = v;
+  }
+
+  private move(dt: number): void {
+    const t = this.track;
+    const { spot } = this;
+    this.x += Math.sin(this.dir) * this.speed * dt;
+    this.z += Math.cos(this.dir) * this.speed * dt;
+    locate(t, this.x, this.z, this.i, spot);
+
+    const limit = t.hw - WALL_GAP;
+    if (Math.abs(spot.d) > limit) {
+      this.hitWall(dt, limit);
+      locate(t, this.x, this.z, spot.i, spot);
+    }
+    this.i = spot.i;
+    this.d = spot.d;
+    let ds = spot.s - this.s;
+    if (ds > t.length / 2) ds -= t.length;
+    else if (ds < -t.length / 2) ds += t.length;
+    this.s = spot.s;
+    this.progress += ds / t.length;
+
+    // Over a crest the road can fall away faster than the car does.
+    const vy = this.vy - G * dt;
+    const y = this.y + vy * dt;
+    if (y > spot.y) {
+      this.y = y;
+      this.vy = vy;
+      this.airborne = y - spot.y > 0.12;
+      if (this.airborne) this.airT += dt;
+    } else {
+      this.y = spot.y;
+      this.vy = spot.slope * this.speed * Math.cos(this.dir - Math.atan2(t.tx[spot.i], t.tz[spot.i]));
+      if (this.airT > 0.25) this.events |= EV.LAND;
+      this.airborne = false;
+      this.airT = 0;
+    }
+
+    if (this.airborne) return;
+    for (const pad of t.pads) {
+      const along = this.s - pad.s;
+      if (Math.abs(along) < pad.hl && Math.abs(this.d - pad.d) < pad.hw + 0.8 && !(this.boostT > 0.8)) {
+        this.boost(0.9, 1.25, 30, EV.PAD);
+      }
+    }
+  }
+
+  private hitWall(dt: number, limit: number): void {
+    const t = this.track;
+    const { i, d } = this.spot;
+    const side = Math.sign(d);
+    // Outward normal and forward direction of the wall.
+    const nx = -t.tz[i] * side;
+    const nz = t.tx[i] * side;
+    this.x -= nx * (Math.abs(d) - limit);
+    this.z -= nz * (Math.abs(d) - limit);
+
+    const vx = Math.sin(this.dir) * this.speed;
+    const vz = Math.cos(this.dir) * this.speed;
+    const out = vx * nx + vz * nz;
+    if (out <= 0) return;
+    const along = vx * t.tx[i] + vz * t.tz[i];
+    const impact = out / Math.max(1, Math.abs(this.speed));
+    const keep = along * (1 - 0.25 * impact) * (1 - 0.6 * dt);
+    this.setVelocity(t.tx[i] * keep - nx * out * 0.2, t.tz[i] * keep - nz * out * 0.2);
+
+    // The wall pushes the nose round, so holding ↑ gets you going again.
+    const wall = Math.atan2(t.tx[i], t.tz[i]) + (along < 0 ? Math.PI : 0);
+    this.yaw += wrapAngle(wall - this.yaw) * (impact > 0.3 ? 0.4 : damp(8, dt));
+    if (impact > 0.3) {
+      this.drifting = false;
+      this.boostT = 0;
+      if (impact > 0.6) this.nitroT = 0;
+    }
+    if (this.wallT <= 0 && out > 2) {
+      this.events |= EV.WALL;
+      this.wallT = 0.25;
+    }
+  }
+
+  /** Another car leans on this one: (nx, nz) points away from it. */
+  push(nx: number, nz: number, amount: number): void {
+    this.x += nx * amount;
+    this.z += nz * amount;
+    const vx = Math.sin(this.dir) * this.speed;
+    const vz = Math.cos(this.dir) * this.speed;
+    this.setVelocity(vx + nx * amount * 4, vz + nz * amount * 4);
+  }
+
+  private setVelocity(vx: number, vz: number): void {
+    const v = Math.hypot(vx, vz);
+    if (v < 0.5) {
+      this.speed = 0;
+      this.dir = this.yaw;
+      return;
+    }
+    const dir = Math.atan2(vx, vz);
+    // Going backwards relative to the nose is reverse, not a 180° slide.
+    if (Math.abs(wrapAngle(dir - this.yaw)) > Math.PI / 2) {
+      this.dir = wrapAngle(dir + Math.PI);
+      this.speed = -v;
+    } else {
+      this.dir = dir;
+      this.speed = v;
+    }
+  }
+}

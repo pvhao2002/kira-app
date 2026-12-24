@@ -1,0 +1,304 @@
+import { describe, expect, it } from 'vitest';
+import { Car, EV, noInput, type CarSpec, type Input } from './car';
+import { Driver } from './driver.testkit';
+import { MAPS } from './maps';
+import { rng, wrapAngle } from './math';
+import { buildTrack, type MapDef } from './track';
+
+const DT = 1 / 120;
+const base: CarSpec = { vMax: 46, accel: 1, handling: 1, drift: 1, nitro: 1 };
+const def = (over: Partial<MapDef>): MapDef => ({ ...MAPS[0], id: 'thu', heights: [[0, 0]], pads: [], ...over });
+/** Wide open: room to slide without meeting a wall. */
+const open = buildTrack(def({ width: 500, path: '* L90@300 * L90@300 3000 L90@300 3000 L90@300' }));
+const street = buildTrack(def({ width: 22, path: '* L90@60 * L90@60 900 L90@60 300 L90@60' }));
+
+const keys = (over: Partial<Input> = {}): Input => ({ ...noInput(), ...over });
+
+function run(car: Car, seconds: number, input: Input, each?: (t: number) => void, from = 5000): number {
+  const steps = Math.round(seconds / DT);
+  for (let i = 0; i < steps; i++) {
+    car.step(DT, input, from + i * DT * 1000);
+    each?.((i + 1) * DT);
+  }
+  return from + steps * DT * 1000;
+}
+
+/** A car already rolling at top speed on the open field, with ↑ held. */
+function rolling(track = open, s = 200): Car {
+  const car = new Car(track, base);
+  car.place(s, 0);
+  run(car, 9, keys({ gas: true }));
+  return car;
+}
+
+describe('straight line', () => {
+  it('reaches 90 % of top speed in 3 to 7 s and never passes it by itself', () => {
+    const car = new Car(open, base);
+    car.place(100, 0);
+    let at90 = 0;
+    let top = 0;
+    run(car, 12, keys({ gas: true }), (t) => {
+      if (!at90 && car.speed >= 0.9 * base.vMax) at90 = t;
+      top = Math.max(top, car.speed);
+    });
+    expect(at90).toBeGreaterThan(3);
+    expect(at90).toBeLessThan(7);
+    expect(top).toBeLessThanOrEqual(1.01 * base.vMax);
+    expect(top).toBeGreaterThan(0.97 * base.vMax);
+  });
+
+  it('brakes to a stop, then reverses slowly', () => {
+    const car = rolling();
+    let stopped = 0;
+    run(car, 4, keys({ brake: true }), (t) => {
+      if (!stopped && car.speed <= 0) stopped = t;
+    });
+    expect(stopped).toBeGreaterThan(0.8);
+    expect(stopped).toBeLessThan(2.5);
+    expect(car.speed).toBeLessThan(-5);
+    expect(car.speed).toBeGreaterThanOrEqual(-13);
+  });
+});
+
+describe('N2O', () => {
+  it('adds at least a quarter of top speed, then fades', () => {
+    const car = rolling();
+    car.bottles = 1;
+    let quick = false;
+    run(car, 1.5, keys({ gas: true, nitro: true }), () => { quick ||= car.speed > 1.25 * base.vMax; });
+    expect(quick).toBe(true);
+    expect(car.bottles).toBe(0);
+    while (car.nitroT > 0) run(car, DT, keys({ gas: true }));
+    run(car, 3, keys({ gas: true }));
+    expect(car.speed).toBeLessThan(1.03 * base.vMax);
+  });
+
+  it('needs a bottle and a fresh press', () => {
+    const car = rolling();
+    run(car, 0.2, keys({ gas: true, nitro: true }));
+    expect(car.nitroT).toBe(0);
+    car.bottles = 1; // key still held from before
+    run(car, 0.2, keys({ gas: true, nitro: true }));
+    expect(car.bottles).toBe(1);
+  });
+
+  it('never holds more than two bottles', () => {
+    const car = rolling();
+    for (let i = 0; i < 40; i++) {
+      run(car, 0.7, keys({ gas: true, left: true, drift: true }));
+      run(car, 1.2, keys({ gas: true }));
+    }
+    expect(car.bottles).toBe(2);
+    expect(car.gauge).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('drift', () => {
+  const turned = (drift: boolean): number => {
+    const car = rolling();
+    let total = 0;
+    let last = car.dir;
+    run(car, 1, keys({ gas: true, left: true, drift }), () => {
+      total += wrapAngle(car.dir - last);
+      last = car.dir;
+    });
+    return total;
+  };
+
+  it('turns much tighter than grip steering', () => {
+    expect(turned(false)).toBeGreaterThan(0.6);
+    expect(turned(true) / turned(false)).toBeGreaterThan(1.4);
+  });
+
+  it('turns the way the arrow says, on both sides', () => {
+    const right = rolling();
+    const from = right.dir;
+    run(right, 0.8, keys({ gas: true, right: true, drift: true }));
+    expect(wrapAngle(right.dir - from)).toBeLessThan(-0.5);
+    expect(right.slip).toBeLessThan(-0.3);
+  });
+
+  it('costs speed and fills the gauge', () => {
+    const car = rolling();
+    const before = car.speed;
+    run(car, 1.2, keys({ gas: true, left: true, drift: true }));
+    const lost = 1 - car.speed / before;
+    expect(lost).toBeGreaterThan(0.08);
+    expect(lost).toBeLessThan(0.4);
+    expect(car.gauge + car.bottles).toBeGreaterThan(0.2);
+  });
+
+  it('needs speed and a direction', () => {
+    const slow = new Car(open, base);
+    slow.place(100, 0);
+    run(slow, 0.5, keys({ gas: true }));
+    run(slow, 0.2, keys({ gas: true, left: true, drift: true }));
+    expect(slow.drifting).toBe(false);
+    const straight = rolling();
+    run(straight, 0.3, keys({ gas: true, drift: true }));
+    expect(straight.drifting).toBe(false);
+  });
+
+  it('ends by itself once the keys are released', () => {
+    const car = rolling();
+    run(car, 0.8, keys({ gas: true, left: true, drift: true }));
+    expect(car.drifting).toBe(true);
+    run(car, 1.5, keys({ gas: true }));
+    expect(car.drifting).toBe(false);
+    expect(Math.abs(car.slip)).toBeLessThan(0.05);
+  });
+});
+
+describe('mini boost', () => {
+  /** Drifts, lets the car straighten with ↑ released, and stops right after the drift ended. */
+  const drifted = (seconds: number): Car => {
+    const car = rolling();
+    run(car, seconds, keys({ gas: true, left: true, drift: true }));
+    for (let i = 0; i < 400 && car.drifting; i++) run(car, DT, keys({}));
+    expect(car.drifting).toBe(false);
+    return car;
+  };
+
+  it('rewards a fresh ↑ right after a real drift', () => {
+    const car = drifted(0.7);
+    const before = car.speed;
+    run(car, 0.2, keys({}));
+    run(car, 0.4, keys({ gas: true }));
+    expect(car.events & EV.MINI).toBeTruthy();
+    expect(car.speed).toBeGreaterThan(before);
+  });
+
+  it('is lost when ↑ comes late or was never released', () => {
+    const late = drifted(0.7);
+    run(late, 0.6, keys({}));
+    run(late, 0.2, keys({ gas: true }));
+    expect(late.events & EV.MINI).toBeFalsy();
+    const held = rolling();
+    run(held, 0.7, keys({ gas: true, left: true, drift: true }));
+    run(held, 1.5, keys({ gas: true }));
+    expect(held.events & EV.MINI).toBeFalsy();
+  });
+
+  it('is not given for a twitch', () => {
+    const car = drifted(0.05);
+    run(car, 0.2, keys({ gas: true }));
+    expect(car.events & EV.MINI).toBeFalsy();
+  });
+
+  it('fires by itself for touch players', () => {
+    const car = rolling();
+    car.autoMini = true;
+    run(car, 0.7, keys({ gas: true, left: true, drift: true }));
+    run(car, 1.5, keys({ gas: true }));
+    expect(car.events & EV.MINI).toBeTruthy();
+  });
+});
+
+describe('start', () => {
+  const press = (at: number): Car => {
+    const car = new Car(open, base);
+    car.place(100, 0);
+    for (let ms = -3000; ms < 1500; ms += DT * 1000) car.step(DT, keys({ gas: ms >= at }), ms);
+    return car;
+  };
+
+  it('holds the car until GO', () => {
+    const car = new Car(open, base);
+    car.place(100, 0);
+    run(car, 2, keys({ gas: true, left: true }), undefined, -3000);
+    expect(car.speed).toBe(0);
+  });
+
+  it('gives a boost for ↑ on the beat only', () => {
+    for (const at of [-140, 0, 280]) expect(press(at).events & EV.START, `at ${at}`).toBeTruthy();
+    for (const at of [-2900, -400, 400]) expect(press(at).events & EV.START, `at ${at}`).toBeFalsy();
+    expect(press(0).speed).toBeGreaterThan(press(-2900).speed + 3);
+  });
+});
+
+describe('walls and reset', () => {
+  const into = (angle: number): Car => {
+    const car = rolling(street, 100);
+    car.yaw += angle;
+    car.dir += angle;
+    run(car, 1.3, keys({ gas: true }));
+    return car;
+  };
+
+  it('keeps the car on the road; a head-on hit costs more than a graze', () => {
+    const graze = into(0.2);
+    const hard = into(1.3);
+    for (const car of [graze, hard]) {
+      expect(Math.abs(car.d)).toBeLessThanOrEqual(street.hw - 1);
+      expect(car.events & EV.WALL).toBeTruthy();
+    }
+    expect(graze.speed).toBeGreaterThan(0.7 * base.vMax);
+    expect(hard.speed).toBeLessThan(0.5 * base.vMax);
+  });
+
+  it('R puts the car back on the centre line, facing forward, keeping its progress', () => {
+    const car = into(1.3);
+    const before = car.progress;
+    run(car, 1, keys({ reset: true }));
+    expect(Math.abs(car.d)).toBeLessThan(0.5);
+    expect(car.progress).toBeCloseTo(before, 1);
+    expect(Math.abs(wrapAngle(car.yaw - Math.atan2(street.tx[car.i], street.tz[car.i])))).toBeLessThan(0.05);
+    expect(car.events & EV.RESET).toBeTruthy();
+  });
+});
+
+describe('progress', () => {
+  it('starts below zero on the grid and grows by one per lap', () => {
+    const car = new Car(street, base);
+    car.place(-20, 3);
+    expect(car.progress).toBeCloseTo(-20 / street.length, 4);
+    expect(car.s).toBeCloseTo(street.length - 20, 1);
+    const driver = new Driver(street, false);
+    for (let i = 0; i < 120 * 90 && car.progress < 1; i++) car.step(DT, driver.drive(DT, car), 1000);
+    expect(car.progress).toBeGreaterThanOrEqual(1);
+    expect(car.s).toBeLessThan(5);
+  });
+});
+
+describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (id, map) => {
+  const track = buildTrack(map);
+  const lap = (drifts: boolean): { ms: number; car: Car; walls: number; bottles: number } => {
+    const car = new Car(track, base);
+    car.place(-20, 0);
+    const driver = new Driver(track, drifts);
+    let walls = 0;
+    let bottles = 0;
+    let ms = 0;
+    for (; ms < 150_000 && car.progress < 1; ms += DT * 1000) {
+      car.step(DT, driver.drive(DT, car), 5000 + ms);
+      if (car.events & EV.WALL) walls++;
+      if (car.events & EV.BOTTLE) bottles++;
+      car.events = 0;
+    }
+    return { ms, car, walls, bottles };
+  };
+
+  it('a human-like driver finishes a lap, and drifting pays off', () => {
+    const plain = lap(false);
+    const drift = lap(true);
+    console.log(`${id}: no drift ${(plain.ms / 1000).toFixed(1)} s (${plain.walls} walls), drift ${(drift.ms / 1000).toFixed(1)} s (${drift.walls} walls, ${drift.bottles} bottles)`);
+    expect(plain.car.progress).toBeGreaterThanOrEqual(1);
+    expect(drift.car.progress).toBeGreaterThanOrEqual(1);
+    if (map.level >= 4) expect(drift.ms).toBeLessThan(plain.ms);
+  });
+
+  it('survives five minutes of random keys', () => {
+    const car = new Car(track, base);
+    car.place(-20, 0);
+    const random = rng(7);
+    let input = keys();
+    for (let i = 0; i < 120 * 300; i++) {
+      if (i % 24 === 0) {
+        input = { gas: random() < 0.8, brake: random() < 0.15, left: random() < 0.4, right: random() < 0.4, drift: random() < 0.4, nitro: random() < 0.3, reset: random() < 0.01 };
+      }
+      car.step(DT, input, 1000 + i);
+      const sum = car.x + car.y + car.z + car.yaw + car.dir + car.speed + car.progress + car.gauge;
+      if (!Number.isFinite(sum) || Math.abs(car.d) > track.hw) throw new Error(`step ${i}: d ${car.d}, sum ${sum}`);
+    }
+  });
+});
