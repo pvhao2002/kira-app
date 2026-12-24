@@ -4,6 +4,7 @@ import numpy as np
 
 from pack import pack, planes, to_game
 from people import person, pose, put, skin
+from portrait import jacket_details
 from shape import *
 from tools import OUT
 
@@ -192,7 +193,7 @@ def weights(h, M, pieces):
             d, i = tree.query(p.v, k=8)
             k = 1 / (d + 0.004) ** 2
             w = (W[body[i]] * (k / k.sum(1, keepdims=True))[..., None]).sum(1)
-            if p.mat in ('jacket', 'jeans', 'zip'):
+            if p.mat in ('jacket', 'jeans', 'zip', 'alloy'):
                 # A hem next to a hand still belongs to the body.
                 for s, (a, b, c) in arms.items():
                     near = np.clip((0.125 - np.minimum(to_line(p.v, a, b), to_line(p.v, b, c))) / 0.045, 0, 1)
@@ -201,7 +202,7 @@ def weights(h, M, pieces):
                 bare = w.sum(1) < 1e-4
                 w[bare, JOINTS.index('spine04')] = 1
                 w /= w.sum(1, keepdims=True)
-            if p.mat in ('jacket', 'jeans', 'zip'):
+            if p.mat in ('jacket', 'jeans', 'zip', 'alloy'):
                 e = np.r_[p.f[:, [0, 1]], p.f[:, [1, 2]], p.f[:, [2, 0]]]
                 e = np.r_[e, e[:, ::-1]]
                 c = np.maximum(1, np.bincount(e[:, 0], minlength=len(p.v)))[:, None]
@@ -249,7 +250,8 @@ def build(male):
     from build_vehicles import model
     name = 'nam' if male else 'nu'
     H = 0.955 if male else 0.890
-    pieces, h, M0 = person(male, size=(2600, 1500), **neutral(H))
+    pieces, h, M0 = person(male, helmet_on=False, mask=False, close_up=True, size=(2600, 1500), **neutral(H))
+    jacket_details(pieces, male)
     m = model(pieces)
     j, w = weights(h, M0, pieces)
     m['data'] = np.c_[m['data'][:, 0], m['data'][:, 2], j, w].astype(np.uint8)

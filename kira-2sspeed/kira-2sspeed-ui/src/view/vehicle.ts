@@ -16,6 +16,8 @@ const PALETTE: [name: string, color: number, rough: number, metal: number, coat:
   ['jeans', 0x2b3a50, 0.95, 0, 0, 0], ['shoe', 0xe6e4de, 0.7, 0, 0, 0], ['helmet', 0xffffff, 0.3, 0, 1, 0],
   ['mask', 0x9fc0d8, 0.9, 0, 0, 0], ['visor', 0x15181c, 0.06, 0.1, 1, 0], ['zip', 0x3a3d42, 0.5, 0.5, 0, 0],
   ['inside', 0x0c0c0e, 0.95, 0, 0, 0], ['window', 0x0b0e12, 0.03, 0, 1, 0],
+  ['lip', 0xad6055, 0.55, 0, 0, 0], ['sclera', 0xeee4d9, 0.32, 0, 0, 0],
+  ['iris', 0x44291d, 0.24, 0, 0, 0], ['brow', 0x35231e, 0.85, 0, 0, 0],
 ];
 const slot = (name: string): number => PALETTE.findIndex((p) => p[0] === name);
 const PAINT = slot('paint');

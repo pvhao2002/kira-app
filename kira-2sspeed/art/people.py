@@ -315,7 +315,7 @@ def shoe(M, h, sd, mat='shoe', heel=0.0):
     return [q.moved(M[k][:3, :3], M[k][:3, 3]) for q in tidy([sole, up])]
 
 
-def person(male, hip, lean, chest, head, hands, feet, look=0, helmet_on=True, mask=True, size=(2500, 1500), **k):
+def person(male, hip, lean, chest, head, hands, feet, look=0, helmet_on=True, mask=True, size=(2500, 1500), close_up=False, **k):
     """Dressed figure as pieces: part 5 is the body, 6 the head."""
     h = Human(male, 0.45 if male else 0.40)
     M = pose(h, hip, lean, chest, head, hands, feet, look=look, **k)
@@ -363,28 +363,32 @@ def person(male, hip, lean, chest, head, hands, feet, look=0, helmet_on=True, ma
     c = rest[bodyf].mean(1)
     hv, hf, _ = take(v, bodyf[np.abs(c[:, 0]) > wristz - 0.012])
     out.append(thin(Piece(hv, hf, None, 'skin', 5), 1100))
-    fv, ff, used = take(v, bodyf[(c[:, 2] > neck - 0.05) & (np.abs(c[:, 0]) < 0.13)])
-    F = Piece(fv, ff, None, 'skin', 6)
     H = M[h.names.index('head')]
     mid = put(H, (rest[h.groups['helper-l-eye']].reshape(-1, 3).mean(0) + rest[h.groups['helper-r-eye']].reshape(-1, 3).mean(0)) / 2 + (0, -0.075, 0.028))
-    # Face mask, as most people wear on a scooter.
-    r = rest[used]
-    nose = rest[h.groups['helper-upper-teeth']].reshape(-1, 3).mean(0)
-    fr = r[ff].mean(1)
-    is_mask = (fr[:, 1] > nose[1] - 0.045) & (fr[:, 2] < nose[2] + 0.040 - 0.9 * np.clip(np.abs(fr[:, 0]) - 0.02, 0, 1)) & (fr[:, 2] > nose[2] - 0.062)
-    mv, mf, _ = take(fv, ff[is_mask])
-    m = Piece(mv, mf, None, 'mask', 6)
-    if mask:
-        m.v = relax(m.v + m.n * 0.007, m.f, 6, 0.5)
-        out.append(thin(Piece(m.v, m.f, None, 'mask', 6), 260))
-    if not helmet_on:
-        ear = rest[h.groups['helper-l-eye']].reshape(-1, 3).mean(0)
-        line = ear[2] + 0.052 - 0.62 * np.clip(ear[1] - 0.030 - fr[:, 1], 0, 0.075) - 0.55 * np.clip(ear[1] - 0.105 - fr[:, 1], 0, 0.2)
-        sv, sf, _ = take(fv, ff[fr[:, 2] > line])
-        s = Piece(sv, sf, None, 'hair', 6)
-        s.v = relax(s.v + s.n * (0.013 + 0.004 * np.sin(s.v[:, :1] * 300) * np.sin(s.v[:, 1:2] * 260)), s.f, 1, 0.5)
-        out.append(thin(Piece(s.v, s.f, None, 'hair', 6), 500))
-    out.append(thin(F, 900))
+    if close_up:
+        from portrait import portrait
+        out.extend(portrait(h, male, H))
+    else:
+        fv, ff, used = take(v, bodyf[(c[:, 2] > neck - 0.05) & (np.abs(c[:, 0]) < 0.13)])
+        F = Piece(fv, ff, None, 'skin', 6)
+        # Face mask, as most people wear on a scooter.
+        r = rest[used]
+        nose = rest[h.groups['helper-upper-teeth']].reshape(-1, 3).mean(0)
+        fr = r[ff].mean(1)
+        is_mask = (fr[:, 1] > nose[1] - 0.045) & (fr[:, 2] < nose[2] + 0.040 - 0.9 * np.clip(np.abs(fr[:, 0]) - 0.02, 0, 1)) & (fr[:, 2] > nose[2] - 0.062)
+        mv, mf, _ = take(fv, ff[is_mask])
+        m = Piece(mv, mf, None, 'mask', 6)
+        if mask:
+            m.v = relax(m.v + m.n * 0.007, m.f, 6, 0.5)
+            out.append(thin(Piece(m.v, m.f, None, 'mask', 6), 260))
+        if not helmet_on:
+            ear = rest[h.groups['helper-l-eye']].reshape(-1, 3).mean(0)
+            line = ear[2] + 0.052 - 0.62 * np.clip(ear[1] - 0.030 - fr[:, 1], 0, 0.075) - 0.55 * np.clip(ear[1] - 0.105 - fr[:, 1], 0, 0.2)
+            sv, sf, _ = take(fv, ff[fr[:, 2] > line])
+            s = Piece(sv, sf, None, 'hair', 6)
+            s.v = relax(s.v + s.n * (0.013 + 0.004 * np.sin(s.v[:, :1] * 300) * np.sin(s.v[:, 1:2] * 260)), s.f, 1, 0.5)
+            out.append(thin(Piece(s.v, s.f, None, 'hair', 6), 500))
+        out.append(thin(F, 900))
     for sd in 'LR':
         out += [p.copy(part=5) for p in shoe(M, h, sd)]
     R = H[:3, :3]

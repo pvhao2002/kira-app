@@ -35,6 +35,7 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `shape.py` | the modelling kit: solids from formulas, tubes, lathes, cutting and painting along formulas, simplifying |
 | `scooters.py`, `cars.py`, `palette.py` | the six vehicles and their materials |
 | `people.py` | riders, drivers and bystanders: body, pose, cloth, helmet |
+| `portrait.py` | detailed faces and hair for the waiting room and dance |
 | `dancers.py` | the drivers on foot: one body on 20 joints, and how they stand, get ready and dance |
 | `facades.py`, `signs.py`, `atlas.py` | house fronts, their shop signs, and the picture taken of them |
 | `landmarks.py` | the buildings people know, as fronts |
