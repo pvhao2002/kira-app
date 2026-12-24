@@ -1,0 +1,501 @@
+import { type Mesh, type Object3D, type Scene } from 'three';
+import type { Keys } from './input';
+import { Loop } from './loop';
+import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
+import type { Online, ResultRow, RoomView } from './net/online';
+import { RemoteCar } from './net/remote';
+import { CARS, ITEMS, type Look } from './shop/catalog';
+import { Bot } from './sim/bot';
+import { Car, EV, noInput, type Pose } from './sim/car';
+import { MAPS, trackOf } from './sim/maps';
+import { clamp, smoothstep, wrapAngle } from './sim/math';
+import { gridSpot, Race, type Racer } from './sim/race';
+import type { Track } from './sim/track';
+import type { Sound } from './sound';
+import { Hud } from './ui/hud';
+import { ChaseCamera } from './view/chase';
+import { Effects, SpeedLines } from './view/effects';
+import { Fleet } from './view/fleet';
+import type { Governor } from './view/quality';
+import { calm, type Stage } from './view/stage';
+import { Tags } from './view/tags';
+import { css } from './view/textures';
+import { buildWorld, type World } from './view/world';
+
+export interface Entrant {
+  slot: number;
+  name: string;
+  look: Look;
+  kind: 'own' | 'bot' | 'remote';
+}
+
+export interface RaceSetup {
+  map: number;
+  laps: number;
+  /** In starting order. */
+  entrants: Entrant[];
+  /** Strength of the computer drivers, 0 to 1. */
+  skill: number;
+  /** Set when the server owns the clock and the result. */
+  net?: { online: Online; race: number };
+}
+
+export interface GameHooks {
+  /** The order is final. */
+  over(rows: ResultRow[]): void;
+  pause(): void;
+}
+
+interface Contender {
+  racer: Racer;
+  entrant: Entrant;
+  body: Pose & { progress: number };
+  bot: Bot | null;
+  remote: RemoteCar | null;
+  color: string;
+  gone: boolean;
+}
+
+/** From the first look at the grid to GO. */
+const INTRO_MS = 4200;
+/** Solo: how long the car rolls on before the result. */
+const ROLL_OUT_MS = 2400;
+const SEND_MS = 50;
+/** A car is two circles, one per axle. */
+const AXLE = 1.1;
+const TOUCHING = 1.95;
+
+/** One race, from building the map to the result. */
+export class Game {
+  readonly scene: Scene;
+  readonly hud: Hud;
+  /** Race time, negative before GO. */
+  raceMs = -INTRO_MS;
+
+  private readonly track: Track;
+  private readonly world: World;
+  private readonly fleet: Fleet;
+  private readonly effects: Effects;
+  private readonly lines = new SpeedLines();
+  private readonly tags: Tags;
+  private readonly chase: ChaseCamera;
+  private readonly race: Race;
+  private readonly field: Contender[];
+  private readonly bots: Bot[];
+  private readonly own: Contender;
+  private readonly ownIndex: number;
+  private readonly car: Car;
+  private readonly calm = calm();
+  private readonly loop = new Loop((dt, left) => this.step(dt, left), (dt) => this.draw(dt));
+  /** What the car is told to do: the player's keys, or the way home after the finish. */
+  private readonly controls = noInput();
+  private readonly unsubscribe: (() => void)[] = [];
+  private readonly packet = new DataView(new ArrayBuffer(STATE_BYTES));
+
+  /** Server time of GO; null when the race keeps its own time, or while others are still loading. */
+  private startAt: number | null = null;
+  private now = 0;
+  private sentAt = -Infinity;
+  private closeAt = 0;
+  private seconds = 0;
+  private frames = 0;
+  private lap = 0;
+  private rollOut = 0;
+  private waiting = true;
+  private lost = 0;
+  private stuck = 0;
+  private bumpT = 0;
+  private done = false;
+  private paused = false;
+  private warming = false;
+  private dropped = false;
+
+  constructor(
+    private readonly stage: Stage,
+    private readonly keys: Keys,
+    private readonly sound: Sound,
+    private readonly setup: RaceSetup,
+    private readonly hooks: GameHooks,
+    private governor: Governor,
+  ) {
+    const def = MAPS[setup.map];
+    const { entrants } = setup;
+    const { detail, spot, camera } = stage;
+    this.track = trackOf(setup.map);
+    this.world = buildWorld(def, this.track, detail);
+    this.scene = stage.scene(this.world.fog);
+    this.effects = new Effects(entrants.length, detail, spot);
+    this.fleet = new Fleet(entrants.map((e) => e.look), detail, spot, this.world.night, this.effects);
+    this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
+    this.scene.add(this.world.group, this.effects.group, this.fleet.group, this.tags.mesh);
+    camera.add(this.lines.mesh);
+
+    const spec = (look: Look) => (CARS[look[0]] ?? CARS[0]).spec;
+    this.field = entrants.map((entrant, i): Contender => {
+      const { s, d } = gridSpot(i);
+      const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8) : null;
+      const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
+      const placed = new Car(this.track, spec(entrant.look));
+      placed.place(s, d);
+      bot?.place(s, d);
+      remote?.place(placed.x, placed.y, placed.z, placed.yaw, placed.progress);
+      return {
+        entrant, bot, remote,
+        body: bot ?? remote ?? placed,
+        racer: { slot: entrant.slot, progress: placed.progress, finishMs: null, remote: remote !== null },
+        color: css((ITEMS.paint[entrant.look[1]] ?? ITEMS.paint[0]).color ?? (CARS[entrant.look[0]] ?? CARS[0]).color),
+        gone: false,
+      };
+    });
+    this.bots = this.field.flatMap((c) => c.bot ?? []);
+    this.ownIndex = this.field.findIndex((c) => c.entrant.kind === 'own');
+    this.own = this.field[this.ownIndex];
+    this.car = this.own.body as Car;
+    this.race = new Race(setup.laps, this.field.map((c) => c.racer));
+    this.chase = new ChaseCamera(camera, this.calm);
+    this.chase.snap(this.car);
+
+    this.hud = new Hud(
+      this.field.map(({ entrant, color }) => ({ slot: entrant.slot, name: entrant.name, color, own: entrant.kind === 'own' })),
+      setup.laps, this.track, () => hooks.pause(),
+    );
+    if (setup.net) this.listen(setup.net.online, setup.net.race);
+  }
+
+  /** Compiles every shader and uploads every buffer now, so nothing stalls in the middle of a bend. */
+  async warmUp(): Promise<void> {
+    const { stage, scene, lines } = this;
+    this.draw(0);
+    this.warming = true;
+    await stage.renderer.compileAsync(scene, stage.camera);
+    this.warming = false;
+    if (this.dropped) return this.dispose();
+    const culled: Object3D[] = [];
+    scene.traverse((o) => {
+      if (!(o as Partial<Mesh>).geometry || !o.frustumCulled) return;
+      o.frustumCulled = false;
+      culled.push(o);
+    });
+    lines.mesh.visible = true;
+    stage.renderer.render(scene, stage.camera);
+    for (const o of culled) o.frustumCulled = true;
+    this.loop.reset();
+    this.governor.pause();
+  }
+
+  private listen(online: Online, race: number): void {
+    const current = <T extends { race: number }>(fn: (e: T) => void) => (e: T): void => {
+      if (e.race === race) fn(e);
+    };
+    const visit = (s: Readonly<CarState>): void => {
+      for (const c of this.field) if (c.remote && c.entrant.slot === s.slot) c.remote.receive(s, this.now);
+    };
+    this.unsubscribe.push(
+      online.on('go', current((e: { race: number; startAt: number }) => (this.startAt = e.startAt))),
+      online.on('cars', (buffer) => {
+        if (this.startAt === null) return;
+        this.now = online.now() - this.startAt;
+        readSnapshot(buffer, visit);
+      }),
+      online.on('fin', current((e: { race: number; slot: number; ms: number; closeAt: number }) => {
+        this.closeAt = e.closeAt;
+        const c = this.field.find((f) => f.entrant.slot === e.slot);
+        if (!c?.remote) return;
+        c.racer.finishMs = e.ms;
+        this.hud.say(`${c.entrant.name} đã về đích`);
+      })),
+      online.on('room', (room: RoomView) => {
+        // Whoever left the race disappears from the road.
+        for (const c of this.field) if (c.remote) c.gone = !room.seats.some((s) => s.slot === c.entrant.slot && s.racing);
+      }),
+      online.on('result', (e) => {
+        if (e.race !== race || this.done) return;
+        this.done = true;
+        this.hooks.over(e.rows);
+      }),
+    );
+  }
+
+  /** The player has changed the graphics setting. */
+  watch(governor: Governor): void {
+    this.governor = governor;
+  }
+
+  get online(): boolean {
+    return this.setup.net !== undefined;
+  }
+
+  /** Solo only: the server's clock waits for nobody. */
+  set pause(on: boolean) {
+    this.paused = on && !this.online;
+    this.loop.reset();
+    this.governor.pause();
+    if (this.paused) this.sound.drive(null, false);
+  }
+
+  frame(now: number, ms: number): void {
+    if (this.startAt !== null) this.now = this.setup.net!.online.now() - this.startAt;
+    if (this.paused || (this.online && this.startAt === null)) {
+      this.loop.reset();
+      this.draw(0);
+    } else {
+      this.loop.frame(now);
+      const step = this.governor.frame(ms);
+      if (step !== null) this.stage.setStep(step, this.scene);
+    }
+    this.stage.renderer.render(this.scene, this.stage.camera);
+  }
+
+  // --- simulation, up to 120 times a second and more ------------------------------------------------------------------------
+
+  private step(dt: number, left: number): void {
+    this.raceMs = this.startAt === null ? this.raceMs + dt * 1000 : this.now - left * 1000;
+    const { car, own } = this;
+    const finished = own.racer.finishMs !== null;
+    if (finished) this.driveHome();
+    else this.obey();
+    car.step(dt, this.controls, this.raceMs);
+    this.bumpT -= dt;
+    if (this.raceMs > 0) this.touch();
+    own.racer.progress = car.progress;
+    if (!finished && car.progress >= this.setup.laps) this.finish(dt);
+  }
+
+  private finish(dt: number): void {
+    const { car, setup } = this;
+    // Between two steps, where exactly was the line?
+    const perStep = Math.max(1e-9, (car.speed * dt) / this.track.length);
+    const ms = Math.round(this.raceMs - clamp((car.progress - setup.laps) / perStep, 0, 1) * dt * 1000);
+    this.own.racer.finishMs = ms;
+    if (!setup.net) return;
+    this.send();
+    setup.net.online.finish(setup.net.race, ms);
+  }
+
+  private obey(): void {
+    const { controls: c, keys: { input }, car } = this;
+    c.brake = input.brake;
+    c.left = input.left;
+    c.right = input.right;
+    c.drift = input.drift;
+    c.nitro = input.nitro;
+    c.reset = input.reset;
+    // Thumbs are busy steering, so the throttle holds itself, but only once the start boost can no longer be earned.
+    c.gas = input.gas || (car.autoMini && this.raceMs > 320 && !input.brake);
+  }
+
+  /** Along the middle of the road at walking pace, for a racing car. */
+  private driveHome(): void {
+    const { car, track, controls } = this;
+    const i = (car.i + Math.round(14 / track.ds)) % track.n;
+    const off = wrapAngle(Math.atan2(track.x[i] - car.x, track.z[i] - car.z) - car.yaw);
+    controls.left = off > 0.04;
+    controls.right = off < -0.04;
+    controls.gas = car.speed < 20;
+    controls.brake = car.speed > 24;
+    controls.drift = controls.nitro = controls.reset = false;
+  }
+
+  /** Cars push each other apart. Everyone works this out for their own car only. */
+  private touch(): void {
+    const { car, field, ownIndex, track } = this;
+    for (let n = 0; n < field.length; n++) {
+      const other = field[n];
+      if (n === ownIndex || other.gone) continue;
+      const b = other.body;
+      if (Math.abs(b.x - car.x) > 5 || Math.abs(b.z - car.z) > 5 || Math.abs(b.y - car.y) > 1.6) continue;
+      for (let k = 0; k < 4; k++) {
+        const p = k & 1 ? AXLE : -AXLE;
+        const q = k & 2 ? AXLE : -AXLE;
+        const dx = car.x + Math.sin(car.yaw) * p - b.x - Math.sin(b.yaw) * q;
+        const dz = car.z + Math.cos(car.yaw) * p - b.z - Math.cos(b.yaw) * q;
+        const far = Math.hypot(dx, dz);
+        if (far >= TOUCHING || far < 1e-3) continue;
+        const [nx, nz] = [dx / far, dz / far];
+        const push = (TOUCHING - far) * 0.5;
+        const closing = Math.abs((Math.sin(car.dir) * car.speed - Math.sin(b.dir) * b.speed) * nx + (Math.cos(car.dir) * car.speed - Math.cos(b.dir) * b.speed) * nz);
+        car.push(nx, nz, push);
+        // Metres to the right of the road are what a computer driver understands.
+        other.bot?.nudge(-(nx * -track.tz[car.i] + nz * track.tx[car.i]) * push);
+        if (closing > 3 && this.bumpT <= 0) {
+          this.bumpT = 0.35;
+          this.sound.play('land');
+          this.chase.shake(clamp(closing / 25, 0.15, 0.6));
+          this.effects.particles.sparks((car.x + b.x) / 2, car.y + 0.4, (car.z + b.z) / 2, Math.sin(car.dir) * car.speed * 0.6, Math.cos(car.dir) * car.speed * 0.6, 5);
+        }
+      }
+    }
+  }
+
+  // --- once per frame -----------------------------------------------------------------------------------------------------
+
+  private draw(dt: number): void {
+    const { car, field, fleet, tags, raceMs, ownIndex, race } = this;
+    this.seconds += dt;
+    if (dt > 0) {
+      Bot.spread(this.bots, dt, raceMs > 0 ? car : undefined);
+      for (const c of field) {
+        if (c.bot) {
+          c.bot.cruise = c.racer.finishMs !== null;
+          c.bot.step(dt, raceMs, car.progress);
+        } else {
+          c.remote?.step(dt, raceMs);
+        }
+      }
+    }
+    fleet.begin(dt);
+    for (let n = 0; n < field.length; n++) {
+      const c = field[n];
+      c.racer.progress = c.body.progress;
+      if (c.gone || (n !== ownIndex && this.blocksView(c.body))) {
+        fleet.hide(n);
+        tags.hide(n);
+        continue;
+      }
+      fleet.place(n, c.body, dt);
+      if (n !== ownIndex) tags.place(n, c.body.x, c.body.y + 2.3, c.body.z);
+    }
+    fleet.commit();
+    race.update(raceMs);
+
+    this.happen(dt);
+    const home = this.own.racer.finishMs === null ? 0 : smoothstep(0, 2500, raceMs - this.own.racer.finishMs);
+    this.chase.update(dt, car, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : 1 - home * 0.55);
+    this.effects.update(dt, this.stage.pixels, this.stage.camera.fov);
+    this.lines.update(dt, this.calm ? 0 : car.nitroT > 0 ? 1 : car.boostT > 0 ? 0.55 : 0);
+    this.world.update(this.seconds, this.stage.camera.position);
+    if (dt > 0) this.sound.drive(car, this.controls.gas);
+    this.show();
+    if (this.startAt !== null && raceMs > -500 && raceMs - this.sentAt >= SEND_MS) this.send();
+    this.frames++;
+  }
+
+  /** A car right in front of the lens would fill the screen. */
+  private blocksView(b: Pose): boolean {
+    const { position } = this.stage.camera;
+    return (b.x - position.x) ** 2 + (b.y + 1 - position.y) ** 2 + (b.z - position.z) ** 2 < 3.6 ** 2;
+  }
+
+  private send(): void {
+    this.sentAt = this.raceMs;
+    encodeState(this.packet, this.car, this.raceMs);
+    this.setup.net!.online.sendState(this.packet.buffer as ArrayBuffer);
+  }
+
+  /** Sounds, sparks and messages for what the car has just done. */
+  private happen(dt: number): void {
+    const { car, sound, hud, raceMs, race, setup } = this;
+    const e = car.events;
+    car.events = 0;
+    if (e & (EV.MINI | EV.START)) sound.play('mini');
+    if (e & EV.START) hud.say('Xuất phát chuẩn!');
+    if (e & EV.NITRO) sound.play('nitro');
+    if (e & EV.BOTTLE) sound.play('bottle');
+    if (e & EV.PAD) sound.play('pad');
+    if (e & (EV.WALL | EV.LAND)) {
+      sound.play(e & EV.WALL ? 'wall' : 'land');
+      this.chase.shake(0.7);
+    }
+    if (e & EV.WALL) {
+      const { tx, tz } = this.track;
+      const side = Math.sign(car.d) * 0.95;
+      const [vx, vz] = [Math.sin(car.dir) * car.speed * 0.5, Math.cos(car.dir) * car.speed * 0.5];
+      this.effects.particles.sparks(car.x - tz[car.i] * side, car.y + 0.3, car.z + tx[car.i] * side, vx, vz, 12);
+    }
+
+    if (hud.countdown(raceMs >= -3000 && raceMs < 900 ? Math.max(0, Math.ceil(-raceMs / 1000)) : null)) {
+      if (raceMs < 0 && raceMs >= -3000) sound.play('tick');
+      else if (raceMs >= 0 && raceMs < 500) sound.play('go');
+    }
+
+    if (this.waiting && raceMs > 320) hud.grid = this.waiting = false;
+
+    const { finishMs } = this.own.racer;
+    if (finishMs !== null) {
+      if (this.rollOut === 0) {
+        sound.play('finish');
+        const rank = race.rank(this.own.entrant.slot);
+        hud.say(rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`, ROLL_OUT_MS);
+      }
+      this.rollOut += dt * 1000 + 1e-6;
+      if (!this.online && this.rollOut > ROLL_OUT_MS && !this.done) {
+        this.done = true;
+        this.hooks.over(this.soloResult());
+      }
+      return;
+    }
+
+    const lap = Math.floor(car.progress);
+    if (lap > this.lap) {
+      this.lap = lap;
+      sound.play('lap');
+      if (lap === setup.laps - 1) hud.say('Vòng cuối');
+    }
+    const forward = Math.cos(car.dir - Math.atan2(this.track.tx[car.i], this.track.tz[car.i])) * car.speed;
+    this.lost = forward < -4 ? this.lost + dt : 0;
+    if (this.lost > 1.3) {
+      this.lost = 0;
+      hud.say('Ngược chiều rồi! Nhấn R để quay lại');
+    }
+    this.stuck = raceMs > 2500 && this.controls.gas && Math.abs(car.speed) < 2 ? this.stuck + dt : 0;
+    if (this.stuck > 1.5) {
+      this.stuck = 0;
+      hud.say('Kẹt rồi? Nhấn R để về giữa đường');
+    }
+  }
+
+  private show(): void {
+    const { hud, car, race, field, frames, raceMs } = this;
+    const { finishMs } = this.own.racer;
+    const close = this.closeAt > 0 && this.startAt !== null ? this.closeAt - this.startAt - raceMs : 0;
+    hud.update(finishMs ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, finishMs === null && car.miniWindow > 0, close);
+    if (frames % 6 === 0) hud.standings(race.order, this.own.entrant.slot);
+    if (frames % 3 !== 0) return;
+    hud.map.clear();
+    for (let n = 0; n < field.length; n++) {
+      const c = field[n];
+      if (!c.gone && n !== this.ownIndex) hud.map.dot(c.body.x, c.body.z, c.color, false);
+    }
+    hud.map.dot(car.x, car.z, '#ffc526', true);
+  }
+
+  /** The others drive the rest of the distance in no time, so nobody has to wait for the slowest. */
+  private soloResult(): ResultRow[] {
+    const { laps } = this.setup;
+    let ms = this.raceMs;
+    for (let i = 0; i < 60 * 240 && !this.race.over; i++) {
+      ms += 1000 / 60;
+      for (const c of this.field) {
+        if (!c.bot || c.racer.finishMs !== null) continue;
+        c.bot.step(1 / 60, ms, c.bot.progress);
+        c.racer.progress = c.bot.progress;
+      }
+      this.race.update(ms);
+    }
+    return this.race.order.map((r) => ({
+      slot: r.slot, name: this.field.find((c) => c.entrant.slot === r.slot)!.entrant.name, ms: r.finishMs, progress: Math.min(laps, r.progress),
+    }));
+  }
+
+  /** Touch play: the throttle holds itself, and the mini boost fires by itself. */
+  set thumbs(on: boolean) {
+    this.car.autoMini = on;
+  }
+
+  dispose(): void {
+    // At once, because the camera and the line are shared with the next race.
+    for (const off of this.unsubscribe.splice(0)) off();
+    this.stage.camera.remove(this.lines.mesh);
+    this.sound.drive(null, false);
+    this.hud.el.remove();
+    // three.js trips over materials that vanish while it waits for their shaders; warmUp() comes back here.
+    this.dropped = true;
+    if (this.warming) return;
+    this.lines.mesh.geometry.dispose();
+    this.lines.mesh.material.dispose();
+    this.tags.dispose();
+    this.effects.dispose();
+    this.fleet.dispose();
+    this.world.dispose();
+  }
+}

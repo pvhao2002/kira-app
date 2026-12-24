@@ -1,0 +1,632 @@
+package com.kira.speed.race;
+
+import com.kira.speed.race.Messages.Err;
+import com.kira.speed.race.Messages.Fin;
+import com.kira.speed.race.Messages.Go;
+import com.kira.speed.race.Messages.Joined;
+import com.kira.speed.race.Messages.Left;
+import com.kira.speed.race.Messages.Load;
+import com.kira.speed.race.Messages.Result;
+import com.kira.speed.race.Messages.RoomView;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Random;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RoomsTest {
+    private static final int[] LOOK = {0, 0, 0, 0, 0, 0};
+
+    private long now = 1_000_000;
+    private final Rooms rooms = new Rooms(() -> now, new Random(1));
+
+    /** A connection that remembers what it was told. */
+    private static final class Wire implements Outbound {
+        final List<Object> messages = new ArrayList<>();
+        final List<byte[]> snapshots = new ArrayList<>();
+        String closed;
+
+        @Override
+        public void send(Object message) {
+            messages.add(message);
+        }
+
+        @Override
+        public void snapshot(byte[] frame) {
+            snapshots.add(frame);
+        }
+
+        @Override
+        public void close(String reason) {
+            closed = reason;
+        }
+
+        <T> T last(Class<T> type) {
+            for (int i = messages.size() - 1; i >= 0; i--) {
+                if (type.isInstance(messages.get(i))) return type.cast(messages.get(i));
+            }
+            return null;
+        }
+
+        String error() {
+            Err err = last(Err.class);
+            return err == null ? null : err.code();
+        }
+    }
+
+    private final class Client {
+        Wire wire = new Wire();
+        Player player;
+
+        Client(String name) {
+            player = rooms.connect(wire);
+            rooms.hello(player, name, LOOK);
+        }
+
+        String code() {
+            return wire.last(Joined.class).room();
+        }
+
+        RoomView room() {
+            return wire.last(RoomView.class);
+        }
+
+        int slot() {
+            return wire.last(Joined.class).slot();
+        }
+
+        void drop() {
+            rooms.disconnect(player);
+        }
+
+        void comeBack(String key) {
+            Wire old = wire;
+            wire = new Wire();
+            player = rooms.connect(wire);
+            rooms.hello(player, "again", LOOK);
+            rooms.back(player, old.last(Joined.class).room(), key);
+        }
+
+        String key() {
+            return wire.last(Joined.class).key();
+        }
+
+        void drive(double progress) {
+            rooms.state(player, FramesTest.state(now, 1, 0, 1, 30, 0, progress));
+        }
+    }
+
+    private Client[] group(int size) {
+        Client[] all = new Client[size];
+        all[0] = new Client("P0");
+        rooms.create(all[0].player, 1, 2);
+        for (int i = 1; i < size; i++) {
+            all[i] = new Client("P" + i);
+            rooms.join(all[i].player, all[0].code());
+        }
+        return all;
+    }
+
+    /** Lets time pass the way the game loop does. */
+    private void pass(long ms) {
+        for (long end = now + ms; now < end; ) {
+            now = Math.min(end, now + 50);
+            rooms.tick();
+        }
+    }
+
+    /** Everyone ready, loaded and past GO. */
+    private Client[] racing(int size) {
+        Client[] all = group(size);
+        for (Client c : all) rooms.ready(c.player, true);
+        for (Client c : all) rooms.loaded(c.player, c.wire.last(Load.class).race());
+        pass(Rooms.GO_LEAD);
+        return all;
+    }
+
+    /** Drives everyone at a steady pace: laps per minute by client. */
+    private void drive(Client[] all, long ms, double... lapsPerMinute) {
+        long start = now;
+        for (long end = now + ms; now < end; ) {
+            pass(50);
+            for (int i = 0; i < lapsPerMinute.length; i++) {
+                double before = all[i].player.progress();
+                if (lapsPerMinute[i] > 0) all[i].drive(before + lapsPerMinute[i] / 60_000 * 50);
+            }
+        }
+        assertTrue(now >= start);
+    }
+
+    private void finish(Client c) {
+        rooms.finish(c.player, c.wire.last(Go.class).race(), (int) (now - c.wire.last(Go.class).startAt()));
+    }
+
+    // --- joining -----------------------------------------------------------------------------------------------------
+
+    @Test
+    void aPrivateRoomIsJoinedByCode() {
+        Client[] all = group(2);
+        RoomView room = all[1].room();
+        assertEquals(room, all[0].room());
+        assertFalse(room.open());
+        assertEquals("LOBBY", room.phase());
+        assertEquals(1, room.map());
+        assertEquals(2, room.laps());
+        assertEquals(List.of("P0", "P1"), room.seats().stream().map(Messages.SeatView::name).toList());
+        assertEquals(all[0].slot(), room.host());
+        assertTrue(room.code().matches("[A-HJ-NP-Z2-9]{5}"));
+    }
+
+    @Test
+    void codesAreReadLeniently() {
+        Client host = new Client("Host");
+        rooms.create(host.player, 0, 1);
+        Client guest = new Client("Guest");
+        rooms.join(guest.player, " " + host.code().toLowerCase() + " ");
+        assertEquals(host.code(), guest.code());
+    }
+
+    @Test
+    void anUnknownRoomAndAFullRoomAreRefused() {
+        Client lost = new Client("Lost");
+        rooms.join(lost.player, "ZZZZZ");
+        assertEquals("not-found", lost.wire.error());
+        rooms.join(lost.player, null);
+        assertEquals("not-found", lost.wire.error());
+        Client[] all = group(8);
+        Client ninth = new Client("Ninth");
+        rooms.join(ninth.player, all[0].code());
+        assertEquals("full", ninth.wire.error());
+        assertNull(ninth.wire.last(Joined.class));
+        assertEquals(8, all[0].room().seats().size());
+    }
+
+    @Test
+    void joiningAnotherRoomLeavesTheFirst() {
+        Client[] all = group(2);
+        rooms.create(all[1].player, 0, 1);
+        assertNotEquals(all[0].code(), all[1].code());
+        assertEquals(1, all[0].room().seats().size());
+    }
+
+    @Test
+    void quickPlayFillsTheFullestOpenLobby() {
+        Client[] closed = group(3);
+        Client a = new Client("A");
+        rooms.quick(a.player);
+        assertNotEquals(closed[0].code(), a.code(), "never a private room");
+        Client b = new Client("B");
+        rooms.quick(b.player);
+        assertEquals(a.code(), b.code());
+        assertTrue(b.room().open());
+
+        rooms.ready(a.player, true);
+        rooms.ready(b.player, true); // now loading
+        Client c = new Client("C");
+        rooms.quick(c.player);
+        assertNotEquals(a.code(), c.code(), "never a room that is racing");
+        for (int i = 0; i < 7; i++) rooms.quick(new Client("F" + i).player);
+        assertEquals(8, c.room().seats().size());
+        Client d = new Client("D");
+        rooms.quick(d.player);
+        assertNotEquals(c.code(), d.code(), "never a full room");
+    }
+
+    @Test
+    void anEmptyRoomDisappears() {
+        Client[] all = group(2);
+        String code = all[0].code();
+        for (Client c : all) rooms.leave(c.player);
+        assertEquals(0, rooms.size());
+        assertEquals("left", all[0].wire.last(Left.class).reason());
+        rooms.join(all[0].player, code);
+        assertEquals("not-found", all[0].wire.error());
+    }
+
+    @Test
+    void namesAreCleanedAndUnusableOnesRefused() {
+        assertEquals("Hào", new Client("  Ha\u0300o ").player.name());
+        assertEquals("<b>x</b>", new Client("<b>x</b>").player.name());
+        assertEquals("abcd", new Client("ab\u202ecd").player.name());
+        for (String bad : Arrays.asList("", "   ", "\u200b", null, "a".repeat(17), "x" + "\u0301".repeat(60))) {
+            Client c = new Client(bad);
+            assertEquals("name", c.wire.error());
+            rooms.create(c.player, 0, 1);
+            assertNull(c.wire.last(Joined.class), "nobody plays without a name");
+        }
+    }
+
+    @Test
+    void aLookWithUnknownNumbersFallsBackToTheFreeOne() {
+        Client c = new Client("C");
+        rooms.create(c.player, 0, 1);
+        rooms.look(c.player, new int[]{3, 2, 1, 0, 5, 4});
+        assertEquals(List.of(3, 2, 1, 0, 5, 4), c.room().seats().get(0).look());
+        for (int[] bad : new int[][]{null, {}, {1, 2, 3}, {-1, 0, 0, 0, 0, 0}, {64, 0, 0, 0, 0, 0}}) {
+            rooms.look(c.player, bad);
+            assertEquals(List.of(0, 0, 0, 0, 0, 0), c.room().seats().get(0).look());
+        }
+    }
+
+    // --- lobby -------------------------------------------------------------------------------------------------------
+
+    @Test
+    void onlyTheHostChoosesTheMapAndOnlyInTheLobby() {
+        Client[] all = group(2);
+        rooms.choose(all[1].player, 4, 5);
+        assertEquals(1, all[0].room().map());
+        rooms.choose(all[0].player, 4, 5);
+        assertEquals(4, all[1].room().map());
+        assertEquals(5, all[1].room().laps());
+        for (int[] bad : new int[][]{{-1, 1}, {Rooms.MAPS, 1}, {0, 0}, {0, 6}}) {
+            rooms.choose(all[0].player, bad[0], bad[1]);
+            assertEquals(4, all[1].room().map());
+        }
+        rooms.start(all[0].player);
+        rooms.choose(all[0].player, 0, 1);
+        assertEquals(4, all[1].room().map());
+    }
+
+    @Test
+    void theRaceLoadsWhenEveryoneIsReady() {
+        Client[] all = group(3);
+        rooms.ready(all[0].player, true);
+        rooms.ready(all[1].player, true);
+        assertNull(all[0].wire.last(Load.class));
+        rooms.ready(all[1].player, false);
+        rooms.ready(all[2].player, true);
+        assertNull(all[0].wire.last(Load.class));
+        rooms.ready(all[1].player, true);
+        Load load = all[0].wire.last(Load.class);
+        assertEquals(1, load.map());
+        assertEquals(2, load.laps());
+        assertEquals(3, load.grid().size());
+        assertEquals("LOADING", all[2].room().phase());
+    }
+
+    @Test
+    void theHostStartsWithoutWaitingButNotAlone() {
+        Client host = new Client("Host");
+        rooms.create(host.player, 0, 1);
+        rooms.ready(host.player, true);
+        rooms.start(host.player);
+        assertNull(host.wire.last(Load.class));
+        assertEquals("alone", host.wire.error());
+        Client guest = new Client("Guest");
+        rooms.join(guest.player, host.code());
+        rooms.ready(host.player, false);
+        rooms.start(guest.player);
+        assertNull(guest.wire.last(Load.class));
+        rooms.start(host.player);
+        assertNotNull(guest.wire.last(Load.class));
+    }
+
+    @Test
+    void aLeavingHostHandsOver() {
+        Client[] all = group(3);
+        rooms.leave(all[0].player);
+        assertEquals(all[1].slot(), all[2].room().host());
+        rooms.choose(all[1].player, 3, 3);
+        assertEquals(3, all[2].room().map());
+        all[1].drop();
+        assertEquals(all[2].slot(), all[2].room().host(), "a host without a connection cannot start anything");
+    }
+
+    @Test
+    void someoneBlockingAnOpenRoomIsMovedOutAfterThreeMinutes() {
+        Client a = new Client("A");
+        Client b = new Client("B");
+        rooms.quick(a.player);
+        rooms.quick(b.player);
+        pass(100_000);
+        rooms.ready(b.player, true);
+        pass(100_000);
+        assertEquals("idle", a.wire.last(Left.class).reason());
+        assertEquals(1, b.room().seats().size());
+        assertNull(b.wire.last(Left.class));
+    }
+
+    @Test
+    void aHostWaitingForFriendsIsNotThrownOut() {
+        Client host = new Client("Host");
+        rooms.create(host.player, 0, 1);
+        pass(15 * 60_000);
+        assertNull(host.wire.last(Left.class));
+        pass(20 * 60_000);
+        assertEquals("idle", host.wire.last(Left.class).reason());
+        assertEquals(0, rooms.size());
+    }
+
+    @Test
+    void theRoomSurvivesWhileTheHostSharesTheLink() {
+        Client host = new Client("Host");
+        rooms.create(host.player, 0, 1);
+        String key = host.key();
+        String code = host.code();
+        host.drop(); // the phone suspends the browser when the player opens the chat app
+        pass(90_000);
+        Client guest = new Client("Guest");
+        rooms.join(guest.player, code);
+        assertEquals(2, guest.room().seats().size());
+        host.comeBack(key);
+        assertEquals(code, host.code());
+        assertEquals("Host", host.room().seats().get(0).name());
+        guest.drop();
+        pass(125_000);
+        assertEquals(1, host.room().seats().size());
+    }
+
+    // --- race --------------------------------------------------------------------------------------------------------
+
+    @Test
+    void goComesOnceEveryoneHasLoaded() {
+        Client[] all = group(2);
+        rooms.start(all[0].player);
+        int race = all[0].wire.last(Load.class).race();
+        rooms.loaded(all[0].player, race);
+        pass(1000);
+        assertNull(all[0].wire.last(Go.class));
+        rooms.loaded(all[1].player, race + 1); // left over from another race
+        assertNull(all[0].wire.last(Go.class));
+        rooms.loaded(all[1].player, race);
+        assertEquals(now + 4500, all[1].wire.last(Go.class).startAt());
+        assertEquals("RACING", all[1].room().phase());
+    }
+
+    @Test
+    void goDoesNotWaitForeverForASlowDevice() {
+        Client[] all = group(2);
+        rooms.start(all[0].player);
+        long asked = now;
+        pass(11_900);
+        assertNull(all[0].wire.last(Go.class));
+        pass(200);
+        assertTrue(all[0].wire.last(Go.class).startAt() >= asked + 12_000 + 4500);
+    }
+
+    @Test
+    void someoneDroppingWhileLoadingDoesNotHoldUpTheRest() {
+        Client[] all = group(3);
+        rooms.start(all[0].player);
+        int race = all[0].wire.last(Load.class).race();
+        rooms.loaded(all[0].player, race);
+        rooms.loaded(all[1].player, race);
+        all[2].drop();
+        assertNotNull(all[0].wire.last(Go.class));
+    }
+
+    @Test
+    void snapshotsCarryOnlyNews() {
+        Client[] all = racing(3);
+        all[0].drive(0.01);
+        all[1].drive(0.01);
+        all[1].drive(0.012);
+        pass(50);
+        byte[] snapshot = all[2].wire.snapshots.get(all[2].wire.snapshots.size() - 1);
+        assertEquals(2, snapshot[1]);
+        assertEquals(0.012f, Frames.progress(Arrays.copyOfRange(snapshot, 40, 76)));
+        int sent = all[2].wire.snapshots.size();
+        pass(200);
+        assertEquals(sent, all[2].wire.snapshots.size(), "nothing new, nothing sent");
+    }
+
+    @Test
+    void statesBeforeTheRaceAndFromOutsideAreIgnored() {
+        Client[] all = group(2);
+        all[0].drive(0.01);
+        pass(50);
+        assertTrue(all[1].wire.snapshots.isEmpty());
+        Client outside = new Client("Outside");
+        outside.drive(0.01);
+        rooms.state(outside.player, new byte[3]);
+        assertNull(outside.wire.closed);
+    }
+
+    @Test
+    void theFirstFinishGivesTheRestThirtySeconds() {
+        Client[] all = racing(3);
+        drive(all, 60_000, 2.05, 1.5, 1);
+        finish(all[0]);
+        Fin fin = all[2].wire.last(Fin.class);
+        assertEquals(all[0].slot(), fin.slot());
+        assertEquals(now + 30_000, fin.closeAt());
+        drive(all, 21_000, 0, 1.5, 1);
+        finish(all[1]);
+        assertEquals(fin.closeAt(), all[2].wire.last(Fin.class).closeAt(), "the clock is not restarted");
+        assertNull(all[0].wire.last(Result.class));
+        drive(all, 10_000, 0, 0, 1);
+        Result result = all[1].wire.last(Result.class);
+        assertEquals(List.of(all[0].slot(), all[1].slot(), all[2].slot()), result.rows().stream().map(Messages.Row::slot).toList());
+        assertNull(result.rows().get(2).ms());
+        assertEquals("LOBBY", all[0].room().phase());
+        assertTrue(all[0].room().seats().stream().noneMatch(s -> s.ready() || s.racing()));
+    }
+
+    @Test
+    void theResultComesAtOnceWhenAllAreDoneAndIsOrderedByTime() {
+        Client[] all = racing(2);
+        drive(all, 62_000, 2, 2);
+        int race = all[0].wire.last(Go.class).race();
+        int ms = (int) (now - all[0].wire.last(Go.class).startAt());
+        rooms.finish(all[0].player, race, ms);
+        rooms.finish(all[1].player, race, ms - 40); // told us later, but was faster
+        Result result = all[0].wire.last(Result.class);
+        assertEquals(all[1].slot(), result.rows().get(0).slot());
+        assertEquals(ms, result.rows().get(1).ms());
+    }
+
+    @Test
+    void thoseWhoDidNotFinishRankByDistance() {
+        Client[] all = racing(4);
+        drive(all, 60_000, 2.05, 0.6, 1.4, 0.9);
+        finish(all[0]);
+        pass(30_000);
+        Result result = all[0].wire.last(Result.class);
+        assertEquals(List.of(all[0].slot(), all[2].slot(), all[3].slot(), all[1].slot()),
+                result.rows().stream().map(Messages.Row::slot).toList());
+    }
+
+    @Test
+    void impossibleFinishesAreIgnored() {
+        Client[] all = racing(2);
+        int race = all[0].wire.last(Go.class).race();
+        pass(20_000);
+        rooms.finish(all[0].player, race, 20_000);
+        assertNull(all[1].wire.last(Fin.class), "no distance driven");
+        drive(all, 60_000, 2.05, 1);
+        long raceMs = now - all[0].wire.last(Go.class).startAt();
+        rooms.finish(all[0].player, race, 29_999);
+        rooms.finish(all[0].player, race, (int) raceMs - 3_100);
+        rooms.finish(all[0].player, race, (int) raceMs + 3_100);
+        rooms.finish(all[0].player, race - 1, (int) raceMs);
+        assertNull(all[1].wire.last(Fin.class));
+        rooms.finish(all[0].player, race, (int) raceMs - 200);
+        assertEquals(raceMs - 200, all[1].wire.last(Fin.class).ms());
+        rooms.finish(all[0].player, race, (int) raceMs - 900);
+        assertEquals(raceMs - 200, all[1].wire.last(Fin.class).ms(), "only the first one counts");
+    }
+
+    @Test
+    void teleportingDoesNotCount() {
+        Client[] all = racing(2);
+        pass(2000);
+        all[0].drive(1.9);
+        assertEquals(0, all[0].player.progress(), 1e-6);
+        pass(100);
+        assertTrue(all[1].wire.snapshots.isEmpty());
+    }
+
+    @Test
+    void aBurstAfterALagIsAccepted() {
+        Client[] all = racing(2);
+        pass(10_000); // nothing arrived for ten seconds
+        for (int i = 1; i <= 200; i++) all[0].drive(i * 0.0016);
+        assertEquals(0.32, all[0].player.progress(), 1e-3);
+    }
+
+    @Test
+    void someoneArrivingMidRaceWaitsForTheNextOne() {
+        Client[] all = racing(2);
+        Client late = new Client("Late");
+        rooms.join(late.player, all[0].code());
+        assertEquals("RACING", late.room().phase());
+        assertFalse(late.room().seats().get(2).racing());
+        late.drive(0.01);
+        drive(all, 60_000, 2.05, 2.02);
+        assertTrue(late.wire.snapshots.isEmpty());
+        finish(all[0]);
+        finish(all[1]);
+        assertEquals(2, all[0].wire.last(Result.class).rows().size());
+        assertNotNull(late.wire.last(Result.class));
+        for (Client c : new Client[]{all[0], all[1], late}) rooms.ready(c.player, true);
+        assertEquals(3, late.wire.last(Load.class).grid().size());
+    }
+
+    @Test
+    void aDroppedRacerComesBackWithItsKey() {
+        Client[] all = racing(2);
+        drive(all, 30_000, 1, 1);
+        String key = all[0].key();
+        int slot = all[0].slot();
+        all[0].drop();
+        assertTrue(all[1].room().seats().get(0).away());
+        pass(14_000);
+        all[0].comeBack(key);
+        assertEquals(slot, all[0].slot());
+        assertEquals("P0", all[0].room().seats().get(0).name());
+        assertFalse(all[1].room().seats().get(0).away());
+        assertNotNull(all[0].wire.last(Go.class), "a client that missed GO learns the start time");
+        all[0].drive(0.75); // it kept driving meanwhile
+        assertEquals(0.75, all[0].player.progress(), 1e-6);
+    }
+
+    @Test
+    void aFinishDuringTheDropStillCounts() {
+        Client[] all = racing(2);
+        drive(all, 58_000, 2, 1);
+        int race = all[0].wire.last(Go.class).race();
+        String key = all[0].key();
+        all[0].drop();
+        pass(10_000);
+        all[0].comeBack(key);
+        all[0].drive(2.0);
+        rooms.finish(all[0].player, race, 60_000);
+        assertEquals(60_000, all[1].wire.last(Fin.class).ms());
+    }
+
+    @Test
+    void afterFifteenSecondsADroppedRacerIsOutButKeepsTheSeat() {
+        Client[] all = racing(2);
+        drive(all, 20_000, 1, 1);
+        String key = all[0].key();
+        all[0].drop();
+        drive(new Client[]{all[1]}, 16_000, 2.5);
+        all[0].comeBack(key);
+        assertFalse(all[0].room().seats().get(0).racing());
+        drive(new Client[]{all[1]}, 30_000, 2.5);
+        finish(all[1]);
+        Result result = all[1].wire.last(Result.class);
+        assertEquals(2, result.rows().size());
+        assertNull(result.rows().get(1).ms());
+    }
+
+    @Test
+    void nobodyElseCanTakeASeat() {
+        Client[] all = racing(2);
+        all[0].drop();
+        Client thief = new Client("Thief");
+        for (String key : new String[]{"", null, "0000", all[0].key().toLowerCase()}) {
+            rooms.back(thief.player, all[0].code(), key);
+            assertEquals("gone", thief.wire.error());
+        }
+        assertNull(thief.wire.last(Joined.class));
+        assertTrue(all[1].room().seats().get(0).away());
+    }
+
+    @Test
+    void aSecondTabWithTheKeyReplacesTheFirst() {
+        Client[] all = group(2);
+        Wire first = all[0].wire;
+        Player before = all[0].player;
+        all[0].comeBack(all[0].key());
+        assertEquals("replaced", first.closed);
+        rooms.disconnect(before); // the old socket closes later
+        assertFalse(all[1].room().seats().get(0).away());
+        assertEquals(2, all[1].room().seats().size());
+    }
+
+    @Test
+    void aRaceEveryoneLeftEndsAndTheRoomGoes() {
+        Client[] all = racing(2);
+        rooms.leave(all[0].player);
+        assertEquals(1, rooms.size());
+        all[1].drop();
+        pass(130_000);
+        assertEquals(0, rooms.size());
+    }
+
+    @Test
+    void aRaceNobodyFinishesEndsByItself() {
+        Client[] all = racing(2);
+        pass(10 * 60_000 + 1000);
+        assertNotNull(all[0].wire.last(Result.class));
+        assertEquals("LOBBY", all[0].room().phase());
+    }
+
+    @Test
+    void thereIsALimitOnRooms() {
+        for (int i = 0; i < Rooms.MAX_ROOMS; i++) rooms.create(new Client("R" + i).player, 0, 1);
+        Client c = new Client("C");
+        rooms.create(c.player, 0, 1);
+        assertEquals("crowded", c.wire.error());
+        assertEquals(Rooms.MAX_ROOMS, rooms.size());
+    }
+}

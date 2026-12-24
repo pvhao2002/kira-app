@@ -1,0 +1,177 @@
+package com.kira.speed.race;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.LongSupplier;
+import java.util.random.RandomGenerator;
+
+/**
+ * All rooms, and everything a player can ask for. Not thread-safe on purpose: the game loop is the only caller, which
+ * is what lets rooms work without a single lock.
+ * ponytail: rooms live in this process, so there can be one instance only. Route players by room code if it ever has
+ * to scale out.
+ */
+public final class Rooms {
+    /** Number of maps in the client's {@code src/sim/maps.ts}. */
+    static final int MAPS = 5;
+    static final int SEATS = 8;
+    static final int MAX_ROOMS = 200;
+    static final long GO_LEAD = 4_500;
+    private static final int MAX_LAPS = 5;
+    /** No I, O, 0 or 1: codes are read out loud. */
+    private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    private final LongSupplier clock;
+    private final RandomGenerator random;
+    private final Map<String, Room> rooms = new HashMap<>();
+
+    /** Production passes a secure generator: it also makes the keys that protect seats. */
+    public Rooms(LongSupplier clock, RandomGenerator random) {
+        this.clock = clock;
+        this.random = random;
+    }
+
+    static boolean validRace(int map, int laps) {
+        return map >= 0 && map < MAPS && laps >= 1 && laps <= MAX_LAPS;
+    }
+
+    public int size() {
+        return rooms.size();
+    }
+
+    public Player connect(Outbound out) {
+        return new Player(out);
+    }
+
+    public void hello(Player p, String name, int[] look) {
+        String clean = Names.clean(name);
+        if (clean == null) {
+            p.out.send(new Messages.Err("name"));
+            return;
+        }
+        p.name = clean;
+        look(p, look);
+    }
+
+    public void look(Player p, int[] look) {
+        p.look = Player.cleanLook(look);
+        if (p.seat != null) p.seat.room.look(p.seat, p.look);
+    }
+
+    public void quick(Player p) {
+        if (p.name == null) return;
+        Room room = rooms.values().stream()
+                .filter(r -> r.open && r.waiting() && r.taken() < SEATS && (p.seat == null || p.seat.room != r))
+                .max(Comparator.comparingInt(Room::taken))
+                .orElse(null);
+        if (room != null) sit(p, room);
+        else open(p, true, random.nextInt(MAPS), 2);
+    }
+
+    public void create(Player p, int map, int laps) {
+        if (p.name != null && validRace(map, laps)) open(p, false, map, laps);
+    }
+
+    private void open(Player p, boolean open, int map, int laps) {
+        leave(p);
+        if (rooms.size() >= MAX_ROOMS) {
+            p.out.send(new Messages.Err("crowded"));
+            return;
+        }
+        String code;
+        do code = text(5); while (rooms.containsKey(code));
+        Room room = new Room(code, open, map, laps, random);
+        rooms.put(code, room);
+        sit(p, room);
+    }
+
+    private String text(int length) {
+        var sb = new StringBuilder(length);
+        for (int i = 0; i < length; i++) sb.append(LETTERS.charAt(random.nextInt(LETTERS.length())));
+        return sb.toString();
+    }
+
+    private void sit(Player p, Room room) {
+        leave(p);
+        room.sit(p, text(24), clock.getAsLong());
+    }
+
+    private Room find(String code) {
+        return code == null ? null : rooms.get(code.strip().toUpperCase(Locale.ROOT));
+    }
+
+    public void join(Player p, String code) {
+        if (p.name == null) return;
+        Room room = find(code);
+        if (room == null) p.out.send(new Messages.Err("not-found"));
+        else if (p.seat != null && p.seat.room == room) return;
+        else if (room.taken() >= SEATS) p.out.send(new Messages.Err("full"));
+        else sit(p, room);
+    }
+
+    public void back(Player p, String code, String key) {
+        Room room = find(code);
+        Seat seat = room == null ? null : room.byKey(key);
+        if (seat == null) {
+            p.out.send(new Messages.Err("gone"));
+            return;
+        }
+        if (seat.player == p) return;
+        leave(p);
+        room.comeBack(seat, p, clock.getAsLong());
+    }
+
+    public void leave(Player p) {
+        if (p.seat == null) return;
+        Room room = p.seat.room;
+        room.leave(p.seat, "left", clock.getAsLong());
+        if (room.taken() == 0) rooms.remove(room.code);
+    }
+
+    public void disconnect(Player p) {
+        if (p.seat == null) return;
+        Seat seat = p.seat;
+        p.seat = null;
+        seat.room.drop(seat, clock.getAsLong());
+    }
+
+    public void choose(Player p, int map, int laps) {
+        if (p.seat != null) p.seat.room.choose(p.seat, map, laps, clock.getAsLong());
+    }
+
+    public void ready(Player p, boolean on) {
+        if (p.seat != null) p.seat.room.ready(p.seat, on, clock.getAsLong());
+    }
+
+    public void start(Player p) {
+        if (p.seat != null) p.seat.room.start(p.seat, clock.getAsLong());
+    }
+
+    public void loaded(Player p, int race) {
+        if (p.seat != null) p.seat.room.loaded(p.seat, race, clock.getAsLong());
+    }
+
+    public void state(Player p, byte[] frame) {
+        if (p.seat != null) p.seat.room.state(p.seat, frame, clock.getAsLong());
+    }
+
+    public void finish(Player p, int race, int ms) {
+        if (p.seat != null) p.seat.room.finish(p.seat, race, ms, clock.getAsLong());
+    }
+
+    public void ping(Player p, double c) {
+        p.out.send(new Messages.Pong(c, clock.getAsLong()));
+    }
+
+    /** The heartbeat of every race, 20 times a second. */
+    public void tick() {
+        long now = clock.getAsLong();
+        for (Room room : List.copyOf(rooms.values())) {
+            room.tick(now);
+            if (room.taken() == 0) rooms.remove(room.code);
+        }
+    }
+}

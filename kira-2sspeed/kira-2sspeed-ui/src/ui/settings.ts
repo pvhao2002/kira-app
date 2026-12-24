@@ -1,0 +1,124 @@
+import type { Profile, QualityChoice } from '../shop/profile';
+import { h, type Child } from './dom';
+import { choices } from './parts';
+
+/** A modal sign. Escape and the browser's own close work; `closed` runs either way. */
+function openSign(title: string, body: (close: () => void) => Child[], closed: () => void = () => {}): HTMLDialogElement {
+  const dialog = h('dialog', { class: 'sign dialog', 'aria-label': title });
+  const close = (): void => dialog.close();
+  dialog.append(h('h2', {}, title), h('div', { class: 'content' }, body(close)));
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    closed();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+const QUALITY: { value: QualityChoice; label: string }[] = [
+  { value: 'auto', label: 'Tự động' }, { value: 'thap', label: 'Thấp' }, { value: 'vua', label: 'Vừa' }, { value: 'cao', label: 'Cao' },
+];
+
+export interface SettingsHooks {
+  /** Called after every change. */
+  changed(): void;
+  help(): void;
+  closed(): void;
+}
+
+export function openSettings(profile: Profile, hooks: SettingsHooks): void {
+  const { settings } = profile;
+  openSign('Cài đặt', (close) => [
+    h('label', { class: 'field' }, 'Âm thanh', h('input', {
+      type: 'range', min: 0, max: 100, step: 5, value: Math.round(settings.sound * 100),
+      oninput: (e: Event) => {
+        settings.sound = Number((e.target as HTMLInputElement).value) / 100;
+        hooks.changed();
+      },
+    })),
+    h('div', { class: 'field' }, 'Đồ họa', choices('Đồ họa', QUALITY, settings.quality, (q) => {
+      settings.quality = q;
+      hooks.changed();
+    })),
+    h('p', { class: 'help' }, 'Tự động sẽ giảm hình khi máy đuối. Mức mới áp dụng đầy đủ từ trận sau.'),
+    h('label', { class: 'field' }, 'Hiện số khung hình', h('input', {
+      type: 'checkbox', checked: settings.fps,
+      onchange: (e: Event) => {
+        settings.fps = (e.target as HTMLInputElement).checked;
+        hooks.changed();
+      },
+    })),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'btn', onclick: hooks.help }, 'Cách chơi'),
+      document.fullscreenEnabled ? h('button', { type: 'button', class: 'btn', onclick: () => void full() }, 'Toàn màn hình') : null,
+      h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Xong')),
+  ], hooks.closed);
+}
+
+async function full(): Promise<void> {
+  try {
+    if (document.fullscreenElement) return await document.exitFullscreen();
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    // Phones only, and only some of them; the rest just turn the screen by hand.
+    await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape');
+  } catch {
+    // Not allowed here: nothing changes.
+  }
+}
+
+const KEYS: [keys: string[], what: string][] = [
+  [['↑', '↓', '←', '→'], 'Ga, phanh, lái'],
+  [['Shift', '←', '→'], 'Giữ để drift, bình N2O sẽ đầy dần'],
+  [['Ctrl'], 'Xả N2O (phím cách cũng được)'],
+  [['↑'], 'Nhấn lại ngay khi hết drift: phun nhỏ'],
+  [['↑'], 'Nhấn đúng lúc đèn xanh: xuất phát nhanh'],
+  [['R'], 'Đưa xe về giữa đường'],
+  [['F5'], 'Sẵn sàng, khi đang trong phòng'],
+  [['Backspace'], 'Quay lại'],
+  [['Esc'], 'Tạm dừng'],
+];
+const THUMBS: [name: string, what: string][] = [
+  ['Mũi tên', 'Lái. Xe tự giữ ga sau khi xuất phát'],
+  ['Ga', 'Chạm đúng lúc đèn xanh để xuất phát nhanh'],
+  ['Drift', 'Vừa lái vừa giữ để drift, thả ra là phun nhỏ'],
+  ['Bình', 'Xả N2O khi bình đã đầy'],
+  ['Phanh', 'Giữ để chậm lại hoặc lùi'],
+];
+
+export function openHelp(touch: boolean, closed: () => void = () => {}): void {
+  openSign('Cách chơi', (close) => [
+    h('p', {}, 'Drift qua cua để đầy bình, xả N2O trên đường thẳng, về trước là có nhiều xu.'),
+    touch
+      ? h('dl', { class: 'keys' }, THUMBS.flatMap(([name, what]) => [h('dt', {}, name), h('dd', {}, what)]))
+      : h('dl', { class: 'keys' }, KEYS.flatMap(([keys, what]) => [h('dt', {}, keys.map((k) => h('kbd', {}, k))), h('dd', {}, what)])),
+    touch ? null : h('p', { class: 'help' }, 'Windows hiện bảng Sticky Keys khi nhấn Shift liên tục? Chọn No, rồi tắt phím tắt đó trong Cài đặt, mục Trợ năng, Bàn phím.'),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đã hiểu')),
+  ], closed);
+}
+
+export interface PauseHooks {
+  online: boolean;
+  resume(): void;
+  restart(): void;
+  settings(): void;
+  quit(): void;
+}
+
+export function openPause(hooks: PauseHooks): void {
+  let next = hooks.resume;
+  openSign(hooks.online ? 'Đang đua online' : 'Tạm dừng', (close) => {
+    const then = (fn: () => void) => (): void => {
+      next = fn;
+      close();
+    };
+    return [
+      h('p', {}, hooks.online ? 'Trận đua không dừng lại trong lúc này.' : 'Đua tiếp lúc nào cũng được.'),
+      h('div', { class: 'column' },
+        h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đua tiếp'),
+        ...(hooks.online ? [] : [h('button', { type: 'button', class: 'btn', onclick: then(hooks.restart) }, 'Đua lại từ đầu')]),
+        h('button', { type: 'button', class: 'btn', onclick: then(hooks.settings) }, 'Cài đặt'),
+        h('button', { type: 'button', class: 'btn', onclick: then(hooks.quit) }, hooks.online ? 'Rời phòng' : 'Bỏ cuộc')),
+    ];
+  }, () => next());
+}

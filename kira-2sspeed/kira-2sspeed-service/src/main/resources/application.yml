@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: kira-2sspeed-service
+  threads.virtual.enabled: true
+  main:
+    banner-mode: "off"
+server:
+  port: ${SERVER_PORT:8092}
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+    include-exception: false
+    whitelabel.enabled: false
+management.endpoints.web.exposure.include: health
+app:
+  # Pages that may open the game socket. The nginx in front serves the app from the same host.
+  allowed-origins: ${ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://*.kira.id.vn}

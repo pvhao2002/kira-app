@@ -1,0 +1,152 @@
+import { MAPS } from '../sim/maps';
+import { clamp } from '../sim/math';
+import { KINDS, listOf, type Kind, type Look } from './catalog';
+
+export const STORE_KEY = 'kira-2sspeed:profile';
+export const NAME_MAX = 16;
+
+export type QualityChoice = 'auto' | 'thap' | 'vua' | 'cao';
+
+export interface Settings {
+  quality: QualityChoice;
+  /** 0 is silent. */
+  sound: number;
+  fps: boolean;
+}
+
+export interface Profile {
+  /** Empty until the player has typed one. */
+  name: string;
+  coins: number;
+  owned: Record<Kind, number[]>;
+  look: Look;
+  /** Best race time in ms at the map's usual number of laps, by map id. */
+  best: Record<string, number>;
+  settings: Settings;
+}
+
+type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+const blank = (): Profile => ({
+  name: '',
+  coins: 500,
+  owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], top: [0] },
+  look: [0, 0, 0, 0, 0, 0],
+  best: {},
+  settings: { quality: 'auto', sound: 0.7, fps: false },
+});
+
+/** Control, format and private characters, except the joiners that emoji and some scripts need. */
+const INVISIBLE = /[\p{Cc}\p{Co}\p{Cs}\p{Cn}\u00ad\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/gu;
+
+/** The name as others will see it, or null when nothing usable is left. */
+export function cleanName(raw: string): string | null {
+  const name = raw.normalize('NFC').replace(/\s+/g, ' ').replace(INVISIBLE, '').trim();
+  const visible = name.replace(/[\u200c\u200d]/g, '');
+  if (!visible || name.length > 48) return null;
+  // Letters as people count them; browsers from before 2024 may count code points instead.
+  const letters = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('vi').segment(name) : name;
+  return [...letters].length <= NAME_MAX ? name : null;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const validIndex = (kind: Kind, v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < listOf(kind).length;
+
+export function loadProfile(store: Store | null): Profile {
+  const p = blank();
+  let raw: unknown;
+  try {
+    raw = JSON.parse(store?.getItem(STORE_KEY) ?? 'null');
+  } catch {
+    return p; // blocked storage or broken JSON
+  }
+  if (!isObject(raw)) return p;
+  if (typeof raw.name === 'string') p.name = cleanName(raw.name) ?? '';
+  if (Number.isSafeInteger(raw.coins) && (raw.coins as number) >= 0) p.coins = raw.coins as number;
+  if (isObject(raw.owned)) {
+    for (const kind of KINDS) {
+      const list = raw.owned[kind];
+      if (Array.isArray(list)) p.owned[kind] = [...new Set([0, ...list.filter((v) => validIndex(kind, v))])];
+    }
+  }
+  if (Array.isArray(raw.look)) {
+    const look: unknown[] = raw.look;
+    KINDS.forEach((kind, i) => {
+      if (p.owned[kind].includes(look[i] as number)) p.look[i] = look[i] as number;
+    });
+  }
+  if (isObject(raw.best)) {
+    for (const { id } of MAPS) {
+      const ms = raw.best[id];
+      if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0) p.best[id] = ms;
+    }
+  }
+  if (isObject(raw.settings)) {
+    const { quality, sound, fps } = raw.settings;
+    if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
+    if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
+    p.settings.fps = fps === true;
+  }
+  return p;
+}
+
+/** False when the browser refuses to store it; the game goes on with the copy in memory. */
+export function saveProfile(store: Store | null, p: Profile): boolean {
+  try {
+    if (!store) return false;
+    store.setItem(STORE_KEY, JSON.stringify(p));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const owns = (p: Profile, kind: Kind, index: number): boolean => p.owned[kind].includes(index);
+
+export function equip(p: Profile, kind: Kind, index: number): boolean {
+  if (!owns(p, kind, index)) return false;
+  p.look[KINDS.indexOf(kind)] = index;
+  return true;
+}
+
+/**
+ * Buys and puts on.
+ * ponytail: the wallet lives in the player's browser, so dev tools can edit it. If that ever matters, move this call
+ * and `award` behind the service.
+ */
+export function buy(p: Profile, kind: Kind, index: number): 'ok' | 'poor' | 'owned' {
+  if (owns(p, kind, index)) return 'owned';
+  const item = validIndex(kind, index) ? listOf(kind)[index] : undefined;
+  if (!item || p.coins < item.price) return 'poor';
+  p.coins -= item.price;
+  p.owned[kind].push(index);
+  equip(p, kind, index);
+  return 'ok';
+}
+
+const SHARE = [1, 0.8, 0.65, 0.55, 0.45, 0.4, 0.35, 0.3];
+
+export interface Outcome {
+  /** 1 to 5. */
+  level: number;
+  /** 1 for the winner. */
+  rank: number;
+  /** Laps driven compared with the map's usual number. */
+  distance: number;
+  online: boolean;
+  finished: boolean;
+}
+
+export function reward(o: Outcome): number {
+  if (!o.finished) return 20;
+  const base = (100 + 30 * o.level) * clamp(o.distance, 0, 2) * (SHARE[o.rank - 1] ?? SHARE[SHARE.length - 1]);
+  return Math.round(Math.round(base) * (o.online ? 1.5 : 1));
+}
+
+/** Pays for a race; `ms` is the time over the usual distance, null when it does not count for a best time. */
+export function award(p: Profile, mapId: string, coins: number, ms: number | null): { record: boolean } {
+  p.coins += coins;
+  const record = ms !== null && ms < (p.best[mapId] ?? Infinity);
+  if (record) p.best[mapId] = ms;
+  return { record };
+}

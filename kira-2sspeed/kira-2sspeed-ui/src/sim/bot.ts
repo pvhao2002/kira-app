@@ -1,0 +1,178 @@
+import { fall, type Pose } from './car';
+import { clamp, damp, rng } from './math';
+import type { Track } from './track';
+
+/** Shown in the menu, in this order. */
+export const SKILLS = [
+  { id: 'de', name: 'Dễ', skill: 0.3 },
+  { id: 'vua', name: 'Vừa', skill: 0.65 },
+  { id: 'kho', name: 'Khó', skill: 1 },
+] as const;
+
+const V_MAX = 46;
+const BRAKE = 20;
+
+/**
+ * A computer driver. It does not press keys: it rides along the lap at the speed the next bends allow and looks as if
+ * it drifted. That keeps eight cars cheap and makes sure none of them ever gets stuck on a wall.
+ */
+export class Bot implements Pose {
+  x = 0;
+  y = 0;
+  z = 0;
+  yaw = 0;
+  dir = 0;
+  speed = 0;
+  steer = 0;
+  vy = 0;
+  airborne = false;
+  drifting = false;
+  driftSide = 1;
+  nitroT = 0;
+  boostT = 0;
+  road = 0;
+  s = 0;
+  d = 0;
+  progress = 0;
+  /** Set after the finish: rolls on at an easy pace. */
+  cruise = false;
+
+  private slip = 0;
+  private aim = 0;
+  private dv = 0;
+  private gauge = 0;
+  private crowd = 0;
+  private hold = 1;
+  private readonly line: number;
+  private readonly reaction: number;
+  /** Speed limit at every sample, braking distance included. */
+  private readonly limit: Float32Array;
+  private readonly random: () => number;
+
+  constructor(
+    private readonly track: Track,
+    private readonly skill: number,
+    seed: number,
+  ) {
+    const random = rng(seed * 7919);
+    this.random = random;
+    this.line = (random() - 0.5) * track.hw * 0.9;
+    this.reaction = 80 + random() * 420 * (1.2 - skill);
+    const { n, ds, k } = track;
+    const turn = 1.08 + 0.42 * skill;
+    this.limit = Float32Array.from(k, (c) => Math.min(80, turn / Math.max(1e-6, Math.abs(c))));
+    for (let i = 2 * n - 1; i >= 0; i--) {
+      const next = this.limit[(i + 1) % n];
+      this.limit[i % n] = Math.min(this.limit[i % n], Math.sqrt(next * next + 2 * BRAKE * ds));
+    }
+  }
+
+  place(s: number, d: number, speed = 0): void {
+    const { length } = this.track;
+    this.progress = s / length;
+    this.s = ((s % length) + length) % length;
+    this.d = this.aim = d;
+    this.speed = speed;
+    this.y = -1e9; // the first step drops it onto the road
+    this.pose(0);
+  }
+
+  /** Keeps a pack apart: neighbours choose different lines and the car behind lifts a little. */
+  static spread(bots: readonly Bot[], dt: number, player?: { progress: number; d: number }): void {
+    for (const b of bots) {
+      b.crowd *= 1 - damp(3, dt);
+      b.hold = 1;
+    }
+    for (let i = 0; i < bots.length; i++) {
+      const a = bots[i];
+      for (let j = i + 1; j < bots.length; j++) a.avoid(bots[j], dt, bots[j]);
+      if (player) a.avoid(player, dt);
+    }
+  }
+
+  private avoid(other: { progress: number; d: number }, dt: number, bot?: Bot): void {
+    const gap = (this.progress - other.progress) * this.track.length;
+    const side = this.d - other.d;
+    if (Math.abs(gap) > 9 || Math.abs(side) > 3.4) return;
+    const away = (side === 0 ? 1 : Math.sign(side)) * 22 * dt;
+    this.crowd += away;
+    if (bot) bot.crowd -= away;
+    if (Math.abs(side) > 2.4) return;
+    if (gap < 0) this.hold = Math.min(this.hold, 0.86);
+    else if (bot) bot.hold = Math.min(bot.hold, 0.86);
+  }
+
+  /** Someone leaned on it: slides sideways by `side` metres and loses a bit of speed. */
+  nudge(side: number): void {
+    this.dv += side * 6;
+    this.speed *= 0.985;
+  }
+
+  step(dt: number, raceMs: number, playerProgress: number): void {
+    const t = this.track;
+    if (raceMs < this.reaction) return;
+    const i = Math.floor(this.s / t.ds) % t.n;
+
+    // Stay in the player's race without being obvious about it.
+    const gap = (this.progress - playerProgress) * t.length;
+    const mood = gap > 30 ? 1 - 0.06 * clamp((gap - 30) / 120, 0, 1) : 1 + 0.05 * this.skill * clamp((-gap - 40) / 150, 0, 1);
+    let top = V_MAX * (0.89 + 0.1 * this.skill) * mood;
+    let push = 17;
+    if (this.nitroT > 0) {
+      this.nitroT = Math.max(0, this.nitroT - dt);
+      top *= 1.32;
+      push = 45;
+    }
+    if (this.cruise) top = 24;
+    const want = Math.min(top, this.limit[i] * (0.97 + 0.03 * mood)) * this.hold;
+    if (this.speed < want) this.speed = Math.min(want, this.speed + push * Math.max(0.05, 1 - (this.speed / top) ** 2) * dt);
+    else this.speed = Math.max(want, this.speed - BRAKE * dt);
+
+    const bend = t.k[i];
+    const rate = Math.abs(bend) * this.speed;
+    this.drifting = rate > 0.95 && this.speed > 18;
+    if (this.drifting) this.driftSide = Math.sign(bend);
+    this.gauge += this.drifting ? rate * (0.12 + 0.12 * this.skill) * dt : 0;
+    if (this.gauge >= 1 && this.nitroT <= 0 && !this.cruise && this.limit[(i + Math.round(90 / t.ds)) % t.n] > 55) {
+      this.gauge = 0;
+      this.nitroT = 2.2;
+    }
+
+    // Line: a personal lane on the straights, the inside of the bends, whatever is free in a crowd.
+    const ahead = t.k[(i + Math.round((this.speed * 0.5) / t.ds)) % t.n];
+    const inside = clamp(-ahead * 260, -1, 1) * t.hw * 0.42;
+    if (this.random() < dt * 0.4) this.aim = this.line + (this.random() - 0.5) * 4;
+    const room = t.hw - 2;
+    const target = clamp(this.aim * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
+    this.dv += ((target - this.d) * 5 - this.dv * 4) * dt;
+    // A car goes sideways only as far as it rolls forwards.
+    const side = Math.min(7, this.speed * 0.3);
+    this.dv = clamp(this.dv, -side, side);
+    this.d = clamp(this.d + this.dv * dt, -room, room);
+
+    // On the inside of a bend the same speed covers more of the lap.
+    const ds = (this.speed * dt) / (1 + this.d * bend);
+    this.s = (this.s + ds) % t.length;
+    this.progress += ds / t.length;
+    this.pose(dt);
+  }
+
+  private pose(dt: number): void {
+    const t = this.track;
+    const at = this.s / t.ds;
+    const i = Math.floor(at) % t.n;
+    const j = (i + 1) % t.n;
+    const f = at - Math.floor(at);
+    const tx = t.tx[i] + (t.tx[j] - t.tx[i]) * f;
+    const tz = t.tz[i] + (t.tz[j] - t.tz[i]) * f;
+    this.x = t.x[i] + (t.x[j] - t.x[i]) * f - tz * this.d;
+    this.z = t.z[i] + (t.z[j] - t.z[i]) * f + tx * this.d;
+    const slope = (t.y[j] - t.y[i]) / t.ds;
+    fall(this, t.y[i] + (t.y[j] - t.y[i]) * f, slope * this.speed, dt);
+    this.dir = Math.atan2(tx, tz) - Math.atan2(this.dv, Math.max(1, this.speed));
+    const slip = this.drifting ? clamp(t.k[i] * this.speed * 0.42, -0.75, 0.75) : 0;
+    this.slip += (slip - this.slip) * damp(7, dt);
+    this.steer = clamp(this.drifting ? -this.slip : t.k[i] * 18, -1, 1);
+    this.yaw = this.dir + this.slip;
+  }
+}
