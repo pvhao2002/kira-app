@@ -156,6 +156,12 @@ button:disabled {
   opacity: 0.85;
 }
 
+@media (pointer: coarse) {
+  .btn kbd {
+    display: none;
+  }
+}
+
 .plate {
   --face: var(--enamel);
   --rim: var(--ink);

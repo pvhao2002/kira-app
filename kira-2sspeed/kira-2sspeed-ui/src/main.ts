@@ -1,5 +1,4 @@
-import '@fontsource-variable/overpass/wght.css';
-import '@fontsource/barlow-condensed/700.css';
+import './fonts.css';
 import './styles.css';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Keys } from './input';
@@ -394,7 +393,7 @@ function sorry(title: string, text: string): void {
 }
 
 /** Signs in the 3D world are painted once, so their font has to be there first. */
-const fonts = Promise.race([document.fonts.load(`700 40px ${FONT}`, 'PHỞ'), new Promise((done) => setTimeout(done, 2500))]).catch(() => {});
+const fonts = Promise.race([document.fonts.load(`700 40px ${FONT}`, 'PHỞ đ'), new Promise((done) => setTimeout(done, 2500))]).catch(() => {});
 
 void fonts.then(() => {
   try {

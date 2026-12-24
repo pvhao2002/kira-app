@@ -476,7 +476,8 @@ const pick3 = (n: number): number => [0xa8c84a, 0xd6c94e, 0x86b84a][((n % 3) + 3
 const NEON = [0xff3d8a, 0x2ee6ff, 0xb14dff, 0xffd23f, 0x3dff9a, 0xff7a2e] as const;
 
 function tower(site: Site, i: number, x: number, z: number, yaw: number, w: number, d: number, h: number): void {
-  const { solid, glow, windows } = site.sector(i);
+  const { solid, glow } = site.sector(i);
+  const { windows } = site;
   const y = site.ground(x, z) - 1;
   const tint = pick([0xffd9a0, 0x9fd8ff, 0xffb0d8, 0xc8b0ff, 0xfff0c8], site.rand);
   const cos = Math.cos(yaw);

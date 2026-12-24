@@ -71,7 +71,8 @@ export class Fleet {
       this.own.push(g, mat, mesh);
       return mesh;
     };
-    this.wheels = instances(wheelGeometry(), body, n * 4, 0);
+    // A material of their own: sharing one between plain and instanced meshes makes three.js pick the shader anew every frame.
+    this.wheels = instances(wheelGeometry(), body.clone(), n * 4, 0);
     const flat = (): BufferGeometry => new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const decal = { map: spot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 };
     this.shadows = instances(flat(), new MeshBasicMaterial({ ...decal, color: 0x05060c, opacity: night ? 0.75 : 0.62 }), n, 1);
@@ -184,7 +185,7 @@ export class Fleet {
     const { wheels } = u.shape;
     const sin = Math.sin(p.yaw);
     const cos = Math.cos(p.yaw);
-    for (const side of [0, 1]) {
+    for (let side = 0; side < 2; side++) {
       const s = side ? wheels.x : -wheels.x;
       effects.skids.draw(n, side, p.x - cos * s + sin * wheels.rear, p.road, p.z + sin * s + cos * wheels.rear, !sliding);
     }

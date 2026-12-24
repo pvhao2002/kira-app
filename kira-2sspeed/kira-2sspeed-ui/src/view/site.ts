@@ -8,7 +8,7 @@ import { Kit, Panels, rgb, type V } from './kit';
 import { signTexture, signUv, SIGNS, spotTexture, windowTexture } from './textures';
 
 /** Metres of road per sector. A sector is what the camera culls. */
-const SECTOR = 130;
+const SECTOR = 180;
 const CELL = 8;
 const MARGIN = 230;
 
@@ -47,8 +47,6 @@ export function noise(x: number, z: number, size: number): number {
 interface Sector {
   solid: Kit;
   glow: Kit;
-  signs: Panels;
-  windows: Panels;
 }
 
 /**
@@ -62,6 +60,9 @@ export class Site {
   /** Runs every frame with the time in seconds. Keep it to a handful of cheap transforms. */
   readonly moving: ((t: number) => void)[] = [];
   private readonly flares: { p: V; size: number; color: number }[] = [];
+  /** Few triangles each, so a whole map of them is one draw call instead of one per sector. */
+  readonly windows = new Panels();
+  private readonly signs = new Panels();
   private readonly pools = new Panels();
   private readonly onBridge: Uint8Array;
   private readonly heights: Float32Array;
@@ -79,7 +80,7 @@ export class Site {
   ) {
     this.rand = rng(def.name.length * 977 + track.n);
     this.sectors = Array.from({ length: Math.round(track.length / SECTOR) }, () => ({
-      solid: new Kit(), glow: new Kit(), signs: new Panels(), windows: new Panels(),
+      solid: new Kit(), glow: new Kit(),
     }));
     this.onBridge = Uint8Array.from(track.x, (_, i) => (bridges.some(([a, b]) => i / track.n >= a && i / track.n <= b) ? 1 : 0));
 
@@ -256,7 +257,8 @@ export class Site {
 
   /** A board with a word on it, facing `yaw`, and its lit version for the night. */
   sign(i: number, p: V, yaw: number, w: number, h: number, board: number, ink: number, word = Math.floor(this.rand() * SIGNS.length)): void {
-    const { solid, signs } = this.sector(i);
+    const { solid } = this.sector(i);
+    const { signs } = this;
     solid.at(p[0], p[1], p[2], yaw).box(0, 0, 0, w, h, 0.18, board, board, true);
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
@@ -288,9 +290,9 @@ export class Site {
     for (const s of this.sectors) {
       put(s.solid.geometry(), solid);
       put(s.glow.geometry(), glow);
-      put(s.windows.geometry(), windows);
-      put(s.signs.geometry(), signs, 1);
     }
+    put(this.windows.geometry(), windows);
+    put(this.signs.geometry(), signs, 1);
     const spot = spotTexture();
     put(this.pools.geometry(), new MeshBasicMaterial({
       vertexColors: true, map: spot, blending: AdditiveBlending, transparent: true, depthWrite: false,
