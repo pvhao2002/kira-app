@@ -2,7 +2,7 @@
 
 ## Scope
 
-This Expo 54 / React Native application uses Expo Router. Route files live in `app`, reusable presentation in `components`, screen implementations in `screens`, and shared state in `contexts` and hooks.
+This Expo / React Native application uses Expo Router (versions in `package.json`). Route files live in `app`, reusable presentation in `components`, screen implementations in `screens`, and shared state in `contexts` and hooks.
 
 ## Change Rules
 

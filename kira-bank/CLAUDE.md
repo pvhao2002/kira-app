@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-`kira-bank` is a nested, independently git-tracked repo inside the larger `kira_app` monorepo (the parent `CLAUDE.md`
+`kira-bank` is a folder of the larger `kira-app` monorepo, tracked by that repository (the parent `CLAUDE.md`
 also applies). The product is "Kira Life": credit cards/statements/payments, investment accounts + AI-imported
 transaction history, health, travel, lodging, password vault, karaoke/job tracker, tutoring, Telegram links. Product
 copy and docs are mostly Vietnamese; i18n keys exist in en + vi.

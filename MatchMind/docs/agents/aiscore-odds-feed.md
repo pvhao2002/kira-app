@@ -54,7 +54,7 @@ For each match:
   - `CORNER_AH`, `CORNER_OU`: the same way, only if shown.
   Prices are decimal. Convert: Hong Kong h → h + 1; Malay m > 0 → m + 1, m < 0 → 1 + 1/|m|; Indonesian i ≥ 1 → i + 1,
   i ≤ -1 → 1 + 1/|i|. Split lines: `0/0.5` → 0.25, `2.5/3` → 2.75. If a live market is suspended, leave it out.
-- `live`: only for a match already in play (see [aiscore-predict.md](aiscore-predict.md)); leave it out here.
+- `live`: leave it out; this job does not send live stats.
 
 Prefer the match list with odds shown over opening each match; open a match page only when the list does not show the odds.
 

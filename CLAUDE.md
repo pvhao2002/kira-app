@@ -7,72 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 This is a monorepo of independent, separately-versioned services and apps for the "Kira" sports-data / crawling /
 finance platform. There is no shared build system — each module builds and is verified on its own.
 
-Backend (Java 21, Spring Boot, own `pom.xml` + Maven wrapper each):
-- `kira-gateway` — authenticated HTTP entry point (security, users, finance/dashboard APIs, travel checklists, crawl
-  callbacks, orchestrates producer/data-manager/crawl/Gemini calls)
-- `kira-producer` — schedules and publishes crawl/prediction/backfill/settlement jobs to RabbitMQ
-- `kira-queue` — consumes RabbitMQ jobs; runs Playwright crawling, gateway claim/callback calls, prediction engines
-- `kira-data-manager` — DB-backed operational APIs (crawl dates, claims, failures, leagues, teams, stats); can ask
-  `kira-producer` to requeue work
-- `kira-crawl-java` — fetches/maps AiScore match & odds data via Playwright; scheduled crawling + gateway callbacks
-- `kira-websocket` — thin Spring WebSocket transport (no DB/business logic)
-- `kira-schema` — shared JPA entities/enums/DTOs and manually managed SQL migration scripts (the data contract other
-  Java services depend on)
-
-Frontend / mobile:
-- `kira-ui` — Angular 21 web client (main app: auth, sports/crawl ops, predictions, finance, credit cards, travel,
-  tools, admin), hash-based routing, standalone components + Signals
-- `mobile-app` — Expo 57 / React Native app (Expo Router; routes in `app`, presentation in `components`, screens in
-  `screens`, state in `contexts`/hooks)
-- `kira-portfolio-3d` — separate Next.js portfolio site (has its own `AGENTS.md`/`CLAUDE.md`)
-
-`kira-bank` is a **nested, independently-git-tracked sub-repository** (own `.git`) for a separate financial product:
-- `kira-bank/kira-bank-service` — Java 25 modular-monolith API (domain/application/infrastructure/web layering per
-  business capability), Flyway migrations under `src/main/resources/db/migration`
-- `kira-bank/kira-bank-ui` — Angular 22 standalone client, strict TS, `resource.page` + `resource-definitions.ts` for
-  shared CRUD UI
-- `kira-bank/kira-life-mobile` — companion Expo app
-
-`kira-affilate` is a self-contained Shopee Affiliate platform for Vietnamese users (tracked in this repo):
-- `kira-affilate/kira-affilate-service` — Java 25 / Spring Boot 3.5 / MySQL / Flyway API (Shopee Affiliate Open API
-  client, link conversion, order sync, reports); `kira-affilate/kira-affilate-ui` — Angular 22 client (Vietnamese).
-  Rules and verify commands: `kira-affilate/AGENTS.override.md`; API contract: `kira-affilate/docs/api.md`.
-
-`kira-memory` is a private photo/video memories site for two accounts (tracked in this repo):
-- `kira-memory/kira-memory-service` — Java 25 / Spring Boot 3.5 / MySQL / Flyway / JdbcClient API (cookie session,
-  Hugging Face + R2 blob stores, Cloudflare-cacheable signed media URLs, SSE messages); `kira-memory/kira-memory-ui` —
-  Angular 22 client (Vietnamese, love theme). Rules and verify commands: `kira-memory/AGENTS.override.md`; API
-  contract: `kira-memory/docs/api.md`.
-
-`kira-game` is a browser 3D story game in Vietnamese (tracked in this repo; planning stage, no code yet):
-- Planned as a static Vite + TypeScript + three.js + inkjs web app with no backend (progress in localStorage). Rules
-  and verify commands: `kira-game/AGENTS.override.md`; design: `kira-game/docs/design.md`; build plan:
-  `kira-game/docs/plan.md`; story drafts: `kira-game/docs/story/`.
-
-`kira-credit-card` is a personal mobile-first PWA to track whether each credit card statement is paid (tracked in this
-repo): one Cloudflare Worker (Hono + D1, behind Cloudflare Access) serving an Angular 22 PWA from `kira-credit-card/ui`.
-Rules and verify commands: `kira-credit-card/AGENTS.override.md`; API contract: `kira-credit-card/docs/api.md`.
-
-`kira-travel` is a no-login, realtime group trip planner in Vietnamese (tracked in this repo): one Cloudflare Worker
-(Hono + D1 + a Durable Object per trip for WebSockets) serving plain static UI from `kira-travel/worker/public` — a plan
-page (transport, stay, food, play, tickets by day, with VND costs) and a group-chat board of links/notes/photos.
-Rules and verify commands: `kira-travel/AGENTS.override.md`; API contract: `kira-travel/docs/api.md`.
-
-`kira-share` is a static Vietnamese knowledge-sharing site (tracked in this repo): cooking recipes, English idioms and
-quick phrases, tips & tricks, and Java problems with runnable solutions. Vite + TypeScript + plain DOM, typed content in
-`kira-share/src/content`, no backend. Rules and verify commands: `kira-share/AGENTS.override.md`.
-
-`smart-life` is a Vietnamese buying-guide site with affiliate links, search and a Back Office (tracked in this repo):
-`smart-life/smart-life-api` (Java 21 / Spring Boot 3.5 / PostgreSQL 17 + pgvector / Flyway / JdbcClient, outbox),
-`smart-life/smart-life-web` (Next.js public site), `smart-life/smart-life-admin` (Angular 22 Back Office). Rules and
-verify commands: `smart-life/AGENTS.override.md`; spec and build plan: `smart-life/docs/`.
-
-Other modules, each with its own `AGENTS.override.md` (scope and verify command): `farm-market` (also has its own
-`CLAUDE.md`), `kira-queue-v2`, `kira-tool`, `kira-news-247`, `kira-crawl-extension`, `kira_extension`, `know-stack`,
-`MatchMind`.
-
-Infra/ops (not application code): `docker-compose*.yml`, `nginx/`, `monitoring/` (Grafana/Loki/Promtail), `mysql/`
-(primary+replica conf), `scripts/` (deploy, EC2 bootstrap, stack files), `docs/`.
+`kira-bank` is a separate financial product (Kira Life) in the `kira-bank/` folder. This repository tracks its files, so
+commits, branches and pushes for it happen here.
 
 ## How instructions are layered
 
@@ -88,10 +24,11 @@ its own children's overrides for the individual apps.
 There is no root-level build. Default rule across the whole repo: **verify only the module you changed, and only by
 the method its override specifies** — do not run full test suites, packaging, other modules, Docker, or full-stack
 builds unless explicitly asked. Exception: under the dev-workflow skill (or the `plan-to-verify` workflow), write and
-run the focused tests for the code you change (TDD) and include them in verification.
+run the focused tests for the code you change (TDD) and include them in verification. This exception also applies where a
+module's override says not to run tests; the rest of that override still holds.
 
-- Any Java module: `cd <module>` then `./mvnw.cmd compile` (Windows) — `kira-crawl-java` has no wrapper, use
-  `mvn compile` instead.
+- Any Java module: `cd <module>` then `./mvnw.cmd compile` (Windows). Where the module has no `mvnw.cmd`
+  (for example `kira-crawl-java`), use `mvn compile` instead.
 - `kira-ui`, `mobile-app`, `kira-bank/kira-bank-ui`: do not run `npm run build`, lint, the full test suite, or a dev
   server unless explicitly requested (focused tests under dev-workflow are allowed); a compile/build is not proof of correct UI behavior — inspect the rendered page/screen when
   runtime QA is authorized.

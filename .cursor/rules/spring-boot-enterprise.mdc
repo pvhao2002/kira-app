@@ -66,9 +66,9 @@ public class OrderService {
 - Validate inputs with **`@Valid`** and Bean Validation (`@NotNull`, etc.) on DTOs and controller parameters.
 - Add **`@SpringBootTest`** (and test slices where appropriate) for integration coverage when the module has tests.
 
-## Java 21 best practices (required)
+## Java best practices (required)
 
-- Target **Java 21 LTS** features intentionally; do not mix legacy patterns when a clearer Java 21 option exists.
+- Use the features of the Java version in the module's `pom.xml` (21 or 25) intentionally; do not mix legacy patterns when a clearer modern option exists.
 - Prefer **`record`** for request/response DTOs and immutable value objects; use class only when mutable state or framework constraints require it.
 - Use **sealed hierarchies** (`sealed` + `permits`) for closed domain models (states/events/errors) to make `switch` exhaustive and safer.
 - Prefer **pattern matching `switch`** over long `if/else instanceof` chains for polymorphic branching.
@@ -83,7 +83,7 @@ public class OrderService {
 - Never swallow exceptions; wrap with context and preserve cause (`new XException(message, cause)`).
 - Keep logs structured and safe: no secrets, include correlation identifiers, and avoid logging full payloads with sensitive data.
 
-## Java 21 examples
+## Java examples
 
 ```java
 // GOOD — explicit API contract with record DTO

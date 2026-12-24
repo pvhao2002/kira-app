@@ -6,7 +6,7 @@ This monorepo contains independent backend services and frontend apps. Java 21 S
 
 ## Build, Test, and Development Commands
 
-For backend changes, compile only the affected Maven project and treat compile success as the required verification. Run commands inside the changed service directory, for example `cd kira-gateway` then `.\mvnw compile`. Do not run full test suites, package builds, Angular compilation, mobile linting, or unrelated module checks unless the user explicitly asks. Exception: under the dev-workflow skill (or the `plan-to-verify` workflow), write and run the focused tests for the code you change (TDD) and include them in verification. Use `docker compose up -d` only when local infrastructure is needed for manual runtime checks.
+For backend changes, compile only the affected Maven project and treat compile success as the required verification. Run commands inside the changed service directory, for example `cd kira-gateway` then `.\mvnw compile`. Do not run full test suites, package builds, Angular compilation, mobile linting, or unrelated module checks unless the user explicitly asks. Exception: under the dev-workflow skill (or the `plan-to-verify` workflow), write and run the focused tests for the code you change (TDD) and include them in verification. This exception also applies where a module's `AGENTS.override.md` says not to run tests; the rest of that override still holds. Use `docker compose up -d` only when local infrastructure is needed for manual runtime checks.
 
 ## Coding Style & Naming Conventions
 

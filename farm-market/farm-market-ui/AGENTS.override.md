@@ -3,7 +3,8 @@
 ## Scope
 
 Angular 22 standalone storefront + account + admin client for "Kira Farm" (UI copy in Vietnamese, VND). Strict TypeScript,
-Signals, lazy routes. Currently runs on mock data in `src/app/core/mock-data.ts`; no backend calls yet. The source of
+Signals, lazy routes. Data comes from the backend through `src/app/core/api.ts`; `src/app/core/mock-data.ts` now only holds
+shared types and constants (branches, theme presets, shipping and payment options). The source of
 truth for screens/copy/tokens is `../designs/Kira Farm Mockups.html`.
 
 ## Change Rules

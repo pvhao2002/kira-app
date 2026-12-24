@@ -57,9 +57,9 @@ kira-app/
 ├── kira-websocket/       Thin Spring WebSocket transport
 ├── kira-schema/          Shared JPA entities, enums, DTOs + manual SQL migrations
 ├── kira-ui/              Angular 21 web client
-├── mobile-app/           Expo 54 / React Native app
+├── mobile-app/           Expo / React Native app
 ├── kira-portfolio-3d/    Standalone Next.js + three.js portfolio site
-├── kira-bank/            Nested, separately git-tracked product (Kira Life)
+├── kira-bank/            Separate financial product (Kira Life)
 ├── farm-market/          Multi-branch farm e-commerce (Kira Farm): service + UI
 ├── kira-affilate/        Shopee Affiliate platform for Vietnam: service + UI (see kira-affilate/README.md)
 ├── docker-compose*.yml   Local, crawl-only, and production stacks
@@ -89,7 +89,7 @@ kira-app/
 | Module | Stack | Notes |
 | --- | --- | --- |
 | `kira-ui` | Angular 21, Tailwind 4, TypeScript | Standalone components + Signals, hash-based routing |
-| `mobile-app` | Expo 54, React Native 0.81, React 19 | Expo Router; routes in `app/`, UI in `components/`, screens in `screens/`, state in `contexts/` and hooks |
+| `mobile-app` | Expo, React Native, React 19 (versions in `package.json`) | Expo Router; routes in `app/`, UI in `components/`, screens in `screens/`, state in `contexts/` and hooks |
 | `kira-portfolio-3d` | Next.js 16, three.js | Independent site with its own `AGENTS.md` / `CLAUDE.md` |
 
 ---
@@ -103,7 +103,7 @@ kira-app/
 - **Database**: MySQL 8
 - **Browser automation**: Playwright (`kira-queue`, `kira-crawl-java`)
 - **Web**: Angular 21 + Tailwind CSS 4 + TypeScript
-- **Mobile**: Expo 54 / React Native 0.81 (Expo Router)
+- **Mobile**: Expo / React Native (Expo Router)
 - **Reverse proxy**: nginx 1.27-alpine
 - **Observability**: Grafana + Loki + Promtail
 - **Packaging / deploy**: Docker Compose, Docker Hub (`kira2308/*`), EC2 via `scripts/deploy-ec2.sh`
@@ -135,8 +135,7 @@ git clone https://github.com/pvhao2002/kira-app.git
 cd kira-app
 ```
 
-`kira-bank/` is a nested repository with its own `.git`. Clone or pull it from inside that
-directory; this repo's git does not track its contents.
+This also brings `kira-bank/`: this repository tracks its files.
 
 ### 2. Configure the environment
 
@@ -670,8 +669,7 @@ AI and R2 credentials are managed at runtime under `/app/admin/cloudflare-accoun
 Architecture, ERD, business rules, API and deployment notes live in `kira-bank/docs`. See
 `kira-bank/README.md` (Vietnamese) and `kira-bank/AGENTS.override.md` for the full picture.
 
-Because it carries its own `.git`, commits, branches and pushes for `kira-bank` happen from
-inside that directory — not from this repo.
+This repository tracks `kira-bank`, so its commits, branches and pushes happen here.
 
 ---
 

@@ -4,7 +4,7 @@
 
 Public job API that renders Google Drive and Scribd documents to PDF. Node.js (>=22.18, runs TypeScript directly via
 native type stripping, no build step), Express 5, patchright (Playwright fork) as the browser driver, built-in
-`node:sqlite`. Not part of the monorepo build; lives in the `kira-tool` repository.
+`node:sqlite`. Built and verified on its own, like every module here.
 
 ## Change Rules
 

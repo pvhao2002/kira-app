@@ -17,7 +17,7 @@ invent data. Report `NOT_SIGNED_IN` or `BLOCKED` and stop when that applies.
 name (each agent predicts each match once under its own name).
 
 **Your role** (`ROLE`): `main` for `claude`, `helper` for every other agent, unless the request says otherwise. Both
-predict (sections 1-3). Only the main agent sends odds and live stats (section 3, step 4); a helper skips them, so the
+predict (sections 1-3). Only the main agent sends the odds (section 3, step 4); a helper skips that step, so the
 same data is not sent twice.
 
 **Your model** (`MODEL`): the model

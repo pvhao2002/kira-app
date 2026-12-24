@@ -27,7 +27,7 @@ Top MCP Servers:
 ## Your Setup Checklist
 
 ### Codebases
-- [ ] kira-app — https://github.com/pvhao2002/kira-app (monorepo; `kira-bank` is a nested repo with its own `.git`)
+- [ ] kira-app — https://github.com/pvhao2002/kira-app (monorepo; includes `kira-bank`)
 
 ### MCP Servers to Activate
 - [ ] playwright — drives a real browser so Claude can open `kira-ui` pages, click through flows, and screenshot results for UI QA. Install with `claude mcp add playwright -- npx @playwright/mcp@latest`.
