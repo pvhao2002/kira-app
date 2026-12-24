@@ -48,6 +48,14 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The installer of the site on the server's own nginx, against a real one.
+  test-nginx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: nginx -v || (sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx-light)
+      - run: python3 -m unittest discover -s kira-2sspeed/deploy -p 'test_*.py'
+
   # Nothing is pushed: the VPS builds its own arm64 images. This only proves that both Dockerfiles work.
   image:
     runs-on: ubuntu-latest
@@ -74,7 +82,7 @@ jobs:
   # Ship kira-2sspeed/ to the shared ARM64 VPS (same host and secrets as deploy-matchmind.yml) and rebuild there with
   # docker-compose.vps.yml. A restart closes every open room, so races in progress end.
   deploy:
-    needs: [test-service, test-ui, image]
+    needs: [test-service, test-ui, test-nginx, image]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     environment: production
@@ -157,6 +165,33 @@ jobs:
           docker image prune -f >/dev/null
           echo "Deployed $SHA"
           REMOTE
+
+      # nginx of the server ends TLS for speed.kira.id.vn. It also serves the other apps there, so a site that it does not
+      # accept is taken back (deploy/nginx.sh).
+      - name: Put the site on the server's nginx
+        run: |
+          ssh vps bash -s <<'REMOTE'
+          set -euo pipefail
+          sudo -n bash "$HOME/kira-2sspeed/deploy/nginx.sh" </dev/null
+          # The way in from Cloudflare, without Cloudflare: only it knows the authority that signed the certificate.
+          ask() { curl -sk --max-time "$1" --http1.1 --resolve speed.kira.id.vn:443:127.0.0.1 "${@:2}"; }
+          game() { [[ $(ask 5 https://speed.kira.id.vn/) == *'<title>Kira 2S Speed</title>'* ]]; }
+          for i in $(seq 1 10); do game && break; sleep 1; done
+          game || { echo "nginx does not lead to the game"; exit 1; }
+          code=$(ask 3 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: a2lyYS0yc3NwZWVkLWNpIQ==' -H 'Origin: https://speed.kira.id.vn' https://speed.kira.id.vn/ws || true)
+          [ "$code" = 101 ] || { echo "The socket answered $code through nginx"; exit 1; }
+          echo "Page and socket come through nginx"
+          REMOTE
+
+      # The DNS record is not in the hands of this pipeline, so this only tells.
+      - name: Look at the public address
+        run: |
+          if [[ $(curl -fsS --max-time 20 https://speed.kira.id.vn/) == *'<title>Kira 2S Speed</title>'* ]]; then
+            echo "::notice title=speed.kira.id.vn::The game is live"
+          else
+            echo "::warning title=speed.kira.id.vn::The game does not show there yet. In Cloudflare, the DNS record 'speed' has to point to this server (the one in MATCHMIND_VPS_HOST), proxied"
+          fi
 
       - name: Clean up SSH key
         if: always()
