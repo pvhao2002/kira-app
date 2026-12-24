@@ -145,7 +145,9 @@ export class Bot implements Pose {
     const room = t.hw - 2;
     const target = clamp(this.aim * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
     this.dv += ((target - this.d) * 5 - this.dv * 4) * dt;
-    this.dv = clamp(this.dv, -7, 7);
+    // A car goes sideways only as far as it rolls forwards.
+    const side = Math.min(7, this.speed * 0.3);
+    this.dv = clamp(this.dv, -side, side);
     this.d = clamp(this.d + this.dv * dt, -room, room);
 
     // On the inside of a bend the same speed covers more of the lap.
@@ -167,7 +169,7 @@ export class Bot implements Pose {
     this.z = t.z[i] + (t.z[j] - t.z[i]) * f + tx * this.d;
     const slope = (t.y[j] - t.y[i]) / t.ds;
     fall(this, t.y[i] + (t.y[j] - t.y[i]) * f, slope * this.speed, dt);
-    this.dir = Math.atan2(tx, tz) - Math.atan2(this.dv, Math.max(8, this.speed));
+    this.dir = Math.atan2(tx, tz) - Math.atan2(this.dv, Math.max(1, this.speed));
     const slip = this.drifting ? clamp(t.k[i] * this.speed * 0.42, -0.75, 0.75) : 0;
     this.slip += (slip - this.slip) * damp(7, dt);
     this.steer = clamp(this.drifting ? -this.slip : t.k[i] * 18, -1, 1);

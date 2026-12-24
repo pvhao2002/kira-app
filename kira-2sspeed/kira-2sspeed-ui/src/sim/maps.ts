@@ -1,4 +1,4 @@
-import type { MapDef } from './track';
+import { buildTrack, type MapDef, type Track } from './track';
 
 /** Order is wire format (rooms send the index): append, never reorder. */
 export const MAPS: MapDef[] = [
@@ -66,3 +66,8 @@ export const MAPS: MapDef[] = [
     theme: 'neon',
   },
 ];
+
+const built: Track[] = [];
+
+/** The road of a map, worked out once. */
+export const trackOf = (map: number): Track => (built[map] ??= buildTrack(MAPS[map]));

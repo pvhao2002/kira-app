@@ -12,6 +12,9 @@ import type { Stage } from './stage';
 import { SIGNS, signTexture, signUv } from './textures';
 import { disposeAll, FONT } from './world';
 
+/** Metres from the camera to the car. */
+const AWAY = 9.4;
+
 /** What the car does while it is being looked at. */
 export type Act = 'rest' | 'smoke' | 'flame' | 'glow';
 
@@ -23,11 +26,6 @@ const LAMP = new Color(0xffc27a);
 /** The street in front of the repair shop: behind the menu, and where cars are bought and dressed. */
 export class Garage {
   readonly scene: Scene;
-  /** Where the car stands on the screen, as a share of its width and height off the centre. */
-  shiftX = 0;
-  shiftY = 0;
-  /** Metres across that must stay in view. */
-  room = 6;
 
   private readonly sky = new Color(DAY);
   private readonly sun = new DirectionalLight(SUN, 3.2);
@@ -40,8 +38,9 @@ export class Garage {
   private dusk = 0;
   private spin = 0.35;
   private puff = 0;
-  private x = 0;
-  private y = 0;
+  /** Where the car stands on the screen (shares of its size off the centre) and how many metres fit from top to bottom. */
+  private readonly aim = { x: 0, y: 0, tall: 6 };
+  private readonly at = { x: 0, y: 0, tall: 6 };
   private readonly random = rng(23);
   private readonly pose: Pose = {
     x: 0, y: 0, z: 0, yaw: -0.72, dir: 0, speed: 0, steer: 0, vy: 0, airborne: false, drifting: false, driftSide: 1, nitroT: 0, boostT: 0, road: 0,
@@ -61,6 +60,21 @@ export class Garage {
     this.fleet = new Fleet([look], 1, this.stage.spot, false, null);
     this.shape = this.fleet.shape(0).wheels;
     this.car.add(this.fleet.group);
+  }
+
+  /** The page leaves this rectangle (CSS pixels) free for the car. */
+  stand(r: { left: number; top: number; width: number; height: number }, jump = false): void {
+    const { width: w, height: h } = this.stage;
+    const { aim } = this;
+    aim.x = (r.left + r.width / 2) / w - 0.5;
+    aim.y = (r.top + r.height / 2) / h - 0.5;
+    aim.tall = clamp(Math.max((5.4 * h) / Math.max(1, r.width), (3 * h) / Math.max(1, r.height)), 5.4, 15);
+    if (jump) Object.assign(this.at, aim);
+  }
+
+  /** Takes the camera back from a race. */
+  enter(): void {
+    this.scene.add(this.stage.camera);
   }
 
   play(act: Act): void {
@@ -96,13 +110,15 @@ export class Garage {
       if (this.act === 'smoke' && this.shape) this.burnout(dt);
     }
 
-    this.x += (this.shiftX - this.x) * damp(6, dt);
-    this.y += (this.shiftY - this.y) * damp(6, dt);
-    camera.position.set(1.1, 2.15, 9.4);
-    camera.lookAt(0, 0.95, 0);
-    const wide = (2 * Math.atan(this.room / 2 / 9.4 / camera.aspect) * 180) / Math.PI;
-    camera.fov = clamp(Math.max(35, wide), 20, 80);
-    camera.setViewOffset(stage.width, stage.height, -this.x * stage.width, -this.y * stage.height, stage.width, stage.height);
+    const { at, aim } = this;
+    const glide = damp(6, dt);
+    at.x += (aim.x - at.x) * glide;
+    at.y += (aim.y - at.y) * glide;
+    at.tall += (aim.tall - at.tall) * glide;
+    camera.position.set(1.1, 2.15, AWAY);
+    camera.lookAt(0, 0.9, 0);
+    camera.fov = (2 * Math.atan(at.tall / 2 / AWAY) * 180) / Math.PI;
+    camera.setViewOffset(stage.width, stage.height, -at.x * stage.width, -at.y * stage.height, stage.width, stage.height);
     effects.update(dt, stage.pixels, camera.fov);
   }
 
@@ -143,12 +159,12 @@ function street(): Group {
   const k = new Kit().at(0, 0, 0);
   const rand = rng(8);
   // Local x points left on the screen here (see Kit); everything below is mirrored accordingly.
-  const wide = 26;
+  const wide = 42;
   k.quad([wide, 0, 16], [-wide, 0, 16], [-wide, 0, -2.4], [wide, 0, -2.4], 0x7b808a, 0x6c717c);
-  for (let i = -6; i <= 6; i++) k.quad([i * 3.4 + 0.9, 0.01, 4.35], [i * 3.4 - 0.9, 0.01, 4.35], [i * 3.4 - 0.9, 0.01, 4.2], [i * 3.4 + 0.9, 0.01, 4.2], 0xf5e7b8);
+  for (let i = -11; i <= 11; i++) k.quad([i * 3.4 + 0.9, 0.01, 4.35], [i * 3.4 - 0.9, 0.01, 4.35], [i * 3.4 - 0.9, 0.01, 4.2], [i * 3.4 + 0.9, 0.01, 4.2], 0xf5e7b8);
   // Kerb in red and white, pavement tiles.
-  for (let i = -17; i < 17; i++) k.box(i * 1.5 + 0.75, 0, -2.52, 1.5, 0.2, 0.26, i % 2 ? 0xd3231f : 0xf6f8fa);
-  for (let i = -30; i < 30; i++) {
+  for (let i = -28; i < 28; i++) k.box(i * 1.5 + 0.75, 0, -2.52, 1.5, 0.2, 0.26, i % 2 ? 0xd3231f : 0xf6f8fa);
+  for (let i = -63; i < 63; i++) {
     for (let j = 0; j < 3; j++) {
       const c = (i + j) % 2 ? 0xc4796a : 0xcfc5b6;
       const [x0, z0] = [i * 0.66, -2.65 - j * 0.66];
@@ -160,7 +176,7 @@ function street(): Group {
   k.quad([wide, 0.2, BACK], [-wide, 0.2, BACK], [-wide, 1.05, BACK], [wide, 1.05, BACK], 0x8e5f34, 0xa9743d);
   k.quad([wide, 1.05, BACK], [-wide, 1.05, BACK], [-wide, 4.7, BACK], [wide, 4.7, BACK], tone(WALL, 0.93), tone(WALL, 1.1));
   k.box(0, 1.0, BACK, wide * 2, 0.1, 0.16, 0xf7d27a);
-  for (let i = -26; i < 26; i++) {
+  for (let i = -wide; i < wide; i++) {
     const c = pick([0xa84a30, 0xb85636, 0x9c422b], rand);
     k.quad([i + 0.96, 4.42, BACK + 1], [i + 0.04, 4.42, BACK + 1], [i + 0.04, 5.3, BACK - 0.6], [i + 0.96, 5.3, BACK - 0.6], tone(c, 0.85), c);
   }
@@ -170,6 +186,8 @@ function street(): Group {
   window_(k, 5.3, 1.35);
   window_(k, -5.6, 1.35);
   window_(k, -9.3, 1.35);
+  window_(k, 13.6, 1.35);
+  window_(k, 17.4, 1.35);
   tyres(k, -3.75, BACK + 0.75, 3);
   tyres(k, -4.55, BACK + 0.6, 1);
   stools(k, 6.2, -3.5);

@@ -3,6 +3,7 @@ import { Bot, SKILLS } from './bot';
 import { Car } from './car';
 import { Driver } from './driver.testkit';
 import { MAPS } from './maps';
+import { wrapAngle } from './math';
 import { gridSpot, Race, type Racer } from './race';
 import { buildTrack } from './track';
 
@@ -107,5 +108,26 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (id, map) => {
       }
     }
     expect(overlaps / samples).toBeLessThan(0.01);
+  });
+});
+
+describe('computer drivers on the grid', () => {
+  it('pull away nose first: nobody slides sideways from a standstill', () => {
+    const track = buildTrack(MAPS[0]);
+    const bots = Array.from({ length: 7 }, (_, i) => new Bot(track, 0.65, i + 1));
+    bots.forEach((b, i) => {
+      const { s, d } = gridSpot(i);
+      b.place(s, d);
+    });
+    let widest = 0;
+    for (let ms = 0; ms < 2500; ms += 1000 / 60) {
+      Bot.spread(bots, 1 / 60);
+      for (const b of bots) {
+        b.step(1 / 60, ms, 0);
+        const i = Math.floor(b.s / track.ds) % track.n;
+        widest = Math.max(widest, Math.abs(wrapAngle(b.yaw - Math.atan2(track.tx[i], track.tz[i]))));
+      }
+    }
+    expect(widest).toBeLessThan(0.36);
   });
 });

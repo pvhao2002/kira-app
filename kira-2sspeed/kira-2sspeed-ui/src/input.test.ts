@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Keys, type Command } from './input';
+
+let keys: Keys;
+let detach: () => void;
+let commands: Command[];
+
+beforeEach(() => {
+  keys = new Keys();
+  commands = [];
+  keys.onCommand = (c) => void commands.push(c);
+  detach = keys.attach(window);
+});
+
+afterEach(() => {
+  detach();
+  document.body.replaceChildren();
+});
+
+const down = (code: string, init: KeyboardEventInit = {}, target: EventTarget = window): KeyboardEvent => {
+  const e = new KeyboardEvent('keydown', { code, key: init.key ?? code, bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(e);
+  return e;
+};
+const up = (code: string): void => void window.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true, cancelable: true }));
+
+describe('driving keys', () => {
+  beforeEach(() => {
+    keys.mode = 'race';
+  });
+
+  it('drives with the arrows, Shift, Ctrl or Space, and R', () => {
+    for (const [code, field] of [
+      ['ArrowUp', 'gas'], ['ArrowDown', 'brake'], ['ArrowLeft', 'left'], ['ArrowRight', 'right'], ['ShiftLeft', 'drift'],
+      ['ShiftRight', 'drift'], ['ControlLeft', 'nitro'], ['ControlRight', 'nitro'], ['Space', 'nitro'], ['KeyR', 'reset'],
+    ] as const) {
+      expect(down(code).defaultPrevented, code).toBe(true);
+      expect(keys.input[field], code).toBe(true);
+      up(code);
+      expect(keys.input[field], code).toBe(false);
+    }
+  });
+
+  it('resets the car with R while Ctrl burns N2O, instead of reloading the page', () => {
+    down('ControlLeft');
+    const e = down('KeyR', { ctrlKey: true });
+    expect(e.defaultPrevented).toBe(true);
+    expect(keys.input).toMatchObject({ nitro: true, reset: true });
+    expect(down('KeyR', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+  });
+
+  it('leaves W A S D and other browser shortcuts alone', () => {
+    for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyT', 'Tab', 'F12']) expect(down(code, { ctrlKey: true }).defaultPrevented, code).toBe(false);
+    expect(Object.values(keys.input).some(Boolean)).toBe(false);
+  });
+
+  it('follows the arrow pressed last and falls back to the one still held', () => {
+    down('ArrowLeft');
+    down('ArrowRight');
+    expect(keys.input).toMatchObject({ left: false, right: true });
+    up('ArrowRight');
+    expect(keys.input).toMatchObject({ left: true, right: false });
+    down('ArrowRight');
+    down('ArrowLeft', { repeat: true }); // auto-repeat of the older key is not a new press
+    expect(keys.input).toMatchObject({ left: false, right: true });
+  });
+
+  it('keeps a control on while one of its two keys is still held', () => {
+    down('ShiftLeft');
+    down('ShiftRight');
+    up('ShiftLeft');
+    expect(keys.input.drift).toBe(true);
+    up('ShiftRight');
+    expect(keys.input.drift).toBe(false);
+  });
+
+  it('lets go of everything when the window loses focus, the tab is hidden or the mode changes', () => {
+    const hold = (): void => {
+      for (const code of ['ArrowUp', 'ArrowLeft', 'ShiftLeft', 'ControlLeft']) down(code);
+      expect(keys.input).toMatchObject({ gas: true, left: true, drift: true, nitro: true });
+    };
+    const free = (): void => expect(Object.values(keys.input).some(Boolean)).toBe(false);
+    hold();
+    window.dispatchEvent(new Event('blur'));
+    free();
+    hold();
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    free();
+    hold();
+    keys.mode = 'menu';
+    free();
+    // Still physically held: the release that follows must not confuse anything.
+    keys.mode = 'race';
+    up('ArrowUp');
+    free();
+  });
+
+  it('takes touch buttons through the same door', () => {
+    keys.press('ArrowLeft');
+    keys.press('ShiftLeft');
+    expect(keys.input).toMatchObject({ left: true, drift: true });
+    keys.release('ArrowLeft');
+    expect(keys.input.left).toBe(false);
+  });
+
+  it('pauses with Escape, once per press', () => {
+    down('Escape');
+    down('Escape', { repeat: true });
+    expect(commands).toEqual(['pause']);
+  });
+});
+
+describe('F5', () => {
+  it('means ready in a room, and only there', () => {
+    keys.mode = 'room';
+    expect(down('F5').defaultPrevented).toBe(true);
+    down('F5', { repeat: true });
+    expect(commands).toEqual(['ready']);
+    keys.mode = 'menu';
+    expect(down('F5').defaultPrevented).toBe(false);
+    keys.mode = 'race';
+    expect(down('F5').defaultPrevented).toBe(false);
+    expect(commands).toEqual(['ready']);
+  });
+
+  it('does not throw a player out of an online race', () => {
+    keys.mode = 'race';
+    keys.online = true;
+    expect(down('F5').defaultPrevented).toBe(true);
+    expect(commands).toEqual([]);
+  });
+
+  it('still reloads with Ctrl', () => {
+    keys.mode = 'room';
+    expect(down('F5', { ctrlKey: true }).defaultPrevented).toBe(false);
+  });
+});
+
+describe('Backspace', () => {
+  it('goes back in menus and rooms', () => {
+    keys.mode = 'menu';
+    expect(down('Backspace').defaultPrevented).toBe(true);
+    keys.mode = 'room';
+    down('Backspace');
+    expect(commands).toEqual(['back', 'back']);
+  });
+
+  it('deletes text in a field', () => {
+    keys.mode = 'menu';
+    const input = document.createElement('input');
+    document.body.append(input);
+    expect(down('Backspace', {}, input).defaultPrevented).toBe(false);
+    expect(commands).toEqual([]);
+  });
+});
+
+describe('menu keys', () => {
+  it('leaves arrows and space to the page', () => {
+    keys.mode = 'menu';
+    for (const code of ['ArrowUp', 'ArrowLeft', 'Space', 'KeyR', 'ShiftLeft']) expect(down(code).defaultPrevented, code).toBe(false);
+    expect(Object.values(keys.input).some(Boolean)).toBe(false);
+  });
+});

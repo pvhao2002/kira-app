@@ -266,4 +266,12 @@ export class Effects {
     this.particles.update(dt, viewHeight, fov);
     this.skids.update(dt);
   }
+
+  /** The spot texture is shared and stays. */
+  dispose(): void {
+    for (const { geometry, material } of [this.particles.points, this.skids.mesh]) {
+      geometry.dispose();
+      material.dispose();
+    }
+  }
 }

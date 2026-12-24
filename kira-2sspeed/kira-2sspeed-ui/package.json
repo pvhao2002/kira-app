@@ -11,6 +11,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/overpass": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "three": "^0.185.1"
   },
   "devDependencies": {

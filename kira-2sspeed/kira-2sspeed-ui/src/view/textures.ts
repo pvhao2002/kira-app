@@ -2,7 +2,7 @@ import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, 
 import { rng } from '../sim/math';
 
 /** Draws a texture at load time. Without a DOM (tests) the texture stays blank. */
-function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): Texture {
+export function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): Texture {
   if (typeof document === 'undefined') return new Texture();
   const canvas = document.createElement('canvas');
   canvas.width = w;

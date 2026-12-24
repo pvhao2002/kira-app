@@ -1,0 +1,152 @@
+import type { Racer } from '../sim/race';
+import type { Track } from '../sim/track';
+import { Minimap } from '../view/minimap';
+import { h, icon, raceTime } from './dom';
+
+export interface Rider {
+  slot: number;
+  name: string;
+  /** For the small map. */
+  color: string;
+  own: boolean;
+}
+
+const CHEVRONS = 12;
+/** Segments of a seven-segment digit: top, top right, bottom right, bottom, bottom left, top left, middle. */
+const DIGITS = ['1111110', '0110000', '1101101', '1111001'];
+
+/**
+ * Everything shown over the race. The game calls it every frame; it touches the page only where something changed, and
+ * numbers that run (time, speed) at most ten to twenty times a second.
+ */
+export class Hud {
+  readonly el: HTMLElement;
+  readonly map: Minimap;
+  private readonly rank = h('b');
+  private readonly rows: { el: HTMLElement; name: Text }[];
+  private readonly names = new Map<number, Rider>();
+  private readonly list = h('ol', { class: 'order', 'aria-label': 'Thứ hạng' });
+  private readonly lap = document.createTextNode('1');
+  private readonly time = document.createTextNode('0:00.0');
+  private readonly speed = document.createTextNode('0');
+  private readonly bars: HTMLElement[] = [];
+  private readonly bottles = [h('span', { class: 'bottle' }, icon('bottle')), h('span', { class: 'bottle' }, icon('bottle'))];
+  private readonly note = h('p', { class: 'note', role: 'status' });
+  private readonly cue = h('p', { class: 'cue', hidden: true }, icon('up'), 'Phun nhỏ');
+  private readonly light = h('div', { class: 'light', hidden: true });
+  private readonly segments: HTMLElement[] = [];
+  private readonly close = h('p', { class: 'close-in', hidden: true });
+
+  private shownRank = 0;
+  private shownLap = 1;
+  private shownTenths = -1;
+  private shownSpeed = -1;
+  private shownBars = -1;
+  private shownBottles = -1;
+  private shownCue = false;
+  private shownLight = -1;
+  private shownClose = -1;
+  private noteUntil = 0;
+  private readonly shownOrder: number[] = [];
+
+  constructor(riders: readonly Rider[], private readonly laps: number, track: Track, onPause: () => void) {
+    for (const r of riders) this.names.set(r.slot, r);
+    this.map = new Minimap(track);
+    this.rows = riders.map(() => {
+      const name = document.createTextNode('');
+      const el = h('li', {}, name);
+      this.list.append(el);
+      return { el, name };
+    });
+    for (let i = 0; i < CHEVRONS; i++) this.bars.push(h('i'));
+    for (let i = 0; i < 7; i++) this.segments.push(h('i'));
+    this.light.append(h('span', { class: 'lamp red' }), h('span', { class: 'lamp amber' }), h('span', { class: 'lamp green' }), h('span', { class: 'led' }, this.segments));
+    this.el = h('div', { class: 'hud grid' },
+      h('div', { class: 'place' },
+        h('p', { class: 'rank' }, this.rank, `/${riders.length}`),
+        this.list,
+      ),
+      h('div', { class: 'clock' }, h('p', { class: 'lap' }, 'Vòng ', this.lap, `/${laps}`), h('p', { class: 'time' }, this.time)),
+      this.map.canvas,
+      h('button', { class: 'pause', type: 'button', 'aria-label': 'Tạm dừng', onclick: onPause }, icon('pause')),
+      h('div', { class: 'dash' },
+        h('p', { class: 'speed' }, this.speed, h('small', {}, 'km/h')),
+        h('div', { class: 'gauge', role: 'img', 'aria-label': 'Bình N2O' }, h('span', { class: 'bars' }, this.bars), this.bottles),
+      ),
+      this.light, this.note, this.cue, this.close,
+    );
+  }
+
+  /** Waiting on the grid: thumbs get a throttle instead of the drift button. */
+  set grid(on: boolean) {
+    this.el.classList.toggle('grid', on);
+  }
+
+  /** A line in the middle of the screen; the newest one wins. */
+  say(text: string, ms = 1400): void {
+    this.note.textContent = text;
+    this.note.classList.remove('pop');
+    void this.note.offsetWidth; // restarts the animation
+    this.note.classList.add('pop');
+    this.noteUntil = performance.now() + ms;
+  }
+
+  /** 3, 2, 1 before the start, 0 at GO, null when it is put away. Returns true when it has changed. */
+  countdown(n: number | null): boolean {
+    const next = n ?? -2;
+    if (next === this.shownLight) return false;
+    this.shownLight = next;
+    this.light.hidden = n === null;
+    if (n === null) return true;
+    this.light.dataset.on = n === 0 ? 'green' : n === 1 ? 'amber' : 'red';
+    this.segments.forEach((s, i) => s.classList.toggle('on', DIGITS[n][i] === '1'));
+    return true;
+  }
+
+  standings(order: readonly Racer[], own: number): void {
+    for (let i = 0; i < order.length; i++) {
+      const { slot } = order[i];
+      if (this.shownOrder[i] === slot) continue;
+      this.shownOrder[i] = slot;
+      this.rows[i].name.data = this.names.get(slot)?.name ?? '';
+      this.rows[i].el.classList.toggle('own', slot === own);
+    }
+    for (let i = 0; i < order.length; i++) {
+      if (order[i].slot !== own || this.shownRank === i + 1) continue;
+      this.shownRank = i + 1;
+      this.rank.textContent = String(i + 1);
+    }
+  }
+
+  update(raceMs: number, progress: number, speed: number, gauge: number, bottles: number, cue: boolean, closeMs: number): void {
+    const lap = Math.min(this.laps, Math.max(1, Math.floor(progress) + 1));
+    if (lap !== this.shownLap) this.lap.data = String((this.shownLap = lap));
+    const tenths = Math.max(0, Math.floor(raceMs / 100));
+    if (tenths !== this.shownTenths) {
+      this.shownTenths = tenths;
+      this.time.data = raceTime(raceMs, 1);
+    }
+    const kmh = Math.round(Math.abs(speed) * 3.6);
+    if (Math.abs(kmh - this.shownSpeed) >= 2 || (kmh === 0 && this.shownSpeed !== 0)) this.speed.data = String((this.shownSpeed = kmh));
+    const bars = Math.floor(gauge * CHEVRONS + 0.001);
+    if (bars !== this.shownBars) {
+      this.shownBars = bars;
+      for (let i = 0; i < CHEVRONS; i++) this.bars[i].classList.toggle('on', i < bars);
+    }
+    if (bottles !== this.shownBottles) {
+      this.shownBottles = bottles;
+      this.bottles.forEach((b, i) => b.classList.toggle('on', i < bottles));
+    }
+    if (cue !== this.shownCue) this.cue.hidden = !(this.shownCue = cue);
+    const close = closeMs > 0 ? Math.ceil(closeMs / 1000) : -1;
+    if (close !== this.shownClose) {
+      this.shownClose = close;
+      this.close.hidden = close < 0;
+      this.close.textContent = `Còn ${close} giây`;
+    }
+    if (this.noteUntil && performance.now() > this.noteUntil) {
+      this.noteUntil = 0;
+      this.note.textContent = '';
+    }
+  }
+}

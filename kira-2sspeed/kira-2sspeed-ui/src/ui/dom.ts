@@ -1,0 +1,60 @@
+/**
+ * Tiny DOM builder. Text always goes in through text nodes, never innerHTML, so a player's name can never inject
+ * markup.
+ */
+type Attrs = Record<string, string | number | boolean | undefined | ((event: never) => void)>;
+export type Child = Node | string | number | null | undefined | false;
+
+function fill<E extends Element>(el: E, attrs: Attrs, children: (Child | Child[])[]): E {
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === undefined || value === false) continue;
+    if (typeof value === 'function') el.addEventListener(key.replace(/^on/, '').toLowerCase(), value as unknown as EventListener);
+    else el.setAttribute(key, value === true ? '' : String(value));
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+
+export const h = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] =>
+  fill(document.createElement(tag), attrs, children);
+
+const ICONS = {
+  up: 'M12 2 21 12H15.5V22H8.5V12H3Z',
+  left: 'M2 12 12 3V8.5H22V15.5H12V21Z',
+  right: 'M22 12 12 21V15.5H2V8.5H12V3Z',
+  down: 'M12 22 3 12H8.5V2H15.5V12H21Z',
+  back: 'M7 22V10a5 5 0 0 1 10 0v3h4.5L15.5 20 9.500 13H14v-3a2 2 0 0 0-4 0v12Z',
+  chevron: 'M3 2H11L20 12 11 22H3L12 12Z',
+  bottle: 'M9.500 1h5v3.200c2.200 1 3.500 3 3.500 5.300V21a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9.500C6 7.200 7.300 5.200 9.500 4.200Z',
+  gear: 'M10 1h4l.7 3.100 2.100.9 2.700-1.700 2.800 2.800L20.600 8.800l.9 2.100L23 11v3l-3.100.9-.9 2.100 1.700 2.700-2.800 2.800-2.700-1.700-2.100.9L14 23h-4l-.7-3.100-2.100-.9-2.700 1.700-2.800-2.800L3.400 15.200l-.9-2.100L1 13v-3l3.100-.9.9-2.100L3.300 4.300l2.800-2.800 2.700 1.700 2.100-.9ZM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z',
+  pause: 'M5 3h5v18H5ZM14 3h5v18h-5Z',
+  check: 'M9.500 20.500 2 13l3.200-3.200 4.300 4.300L18.800 4 22 7.200Z',
+  reset: 'M12 4V0L5 6l7 6V8a5 5 0 1 1-5 5H3a9 9 0 1 0 9-9Z',
+  brake: 'M4 4h16v16H4Z',
+  wide: 'M2 2h8v3.500H5.500V10H2ZM22 2v8h-3.500V5.500H14V2ZM2 22v-8h3.500v4.500H10V22ZM22 22h-8v-3.500h4.500V14H22Z',
+} as const;
+export type Icon = keyof typeof ICONS;
+
+const NS = 'http://www.w3.org/2000/svg';
+
+/** A filled path; decoration only, the words next to it carry the meaning. */
+export function shape(d: string, box: string, cls = 'icon'): SVGSVGElement {
+  const svg = fill(document.createElementNS(NS, 'svg'), { viewBox: box, class: cls, 'aria-hidden': 'true', focusable: 'false' }, []);
+  svg.append(fill(document.createElementNS(NS, 'path'), { d }, []));
+  return svg;
+}
+
+export const icon = (name: Icon, cls = 'icon'): SVGSVGElement => shape(ICONS[name], '0 0 24 24', cls);
+
+/** 65123 → 1:05.123 */
+export function raceTime(ms: number, digits = 3): string {
+  const t = Math.max(0, Math.floor(ms));
+  const s = Math.floor(t / 1000) % 60;
+  return `${Math.floor(t / 60_000)}:${s < 10 ? '0' : ''}${s}.${String(t % 1000).padStart(3, '0').slice(0, digits)}`;
+}
+
+const NUMBER = new Intl.NumberFormat('vi-VN');
+export const count = (n: number): string => NUMBER.format(n);
