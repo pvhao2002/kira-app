@@ -61,8 +61,8 @@ Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 | Bình | Xả N2O |
 | Phanh | Giữ để chậm lại hoặc lùi |
 
-Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Xu, xe và kỷ lục lưu trong trình duyệt, đổi máy
-hoặc xóa dữ liệu trang là mất.
+Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Mục Áo mũ và Nam/Nữ cho xem người mặc thử, kéo để
+xoay. Xu, xe và kỷ lục lưu trong trình duyệt, đổi máy hoặc xóa dữ liệu trang là mất.
 
 ## Chạy trên máy
 

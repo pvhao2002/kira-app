@@ -10,3 +10,4 @@ pillow==13.0.0
 scikit-image==0.26.0
 scipy==1.18.1
 trimesh==5.2.6
+xatlas==0.0.11

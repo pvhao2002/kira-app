@@ -1,11 +1,15 @@
-"""The people in the waiting room and on the loading screen: standing figures with a skeleton, and what they do.
-Writes src/art/people/<nam|nu>.bin. Usage: python dancers.py"""
-import numpy as np
+"""The people in the waiting room and on the loading screen: the figures of figures.py with a skeleton, and what they do.
+Writes src/art/people/<nam|nu>.bin, .webp (colours) and .relief.webp (folds and shade).
+Usage: python dancers.py [nam|nu] [--again]     (--again lets the clothes fall anew, three minutes each)"""
+import sys
 
+import numpy as np
+from PIL import Image
+
+from figures import SIZE, figure
 from pack import pack, planes, to_game
-from people import person, pose, put, skin
-from portrait import jacket_details
-from shape import *
+from people import pose, put, skin
+from shape import Piece
 from tools import OUT
 
 FPS, BPM = 20, 120
@@ -80,8 +84,8 @@ def idle(H):
         breath = np.sin(2 * np.pi * b / 4)
         x = sway(b)
         return dict(hip=(x, 0, H - 0.012 - 0.004 * abs(x) / 0.02), lean=(1, 1, 0.6 * breath), hips=(0, -60 * x), twist=(0, 90 * x), head=2 + breath, look=look(b), tilt=0,
-                    hands={s: hand(k * 0.262 + x * 0.6, 0.045, H - 0.075 + 0.004 * breath, (k * 0.05, 0.14, -1), (-k, 0.1, 0)) for s, k in SIDE.items()},
-                    feet={'L': ((-0.118, -0.02, 0.080), (-0.22, 1, 0), (0, 0, 1)), 'R': ((0.122, 0.03, 0.080), (0.28, 1, 0), (0, 0, 1))}, elbow=(0.5, -1, -0.2), curl=(24, 30, 22))
+                    hands={s: hand(k * 0.242 + x * 0.6, 0.045, H - 0.072 + 0.004 * breath, (k * 0.05, 0.14, -1), (-k, 0.1, 0)) for s, k in SIDE.items()},
+                    feet={'L': ((-0.118, -0.02, 0.080), (-0.22, 1, 0), (0, 0, 1)), 'R': ((0.122, 0.03, 0.080), (0.28, 1, 0), (0, 0, 1))}, elbow=(0.3, -1, -0.2), curl=(24, 30, 22))
     return n, at
 
 
@@ -92,7 +96,7 @@ def cool(H):
         p = base(b)
         x = p['hip'][0]
         p['hands'] = {'L': hand(-0.192 + x, 0.055, H + 0.045, (0.80, 0.35, -0.45), (0.45, -1, 0.1)), 'R': p['hands']['R']}
-        p['elbow'] = {'L': (1.0, -0.55, 0.0), 'R': (0.5, -1, -0.2)}
+        p['elbow'] = {'L': (1.0, -0.55, 0.0), 'R': (0.3, -1, -0.2)}
         p['twist'] = (4, p['twist'][1])
         return p
     return n, at
@@ -156,7 +160,7 @@ def neutral(H):
     """Arms a little away from the body, so that sleeves and jacket stay apart when the skeleton takes over."""
     return dict(hip=(0, 0, H - 0.004), lean=(0, 0, 0), chest=0, head=0,
                 hands={s: hand(k * 0.43, 0.02, H + 0.06, (k * 0.45, 0.10, -1), (-k, 0.3, -0.4)) for s, k in SIDE.items()},
-                feet={s: ((k * 0.135, 0, 0.080), (k * 0.18, 1, 0), (0, 0, 1)) for s, k in SIDE.items()}, elbow=(0.4, -1, -0.2), curl=(30, 36, 26), knee=(0.1, 1, 0))
+                feet={s: ((k * 0.135, 0, 0.080), (k * 0.18, 1, 0), (0, 0, 1)) for s, k in SIDE.items()}, elbow=(0.4, -1, -0.2), curl=(30, 36, 26), thumb=24, knee=(0.1, 1, 0))
 
 
 def to_line(p, a, b):
@@ -181,6 +185,10 @@ def weights(h, M, pieces):
     arms = {s: [put(M[h.names.index(f'{b}.{s}')], h.head(f'{b}.{s}')) for b in ('upperarm01', 'lowerarm01', 'wrist')] for s in 'LR'}
     out = []
     for p in pieces:
+        # A surface that was cut open for its picture has corners that lie on top of each other: they have to move as one.
+        _, first, same = np.unique(np.round(p.v / 1e-5), axis=0, return_index=True, return_inverse=True)
+        same = same.ravel()
+        p = Piece(p.v[first], same[p.f], p.n[first], p.mat, p.part)
         if p.part == 6 and p.mat != 'skin':
             w = np.zeros((len(p.v), len(JOINTS)), np.float32)
             w[:, JOINTS.index('head')] = 1
@@ -190,8 +198,10 @@ def weights(h, M, pieces):
                 w[:, JOINTS.index('head')] = 1 - q
                 w[:, JOINTS.index('spine01')] = q
         else:
-            d, i = tree.query(p.v, k=8)
-            k = 1 / (d + 0.004) ** 2
+            # Cloth takes the mean of the skin around, not of its own corners: those are far apart, and layers have to move alike.
+            cloth = p.mat != 'skin'
+            d, i = tree.query(p.v, k=64 if cloth else 8)
+            k = np.exp(-(d ** 2 - d[:, :1] ** 2) / (2 * 0.024 ** 2)) if cloth else 1 / (d + 0.004) ** 2
             w = (W[body[i]] * (k / k.sum(1, keepdims=True))[..., None]).sum(1)
             if p.mat in ('jacket', 'jeans', 'zip', 'alloy'):
                 # A hem next to a hand still belongs to the body.
@@ -199,18 +209,13 @@ def weights(h, M, pieces):
                     near = np.clip((0.125 - np.minimum(to_line(p.v, a, b), to_line(p.v, b, c))) / 0.045, 0, 1)
                     for q in ('upperarm01', 'lowerarm01', 'wrist'):
                         w[:, JOINTS.index(f'{q}.{s}')] *= near * near * (3 - 2 * near)
+                    # Sleeves and cuffs end before the wrist and do not follow the hand.
+                    w[:, JOINTS.index(f'lowerarm01.{s}')] += w[:, JOINTS.index(f'wrist.{s}')]
+                    w[:, JOINTS.index(f'wrist.{s}')] = 0
                 bare = w.sum(1) < 1e-4
                 w[bare, JOINTS.index('spine04')] = 1
                 w /= w.sum(1, keepdims=True)
-            if p.mat in ('jacket', 'jeans', 'zip', 'alloy'):
-                e = np.r_[p.f[:, [0, 1]], p.f[:, [1, 2]], p.f[:, [2, 0]]]
-                e = np.r_[e, e[:, ::-1]]
-                c = np.maximum(1, np.bincount(e[:, 0], minlength=len(p.v)))[:, None]
-                for _ in range(3):
-                    s = np.zeros_like(w)
-                    np.add.at(s, e[:, 0], w[e[:, 1]])
-                    w = 0.5 * w + 0.5 * s / c
-        out.append(w)
+        out.append(w[same])
     w = np.concatenate(out)
     top = np.argsort(-w, axis=1)[:, :3]
     s = np.take_along_axis(w, top, 1)
@@ -246,15 +251,17 @@ def clip(h, M0, make, H, game):
     return out
 
 
-def build(male):
-    from build_vehicles import model
+def build(male, again=False):
     name = 'nam' if male else 'nu'
     H = 0.955 if male else 0.890
-    pieces, h, M0 = person(male, helmet_on=False, mask=False, close_up=True, size=(2600, 1500), **neutral(H))
-    jacket_details(pieces, male)
-    m = model(pieces)
-    j, w = weights(h, M0, pieces)
-    m['data'] = np.c_[m['data'][:, 0], m['data'][:, 2], j, w].astype(np.uint8)
+    h, M0, low, colour, relief, light = figure(male, neutral(H), again)
+    j, w = weights(h, M0, [Piece(L.v, L.f, L.n, L.mat, L.part) for L in low])
+    at = np.cumsum([0] + [len(L.v) for L in low])
+    each = lambda make: np.concatenate([np.asarray(make(L)) for L in low])
+    # Kind, how open to light it is (hair only; the rest has a picture of that), three joints, three shares.
+    m = dict(v=to_game(each(lambda L: L.v)), n=to_game(each(lambda L: L.n)), f=np.concatenate([L.f + k for L, k in zip(low, at)]),
+             uv=each(lambda L: L.uv) / SIZE * (1, -1) + (0, 1),
+             data=np.c_[each(lambda L: np.full(len(L.v), L.kind)), each(lambda L: np.round(getattr(L, 'open', np.ones(len(L.v))) * 255)), j, w].astype(np.uint8))
     game = np.zeros((4, 4))
     game[:3, :3], game[3, 3] = to_game(np.eye(3)).T, 1
     clips, head = {}, []
@@ -266,9 +273,14 @@ def build(male):
     data = pack({'body': m}, tables=clips, joints=len(JOINTS), fps=FPS, bpm=BPM, clips=head)
     (OUT / 'people').mkdir(parents=True, exist_ok=True)
     (OUT / f'people/{name}.bin').write_bytes(data)
-    print(name, f'{len(data) / 1024:.0f} KB', len(m['v']), 'vertices', len(m['f']), 'triangles', head, flush=True)
+    byte = lambda q: np.clip(q * 255 + 0.5, 0, 255).astype(np.uint8)
+    Image.fromarray(byte(colour), 'RGBA').save(OUT / f'people/{name}.webp', quality=82, method=6, alpha_quality=50, exact=True)
+    # Across, up (pictures are read from the bottom), openness.
+    Image.fromarray(byte(np.dstack([relief[..., 0] * 0.5 + 0.5, 0.5 - relief[..., 1] * 0.5, light])), 'RGB').save(OUT / f'people/{name}.relief.webp', quality=78, method=6)
+    print(name, *(f'{p.name} {p.stat().st_size / 1024:.0f} KB' for p in sorted((OUT / 'people').glob(f'{name}.*'))), len(m['v']), 'vertices', len(m['f']), 'triangles', head, flush=True)
 
 
 if __name__ == '__main__':
-    for q in (True, False):
-        build(q)
+    for q in ('nam', 'nu'):
+        if not {'nam', 'nu'} & set(sys.argv) or q in sys.argv:
+            build(q == 'nam', '--again' in sys.argv)

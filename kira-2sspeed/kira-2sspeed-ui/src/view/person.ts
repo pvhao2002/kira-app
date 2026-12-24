@@ -1,0 +1,178 @@
+import { CustomBlending, DoubleSide, Matrix4, OneFactor, ShaderMaterial, Vector3, Vector4, ZeroFactor, type Texture } from 'three';
+import type { Look } from '../shop/catalog';
+import { AIR, linear, type Air } from './air';
+import { JOINED, PLACE, wornBy } from './vehicle';
+
+/** What a corner is made of. The numbers are the ones of `KINDS` in `art/figures.py`. */
+const KIND = { SKIN: 0, CLOTH: 1, JACKET: 2, HAIR: 3, EYE: 4, LEATHER: 5, METAL: 6, TROUSERS: 7 };
+
+/** No two of a room should look like twins: skin (times the painted one), hair, trousers (colour and how much of it), shirt, height. */
+const TONES = [[1, 1, 1], [0.86, 0.80, 0.74], [1.05, 1.04, 1.03], [0.94, 0.90, 0.86], [0.76, 0.68, 0.60]];
+const HAIR = [0x1a1411, 0x241914, 0x120f0f, 0x4c3324, 0x3a271c];
+const LEGS: [color: number, share: number][] = [[0x3a3d44, 1], [0xffffff, 0], [0x9d8b72, 1], [0xffffff, 0], [0x59616b, 1]];
+const TOPS = [0x24272c, 0xffffff, 0xe9dcc6, 0xffffff, 0xb9c7d6];
+
+/** A number that stays with a name. */
+export function seedOf(name: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Joints and colours of one person. */
+export class PersonUniforms {
+  readonly parts: Matrix4[];
+  readonly jacket = new Vector4(1, 1, 1, 0);
+  readonly tone = new Vector3(1, 1, 1);
+  readonly hair = new Vector3();
+  readonly legs = new Vector4(1, 1, 1, 0);
+  readonly top = new Vector3(1, 1, 1);
+  /** Compared with the figure in the file. */
+  tall = 1;
+
+  constructor(joints: number) {
+    this.parts = Array.from({ length: joints }, () => new Matrix4());
+  }
+
+  wear(look: Look, name: string): void {
+    const wear = wornBy(look, 'wear');
+    const c = linear(wear.color ?? 0x59616b);
+    this.jacket.set(c.x, c.y, c.z, wear.leather ? 1 : 0);
+    const seed = seedOf(name);
+    const pick = <T>(list: readonly T[], shift: number): T => list[(seed >>> shift) % list.length];
+    this.tone.fromArray(pick(TONES, 2));
+    this.hair.copy(linear(pick(HAIR, 7)));
+    const [legs, share] = pick(LEGS, 12);
+    const l = linear(legs);
+    this.legs.set(l.x, l.y, l.z, share);
+    this.top.copy(linear(pick(TOPS, 17)));
+    this.tall = 0.965 + (((seed >>> 22) % 100) / 100) * 0.07;
+  }
+}
+
+/**
+ * Skin, hair and cloth. `map`: colours, with how much of a spot is skin and not short hair in alpha; in the strands of hair how light
+ * each is, where it shines and whether it is there.
+ * `relief`: folds (across, up) and how open a spot is to light.
+ */
+export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief: Texture, options: { fine: boolean; smooth: boolean }): ShaderMaterial {
+  const m = new ShaderMaterial({
+    uniforms: {
+      ...air, uParts: { value: u.parts }, uMap: { value: map }, uRelief: { value: relief },
+      uJacket: { value: u.jacket }, uTone: { value: u.tone }, uHair: { value: u.hair }, uLegs: { value: u.legs }, uTop: { value: u.top },
+    },
+    defines: { PIECES: u.parts.length, SKIN: 1, ...(options.fine ? { FINE: 1 } : {}), ...(options.smooth ? { SMOOTH: 1 } : {}) },
+    side: DoubleSide,
+    vertexShader: /* glsl */ `
+      ${JOINED}
+      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen; flat varying int vKind;
+      void main() {
+        ${PLACE}
+        vUv = uv;
+        vN = mat3(modelMatrix) * (mat3(m) * normal);
+        vP = w.xyz;
+        vKind = int(part.x + 0.5);
+        vOpen = part.y / 255.0;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${AIR}
+      uniform sampler2D uMap, uRelief;
+      uniform vec4 uJacket, uLegs; uniform vec3 uTone, uHair, uTop;
+      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen; flat varying int vKind;
+      /** The room as something dull mirrors it. */
+      vec3 room(vec3 r, float lod) {
+        return dome(normalize(vec3(r.x, abs(r.y) + 0.08, r.z)), lod) * mix(0.25, 1.0, smoothstep(-0.45, 0.35, r.y));
+      }
+      void main() {
+        vec4 t = texture2D(uMap, vUv);
+        vec3 v = normalize(cameraPosition - vP), flat_ = normalize(vN);
+        if (!gl_FrontFacing) flat_ = -flat_;
+        // Which way u and v grow here; art/bake.py works them out the same way.
+        vec3 p1 = dFdx(vP), p2 = dFdy(vP);
+        vec2 u1 = dFdx(vUv), u2 = dFdy(vUv);
+        vec3 a1 = cross(p2, flat_), a2 = cross(flat_, p1);
+        vec3 across = a1 * u1.x + a2 * u2.x, up = a1 * u1.y + a2 * u2.y;
+        float k = inversesqrt(max(max(dot(across, across), dot(up, up)), 1e-20));
+        vec3 relief = texture2D(uRelief, vUv).xyz;
+        vec2 xy = (relief.xy * 255.0 - 127.5) / 127.5;
+        vec3 n = normalize(across * k * xy.x + up * k * xy.y + flat_ * sqrt(max(0.05, 1.0 - dot(xy, xy))));
+        float open = relief.z, alpha = 1.0;
+        vec3 sun = uSunCol, h = normalize(uSun + v);
+        float nl = dot(n, uSun), nv = max(dot(n, v), 0.0), nh = max(dot(n, h), 0.0);
+        float edge = pow(1.0 - nv, 5.0);
+        vec3 amb = mix(mix(uSky * 0.72 + sun * 0.05, uSky, max(n.y, 0.0)), (uSky + sun * max(uSun.y, 0.0)) * 0.22, max(-n.y, 0.0));
+        float shade = smoothstep(0.04, 0.55, open);
+        vec3 c;
+        if (vKind == ${KIND.SKIN}) {
+          // Light gets a little way round corners under the skin, red furthest.
+          vec3 wrap = vec3(0.44, 0.20, 0.13);
+          vec3 lit = clamp((nl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
+          vec3 dim = pow(vec3(open), vec3(0.70, 0.95, 1.05));
+          c = mix(uHair * 1.25, t.rgb * uTone, t.a * t.a) * (amb * dim + sun * lit * mix(dim, vec3(1.0), 0.35) * shade);
+          c += sun * (pow(nh, 18.0) * 0.045 + pow(nh, 80.0) * 0.10) * max(nl, 0.0) * shade * t.a;
+          #ifdef FINE
+            c += room(reflect(-v, n), 4.0) * (0.022 + 0.30 * edge) * open * open * t.a;
+          #endif
+        } else if (vKind == ${KIND.HAIR}) {
+          open = vOpen;
+          vec3 strand = normalize(up);
+          vec3 base = uHair * (0.40 + 1.7 * t.r);
+          float shift = (t.b - 0.3) * 0.55, soft = clamp(dot(flat_, uSun) * 0.6 + 0.4, 0.0, 1.0);
+          float s1 = dot(normalize(strand + flat_ * (shift - 0.10)), h), s2 = dot(normalize(strand + flat_ * (shift + 0.20)), h);
+          c = base * (amb + sun * soft) * open;
+          c += sun * soft * open * (0.075 * pow(max(1.0 - s1 * s1, 0.0), 70.0) + base * 1.5 * pow(max(1.0 - s2 * s2, 0.0), 16.0));
+          #ifdef FINE
+            c += room(reflect(-v, flat_), 4.5) * (0.02 + 0.10 * edge) * open * open;
+          #endif
+          // Small versions of the picture lose their strands; lift them, so that hair stays full from afar.
+          alpha = t.a * (1.0 + 0.30 * max(0.0, log2(max(length(abs(u1) + abs(u2)) * 700.0, 1.0))));
+        } else if (vKind == ${KIND.EYE}) {
+          c = t.rgb * (amb + sun * max(nl, 0.0) * shade) * mix(open, 1.0, 0.25);
+          c += room(reflect(-v, flat_), 1.5) * (0.035 + 0.5 * edge) * shade + sun * pow(nh, 500.0) * 4.0 * shade;
+        } else {
+          float gloss = 9.0, shine = 0.03, mirror = 0.0;
+          vec3 base = t.rgb;
+          if (vKind == ${KIND.JACKET}) {
+            base *= uJacket.rgb * 1.65;
+            gloss = mix(12.0, 50.0, uJacket.w);
+            shine = mix(0.030, 0.20, uJacket.w);
+            mirror = uJacket.w * 0.16;
+          } else if (vKind == ${KIND.TROUSERS}) {
+            base = mix(base, uLegs.rgb * dot(base, vec3(2.6, 5.4, 2.0)), uLegs.w);
+          } else if (vKind == ${KIND.CLOTH}) {
+            base *= uTop;
+          } else {
+            gloss = 60.0;
+            shine = vKind == ${KIND.METAL} ? 0.9 : 0.12;
+            mirror = shine * 0.6;
+          }
+          if (!gl_FrontFacing) open *= 0.45;
+          c = base * (amb * open + sun * max(nl, 0.0) * shade);
+          c += sun * shine * pow(nh, gloss) * max(nl, 0.0) * shade;
+          // Fluff catches the light from behind.
+          c += (amb + sun * 0.25) * base * pow(1.0 - nv, 3.0) * 0.35 * open;
+          #ifdef FINE
+            c += room(reflect(-v, n), 4.0) * mirror * (0.6 + edge) * open * open;
+          #endif
+        }
+        #ifdef SMOOTH
+          alpha = clamp((alpha - 0.5) / max(fwidth(alpha), 0.0001) + 0.5, 0.0, 1.0);
+          if (alpha < 0.05) discard;
+        #else
+          if (alpha < 0.5) discard;
+          alpha = 1.0;
+        #endif
+        gl_FragColor = vec4(film(haze(c, vP)).rgb, alpha);
+      }`,
+  });
+  if (options.smooth) {
+    m.alphaToCoverage = true;
+    // The alpha is for the edges only: written into the picture it would let the page behind shine through.
+    m.blending = CustomBlending;
+    m.blendSrc = OneFactor;
+    m.blendDst = ZeroFactor;
+    m.blendSrcAlpha = m.blendDstAlpha = OneFactor;
+  }
+  return m;
+}

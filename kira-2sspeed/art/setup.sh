@@ -9,7 +9,10 @@ python3.13 -m venv .tools/venv
 
 if [ ! -d .tools/makehuman ]; then
   git clone --quiet --filter=blob:none --no-checkout https://github.com/makehumancommunity/makehuman .tools/makehuman
-  git -C .tools/makehuman sparse-checkout set --no-cone '/LICENSE*' /makehuman/data/3dobjs/base.obj '/makehuman/data/targets/macrodetails/*' '/makehuman/data/rigs/*'
+  data=/makehuman/data
+  shapes=()
+  for s in macrodetails torso neck head forehead ears eyes nose cheek mouth chin expression/units/asian; do shapes+=("$data/targets/$s/*"); done
+  git -C .tools/makehuman sparse-checkout set --no-cone '/LICENSE*' "$data/3dobjs/base.obj" "$data/rigs/*" "${shapes[@]}"
   git -C .tools/makehuman checkout --quiet a8bc2d54ff0ac92e78ff71431b1023eda42bf482
 fi
 

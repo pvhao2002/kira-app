@@ -2,15 +2,22 @@ import { autopilot, check, launch, racing, visit } from './lib.mjs';
 
 const browser = await launch();
 const page = await visit(browser, 'desktop');
-const read = (fn) => page.evaluate(fn);
+const read = (fn, arg) => page.evaluate(fn, arg);
 
-// The first visit asks for a name and nothing else.
+// The first visit asks for a name and nothing else, and shows who will drive.
+const alone = (who) => page.waitForFunction((who) => {
+  const g = window.kira.garage;
+  return g.crew?.units.length === 1 && g.crew.units[0].who === who && !g.car.visible;
+}, who, { timeout: 20_000 }).then(() => true, () => false);
+check(await alone('nam'), 'he stands on the name page');
 await page.fill('#name', '   ');
 await page.keyboard.press('Enter');
 check(await page.locator('.help.wrong').isVisible(), 'an empty name is refused with a reason');
 await page.fill('#name', '<img onerror=al>');
 await page.locator('.who button', { hasText: 'Nữ' }).click();
+check(await alone('nu'), 'she takes his place when "Nữ" is picked');
 await page.locator('.name-page .btn').click();
+await page.waitForFunction(() => window.kira.garage.car.visible);
 check((await page.locator('.home .plate span').innerText()) === '<img onerror=al>', 'markup in a name stays text');
 check(await read(() => window.kira.app.profile.look[6] === 1), 'she drives when "Nữ" is picked');
 
@@ -24,12 +31,24 @@ await page.reload();
 await page.waitForFunction(() => window.kira);
 check(await read(() => window.kira.app.profile.look[1] === 1), 'the purchase survives a reload');
 
+// Clothes are tried on by the driver, everything else is shown on the vehicle.
+await page.locator('.gantry button', { hasText: 'Shopping' }).click();
+await page.locator('.tabs button', { hasText: 'Áo mũ' }).click();
+check(await alone('nu'), 'the driver tries on the clothes');
+const jacket = () => read(() => window.kira.garage.crew.units[0].u.jacket.toArray().join());
+const old = await jacket();
+await page.locator('.goods button').nth(2).click();
+check((await jacket()) !== old, 'another jacket is put on at once');
+await page.locator('.tabs button', { hasText: 'Sơn' }).click();
+await page.waitForFunction(() => window.kira.garage.car.visible);
+await page.keyboard.press('Escape');
+
 // … and the race: first the room, where everyone gets ready.
 await page.locator('.gantry button', { hasText: 'Đua' }).click();
 const next = page.locator('.room .btn', { hasText: 'Chọn map' });
 check((await page.locator('.tag:visible').count()) === 8, 'seven drivers wait in the room');
 check(await next.isDisabled(), 'the host waits until all are ready');
-await page.waitForFunction(() => window.kira.garage.crew);
+await page.waitForFunction(() => window.kira.garage.crew?.units.length === 8);
 await page.waitForFunction(() => document.querySelectorAll('.tag.ready').length === 8, null, { timeout: 10_000 });
 await page.keyboard.press('F5');
 check((await page.locator('.stone:visible').count()) === 6, 'F5 goes on: five streets in Saigon, or any');

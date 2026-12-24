@@ -12,10 +12,10 @@ def unit(v):
 
 
 class Human:
-    """The base mesh with its rig in rest pose."""
+    """The base mesh with its rig in rest pose. From 0 to 1: how much taller, slighter and narrower across the shoulders than average."""
     _mesh = None
 
-    def __init__(s, male, tall=0.0):
+    def __init__(s, male, tall=0.0, slim=0.0, narrow=0.0):
         if Human._mesh is None:
             v, groups, g = [], {}, None
             for line in open(BODY / '3dobjs/base.obj'):
@@ -30,7 +30,7 @@ class Human:
         v = base.copy()
         sex = 'male' if male else 'female'
         m = f'{sex}-young-averagemuscle-averageweight'
-        for path, w in ((f'asian-{sex}-young', 1), (f'universal-{m}', 1), (f'height/{m}-maxheight', tall), (f'proportions/{m}-idealproportions', 0.5)):
+        for path, w in ((f'asian-{sex}-young', 1), (f'universal-{m}', 1 - slim), (f'universal-{sex}-young-minmuscle-averageweight', slim), (f'height/{m}-maxheight', tall), (f'proportions/{m}-idealproportions', 0.5), ('../torso/torso-scale-horiz-decr', narrow)):
             for line in open(BODY / f'targets/macrodetails/{path}.target'):
                 if line[0] not in '#\n ' and w:
                     i, *d = line.split()
@@ -98,10 +98,10 @@ def limb(root, target, l1, l2, pole):
     return root + d * a + p * h, root + d * r
 
 
-def pose(h, hip, lean=(0, 0, 0), chest=0, head=0, hands=None, feet=None, elbow=(0.6, -0.5, -0.8), knee=(0.05, 1, 0.5), curl=(50, 65, 45), look=0, hips=(0, 0), twist=(0, 0), tilt=0):
+def pose(h, hip, lean=(0, 0, 0), chest=0, head=0, hands=None, feet=None, elbow=(0.6, -0.5, -0.8), knee=(0.05, 1, 0.5), curl=(50, 65, 45), look=0, hips=(0, 0), twist=(0, 0), tilt=0, thumb=0):
     """Matrix for every bone. hands / feet: {side: (wrist or ankle position, direction, normal)}; side 'L' is -x here.
     hips, twist: degrees the hips turn left and sink to the right, and what the back adds to that; tilt: the head's own.
-    elbow: where elbows point, for both sides (x outwards) or per side."""
+    elbow: where elbows point, for both sides (x outwards) or per side; thumb: degrees it lies closer to the fingers."""
     M = {}
     mid = (h.head('upperleg01.L') + h.head('upperleg01.R')) / 2
     M['root'] = about(rot((0, 0, 1), hips[0]) @ rot((0, 1, 0), hips[1]) @ rot((1, 0, 0), -lean[0]), mid, np.array(hip, float) - mid)
@@ -148,9 +148,10 @@ def pose(h, hip, lean=(0, 0, 0), chest=0, head=0, hands=None, feet=None, elbow=(
                 for j in range(1, 4):
                     k = f'finger{q}-{j}.{sd}'
                     d = unit(h.tail(k) - h.head(k))
-                    ax = np.cross(d, p0)
                     ang = curl[j - 1] if q > 1 else (12, 28, 30)[j - 1]
-                    P = P @ about(rot(ax, ang if q > 1 else ang), h.head(k))
+                    P = P @ about(rot(np.cross(d, p0), ang), h.head(k))
+                    if thumb and q == j == 1:
+                        P = P @ about(rot(np.cross(d, f0), thumb), h.head(k))
                     M[k] = P
         if feet:
             ankle, along, up = (np.array(q, float) for q in feet[sd])
@@ -315,7 +316,7 @@ def shoe(M, h, sd, mat='shoe', heel=0.0):
     return [q.moved(M[k][:3, :3], M[k][:3, 3]) for q in tidy([sole, up])]
 
 
-def person(male, hip, lean, chest, head, hands, feet, look=0, helmet_on=True, mask=True, size=(2500, 1500), close_up=False, **k):
+def person(male, hip, lean, chest, head, hands, feet, look=0, helmet_on=True, mask=True, size=(2500, 1500), **k):
     """Dressed figure as pieces: part 5 is the body, 6 the head."""
     h = Human(male, 0.45 if male else 0.40)
     M = pose(h, hip, lean, chest, head, hands, feet, look=look, **k)
@@ -365,30 +366,26 @@ def person(male, hip, lean, chest, head, hands, feet, look=0, helmet_on=True, ma
     out.append(thin(Piece(hv, hf, None, 'skin', 5), 1100))
     H = M[h.names.index('head')]
     mid = put(H, (rest[h.groups['helper-l-eye']].reshape(-1, 3).mean(0) + rest[h.groups['helper-r-eye']].reshape(-1, 3).mean(0)) / 2 + (0, -0.075, 0.028))
-    if close_up:
-        from portrait import portrait
-        out.extend(portrait(h, male, H))
-    else:
-        fv, ff, used = take(v, bodyf[(c[:, 2] > neck - 0.05) & (np.abs(c[:, 0]) < 0.13)])
-        F = Piece(fv, ff, None, 'skin', 6)
-        # Face mask, as most people wear on a scooter.
-        r = rest[used]
-        nose = rest[h.groups['helper-upper-teeth']].reshape(-1, 3).mean(0)
-        fr = r[ff].mean(1)
-        is_mask = (fr[:, 1] > nose[1] - 0.045) & (fr[:, 2] < nose[2] + 0.040 - 0.9 * np.clip(np.abs(fr[:, 0]) - 0.02, 0, 1)) & (fr[:, 2] > nose[2] - 0.062)
-        mv, mf, _ = take(fv, ff[is_mask])
-        m = Piece(mv, mf, None, 'mask', 6)
-        if mask:
-            m.v = relax(m.v + m.n * 0.007, m.f, 6, 0.5)
-            out.append(thin(Piece(m.v, m.f, None, 'mask', 6), 260))
-        if not helmet_on:
-            ear = rest[h.groups['helper-l-eye']].reshape(-1, 3).mean(0)
-            line = ear[2] + 0.052 - 0.62 * np.clip(ear[1] - 0.030 - fr[:, 1], 0, 0.075) - 0.55 * np.clip(ear[1] - 0.105 - fr[:, 1], 0, 0.2)
-            sv, sf, _ = take(fv, ff[fr[:, 2] > line])
-            s = Piece(sv, sf, None, 'hair', 6)
-            s.v = relax(s.v + s.n * (0.013 + 0.004 * np.sin(s.v[:, :1] * 300) * np.sin(s.v[:, 1:2] * 260)), s.f, 1, 0.5)
-            out.append(thin(Piece(s.v, s.f, None, 'hair', 6), 500))
-        out.append(thin(F, 900))
+    fv, ff, used = take(v, bodyf[(c[:, 2] > neck - 0.05) & (np.abs(c[:, 0]) < 0.13)])
+    F = Piece(fv, ff, None, 'skin', 6)
+    # Face mask, as most people wear on a scooter.
+    r = rest[used]
+    nose = rest[h.groups['helper-upper-teeth']].reshape(-1, 3).mean(0)
+    fr = r[ff].mean(1)
+    is_mask = (fr[:, 1] > nose[1] - 0.045) & (fr[:, 2] < nose[2] + 0.040 - 0.9 * np.clip(np.abs(fr[:, 0]) - 0.02, 0, 1)) & (fr[:, 2] > nose[2] - 0.062)
+    mv, mf, _ = take(fv, ff[is_mask])
+    m = Piece(mv, mf, None, 'mask', 6)
+    if mask:
+        m.v = relax(m.v + m.n * 0.007, m.f, 6, 0.5)
+        out.append(thin(Piece(m.v, m.f, None, 'mask', 6), 260))
+    if not helmet_on:
+        ear = rest[h.groups['helper-l-eye']].reshape(-1, 3).mean(0)
+        line = ear[2] + 0.052 - 0.62 * np.clip(ear[1] - 0.030 - fr[:, 1], 0, 0.075) - 0.55 * np.clip(ear[1] - 0.105 - fr[:, 1], 0, 0.2)
+        sv, sf, _ = take(fv, ff[fr[:, 2] > line])
+        s = Piece(sv, sf, None, 'hair', 6)
+        s.v = relax(s.v + s.n * (0.013 + 0.004 * np.sin(s.v[:, :1] * 300) * np.sin(s.v[:, 1:2] * 260)), s.f, 1, 0.5)
+        out.append(thin(Piece(s.v, s.f, None, 'hair', 6), 500))
+    out.append(thin(F, 900))
     for sd in 'LR':
         out += [p.copy(part=5) for p in shoe(M, h, sd)]
     R = H[:3, :3]

@@ -72,16 +72,22 @@ export type Level = 'hi' | 'lo';
 export const loadVehicle = (id: ModelId, level: Level): Promise<VehicleArt> =>
   once(`${id}.${level}`, async () => ({ pack: await read<object>(`vehicles/${id}.${level}.bin`, () => {}) }));
 
+export type Who = 'nam' | 'nu';
+
 export interface PeopleArt {
   pack: Pack<PeopleHead>;
+  /** Colours; folds and shade. */
+  colour: ImageBitmap;
+  relief: ImageBitmap;
 }
 
-/** The figures of the waiting room, with everything they can do. */
-export const loadPeople = async (): Promise<Record<'nam' | 'nu', PeopleArt>> => {
-  const load = (who: 'nam' | 'nu') => once(`people.${who}`, async () => ({ pack: await read<PeopleHead>(`people/${who}.bin`, () => {}) }));
-  const [nam, nu] = await Promise.all([load('nam'), load('nu')]);
-  return { nam, nu };
-};
+/** The figure of a man or a woman, with everything they can do. `shrink` halves its pictures that many times. */
+export const loadPerson = (who: Who, shrink: number): Promise<PeopleArt> =>
+  once(`people.${who}`, async () => {
+    const [pack, colour, relief] = await Promise.all([
+      read<PeopleHead>(`people/${who}.bin`, () => {}), picture(`people/${who}.webp`, () => {}, shrink), picture(`people/${who}.relief.webp`, () => {}, shrink)]);
+    return { pack, colour, relief };
+  });
 
 export interface StreetHead {
   id: string;

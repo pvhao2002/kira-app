@@ -19,6 +19,8 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
   ≤ 150 draw calls and ≤ 450k triangles at the start line, where all eight stand in view; ≤ 90 and ≤ 300k for the median
   of a lap; ≤ 2 ms of main-thread work per frame; ≤ 1.5 MB per street. No shadow maps, no post-processing: light is baked
   by `art/street.py`. What is far away has a version of its own (`far:` in the kit, `shade` of a vehicle).
+- A room of eight people: ≤ 15 draw calls and ≤ 105k triangles; ≤ 330 KB per person on foot, and only the one who is asked for is
+  waited for. Everybody of one sex shares model and pictures; name and look set skin, hair, clothes and height (`view/person.ts`).
 - `src/sim` and `src/net/frames.ts` import neither three.js nor the DOM. Nothing is allocated on purpose in code that
   runs every frame (`sim` steps, `view` updates, `Hud.update`).
 - Each player simulates only their own vehicle; the server relays states and decides who finished when. Never make the
@@ -42,7 +44,7 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
   and `display.box`, CSS uses `cqw` / `cqh` and `@container screen`. A page with a text field is `upright`. Thumbs steer,
   drift, fire N2O and brake; the throttle, the start boost and the mini boost come by themselves (`Game.thumbs`).
 - Vehicles are our own designs. No badge, name, mascot or shape that stands for a real make, in the game or in its texts.
-  Shop signs are invented (`art/signs.py`). No real shop, no real person.
+  Shop signs are invented (`art/signs.py`). No real shop, no real person: photos may suggest a haircut or a jacket, never a face.
 - Nothing downloaded goes into the game: no models, photos, textures, fonts from a CDN, music, cookies or analytics. The
   only outside source is the MakeHuman base body (CC0), used while building. The look of the interface is Vietnamese road
   furniture (guide signs, plates, kilometre stones, traffic light).

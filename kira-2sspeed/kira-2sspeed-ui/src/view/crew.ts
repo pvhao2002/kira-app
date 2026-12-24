@@ -1,13 +1,16 @@
-import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3, type WebGLRenderer } from 'three';
-import type { PeopleArt } from '../art/load';
+import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3, type Texture, type WebGLRenderer } from 'three';
+import type { PeopleArt, Who } from '../art/load';
 import { crossFade, Motion, toMatrix, type Act } from '../art/motion';
 import type { Raw } from '../art/unpack';
 import type { Look } from '../shop/catalog';
-import type { Air } from './air';
+import { texture, type Air } from './air';
+import { personMaterial, PersonUniforms } from './person';
 import { blot, ShadowPicture } from './shadow';
-import { riderOf, shadowMaterial, vehicleMaterial, VehicleUniforms } from './vehicle';
+import { riderOf, shadowMaterial } from './vehicle';
 
 export interface Member {
+  /** Gives everyone a face colour, hair and height of their own. */
+  name: string;
   look: Look;
   act: Act;
 }
@@ -17,15 +20,25 @@ export const PLACES: readonly [x: number, z: number][] = [[0.36, 1.0], [-0.68, 1
 /** Metres that all eight need from side to side, arms and name plates included. */
 export const CREW_WIDE = 4.7;
 const HIPS = 0.92;
+/** Looks at the camera from the middle of the room. */
+export const AHEAD = 0.14;
 /** Seconds from one movement to the next. */
 const FADE = 0.3;
+
+/** What everyone of one kind shares. */
+interface Kit {
+  shape: BufferGeometry;
+  motion: Motion;
+  map: Texture;
+  relief: Texture;
+}
 
 interface Unit {
   group: Group;
   mesh: Mesh;
   shadow: Mesh;
-  u: VehicleUniforms;
-  who: 'nam' | 'nu';
+  u: PersonUniforms;
+  who: Who;
   look: string;
   act: Act;
   before: Act;
@@ -48,7 +61,7 @@ function figure(raw: Raw): BufferGeometry {
   const share = new Uint8Array(nv * 4);
   for (let i = 0; i < nv; i++) {
     const d = data!.subarray(i * cols, (i + 1) * cols);
-    part.set([d[0], 0, d[1]], i * 4);
+    part.set([d[0], d[1]], i * 4);
     joint.set(d.subarray(2, 5), i * 4);
     share.set(d.subarray(5, 8), i * 4);
   }
@@ -58,6 +71,7 @@ function figure(raw: Raw): BufferGeometry {
   g.setAttribute('part', new BufferAttribute(part, 4));
   g.setAttribute('joint', new BufferAttribute(joint, 4));
   g.setAttribute('share', new BufferAttribute(share, 4, true));
+  g.setAttribute('uv', new BufferAttribute(raw.uv!, 2));
   g.setIndex(new BufferAttribute(raw.index, 1));
   return g;
 }
@@ -67,39 +81,50 @@ export class Crew {
   readonly group = new Group();
   private readonly units: Unit[] = [];
   private readonly picture: ShadowPicture;
-  private readonly shapes: Record<'nam' | 'nu', BufferGeometry>;
-  private readonly motions: Record<'nam' | 'nu', Motion>;
+  private readonly kits = new Map<Who, Kit>();
   private readonly feet: InstancedMesh;
   private readonly floor = { value: 0 };
   private time = 0;
 
-  constructor(art: Record<'nam' | 'nu', PeopleArt>, private readonly air: Air, private readonly fine: boolean) {
-    const of = <T>(make: (a: PeopleArt) => T) => ({ nam: make(art.nam), nu: make(art.nu) });
-    this.shapes = of((a) => figure(a.pack.meshes.get('body')!));
-    this.motions = of((a) => new Motion(a.pack));
+  constructor(private readonly air: Air, private readonly fine: boolean, private readonly smooth: boolean) {
     this.picture = new ShadowPicture(air, 512, 11);
     this.feet = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blot('gl_FragColor = vec4(0.0, pow(max(0.0, 1.0 - length(vUv)), 1.2) * 0.9, 0.0, 1.0);'), PLACES.length);
     this.feet.frustumCulled = false;
     this.picture.scene.add(this.feet);
   }
 
-  /** Who stands there and what they do. The order gives the place. */
-  set(members: readonly Member[]): void {
+  /** The files of a man or a woman are here. */
+  learn(who: Who, { pack, colour, relief }: PeopleArt): void {
+    if (this.kits.has(who)) return;
+    const sharp = this.fine ? 4 : 1;
+    this.kits.set(who, { shape: figure(pack.meshes.get('body')!), motion: new Motion(pack), map: texture(colour, { sharp }), relief: texture(relief, { data: true, sharp }) });
+  }
+
+  knows(who: Who): boolean {
+    return this.kits.has(who);
+  }
+
+  /** Who stands there and what they do, all of them known. The order gives the place; with `turn` one person stands alone in the middle, turned that way. */
+  set(members: readonly Member[], turn: number | null = null): void {
     while (this.units.length > members.length) this.drop(this.units.pop()!);
     members.forEach((member, i) => {
       const who = riderOf(member.look);
       let unit = this.units[i];
       if (unit && unit.who !== who) {
         this.drop(unit);
-        this.units[i] = unit = this.make(who, i);
+        this.units[i] = unit = this.make(who);
       } else if (!unit) {
-        this.units[i] = unit = this.make(who, i);
+        this.units[i] = unit = this.make(who);
       }
-      const look = member.look.join();
+      const look = `${member.look.join()} ${member.name}`;
       if (unit.look !== look) {
         unit.look = look;
-        unit.u.wear(member.look);
+        unit.u.wear(member.look, member.name);
+        // Every other one dances the mirror image.
+        unit.group.scale.set(i % 2 ? -unit.u.tall : unit.u.tall, unit.u.tall, unit.u.tall);
       }
+      const [x, z] = turn === null ? PLACES[i] : [0, 0];
+      this.put(unit, x, z, turn ?? AHEAD - x * 0.10);
       if (unit.act !== member.act) {
         unit.before = unit.act;
         unit.act = member.act;
@@ -108,26 +133,33 @@ export class Crew {
     });
   }
 
-  private make(who: 'nam' | 'nu', i: number): Unit {
-    const u = new VehicleUniforms(this.motions[who].joints);
-    const cloth = vehicleMaterial(this.air, u, { night: false, fine: this.fine, street: false, skin: true });
+  /** Turns the one who stands alone. */
+  turn(angle: number): void {
+    if (this.units.length === 1) this.put(this.units[0], 0, 0, angle);
+  }
+
+  private put({ group, shadow }: Unit, x: number, z: number, angle: number): void {
+    group.position.set(x, 0, z);
+    group.rotation.y = angle;
+    group.updateMatrixWorld();
+    shadow.matrix.copy(group.matrix);
+    shadow.matrixWorldNeedsUpdate = true;
+  }
+
+  private make(who: Who): Unit {
+    const { shape, motion, map, relief } = this.kits.get(who)!;
+    const u = new PersonUniforms(motion.joints);
+    const cloth = personMaterial(this.air, u, map, relief, { fine: this.fine, smooth: this.smooth });
     const dark = shadowMaterial(u, this.air.uSun, this.floor, true);
-    const mesh = new Mesh(this.shapes[who], cloth);
-    const shadow = new Mesh(this.shapes[who], dark);
+    const mesh = new Mesh(shape, cloth);
+    const shadow = new Mesh(shape, dark);
     mesh.frustumCulled = shadow.frustumCulled = false;
     const group = new Group();
-    const [x, z] = PLACES[i];
-    group.position.set(x, 0, z);
-    // Everyone turns a little towards the camera, and every other one dances the mirror image.
-    group.rotation.y = -x * 0.10 + 0.14;
-    group.scale.x = i % 2 ? -1 : 1;
-    group.updateMatrixWorld();
     shadow.matrixAutoUpdate = false;
-    shadow.matrix.copy(group.matrix);
     group.add(mesh);
     this.group.add(group);
     this.picture.scene.add(shadow);
-    const pose = this.motions[who].pose();
+    const pose = motion.pose();
     return { group, mesh, shadow, u, who, look: '', act: 'idle', before: 'idle', changed: -9, pose, old: pose.slice(), own: [cloth, dark] };
   }
 
@@ -141,7 +173,7 @@ export class Crew {
   update(dt: number, beat: number | null): void {
     this.time += dt;
     this.units.forEach((unit, i) => {
-      const motion = this.motions[unit.who];
+      const { motion } = this.kits.get(unit.who)!;
       // While they wait nobody moves in step with anybody else; music puts them in time.
       const at = (act: Act): number => (act === 'dance' && beat !== null ? beat : this.time * (0.9 + 0.04 * i) + i * 1.37);
       motion.sample(unit.act, at(unit.act), unit.pose);
@@ -168,13 +200,12 @@ export class Crew {
     this.picture.draw(renderer, 0, 0);
   }
 
-  dispose(): void {
-    for (const unit of this.units.splice(0)) this.drop(unit);
-    this.picture.dispose();
-    this.shapes.nam.dispose();
-    this.shapes.nu.dispose();
-    this.feet.geometry.dispose();
-    (this.feet.material as { dispose(): void }).dispose();
-    this.feet.dispose();
+  /** Lets go of the graphics memory while nobody is looking; it is filled again by itself when somebody does. */
+  rest(): void {
+    for (const { shape, map, relief } of this.kits.values()) {
+      shape.dispose();
+      map.dispose();
+      relief.dispose();
+    }
   }
 }
