@@ -15,7 +15,8 @@ class JavaSecurityTest(unittest.TestCase):
             'kira-bank/kira-bank-service/Dockerfile',
             'kira-affilate/kira-affilate-service/Dockerfile',
             'kira-memory/kira-memory-service/Dockerfile',
-            'farm-market/farm-market-service/Dockerfile']]
+            'farm-market/farm-market-service/Dockerfile',
+            'kira-2sspeed/kira-2sspeed-service/Dockerfile']]
         for path in dockerfiles:
             with self.subTest(path=path):
                 text = path.read_text()
