@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from './maps';
-import { buildTrack, LEAD, locate, metres, progressAt, RUNOUT, sample, type MapDef, type Spot } from './track';
+import { buildTrack, LEAD, legsOf, locate, metres, progressAt, RUNOUT, sample, type MapDef, type Spot } from './track';
 
 const deg = (rad: number) => (rad * 180) / Math.PI;
 const spot = (): Spot => ({ i: 0, s: 0, d: 0, y: 0, slope: 0, over: 0 });
@@ -142,6 +142,22 @@ describe('a road with two ends', () => {
     expect(out.over).toBeCloseTo(5, 1);
     expect(at(40, 0.5, 1).over).toBe(0);
     expect(out.s).toBeCloseTo(40 * t.ds + 0.5, 1);
+  });
+
+  it('tells where every piece of its path begins', () => {
+    const legs = legsOf(way);
+    const real = [0, 300, 300 + (Math.PI / 2) * 60, 700 + (Math.PI / 2) * 60, 700 + (Math.PI / 2) * 60 + (Math.PI / 4) * 100];
+    expect(legs.length).toBe(5);
+    legs.forEach((at, i) => expect(Math.abs(at - real[i]), `piece ${i}`).toBeLessThan(5));
+    // Half way through the first bend the road points half way.
+    const half = Math.round((legs[1] + legs[2]) / 2 / t.ds);
+    expect(Math.abs(deg(Math.atan2(t.tx[half], t.tz[half])) - 45)).toBeLessThan(4);
+    // On a loop the free straights are as long as they came out.
+    const loop = buildTrack(MAPS[0]);
+    const all = legsOf(MAPS[0]);
+    expect(all.length).toBe(MAPS[0].path.split(' ').length);
+    expect(all.every((at, i) => i === 0 || at > all[i - 1])).toBe(true);
+    expect(all[all.length - 1]).toBeLessThan(loop.length);
   });
 
   it('refuses a free straight', () => {

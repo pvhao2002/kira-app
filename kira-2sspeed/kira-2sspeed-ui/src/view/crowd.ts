@@ -4,6 +4,7 @@ import { rng } from '../sim/math';
 import { sample, type Track } from '../sim/track';
 import { AIR, linear, type Air } from './air';
 import { softEdges } from './materials';
+import { footing } from './pavement';
 
 /** The people beside the road. Each is an upright picture that turns to the camera, taken from the side the camera is on. */
 
@@ -21,8 +22,6 @@ export interface Onlooker {
   light: [number, number, number, number];
 }
 
-/** The pavement is a kerb higher than the road. */
-const PAVED = 0.15;
 const GREY = new Vector3(0.3, 0.6, 0.1);
 
 /** Everybody a street has. Whoever stands on the left is shown the other way round, so that they too turn to the road with the hand they wave. */
@@ -38,7 +37,7 @@ export function onlookers(t: Track, head: StreetHead, tables: { propLight?: Arra
     const at = (head.props.length + n) * 2;
     const dyed = dyes.length ? linear(dyes[Math.floor(pick * dyes.length)]).divideScalar(linear(dyes[0]).dot(GREY)).toArray() : [0, 0, 0];
     out.push({
-      s, foot: [x, y + PAVED, z, size], who: [cell, poses, turn, beat * 97], dyed: dyed as Onlooker['dyed'],
+      s, foot: [x, y + footing(head, left ? -1 : 1, s), z, size], who: [cell, poses, turn, beat * 97], dyed: dyed as Onlooker['dyed'],
       light: [tables.propLight?.[at] ?? 0, tables.propLight?.[at + 1] ?? 255, calm ? 0 : 255, left && !straight ? 255 : 0],
     });
   });

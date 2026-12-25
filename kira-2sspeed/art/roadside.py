@@ -234,7 +234,8 @@ def bus():
 # --- lights and signs ----------------------------------------------------------------------------------------------------------------------------
 
 def traffic_light():
-    """A mast with an arm over the road; green for us, with the seconds that are left."""
+    """A mast with an arm over the road along +y; green, with the seconds that are left. Its lamps look along -x: on the right side of a road at
+    whoever comes, on the left side at the traffic the other way."""
     out = [up([(0, 0.15), (0.3, 0.14), (0.35, 0.10), (6.1, 0.07)], 0x6b7276), tube(bend((0, 0, 5.7), (0, 1.2, 6.15), (0, 4.6, 6.3), n=6), 0.05, 0x6b7276, 0, 6)]
     for x, y, z in ((0, 4.3, 5.75), (0, 0.16, 3.1)):
         # The cars come from +x: lamps look that way.
@@ -242,8 +243,9 @@ def traffic_light():
         for dz, c in ((0.34, 0x5a1a18), (0.0, 0x5a4a18), (-0.34, GLOW | 0x36e08a)):
             out.append(lathe([(0.125, 0.125), (0.135, 0.0)], c, 0, 12, 'x', (x, y, z + dz), 60))
         t = letters('28', 0.24, GLOW | 0x36e08a)
-        out += [p.moved(np.array([[0, 1.0, 0], [-1.0, 0, 0], [0, 0, 1.0]]) @ np.diag([1.0, 1, 1]), (x + 0.13, y + 0.41, z + 0.02)) for p in t]
-    return out
+        # Mirrored below, so written the wrong way round here.
+        out += [p.moved(np.array([[0, 1.0, 0], [1.0, 0, 0], [0, 0, 1.0]]), (x + 0.13, y + 0.41, z + 0.02)) for p in t]
+    return [p.mirrored() for p in out]
 
 
 def _pole(high=2.9):
@@ -258,6 +260,13 @@ def warning():
     a = np.radians((90, 210, 330))
     tri = lambda r, y, mat: slab_y(np.c_[r * np.cos(a), 2.45 + r * np.sin(a)], y, y + 0.012, mat)
     return [_pole(2.75), tri(0.44, 0.045, RED), tri(0.33, 0.058, YELLOW), bar(-0.025, 0.025, 0.070, 0.076, 2.42, 2.62, 0x1a1a1a), bar(-0.025, 0.025, 0.070, 0.076, 2.34, 2.385, 0x1a1a1a)]
+
+
+def nameplate(name):
+    """The blue plate with the name of the street. Without a name: how it looks from afar."""
+    z, w, h = 2.42, 1.16, 0.46
+    out = [_pole(2.75), bar(-w / 2, w / 2, 0.036, 0.052, z - h / 2, z + h / 2, WHITE), bar(-w / 2 + 0.018, w / 2 - 0.018, 0.052, 0.056, z - h / 2 + 0.018, z + h / 2 - 0.018, 0x17489c)]
+    return out + (letters('ĐƯỜNG', 0.065, WHITE, (0, 0.060, z + 0.135)) + letters(name, 0.125, WHITE, (0, 0.060, z - 0.045), width=w - 0.14) if name else [])
 
 
 def turned_y(p, deg, about):
@@ -407,20 +416,19 @@ def footbridge(w=30.0):
 
 # --- the metro ------------------------------------------------------------------------------------------------------------------------------------------
 
-SPAN = 30.0
-
-
-def viaduct():
-    """One span of the elevated metro line, 30 m along +x: a pier at its beginning and the trough the trains run in."""
+def viaduct(long=30.0):
+    """One span of the elevated metro line along +x: a pier at its beginning and the trough the trains run in."""
     z = 9.6
     out = [up([(0, 1.15), (z - 2.6, 1.15)], CONCRETE, (0, 0, 0), 14)]
     head = [(-1.2, z - 2.9), (1.2, z - 2.9), (3.4, z - 1.35), (3.4, z - 0.95), (-3.4, z - 0.95), (-3.4, z - 1.35)]
     out.append(slab(head, -1.05, 1.05, CONCRETE))
     deck = [(-2.0, z - 0.95), (2.0, z - 0.95), (4.35, z + 0.35), (4.55, z + 1.55), (4.20, z + 1.55), (4.05, z + 0.55), (-4.05, z + 0.55), (-4.20, z + 1.55), (-4.55, z + 1.55), (-4.35, z + 0.35)]
-    out.append(slab(deck, 0.0, SPAN, 0xb7b3a9))
-    out += [bar(0, SPAN, s * y - 0.05, s * y + 0.05, z + 0.55, z + 0.72, 0x6a6058) for s in (1, -1) for y in (1.25, 2.75)]
+    out.append(slab(deck, 0.0, long, 0xb7b3a9))
+    out += [bar(0, long, s * y - 0.05, s * y + 0.05, z + 0.55, z + 0.72, 0x6a6058) for s in (1, -1) for y in (1.25, 2.75)]
     # A mast for the wire.
-    out += [bar(-0.12, 0.12, 4.05, 4.3, z + 0.5, z + 6.4, 0x8c9498), bar(-0.06, 0.06, 0.6, 4.2, z + 5.7, z + 5.82, 0x8c9498), rod_((0, 2.0, z + 5.35), (SPAN, 2.0, z + 5.35), 0.025, 0x3a3d3f, 3), rod_((0, 2.0, z + 5.95), (SPAN, 2.0, z + 5.95), 0.025, 0x3a3d3f, 3)]
+    out += [bar(-0.12, 0.12, 4.05, 4.3, z + 0.5, z + 6.4, 0x8c9498), bar(-0.06, 0.06, 0.6, 4.2, z + 5.7, z + 5.82, 0x8c9498), rod_((0, 2.0, z + 5.35), (long, 2.0, z + 5.35), 0.025, 0x3a3d3f, 3), rod_((0, 2.0, z + 5.95), (long, 2.0, z + 5.95), 0.025, 0x3a3d3f, 3)]
+    if long > 40:      # a box under the deck carries it across a road
+        out.append(slab([(-1.5, z - 2.5), (1.5, z - 2.5), (2.0, z - 0.9), (-2.0, z - 0.9)], 0.0, long, 0xb7b3a9))
     return out
 
 

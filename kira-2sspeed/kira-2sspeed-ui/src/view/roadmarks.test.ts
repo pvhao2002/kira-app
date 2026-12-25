@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MAPS, trackOf } from '../sim/maps';
 import { buildTrack, locate, sample, type MapDef, type Spot, type Track } from '../sim/track';
 import type { Cells, StreetHead } from '../art/load';
-import { bendsOf, lanesOn, layMarks, paintOf, roadMarks, underfoot, type Mark } from './roadmarks';
+import { PAINTED } from './materials';
+import { bendsOf, crossingsOf, lanesOn, layMarks, paintOf, roadMarks, underfoot, type Mark } from './roadmarks';
 
 const PAINT = new Set(['bar', 'arrow', 'arrowLeft', 'arrowBoth', 'slow', 'moto', 'car', 'fifty']);
 const straight: MapDef = {
@@ -90,6 +91,17 @@ describe('lines and lanes', () => {
     expect(one[0]).toBeCloseTo(-one[5]);
   });
 
+  it('lets nobody walk across a fast road, which has lanes one way like a boulevard', () => {
+    const [slow, fast] = (['one', 'fast'] as const).map((paint): MapDef => ({ ...straight, lines: [[0, paint]] }));
+    expect(crossingsOf(buildTrack(slow), slow).length).toBeGreaterThan(1);
+    expect(crossingsOf(buildTrack(fast), fast)).toEqual([]);
+    expect(lanesOn('fast', 11)).toEqual(lanesOn('one', 11));
+    const arrows = roadMarks(buildTrack(fast), fast, 7).filter((m) => m.cell.startsWith('arrow'));
+    expect(arrows.length).toBeGreaterThan(0);
+    for (const m of arrows) expect(Math.cos(m.turn)).toBeGreaterThan(0.9);
+    expect(PAINTED.fast).toBe(PAINTED.one);
+  });
+
   it('draws nothing but wear on a bare road', () => {
     const bare = roadMarks(buildTrack(straight), { ...straight, lines: [[0, 'bare']] }, 7);
     expect(bare.filter((m) => m.cell !== 'bar' && PAINT.has(m.cell))).toEqual([]);
@@ -162,22 +174,32 @@ describe('what lies under people and trees', () => {
   };
   const el = 0.5;
   const head = {
-    pave: 7, props: [], light: { sun: [-Math.cos(el), Math.sin(el), 0] },
+    pave: 7, kinds: ['car', 'bench'], props: [[0, ...at(250, 13.6), 0, 1, 0xffffff, 250, 0], [1, ...at(270, 13.6), 0, 1, 0xffffff, 270, 0]], lanes: [[1, 401, 453]],
+    light: { sun: [-Math.cos(el), Math.sin(el), 0] },
     cards: [[3, ...at(100, 14.5), 0, 1, 100], [-1, ...at(140, 13.2), 0, 2.2, 140], [5, ...at(200, -15), 0, 1, 200]],
     trees: [['me', 0, ...at(120, 14.8), 0, 1, 0, 120, 0], ['cau', 0, ...at(300, -14.8), 0, 1, 0, 300, 0], ['bui', 0, ...at(310, 16), 0, 1, 0, 310, 0], ['sau', 0, ...at(320, 40), 0, 1, 0, 320, 1]],
     sides: { left: [[0, 0.5, 'lake'], [0.5, 1, 'houses']], right: [[0, 1, 'houses']] },
   } as unknown as StreetHead;
-  const marks = underfoot(t, head, { propLight: Uint8Array.from([255, 255, 0, 200, 0, 200]) }, 3);
+  const marks = underfoot(t, head, { propLight: Uint8Array.from([255, 255, 255, 255, 255, 255, 0, 200, 0, 200]) }, 3);
   const of = (cell: string): Mark[] => marks.filter((m) => m.cell === cell);
 
   it('gives everybody a soft shadow where they stand, and one that falls away from the sun where it shines', () => {
-    expect(of('blob').map((m) => [Math.round(m.s), Math.round(m.d * 2) / 2])).toEqual([[100, 14.5], [200, -15]]);
+    expect(of('blob').filter((m) => m.w < 1).map((m) => [Math.round(m.s), Math.round(m.d * 2) / 2])).toEqual([[100, 14.5], [200, -15]]);
     const [fallen, ...more] = of('shade');
     expect(more).toEqual([]);
     expect(fallen.d).toBeLessThan(14.5);
     expect(fallen.d - 14.5).toBeCloseTo(-fallen.l / 2, 0);
     // Its head end is the far one.
     expect(fallen.d - (fallen.l / 2) * Math.sin(fallen.turn)).toBeLessThan(fallen.d);
+  });
+
+  it('lets no car float: it has a shadow as large as itself', () => {
+    const [car, ...more] = of('blob').filter((m) => m.w >= 1);
+    expect(more).toEqual([]);
+    expect(Math.round(car.s)).toBe(250);
+    expect(car.w).toBeGreaterThan(1.9);
+    expect(car.l).toBeGreaterThan(4.5);
+    expect(Math.abs(Math.sin(car.turn))).toBeLessThan(0.05);
   });
 
   it('opens the pavement for every tree that stands on it, and only there', () => {
@@ -192,6 +214,16 @@ describe('what lies under people and trees', () => {
       expect(Math.abs(m.d) - 0.4).toBeGreaterThan(hw + 0.64);
       expect(Math.abs(m.d) + 0.4).toBeLessThan(hw + head.pave);
       if (m.d < 0) expect(m.s / t.length).toBeGreaterThan(0.5);
+      else expect(m.s > 401 && m.s < 453, 'no covers in the side street').toBe(false);
     }
+  });
+
+  it('lies as low as the road where a side street comes in', () => {
+    const high = (s: number): number => {
+      const g = layMarks(t, [{ cell: 'blob', s, d: 14.5, w: 1, l: 1, turn: 0, tint: 0xffffff, strength: 1 }], { blob: [0, 0, 1, 1, 1, 1] }, head);
+      return g.getAttribute('position').getY(0) - t.y[Math.round(s / t.ds)];
+    };
+    expect(high(300)).toBeGreaterThan(0.14);
+    expect(high(420)).toBeLessThan(0.05);
   });
 });

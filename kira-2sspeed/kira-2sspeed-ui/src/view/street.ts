@@ -1,12 +1,14 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, Vector4, type Material, type Texture, type Vector2, type Vector3 as V3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh, type Material, type Texture, type Vector2, type Vector3 as V3, type Vector4 } from 'three';
 import type { StreetArt } from '../art/load';
 import type { Raw } from '../art/unpack';
 import { clamp, lerp, rng } from '../sim/math';
-import { metres, sample, type MapDef, type Track } from '../sim/track';
+import { metres, type MapDef, type Track } from '../sim/track';
 import { air, linear, texture, type Air } from './air';
 import { crowdMaterial, gather, onlookers } from './crowd';
-import { cutouts, FAR_FROM_CROSSING, ground, heaven, houses, PAINTED, roadmarks, solids, water } from './materials';
-import { crossingsOf, layMarks, paintOf, roadMarks, underfoot } from './roadmarks';
+import { farLand, roadStrips, waters } from './land';
+import { cutouts, ground, heaven, houses, roadmarks, solids, water } from './materials';
+import { floorAt, LAND } from './pavement';
+import { layMarks, roadMarks, underfoot } from './roadmarks';
 
 /** Metres of road per piece of the world. Pieces far away are not drawn. */
 const PIECE = 60;
@@ -14,13 +16,17 @@ const PIECE = 60;
 const TOGETHER = 4;
 const MARKS_SEEN = 190;
 const PEOPLE_SEEN = 330;
+/** Metres across from which on something on its own is a landmark: drawn by itself, and from farther away than the houses. */
+const LARGE = 14;
+const LARGE_SEEN = 1.5;
 /** Trees and intricate furniture closer than this are shown in full, by detail. */
 const NEAR = [0, 45, 80];
 const TINTED = 255;
-/** Metres a crowd barrier is high. */
-const FENCE = 1.12;
 const GLOWING = 128;
-const WATER_Y = -1.05;
+/** Red of old temples. */
+const LACQUER = 0xb03024;
+/** How far a hedge moves in the wind, of what leaves on a tree do. */
+const STIR = 77;
 
 export interface Street {
   group: Group;
@@ -135,8 +141,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   a.uSunCol.value.fromArray(day.sunCol);
   a.uSky.value.fromArray(day.sky);
   a.uFog.value.copy(linear(day.fog)).multiplyScalar(night ? 1 : 0.95);
-  if (day.high) a.uHigh.value.fromArray(day.high);
-  else a.uHigh.value.copy(a.uFog.value);
+  a.uHigh.value.fromArray(day.high);
   a.uGlow.value.fromArray(day.sunCol).multiplyScalar(0.22 * (1 - clamp(day.sun[1], 0, 1)));
   a.uHaze.value.set(day.fogK, day.exposure);
   // The end of an open road is not its beginning, where the picture would start again.
@@ -153,7 +158,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   const mHouse = keep(houses(a, fronts, night));
   const mSolid = keep(solids(a, night));
   const mCut = keep(cutouts(a, cut, night, smooth));
-  const mGround = keep(ground(a, surfaces, { tint: head.tint, night, litter: head.litter, fine: detail > 0, paving: head.paving ?? 'da' }));
+  const mGround = keep(ground(a, surfaces, { tint: head.tint, night, litter: head.litter, fine: detail > 0, paving: head.paving }));
   mGround.uniforms.uPave.value = head.pave;
   (mGround.uniforms.uEnds.value as Vector2).set(track.start, track.open ? track.start + track.span : track.start);
   track.pads.forEach((p, i) => (mGround.uniforms.uPads.value as Vector4[])[i]?.set(p.s, p.d, p.hw, p.hl));
@@ -212,9 +217,11 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     const name = head.kinds[kind];
     if (thin && (name.startsWith('parked') || name === 'stools') && random() < 0.5) return;
     const b = batches[pieceOf(s)];
-    const put = (batch: Batch, m: Raw): void => solid(batch, m, x, y + (KERBED.has(name) ? 0.15 : 0), z, turn, k, tint, tables.propLight[i * 2], tables.propLight[i * 2 + 1], rise);
-    const near = kit.get(`prop:${name}`)!;
-    const far = kit.get(`far:${name}`);
+    const up = y + floorAt(track, head, x, z, s);
+    const put = (batch: Batch, m: Raw): void => solid(batch, m, x, up, z, turn, k, tint, tables.propLight[i * 2], tables.propLight[i * 2 + 1], rise);
+    // What stands beside this road only comes with its own file.
+    const near = (kit.get(`prop:${name}`) ?? meshes.get(`prop:${name}`))!;
+    const far = kit.get(`far:${name}`) ?? meshes.get(`far:${name}`);
     if (!far) return put(b.solid, near);
     put(b.nearSolid, near);
     put(b.farSolid, far);
@@ -236,11 +243,14 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     const [tr, tg, tb] = tint ? [(tint >> 16) & 255, (tint >> 8) & 255, tint & 255] : [128, 128, 128];
     // Autumn colours go on leaves without their green (`paint.a`), lifted to come out as they are meant.
     const lift = tint ? 1.5 : 1;
+    const up = y + LAND;
+    // Behind the houses one sees crowns only; in woods some way off one sees all of a tree, but never from close by.
+    const woods = back === 2;
     for (const near of back ? [false] : [true, false]) {
       const tag = `${kind}${v}.${near ? 'near' : 'far'}`;
       const m = kit.get(`leaf:${tag}`)!;
-      (near ? b.near : b.far).add(m, (o, first) => {
-        o.put(m, first, x, y + 0.12, z, turn, k);
+      (near ? b.near : woods ? b.cut : b.far).add(m, (o, first) => {
+        o.put(m, first, x, up, z, turn, k);
         const tone = 0.88 + ((i * 37) % 23) / 95;
         for (let c = 0; c < m.nv; c++) {
           const q = (first + c) * 4;
@@ -254,28 +264,41 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
         }
       });
       const wood = kit.get(`wood:${tag}`);
-      if (wood && !back) solid(near ? b.nearSolid : b.farSolid, wood, x, y + 0.12, z, turn, k, 0, sun * 0.45, sky);
+      if (wood && back !== 1) solid(near ? b.nearSolid : woods ? b.solid : b.farSolid, wood, x, up, z, turn, k, 0, sun * 0.45, sky);
     }
   });
 
-  // Barriers. One starts at its corner and runs along our -x.
+  // Barriers, rails, fences, hedges. One starts at its corner and runs along our -x.
+  const strips = art.kit.head.strips;
   head.cards.forEach(([who, x, y, z, turn, long, s], i) => {
     if (who >= 0) return;
+    const [low, top, , high, leafy] = strips[-1 - who];
     const at = (head.props.length + i) * 2;
     const [c, sn] = [Math.cos(turn), Math.sin(turn)];
+    const up = y + floorAt(track, head, x, z, s);
     batches[pieceOf(s)].cut.add(CARD, (o, first) => {
       for (let k = 0; k < 4; k++) {
         const [px, py] = [-(CARD.position[k * 3] + 0.5) * long, CARD.position[k * 3 + 1]];
         const q = first + k;
-        o.position.set([x + px * c, y + py * FENCE, z - px * sn], q * 3);
+        o.position.set([x + px * c, up + py * high, z - px * sn], q * 3);
         o.normal.set([Math.round(sn * 100), 78, Math.round(c * 100), 0], q * 4);
-        o.uv!.set([px < 0 ? 1 : 0.5, py * 0.12], q * 2);
-        o.light.set([tables.propLight[at], tables.propLight[at + 1], 0, 0], q * 4);
-        o.paint.set([150, 150, 150, 0], q * 4);
+        o.uv!.set([px < 0 ? 1 : 0.5, lerp(low, top, py)], q * 2);
+        o.light.set([tables.propLight[at], tables.propLight[at + 1], leafy ? py * STIR : 0, 0], q * 4);
+        o.paint.set(leafy ? [138, 138, 138, 0] : [150, 150, 150, 0], q * 4);
       }
     });
   });
 
+  // What there is only once. The large ones are seen from afar.
+  const large: typeof head.free = [];
+  for (const one of head.free) {
+    const [name, x, y, z, turn, s] = one;
+    const m = meshes.get(`prop:${name}`)!;
+    if (Math.max(m.hi[0] - m.lo[0], m.hi[1] - m.lo[1], m.hi[2] - m.lo[2]) > LARGE) large.push(one);
+    else solid(batches[pieceOf(s)].solid, m, x, y, z, turn, 1, LACQUER, night ? 0 : 255, 245);
+  }
+
+  const reach = Math.min(640, 1.9 / day.fogK) * [0.7, 0.9, 1][detail];
   const pieces: Piece[] = [];
   const mesh = (g: BufferGeometry | null, m: Material, into: Mesh[]): void => {
     if (!g) return;
@@ -284,10 +307,10 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     into.push(it);
     group.add(it);
   };
-  const strips = roadStrips(track, map, head, count);
+  const bed = roadStrips(track, map, head, count);
   batches.forEach((b, i) => {
     const piece: Piece = { at: (i + 0.5) * size, near: [], far: [], always: [], shown: true };
-    mesh(strips[i], mGround, piece.always);
+    mesh(bed[i], mGround, piece.always);
     mesh(b.house.build(), mHouse, piece.always);
     mesh(b.solid.build(), mSolid, piece.always);
     mesh(b.cut.build(), mCut, piece.always);
@@ -306,37 +329,42 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   const { crowd } = art.kit.head;
   const mCrowd = keep(crowdMaterial(a, tex(art.crowd, { sharp: 1 }), tex(art.relief, { data: true }), crowd, night, smooth));
   const people = onlookers(track, head, tables, crowd, SEED).filter(() => !thin || random() > 0.45);
-  const stretches: { mesh: Mesh; x: number; z: number; r: number }[] = [];
+  // Landmarks are part of the houses' picture of their own; those close together are drawn together.
+  const marks = head.marks.map((s, i) => ({ s, m: meshes.get(`mark${i}`)! }));
+  const mMark = art.marks && keep(houses(a, tex(art.marks, { sharp: Math.min(sharp, 4) }), night));
+  const stretches: { mesh: Mesh; x: number; z: number; r: number; seen: number; large: boolean }[] = [];
+  const lay = (g: BufferGeometry, m: Material, seen: number, alone = false): Mesh => {
+    const it = new Mesh(keep(g), m);
+    it.matrixAutoUpdate = false;
+    group.add(it);
+    const { center, radius } = g.boundingSphere!;
+    stretches.push({ mesh: it, x: center.x, z: center.z, r: radius, seen, large: alone });
+    return it;
+  };
   for (let from = 0; from < count; from += TOGETHER) {
     const here = <T extends { s: number }>(all: T[]): T[] => all.filter((m) => Math.floor(pieceOf(m.s) / TOGETHER) * TOGETHER === from);
-    const [flat, standing] = [here(lying), here(people)];
-    const lay = (g: BufferGeometry, m: Material, seen: number): Mesh => {
-      const it = new Mesh(keep(g), m);
-      it.matrixAutoUpdate = false;
-      group.add(it);
-      const { center, radius } = g.boundingSphere!;
-      stretches.push({ mesh: it, x: center.x, z: center.z, r: radius + seen });
-      return it;
-    };
-    if (flat.length) lay(layMarks(track, flat, art.kit.head.marks), mMarks, MARKS_SEEN).renderOrder = -1; // before anything else that can be seen through
+    const [flat, standing, famous] = [here(lying), here(people), here(marks)];
+    if (flat.length) lay(layMarks(track, flat, art.kit.head.marks, head), mMarks, MARKS_SEEN).renderOrder = -1; // before anything else that can be seen through
     if (standing.length) lay(gather(standing), mCrowd, PEOPLE_SEEN);
-  }
-
-  // What stands alone: landmarks, towers, water, land and sky.
-  const rest: Mesh[] = [];
-  const marks = [...meshes.values()].filter((m) => m.name.startsWith('mark'));
-  if (marks.length && art.marks) {
-    const mMark = keep(houses(a, tex(art.marks, { sharp: Math.min(sharp, 4) }), night));
+    if (!famous.length || !mMark) continue;
     const b = new Batch(3, true);
-    for (const m of marks) {
+    for (const { m } of famous) {
       b.add(m, (o, first) => {
         o.put(m, first, 0, 0, 0, 0, 1);
         o.light.fill(255, first * 4, (first + m.nv) * 4);
         o.paint.fill(255, first * 3, (first + m.nv) * 3);
       });
     }
-    mesh(b.build(), mMark, rest);
+    lay(b.build()!, mMark, reach * LARGE_SEEN, true);
   }
+  for (const [name, x, y, z, turn] of large) {
+    const b = new Batch(4, false);
+    solid(b, meshes.get(`prop:${name}`)!, x, y, z, turn, 1, LACQUER, night ? 0 : 255, 245);
+    lay(b.build()!, mSolid, reach * LARGE_SEEN, true);
+  }
+
+  // What stands alone: towers, water, land and sky.
+  const rest: Mesh[] = [];
   const towers = meshes.get('towers');
   if (towers) {
     const b = new Batch(3, true);
@@ -349,25 +377,14 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     });
     mesh(b.build(), mHouse, rest);
   }
-  const loose = new Batch(4, false);
-  for (const [name, x, y, z, turn] of head.free) solid(loose, meshes.get(`prop:${name}`)!, x, y, z, turn, 1, 0xb03024, night ? 0 : 255, 245);
-  mesh(loose.build(), mSolid, rest);
-
-  const kinds = [...head.sides.left, ...head.sides.right].map((q) => q[2]);
-  const wet = kinds.includes('river') || kinds.includes('lake');
-  let mWater: ReturnType<typeof water> | null = null;
-  if (wet) {
-    mWater = keep(water(a, kinds.includes('river') ? 0x57482f : head.id === 'ho-guom' ? 0x2c4a30 : 0x35473f));
-    mesh(flat(track, 1500, WATER_Y), mWater, rest);
-  } else {
-    mesh(land(track), mGround, rest);
-  }
+  const mWater = head.water && keep(water(a));
+  if (mWater) mesh(waters(track, head), mWater, rest);
+  if (head.water !== 'all') mesh(farLand(track, head), mGround, rest);
   const sky = new Mesh(keep(screen()), keep(heaven(a, head.bank)));
   sky.frustumCulled = false;
   sky.renderOrder = 10; // last: only where nothing else is
   group.add(sky);
 
-  const reach = Math.min(640, 1.9 / day.fogK) * [0.7, 0.9, 1][detail];
   return {
     group, air: a, night,
     wall: (i) => track.hw[i] + head.pave,
@@ -386,7 +403,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
         for (const m of p.near) m.visible = on && close;
         for (const m of p.far) m.visible = on && !close;
       }
-      for (const q of stretches) q.mesh.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < q.r;
+      for (const q of stretches) q.mesh.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < q.r + q.seen * (q.large ? far : 1);
     },
     dispose() {
       for (const thing of own) thing.dispose();
@@ -395,120 +412,10 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   };
 }
 
-/** These stand on the pavement, a kerb higher than the road; the barrier stands on the road's edge. */
-const KERBED = new Set(['bench', 'planter', 'bin', 'cabinet', 'pole', 'stools', 'umbrella', 'cart', 'lamp_modern', 'lamp_classic', 'parked_sen', 'parked_loc', 'parked_ha_long', 'balustrade']);
-
 /** Same road, same marks, on every machine. */
 const SEED = 7;
 /** Weak machines do without these: they are many, half see-through and hardly missed. */
 const FINE_DIRT = new Set(['sand', 'seal', 'crackle', 'oil', 'seam', 'leaves', 'dry']);
-
-/** Road, kerb stones and pavements, one strip per piece, over exactly the samples of the track. */
-function roadStrips(track: Track, map: MapDef, head: StreetArt['pack']['head'], count: number): BufferGeometry[] {
-  const { ds } = track;
-  const crossings = crossingsOf(track, map);
-  /** Steps from one sample to the next. The last one of a loop leads back to its first. */
-  const steps = track.open ? track.n - 1 : track.n;
-  const kindAt = (side: number, i: number): string => {
-    const f = Math.min(i / steps, 0.99999);
-    return (side < 0 ? head.sides.left : head.sides.right).find(([p, q]) => f >= p && f < q)?.[2] ?? 'houses';
-  };
-  const out: BufferGeometry[] = [];
-  for (let c = 0; c < count; c++) {
-    const from = Math.round((c * steps) / count);
-    const to = Math.round(((c + 1) * steps) / count);
-    const rows = to - from + 1;
-    // For each side: distance, height, kind. The middle is shared.
-    const P: number[] = [];
-    const N: number[] = [];
-    const R: number[] = [];
-    const W: number[] = [];
-    let cols = 0;
-    for (let r = 0; r < rows; r++) {
-      const j = from + r;
-      const i = sample(track, j);
-      const hw = track.hw[i];
-      const s = j * ds;
-      const bend = Math.max(Math.abs(track.k[i]), Math.abs(track.k[sample(track, i + 3)]), Math.abs(track.k[sample(track, i - 3)]));
-      const cross = crossings.reduce((near, q) => Math.min(near, Math.abs(q - s), track.open ? Infinity : track.length - Math.abs(q - s)), FAR_FROM_CROSSING);
-      const lines = PAINTED[paintOf(map, metres(track, s) / track.length)] + Math.min(cross, FAR_FROM_CROSSING);
-      const push = (d: number, y: number, kind: number, up: number, out_: number): void => {
-        const side = Math.sign(d);
-        P.push(track.x[i] - track.tz[i] * d, track.y[i] + y, track.z[i] + track.tx[i] * d);
-        N.push(-track.tz[i] * side * out_, up, track.tx[i] * side * out_, 0);
-        R.push(s, d, hw, kind);
-        W.push(track.tx[i], track.tz[i], bend, lines);
-      };
-      const edge = hw + 0.42;
-      const end = hw + head.pave;
-      const strip = (side: number): [number, number, number, number, number][] => {
-        const wet = kindAt(side, i);
-        const isWet = wet === 'lake' || wet === 'river';
-        // On the inside of a bend the land may not reach past its own centre.
-        const most = track.k[i] * side < 0 ? 0.92 / Math.abs(track.k[i]) : Infinity;
-        const back = Math.min(end + (isWet ? 0.5 : 34), Math.max(end, most));
-        const deep = isWet || track.y[i] > 1.5 ? WATER_Y - 1.2 - track.y[i] : 0;
-        return [
-          [edge, 0, 0, 1, 0], [edge, 0, 1, 0, -1], [edge, 0.15, 1, 0, -1], [edge, 0.15, 1, 1, 0], [edge + 0.22, 0.15, 1, 1, 0], [edge + 0.22, 0.15, 2, 1, 0],
-          [end + 0.5, 0.15, 2, 1, 0], [end + 0.5, 0.15, 3, 1, 0], [back, 0.12, 3, 1, 0], [back, 0.12, 1, 0, 1], [back, deep, 1, 0, 1],
-        ];
-      };
-      const left = strip(-1);
-      const right = strip(1);
-      for (const [d, y, k, up, o] of left.reverse()) push(-d, y, k, up, o);
-      push(-hw * 0.5, 0, 0, 1, 0);
-      push(0.0001, 0, 0, 1, 0);
-      push(hw * 0.5, 0, 0, 1, 0);
-      for (const [d, y, k, up, o] of right) push(d, y, k, up, o);
-      if (r === 0) cols = P.length / 3;
-    }
-    const index: number[] = [];
-    for (let r = 0; r + 1 < rows; r++) {
-      for (let k = 0; k + 1 < cols; k++) {
-        const q = r * cols + k;
-        // Neighbours on the same spot only change what the ground is made of.
-        const same = (u: number): boolean => Math.hypot(P[u * 3] - P[u * 3 + 3], P[u * 3 + 1] - P[u * 3 + 4], P[u * 3 + 2] - P[u * 3 + 5]) < 1e-4;
-        if (same(q) && same(q + cols)) continue;
-        index.push(q, q + 1, q + cols, q + 1, q + cols + 1, q + cols);
-      }
-    }
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3));
-    g.setAttribute('normal', new BufferAttribute(new Float32Array(N), 4));
-    g.setAttribute('road', new BufferAttribute(new Float32Array(R), 4));
-    g.setAttribute('way', new BufferAttribute(new Float32Array(W), 4));
-    g.setIndex(index);
-    g.computeBoundingSphere();
-    out.push(g);
-  }
-  return out;
-}
-
-/** A level square that reaches at least `beyond` metres past every bend of the road. */
-function flat(track: Track, beyond: number, y: number): BufferGeometry {
-  let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (let i = 0; i < track.n; i++) {
-    x0 = Math.min(x0, track.x[i]);
-    x1 = Math.max(x1, track.x[i]);
-    z0 = Math.min(z0, track.z[i]);
-    z1 = Math.max(z1, track.z[i]);
-  }
-  const [x, z, half] = [(x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + beyond];
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array([x - half, y, z - half, x + half, y, z - half, x + half, y, z + half, x - half, y, z + half]), 3));
-  g.setIndex([0, 2, 1, 0, 3, 2]);
-  g.computeBoundingSphere();
-  return g;
-}
-
-/** Everything the houses hide: one plane just below the road, drawn as land. */
-function land(track: Track): BufferGeometry {
-  const g = flat(track, 700, -0.07);
-  g.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]), 4));
-  g.setAttribute('road', new BufferAttribute(new Float32Array([0, 400, 10, 3, 400, 400, 10, 3, 400, 800, 10, 3, 0, 800, 10, 3]), 4));
-  g.setAttribute('way', new BufferAttribute(new Float32Array([0, 1, 0, 50, 0, 1, 0, 50, 0, 1, 0, 50, 0, 1, 0, 50]), 4));
-  return g;
-}
 
 function screen(): BufferGeometry {
   const g = new BufferGeometry();

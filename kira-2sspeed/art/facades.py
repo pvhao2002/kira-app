@@ -26,6 +26,7 @@ class Front:
         s.boards = []       # (x0, z0, x1, z1, y, shop) painted signs
         s.dirt = s.r.uniform(0.25, 0.9)
         s.skyline = False   # towers and gables stand out against the sky
+        s.k = 1.0           # metres of street per metre of picture: what is very long is drawn small
 
     def pick(s, *a):
         return a[s.r.integers(len(a))]

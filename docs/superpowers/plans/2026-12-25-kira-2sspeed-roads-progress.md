@@ -41,14 +41,21 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
    `[ai (hoặc -1 là rào), x, y, z, hướng, cỡ (rào: dài mấy mét), s]`. Chỉ thêm người vào CUỐI danh sách `PEOPLE`. Chụp lại tất cả mất
    khoảng 13 phút: `python crowd.py`.
 
+7. Task 5: đồ đạc ven đường và dựng lại cả mười phố. `art/layout.py` xếp mọi thứ dọc đường (nhà, phố nhánh ở ngã tư, xe đậu, đèn giao
+   thông, trạm xe buýt, cờ, cổng xuất phát và đích, metro, cầu), `art/roadside.py` là hình các món đó, `art/street.py` chụp ảnh, nướng
+   ánh sáng và ghi file. Phía game: `src/view/land.ts` (đất và nước hai bên, đường nhánh), `src/view/pavement.ts` (cao độ vỉa hè),
+   `src/view/street.ts`. Kiểu vạch mới `fast`: đường cao tốc và cầu lớn, không có vạch qua đường nên cũng không có đèn và phố nhánh.
+
 ## Việc kế tiếp
 
-- Task 5: đồ đạc ven đường. Đã có `art/roadside.py` (xe đậu, taxi, xe buýt, xe tải, đèn giao thông, biển báo, trạm xe buýt, băng rôn,
-  cờ, xe bánh mì, cầu cạn metro, nhà ga, tàu, cầu bộ hành, cổng chỉ đường, cổng đích) và `art/cutouts.py` (lan can, hàng rào trường,
-  giậu, cỏ dại, nửa phải của `cutouts.webp`), CHƯA nối vào `props.KIT` và `street.py`. Còn lại: `street.py` cho đường hai đầu và đường
-  dài 5 km, đường nhánh ở ngã tư, đặt đồ đạc, ghi `paving`, rồi dựng lại mười phố một lượt.
-- Rồi Task 6–8 (ba map), Task 9 (kiểm tra).
-- Khi thêm map thứ 11–13: nâng `Rooms.MAPS` lên 13, thêm test phòng chạy map một chiều, thêm nhóm "Đường dài" vào màn chọn map.
+- Task 6–8: ba map mới. Đã có: định nghĩa ba con đường (xem dưới), công trình trong `art/places.py`, bố trí trong `art/routes.py` (hai bên
+  đường, metro, cổng, tòa nhà). Còn: ghép `routes.ROUTES` vào cuối `plans.PLANS` (đúng thứ tự `ute`, `thu-duc`, `tan-son-nhat`), thêm ba
+  map vào CUỐI `MAPS` (`src/sim/maps.ts`, nhóm mới `city: 'long'`, "Đường dài"), xuất lại `tracks.json`, chạy `street.py <id>`, xem từng
+  đoạn trong game, nâng `Rooms.MAPS` lên 13 kèm test phòng chạy map một chiều, `docs/protocol.md` ghi map 0–12, ảnh chọn map
+  `src/art/maps/<id>.webp`.
+- Test nào chạy qua mọi map thì phải nới cho đường dài và đường hai đầu (độ dài, số giây một vòng, số nhà).
+- Rồi Task 9: chạy hết test, build, test máy chủ, e2e, đo độ nặng 13 map, README, `AGENTS.override.md`, `art/README.md`, ghi nguồn bản đồ
+  (OpenStreetMap, ODbL) vào README và trang cài đặt, tự rà soát, ghi "TRẠNG THÁI: XONG".
 
 ## Cần biết
 

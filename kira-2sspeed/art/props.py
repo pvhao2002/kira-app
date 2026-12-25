@@ -2,6 +2,7 @@
 colours from TINT are replaced by the instance's own, GLOW ones shine at night."""
 import shape
 from facades import mix
+from roadside import FAR_ROADSIDE, ROADSIDE
 from shape import *
 
 TINT, GLOW = -1, 1 << 24
@@ -296,10 +297,11 @@ KIT = {f.__name__: f for f in (lamp_modern, lamp_classic, barrier, bench, plante
 KIT['bin'] = bin_
 for q in ('sen', 'loc', 'ha_long'):
     KIT[f'parked_{q}'] = lambda q=q: parked(q)
+KIT |= ROADSIDE
 
 
 # How many triangles are left of the intricate ones a little further away.
-FAR = {'parked_sen': 150, 'parked_loc': 150, 'parked_ha_long': 150, 'lamp_classic': 130, 'lamp_modern': 40, 'balustrade': 90, 'cart': 110, 'pole': 110, 'stools': 70, 'lantern': 36, 'umbrella': 50}
+FAR = {'parked_sen': 150, 'parked_loc': 150, 'parked_ha_long': 150, 'lamp_classic': 130, 'lamp_modern': 40, 'balustrade': 90, 'cart': 110, 'pole': 110, 'stools': 70, 'lantern': 36, 'umbrella': 50, **FAR_ROADSIDE}
 
 
 def mesh(pieces, rays=48, reach=2.5, ground=0.0):

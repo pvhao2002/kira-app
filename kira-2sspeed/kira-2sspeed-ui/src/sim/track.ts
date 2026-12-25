@@ -2,8 +2,11 @@ import { clamp, lerp } from './math';
 
 export type City = 'sg' | 'hn';
 
-/** How a road is painted: `two` ways with a yellow line between them, `one` way with white lanes only, `bare` without lines. */
-export type Paint = 'two' | 'one' | 'bare';
+/**
+ * How a road is painted: `two` ways with a yellow line between them, `one` way with white lanes only, `fast` the same where
+ * nobody walks across, `bare` without lines.
+ */
+export type Paint = 'two' | 'one' | 'fast' | 'bare';
 
 export interface MapDef {
   id: string;
@@ -149,6 +152,16 @@ function parsePath(def: MapDef): Piece[] {
     throw new Error(`Map ${def.id}: free straights come out at ${a.piece.length.toFixed(0)} m and ${b.piece.length.toFixed(0)} m`);
   }
   return pieces;
+}
+
+/** Metres along the road at which each piece of the path begins, for whoever puts something beside a certain bend. */
+export function legsOf(def: MapDef): number[] {
+  const pieces = parsePath(def);
+  const raw = pieces.reduce((sum, p) => sum + p.length, 0);
+  // Easing takes a little off every bend; spread over the whole road that is a metre or two.
+  const { length } = buildTrack(def);
+  let done = 0;
+  return pieces.map((p) => (((done += p.length) - p.length) / raw) * length);
 }
 
 /** Points along the raw path, `count` of them, evenly spaced; the last of an open road is its end. */

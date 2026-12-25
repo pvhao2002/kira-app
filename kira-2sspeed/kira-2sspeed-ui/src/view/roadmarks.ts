@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 import type { Cells, StreetHead } from '../art/load';
 import { clamp, lerp, rng } from '../sim/math';
 import { locate, metres, sample, type MapDef, type Paint, type Spot, type Track } from '../sim/track';
+import { footing, inLane, KERB, PAVED } from './pavement';
 
 /** Something flat on the road or the pavement: one cell of the picture `art/roadmarks.py` draws. */
 export interface Mark {
@@ -38,9 +39,11 @@ export const paintOf = (map: MapDef, share: number): Paint => {
   return now;
 };
 
+const oneWay = (paint: Paint): boolean => paint === 'one' || paint === 'fast';
+
 /** Middles of the lanes, metres right of the centre line. The shader `ground` draws the lines between them by the same rule. */
 export function lanesOn(paint: Paint, hw: number): number[] {
-  if (paint === 'one') {
+  if (oneWay(paint)) {
     const n = Math.max(2, Math.round((2 * (hw - 0.55)) / 3.6));
     const w = (2 * (hw - 0.55)) / n;
     return Array.from({ length: n }, (_, i) => -(hw - 0.55) + (i + 0.5) * w);
@@ -83,7 +86,7 @@ export function crossingsOf(t: Track, map: MapDef): number[] {
     if (t.open && (s < 30 || s > t.length - 30)) return false;
     const off = nearestStart(t, s);
     if (off > -26 && off < 40) return false;
-    if (paintOf(map, metres(t, s) / t.length) === 'bare') return false;
+    if (['bare', 'fast'].includes(paintOf(map, metres(t, s) / t.length))) return false;
     if (t.pads.some((p) => apart(t, p.s, s) < p.hl + 12)) return false;
     for (let q = -4; q <= 4; q += 2) if (Math.abs(t.k[sample(t, Math.round((s + q) / t.ds))]) > 1 / 80) return false;
     return out.every((o) => apart(t, o, s) > room);
@@ -197,8 +200,9 @@ export function roadMarks(t: Track, map: MapDef, seed: number): Mark[] {
   }
   // What a lane is for, on roads where everybody goes the same way.
   for (let s = 90; s < t.length - 60; s += 230) {
-    if (paintAt(s) !== 'one' || !steady(s) || crossings.some((c) => apart(t, c, s) < 24)) continue;
+    if (!oneWay(paintAt(s)) || !steady(s) || crossings.some((c) => apart(t, c, s) < 24)) continue;
     const lanes = lanesOn('one', hwAt(s));
+    if (paintAt(s) === 'fast' && steady(s + 90)) for (const d of lanes) if (clear(s + 90, d, 0.8, 3)) lay(paint, 'arrow', s + 90, d, 1.35, 5.2, 0, WHITE, between(0.8, 1));
     lanes.forEach((d, i) => {
       if (clear(s, d, 1.5, 3)) lay(paint, i === lanes.length - 1 ? 'moto' : i === 0 ? 'fifty' : 'car', s, d, i === lanes.length - 1 ? 2.6 : 1.9, i === 0 ? 2.8 : 2.2, 0, WHITE, between(0.75, 0.95));
     });
@@ -237,6 +241,9 @@ export function roadMarks(t: Track, map: MapDef, seed: number): Mark[] {
 /** Trees that stand in an opening of the pavement; bushes grow in their beds. */
 const ROOTED = (kind: string): boolean => kind !== 'bui';
 
+/** Metres across and along of the shadow under a parked car. */
+const UNDER: Record<string, [number, number]> = { car: [2.1, 4.9], hatch: [2, 4.2], suv: [2.2, 5], taxi: [2.2, 5], van: [2.3, 6.1], truck: [2.2, 5.9], bus: [2.9, 9.6], banh_mi: [1.7, 0.9], coconuts: [2, 1] };
+
 /** What lies on the pavement because of what stands there: shadows of people, which the baked light does not know, openings for trees, leaves, covers. */
 export function underfoot(t: Track, head: StreetHead, tables: { propLight?: ArrayLike<number> }, seed: number): Mark[] {
   const random = rng(seed * 31 + 5);
@@ -269,6 +276,7 @@ export function underfoot(t: Track, head: StreetHead, tables: { propLight?: Arra
   for (const side of [-1, 1]) {
     const kinds = side < 0 ? head.sides.left : head.sides.right;
     for (let s = between(3, 12); s < t.length - 3; s += between(6, 17)) {
+      if (inLane(head, side, s)) continue;
       const i = sample(t, Math.round(s / t.ds));
       if ((kinds.find(([p, q]) => s / t.length >= p && s / t.length < q)?.[2] ?? 'houses') !== 'houses') continue;
       const d = side * (t.hw[i] + between(1.1, head.pave - 0.45));
@@ -277,9 +285,11 @@ export function underfoot(t: Track, head: StreetHead, tables: { propLight?: Arra
     }
   }
   head.props.forEach(([kind, x, , z, turn, k, , s]) => {
-    if (!head.kinds[kind].startsWith('parked')) return;
+    const name = head.kinds[kind];
+    const [w, l] = name.startsWith('parked') ? [0.85, 2.15] : (UNDER[name] ?? [0, 0]);
+    if (!w) return;
     const at = place(x, z, s);
-    add('blob', at.s, at.d, 0.85 * k, 2.15 * k, bearing(at.i, Math.sin(turn), Math.cos(turn)), 0.8);
+    add('blob', at.s, at.d, w * k, l * k, bearing(at.i, Math.sin(turn), Math.cos(turn)), 0.8);
   });
   const [sx, sy, sz] = head.light.sun;
   const flat = Math.hypot(sx, sz);
@@ -298,13 +308,10 @@ export function underfoot(t: Track, head: StreetHead, tables: { propLight?: Arra
   return out;
 }
 
-/** Kerb: from here on things lie on the pavement. */
-const KERB = 0.42;
-const PAVED = 0.15;
 const LIFT = 0.012;
 
 /** One mesh of all marks, cut where the road bends and at the kerb. Attribute `road`: metres along and to the right, for the picture of the light. */
-export function layMarks(t: Track, marks: Mark[], cells: Cells): BufferGeometry {
+export function layMarks(t: Track, marks: Mark[], cells: Cells, head: Pick<StreetHead, 'lanes'> = { lanes: [] }): BufferGeometry {
   const P: number[] = [];
   const UV: number[] = [];
   const R: number[] = [];
@@ -324,7 +331,7 @@ export function layMarks(t: Track, marks: Mark[], cells: Cells): BufferGeometry 
     const kerb = kerbAt(m.s);
     if (Math.abs(sin) < 0.3) {
       // It lies along the road: cut where the samples of the road are.
-      const high = Math.abs(m.d) > kerb + 0.02 ? PAVED : 0;
+      const high = Math.abs(m.d) > kerb + 0.02 ? footing(head, Math.sign(m.d), metres(t, m.s)) : 0;
       const [a, b] = [m.s - half * Math.abs(cos), m.s + half * Math.abs(cos)];
       rows.push({ b: [-half, -half], high });
       const cuts: number[] = [];

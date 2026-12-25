@@ -111,19 +111,31 @@ export interface StreetHead {
   /** The sky holds the far bank of a river or lake. */
   bank: boolean;
   sides: { left: [number, number, string][]; right: [number, number, string][] };
+  /**
+   * What lies behind the pavement, by its kind in `sides`. land: up to three stretches one behind the other, [metres, what]: 2 paved, 3 bare to 3.9
+   * grown, 4 asphalt; for water, how far it reaches. slope: 1 where the land stays below a road that climbs. wet: 1 for water of the colour `tone`,
+   * shore: metres of rocky bank down to it, 0 for a wall.
+   */
+  behind: Record<string, { land: [number, number][]; slope: number; wet: number; shore: number; tone: number }>;
+  /** Left and right, at even distances from the beginning to the end: how far from the middle there is room until another part of the road is nearer. */
+  room: [number[], number[]];
+  /** Side streets: -1 left or 1 right, from and to so many metres along the road. */
+  lanes: [number, number, number][];
+  /** Everything lies in water, or it lies along the wet sides only. */
+  water: 'all' | 'strips' | null;
   kinds: string[];
   /** Front number, x, y, z, turn, three tints (200 is none), metres along the lap. */
   fronts: number[][];
-  /** Species, variant, x, y, z, turn, size, colour or 0, metres along the lap, 1 for the screen behind the houses. */
+  /** Species, variant, x, y, z, turn, size, colour or 0, metres along the lap, 1 for the screen behind the houses, 2 in woods some way off. */
   trees: [string, number, number, number, number, number, number, number, number, number][];
   /** Kind, x, y, z, turn, size, colour, metres along the lap, rise. */
   props: number[][];
-  /** Number in `Crowd.people`, or -1 for the crowd barrier; x, y, z; turn; size, for a barrier metres long; metres along the lap. */
+  /** Number in `Crowd.people`, or -1, -2, ... for the first, second, ... of `KitHead.strips`; x, y, z; turn; size, for a strip metres long; metres along the lap. */
   cards: number[][];
   free: [string, number, number, number, number, number][];
   marks: number[];
   /** What the pavement is laid with. */
-  paving?: Paving;
+  paving: Paving;
 }
 
 /** The people beside the road, and where their pictures are: cells side by side, three for every pose, one from each side. */
@@ -150,10 +162,12 @@ export interface Crowd {
   }[];
 }
 
-/** Furniture and trees that every street shares, and where to find what in the pictures of the road marks and of the people. */
+/** Furniture and trees that every street shares, and where to find what in the pictures of the road marks, of the people and of what is cut out. */
 export interface KitHead {
   marks: Cells;
   crowd: Crowd;
+  /** What runs along a road for miles, in the right half of the cut-outs: lower and upper edge there, metres long and high, 1 if it has leaves. */
+  strips: [number, number, number, number, number][];
 }
 
 export interface StreetArt {
@@ -175,12 +189,12 @@ export interface StreetArt {
   roadmarks: ImageBitmap;
 }
 
-/** About 2.7 MB the first time. Shared files stay in memory; a street is let go when the next one is built. */
+/** About 3 MB the first time. Shared files stay in memory; a street is let go when the next one is built. */
 export async function loadStreet(id: string, detail: number, progress: Progress = () => {}): Promise<StreetArt> {
   let bytes = 0;
   const seen = (n: number): void => {
     bytes += n;
-    progress(Math.min(0.98, bytes / 2_700_000));
+    progress(Math.min(0.98, bytes / 3_000_000));
   };
   const s = `streets/${id}`;
   const small = detail === 0 ? 1 : 0;
@@ -190,7 +204,7 @@ export async function loadStreet(id: string, detail: number, progress: Progress 
   const [pack, kit, fronts, marks, light, dome, walls, cutouts, crowd, relief, asphalt, land, wear, paving, roadmarks] = await Promise.all([
     own, once('kit', () => read<KitHead>('streets/kit.bin', seen)), picture(`${s}.fronts.webp`, seen, small),
     has(`${s}.marks.webp`) ? picture(`${s}.marks.webp`, seen, small) : null, picture(`${s}.light.webp`, seen), picture(`${s}.sky.webp`, seen, small), picture(`${s}.walls.webp`, seen),
-    shared('cutouts', small), shared('crowd', small), shared('crowd.relief', small), shared('asphalt'), shared('land'), shared('wear'), own.then((p) => shared(`paving-${p.head.paving ?? 'da'}`)), shared('roadmarks', small),
+    shared('cutouts', small), shared('crowd', small), shared('crowd.relief', small), shared('asphalt'), shared('land'), shared('wear'), own.then((p) => shared(`paving-${p.head.paving}`)), shared('roadmarks', small),
   ]);
   progress(1);
   return { pack, kit, fronts, marks, light, dome, walls, cutouts, crowd, relief, asphalt, land, wear, paving, roadmarks };

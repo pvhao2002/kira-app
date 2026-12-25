@@ -8,8 +8,8 @@ from facades import lin, mix
 from props import STEEL, fence
 from shape import *
 
-# name, lower and upper edge in the picture, metres long and high. A street names them as -1, -2, ... in its list `cards`: append only.
-STRIPS = [('barrier', 0.0, 0.12, 2.2, 1.12), ('guard', 0.135, 0.215, 4.0, 0.86), ('railing', 0.23, 0.455, 4.0, 2.30), ('hedge', 0.47, 0.625, 4.0, 1.35), ('wild', 0.64, 1.0, 4.0, 2.9)]
+# name, lower and upper edge in the picture, metres long and high, 1 if it has leaves. A street names them as -1, -2, ... in its list `cards`: append only.
+STRIPS = [('barrier', 0.0, 0.12, 2.2, 1.12, 0), ('guard', 0.135, 0.215, 4.0, 0.86, 0), ('railing', 0.23, 0.455, 4.0, 2.30, 0), ('hedge', 0.47, 0.625, 4.0, 1.35, 1), ('wild', 0.64, 1.0, 4.0, 2.9, 1)]
 
 
 def table():
@@ -159,7 +159,7 @@ def picture(size=1024):
     """RGBA of size x size: the strips, each as wide as the picture."""
     rng = np.random.default_rng(8)
     out = np.zeros((size, size, 4), np.uint8)
-    for name, v0, v1, long, high in STRIPS:
+    for name, v0, v1, long, high, _ in STRIPS:
         y0, y1 = int(round((1 - v1) * size)), int(round((1 - v0) * size))
         if name in ('hedge', 'wild'):
             q, c = {'hedge': hedge, 'wild': wild}[name](rng)

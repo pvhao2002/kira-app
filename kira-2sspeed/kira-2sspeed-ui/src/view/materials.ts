@@ -148,8 +148,6 @@ vec3 fallen(vec2 road, vec2 dx, vec2 dy, vec3 p, out float lamp) {
   vec2 k = vec2(uRoad.y / uRoad.x, -0.5 / uRoad.z / uRoad.y);
   vec3 l = textureGrad(uLight, lightAt(road), dx * k, dy * k).rgb;
   l = l * l * uRoad.w;
-  // The land behind everything is not in the picture.
-  if (abs(road.y) > 100.0) l = uSky * 0.6 + uSunCol * 0.3;
   #ifdef NIGHT
     vec3 shade = l * 0.55;
   #else
@@ -191,7 +189,7 @@ export interface Surfaces {
 const SLABS: Record<Paving, [number, number, number, number]> = { da: [0.6, 0.3, 0.5, 0], terrazzo: [0.4, 0.4, 0, 1], gach: [0, 0, 0, 0] };
 
 /** How the lines on a stretch of road are told to the shader: hundreds in `way.w`; the rest is metres to the nearest crossing, 50 at most. */
-export const PAINTED = { bare: 0, two: 100, one: 200 };
+export const PAINTED = { bare: 0, two: 100, one: 200, fast: 200 };
 export const FAR_FROM_CROSSING = 50;
 
 /** Road, kerbs, pavement and land: small pictures repeated, wear and painted lines worked out on the spot, light from the baked picture. */
@@ -217,7 +215,8 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
       ${FALLEN}
       uniform sampler2D asphalt, paving, land, wear; uniform vec3 uTint; uniform float uTime, uPave; uniform vec2 uEnds; uniform vec4 uSlab, uPads[${PADS}];
       // road: metres along, metres to the right, half width, what it is (0 road, 1 kerb stone, 2 pavement, 3 to 3.9 bare to grown land behind)
-      varying vec4 vRoad; varying vec3 vP, vN; varying vec4 vWay; // way: direction, sharpness of the bend, lines and crossings
+      // way: direction; on the road how sharp the bend is, beside it whether that is asphalt (1 in a side street, 2 behind the pavement); lines and crossings
+      varying vec4 vRoad; varying vec3 vP, vN; varying vec4 vWay;
       float band(float x, float w, float e) { return 1.0 - smoothstep(w - e, w + e, abs(x)); }
       /** A thin joint at every so many metres, gone before it could flicker. */
       float joint(float x, float every, float w, float e) { return band(mod(x, every) - every * 0.5, w, e) / (1.0 + e * 30.0); }
@@ -314,6 +313,21 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
             c = mix(vec3(0.150, 0.116, 0.080) * (0.70 + 0.60 * w.g), t * (0.74 + 0.52 * w.r), grown);
           }
         }
+        if (kind > 0.5) {
+          // Side streets, and what else is laid with asphalt: patched, dusty, with no lines.
+          float street = smoothstep(0.42, 0.58, vWay.z), beyond = smoothstep(1.0, 2.0, vWay.z);
+          if (street > 0.0) {
+            vec3 t = textureGrad(asphalt, vRoad.yx / 3.3, dx.yx / 3.3, dy.yx / 3.3).rgb;
+            float old = dot(t, vec3(2.82));
+            t = mix(vec3(0.118), t, 0.82) * (0.70 + 0.52 * w.r) * (0.86 + 0.28 * w.g);
+            c = mix(c, mix(t, vec3(0.190, 0.165, 0.128) * (0.62 + 0.38 * old), 0.10 + 0.55 * smoothstep(0.42, 0.75, w.g)), street);
+            g = mix(g, old, street);
+            wet = street;
+          }
+          // The picture of the light ends some way behind the pavement. Houses go on along a side street; everything else lies open.
+          float open = smoothstep(uRoad.z - 6.0, uRoad.z - 1.0, a) * (1.0 - street * (1.0 - beyond));
+          l = mix(l, uSky * 0.78 + uSunCol * max(uSun.y, 0.0) * (0.42 + 0.60 * w.r), open);
+        }
         #ifdef LITTER
           vec2 cell = vRoad.xy / 0.34;
           vec2 id = floor(cell);
@@ -386,16 +400,17 @@ export function roadmarks(air: Air, map: Texture, look: { night: boolean; fine: 
   });
 }
 
-/** Lake or river. */
-export function water(air: Air, colour: number): ShaderMaterial {
+/** Lakes and rivers, each in its own colour: `tone` of every corner. */
+export function water(air: Air): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { ...air, uTime: { value: 0 }, uDeep: { value: linear(colour) } },
+    uniforms: { ...air, uTime: { value: 0 } },
     vertexShader: /* glsl */ `
-      varying vec3 vP;
-      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      attribute vec3 tone;
+      varying vec3 vP, vTone;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vTone = tone; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `
       ${AIR}
-      uniform float uTime; uniform vec3 uDeep; varying vec3 vP;
+      uniform float uTime; varying vec3 vP, vTone;
       vec2 wave(vec2 p, vec2 k, float w, float a) { return k * a * cos(dot(p, k) + uTime * w); }
       void main() {
         vec3 v = cameraPosition - vP;
@@ -411,9 +426,9 @@ export function water(air: Air, colour: number): ShaderMaterial {
         r = normalize(r);
         // The far bank stands in the water before the sky does.
         vec3 sky = dome(r, 1.5);
-        vec3 bank = mix(uFog * 0.55, uDeep, 0.35);
+        vec3 bank = mix(uFog * 0.55, vTone, 0.35);
         sky = mix(bank, sky, smoothstep(0.02, 0.11, r.y));
-        vec3 c = uDeep * (uSky + uSunCol * max(uSun.y, 0.1) * 0.7);
+        vec3 c = vTone * (uSky + uSunCol * max(uSun.y, 0.1) * 0.7);
         c = mix(c, sky, f);
         float s = max(dot(r, uSun), 0.0);
         c += uSunCol * (pow(s, 900.0) * 3.0 + pow(s, 90.0) * 0.12);

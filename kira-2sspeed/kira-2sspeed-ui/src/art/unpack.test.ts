@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { CARS } from '../shop/catalog';
 import { HALF_BEAT } from '../sound';
 import { MAPS, trackOf } from '../sim/maps';
+import { locate, sample } from '../sim/track';
 import { figure } from '../view/crew';
 import { KIND } from '../view/person';
 import { slot } from '../view/vehicle';
@@ -349,6 +350,22 @@ describe('art files', () => {
     }
   });
 
+  it('has a picture of everything that runs along a road for miles: barriers, rails, fences, hedges', () => {
+    const { strips } = open<KitHead>('streets/kit.bin').head;
+    let under = 0;
+    for (const [from, to, long, high] of strips) {
+      // One above the other in the picture, with some air between them.
+      expect(from).toBeGreaterThanOrEqual(under);
+      expect(to).toBeGreaterThan(from);
+      expect(long).toBeGreaterThan(2);
+      expect(high).toBeGreaterThan(0.5);
+      expect(high).toBeLessThan(4);
+      under = to + 0.004;
+    }
+    expect(under).toBeLessThan(1.01);
+    for (const { id } of MAPS) for (const [who] of open<StreetHead>(`streets/${id}.bin`).head.cards) expect(who, id).toBeGreaterThanOrEqual(-strips.length);
+  });
+
   it('has every street, laid out along its own road', () => {
     const kit = open('streets/kit.bin').meshes;
     for (const [n, map] of MAPS.entries()) {
@@ -364,12 +381,64 @@ describe('art files', () => {
         let off = Infinity;
         for (let i = 0; i < track.n; i++) off = Math.min(off, Math.hypot(x - track.x[i], z - track.z[i]) - track.hw[i]);
         expect(off, `${map.id}: a house on the road at ${s} m`).toBeGreaterThan(2);
+        expect(off, `${map.id}: a house nowhere near the road at ${s} m`).toBeLessThan(130);
         if (off < head.pave + 3) lined++;
       }
-      // The rest closes the square around a landmark.
-      expect(lined / head.fronts.length, map.id).toBeGreaterThan(0.85);
-      for (const kind of head.kinds) expect(kit.has(`prop:${kind}`), kind).toBe(true);
+      // The rest lines the side streets and closes the squares around landmarks.
+      expect(lined / head.fronts.length, map.id).toBeGreaterThan(0.6);
+      for (const kind of head.kinds) expect(kit.has(`prop:${kind}`) || meshes.has(`prop:${kind}`), kind).toBe(true);
       for (const { name } of meshes.values()) if (/^(wires|cables)/.test(name)) expect(Number(name.split(':')[1]), name).toBeLessThan(track.length + 30);
     }
+  });
+
+  it('knows what lies behind every pavement', () => {
+    for (const { id } of MAPS) {
+      const { sides, behind, room, lanes, pave } = open<StreetHead>(`streets/${id}.bin`).head;
+      const track = trackOf(MAPS.findIndex((m) => m.id === id));
+      for (const [from, to, kind] of [...sides.left, ...sides.right]) {
+        expect(to, id).toBeGreaterThan(from);
+        expect(behind[kind], `${id}: ${kind}`).toBeTruthy();
+        expect(behind[kind].land.length).toBeLessThanOrEqual(3);
+      }
+      expect(room[0].length).toBe(room[1].length);
+      for (const [, from, to] of lanes) {
+        expect(to - from, id).toBeGreaterThan(7);
+        // The ground changes half way between two samples of the road.
+        for (const at of [from, to]) expect(Math.abs(((at / track.ds) % 1) - 0.5), `${id} ${at}`).toBeLessThan(0.02);
+        expect(pave).toBeGreaterThan(4);
+      }
+    }
+  });
+
+  it('keeps side streets open and everything heavy off the road', () => {
+    const heavy = { car: 0.95, hatch: 0.9, suv: 1, taxi: 1, van: 1.05, truck: 1, bus: 1.35, bus_stop: 0.8 } as Record<string, number>;
+    let [streets, cars] = [0, 0];
+    for (const [n, { id }] of MAPS.entries()) {
+      const { head, meshes } = open<StreetHead>(`streets/${id}.bin`);
+      const track = trackOf(n);
+      const spot = { i: 0, s: 0, d: 0, y: 0, slope: 0, over: 0 };
+      streets += head.lanes.length;
+      for (const [kind, x, , z, turn, , , , s] of head.fronts) {
+        // The middle of its front: from its corner along our -x.
+        const half = -meshes.get(`front${kind}`)!.lo[0] / 2;
+        locate(track, x - Math.cos(turn) * half, z + Math.sin(turn) * half, sample(track, Math.round(s / track.ds)), spot);
+        if (Math.abs(spot.d) > track.hw[spot.i] + head.pave + 4) continue;
+        const inside = head.lanes.find(([side, from, to]) => side === Math.sign(spot.d) && spot.s > from && spot.s < to);
+        expect(inside, `${id}: a house in the side street at ${spot.s.toFixed(0)} m`).toBeUndefined();
+      }
+      for (const [kind, x, , z, turn, , , s] of head.props) {
+        const wide = heavy[head.kinds[kind]];
+        if (!wide) continue;
+        cars++;
+        const i = sample(track, Math.round(s / track.ds));
+        locate(track, x, z, i, spot);
+        // Half of what it takes across the road, however it is turned.
+        const along = Math.abs(Math.sin(turn) * track.tx[i] + Math.cos(turn) * track.tz[i]);
+        const reach = along * wide + (1 - along) * wide * 2.2;
+        expect(Math.abs(spot.d) - reach, `${id}: ${head.kinds[kind]} at ${s} m`).toBeGreaterThan(track.hw[spot.i] + 0.3);
+      }
+    }
+    expect(streets).toBeGreaterThan(20);
+    expect(cars).toBeGreaterThan(200);
   });
 });

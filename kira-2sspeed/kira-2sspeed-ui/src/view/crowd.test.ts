@@ -20,7 +20,7 @@ const crowd: Crowd = {
   ],
 };
 const cards = [[-1, ...at(90, 13), 0, 2.2, 90], [0, ...at(100, 14), 2.6, 1.02, 100], [0, ...at(110, -14), -2.6, 1, 110], [1, ...at(120, -14), -2.6, 1, 120], [2, ...at(130, 14), 2.6, 0.97, 130]];
-const head = { props: [[], []], cards } as unknown as StreetHead;
+const head = { props: [[], []], cards, lanes: [] } as unknown as StreetHead;
 // Two pieces of furniture come first in the table of the light.
 const light = Uint8Array.from([1, 1, 2, 2, 3, 3, 200, 180, 90, 100, 60, 70, 0, 50]);
 const people = onlookers(t, head, { propLight: light }, crowd, 3);
@@ -52,7 +52,7 @@ describe('the people beside the road', () => {
     expect(people[3].dyed).toEqual([0, 0, 0]);
     expect(onlookers(t, head, { propLight: light }, crowd, 3)).toEqual(people);
     const many = Array.from({ length: 60 }, (_, i) => [0, ...at(100 + i, 14), 0, 1, 100 + i]);
-    const seen = new Set(onlookers(t, { props: [], cards: many } as unknown as StreetHead, { propLight: new Uint8Array(120) }, crowd, 3).map((p) => p.dyed.join()));
+    const seen = new Set(onlookers(t, { props: [], cards: many, lanes: [] } as unknown as StreetHead, { propLight: new Uint8Array(120) }, crowd, 3).map((p) => p.dyed.join()));
     expect(seen.size).toBe(2);
   });
 
