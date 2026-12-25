@@ -85,3 +85,51 @@ Không còn việc nào. Task 9 đã làm, theo thứ tự:
 
 - Lịch tự chạy lại sau khi reset token CHƯA đặt được: chế độ auto chặn lệnh tạo lịch, chủ repo phải duyệt. Việc ở đây đã xong nên
   không cần lịch nữa; chỉ cần nếu có việc dài khác.
+
+## Quyết định tự đưa ra, và sai thì tốn gì
+
+Chủ repo dặn không hỏi lại, nên những chỗ chưa rõ đã tự quyết. Cách tính ánh sáng, tỉ lệ và nguồn dữ liệu còn ghi kỹ hơn trong thiết kế.
+
+Luật chơi (sai thì sửa vài dòng, ở cả giao diện lẫn máy chủ):
+
+- Đường một chiều luôn chạy một lượt, dù chọn mấy vòng. Vòng dài mà bốc thăm trúng thì chạy một vòng.
+- Hai đầu đường một chiều là tường: chừa 45 m sau lưng vạch xuất phát, 190 m sau vạch đích.
+- Máy chủ cho bốn phút mỗi vòng, ít nhất mười phút cả trận.
+- Ba map xuyên thành phố vào nhóm "Đường dài"; Thái Văn Lung vào nhóm Sài Gòn; Trần Duy Hưng và Hồ Tây vào nhóm Hà Nội.
+- Chữ hiện là "một chặng"; số km nằm trên cột mốc. Tên đường dài xuống dòng sau gạch nối. Điện thoại thấp thì ảnh trên cột mốc nhỏ lại.
+
+Tỉ lệ và lộ trình (sai thì sửa số trong `src/sim/maps.ts`, dựng lại phố đó 1–5 phút và chụp lại ảnh):
+
+- Ba đường dài thu nhỏ khoảng 1 : 2,5. Hồ Tây × 0,3. Trần Duy Hưng × 0,6. Thái Văn Lung phóng to × 1,36 vì phố thật quá ngắn.
+- Trần Duy Hưng quay đầu ở hai đầu phố thay cho nút giao thật. Vòng UTE dài hơn một chút để khu trường và xa lộ cách nhau trên 110 m.
+- Metro đi thẳng ở chỗ đường rẽ khỏi nó, nhịp dài tới 90 m khi vượt đường.
+- Cạnh xa lộ, trong rừng và quanh hồ đá không có vỉa hè mà là đất và cỏ. Đường cao tốc và cầu lớn có kiểu vạch riêng, không ai băng qua.
+
+Công trình (sai thì sửa hình trong `art/places.py`, `hanoi.py`, `japan.py` rồi dựng lại phố đó):
+
+- Dài đúng thật nhưng đơn giản hóa. Tháp 81, 68 và 65 tầng cao bằng 0,62 thật và không ghi tên. Cầu Nhật Tân bằng nửa thật.
+- Rồng Suối Tiên, hoa văn trên con đường gốm sứ, các gian chùa Trấn Quốc và nhà hai bờ kênh là hình tự vẽ, không đo theo bản thật.
+- Địa danh là tên thật. Cửa hàng, siêu thị, trung tâm hội nghị, quán cà phê, quán Nhật, hãng xe và tuyến xe buýt đều là bịa.
+
+Đồ họa (sai thì phần lớn là một con số, nhưng phải dựng lại cả 16 phố, khoảng 40 phút):
+
+- Người ven đường là ảnh chụp từ ba phía, không phải khối 3D, nên đứng dày được mà nhẹ máy. Ảnh thứ hai để đổi màu đồ: thêm 162 KB.
+- Mặt đường, cỏ, vết mòn và ba loại gạch vỉa hè thay cho một ảnh cũ: thêm khoảng 200 KB lần tải đầu. Lan can, hàng rào, cỏ dại: thêm 136 KB.
+  Đồ dùng chung thêm 100 KB.
+- Mọi map có cổng xuất phát cao 9 m. Không vẽ gì trong 5 m và không có vạch qua đường trong 20 m quanh vạch đích.
+- Độ sáng của đồ vật đo trên cả mặt, nên đồ đạc và công trình sáng hơn trước. Nước ở xa phản chiếu phần trời cao hơn, trên mọi map.
+- Máy yếu không có cát, vết nứt, vết dầu, lá rụng và bớt 45 % người. Lê Lợi và Thái Văn Lung bớt xe máy đậu để giữ số khung hình.
+- Số làn đổi ở bề rộng 14,8 m và 21,8 m. Hai chiều của một đại lộ gộp làm một khối, đường dài cắt khúc 80 m.
+- Ghi nguồn bản đồ (OpenStreetMap, ODbL) ở trang Cài đặt, `README.md` và `art/README.md`.
+
+Cách đặt code (sai thì chỉ là đổi chỗ): `lapsOn` và `courseText` nhận định nghĩa map chứ không nhận số; bảng vạch sơn nằm ở đầu `kit.bin`, file tên
+`roadmarks`; việc sắp đặt ở `art/layout.py`, đồ ven đường ở `art/roadside.py`, đường dài ở `art/routes.py`; đất, nước và cao độ ở `src/view/land.ts` và
+`pavement.ts`; test nhà ven đường chấp nhận 60 % sát vỉa hè.
+
+## Lỗi nhỏ để lại
+
+- Rãnh đào đường có vệt nối mờ mỗi 5,1 m. Dải dẫn đường cho người khiếm thị và nắp cống có thể chạm nhẹ bồn cây.
+- Chữ trên trung tâm hội nghị ở Trần Duy Hưng hơi mờ; ít người đứng xem ở hai chỗ quay đầu.
+- Dây điện thiếu một nhịp ngay vạch xuất phát của những phố có cột điện.
+- Máy chủ nhận mọi vòng từ 15 giây trở lên. Với đường năm km thì mức chống gian lận này khá lỏng.
+- Cửa sổ chỉ cao khoảng 300 px thì phần trên của cột mốc bị cắt.
