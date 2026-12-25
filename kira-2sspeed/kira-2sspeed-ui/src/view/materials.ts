@@ -76,7 +76,7 @@ export function solids(air: Air, night: boolean): ShaderMaterial {
   });
 }
 
-/** Leaves, people, crowd barriers: pictures cut out by their alpha. */
+/** Leaves and crowd barriers: pictures cut out by their alpha. */
 export function cutouts(air: Air, map: Texture, night: boolean, smooth: boolean): ShaderMaterial {
   const m = new ShaderMaterial({
     uniforms: { ...air, map: { value: map }, uTime: { value: 0 }, uTexels: { value: (map.image as ImageBitmap).height } },
@@ -124,14 +124,17 @@ export function cutouts(air: Air, map: Texture, night: boolean, smooth: boolean)
         gl_FragColor = vec4(film(haze(t.rgb * (vC + vBack * back * 2.2), vP)).rgb, a);
       }`,
   });
-  if (smooth) {
-    m.alphaToCoverage = true;
-    // The alpha is for the edges only: written into the picture it would let the page behind shine through.
-    m.blending = CustomBlending;
-    m.blendSrc = OneFactor;
-    m.blendDst = ZeroFactor;
-    m.blendSrcAlpha = m.blendDstAlpha = OneFactor;
-  }
+  return smooth ? softEdges(m) : m;
+}
+
+/** Edges between two pixels, by the samples of the antialiasing. */
+export function softEdges(m: ShaderMaterial): ShaderMaterial {
+  m.alphaToCoverage = true;
+  // The alpha is for the edges only: written into the picture it would let the page behind shine through.
+  m.blending = CustomBlending;
+  m.blendSrc = OneFactor;
+  m.blendDst = ZeroFactor;
+  m.blendSrcAlpha = m.blendDstAlpha = OneFactor;
   return m;
 }
 

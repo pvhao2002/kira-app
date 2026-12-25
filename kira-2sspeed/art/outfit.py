@@ -130,7 +130,7 @@ def fall(v, q, body, pin, frames=40, grow=0.0, stiff=2.0, mass=0.3, tight=20.0, 
 class Body:
     """Measures of a Human on which the patterns are laid out."""
 
-    def __init__(s, h, M, male):
+    def __init__(s, h, M, male, steps=2):
         s.h, s.M, s.male = h, M, male
         s.waist = h.head('spine05')[2] + 0.055
         s.neck = h.head('neck01')[2] + 0.030
@@ -145,7 +145,7 @@ class Body:
         s.side = 0.19 if male else s.shoulder + 0.017
         s.belt = s.waist + (0.014 if male else 0.034)
         s.roll, s.boot, s.hem = (0.42, s.ankle + 0.185, s.ankle + 0.155) if male else (0.955, s.ankle + 0.105, s.ankle + 0.070)
-        s.r, s.p, s.n, s.q = layer(h, M)
+        s.r, s.p, s.n, s.q = layer(h, M, steps)
         # The trunk is only moved, not turned.
         s.moved = put(M[h.names.index('spine03')], np.zeros(3))
         # Where the legs part.

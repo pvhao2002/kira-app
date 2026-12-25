@@ -13,10 +13,11 @@ def unit(v):
 
 class Human:
     """The base mesh with its rig in rest pose. tall, slim, fit: how much taller, slighter and stronger than average, 0 to 1; west: how
-    much of the second of the free body's faces is in it; shape: how much of each of its other shapes."""
+    much of the second of the free body's faces is in it; shape: how much of each of its other shapes; age: -1 is a child of ten, 0 is
+    young, 1 is very old; heavy: -1 lean to 1 stout."""
     _mesh = None
 
-    def __init__(s, male, tall=0.0, slim=0.0, shape={}, fit=0.0, west=0.0):
+    def __init__(s, male, tall=0.0, slim=0.0, shape={}, fit=0.0, west=0.0, age=0.0, heavy=0.0):
         if Human._mesh is None:
             v, groups, g = [], {}, None
             for line in open(BODY / '3dobjs/base.obj'):
@@ -30,11 +31,18 @@ class Human:
         base, s.groups = Human._mesh
         v = base.copy()
         sex = 'male' if male else 'female'
-        m = f'{sex}-young-averagemuscle-averageweight'
-        for path, w in ((f'asian-{sex}-young', 1 - west), (f'caucasian-{sex}-young', west), (f'universal-{m}', 1 - slim - fit), (f'universal-{sex}-young-minmuscle-averageweight', slim),
-                        (f'universal-{sex}-young-maxmuscle-averageweight', fit), (f'height/{m}-maxheight', tall), (f'proportions/{m}-idealproportions', 0.5), *((f'../{k}', w) for k, w in shape.items())):
+        want = [(f'../{k}', w) for k, w in shape.items()]
+        for years, a in (('child', max(0, -age)), ('young', 1 - abs(age)), ('old', max(0, age))):
+            want += [(f'asian-{sex}-{years}', a * (1 - west)), (f'caucasian-{sex}-{years}', a * west)]
+            for weight, b in (('minweight', max(0, -heavy)), ('averageweight', 1 - abs(heavy)), ('maxweight', max(0, heavy))):
+                want += [(f'universal-{sex}-{years}-{muscle}-{weight}', a * b * c) for muscle, c in (('minmuscle', slim), ('averagemuscle', 1 - slim - fit), ('maxmuscle', fit))]
+                m = f'{sex}-{years}-averagemuscle-{weight}'
+                want += [(f'height/{m}-{"max" if tall > 0 else "min"}height', a * b * abs(tall)), (f'proportions/{m}-idealproportions', a * b * 0.5)]
+        for path, w in want:
+            if not w:
+                continue
             for line in open(BODY / f'targets/macrodetails/{path}.target'):
-                if line[0] not in '#\n ' and w:
+                if line[0] not in '#\n ':
                     i, *d = line.split()
                     v[int(i)] += np.array(d, float) * w
         s.v = v @ AXES.T

@@ -163,7 +163,7 @@ describe('what lies under people and trees', () => {
   const el = 0.5;
   const head = {
     pave: 7, props: [], light: { sun: [-Math.cos(el), Math.sin(el), 0] },
-    cards: [[3, ...at(100, 14.5), 0, 1, 2, 100], [-1, ...at(140, 13.2), 0, 2, 1, 140], [5, ...at(200, -15), 0, 1, 2, 200]],
+    cards: [[3, ...at(100, 14.5), 0, 1, 100], [-1, ...at(140, 13.2), 0, 2.2, 140], [5, ...at(200, -15), 0, 1, 200]],
     trees: [['me', 0, ...at(120, 14.8), 0, 1, 0, 120, 0], ['cau', 0, ...at(300, -14.8), 0, 1, 0, 300, 0], ['bui', 0, ...at(310, 16), 0, 1, 0, 310, 0], ['sau', 0, ...at(320, 40), 0, 1, 0, 320, 1]],
     sides: { left: [[0, 0.5, 'lake'], [0.5, 1, 'houses']], right: [[0, 1, 'houses']] },
   } as unknown as StreetHead;

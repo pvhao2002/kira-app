@@ -36,10 +36,18 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
    lại phố ở Task 5 (đá: Nguyễn Huệ, Đồng Khởi, Bạch Đằng, Hồ Gươm, Tràng Tiền; terrazzo: Bến Thành, Bùi Viện, ba map mới;
    gạch: Phố cổ, Thanh Niên, Phan Đình Phùng). Độ nặng tăng 4 lệnh vẽ, khoảng 8.000 tam giác.
 
+6. Task 4: người hai bên đường. 20 kiểu người (`art/folk.py`: cách dựng; `art/crowd.py`: ai mặc gì, chụp ảnh), 42 dáng, mỗi dáng chụp từ
+   ba phía vào `streets/crowd.webp` và `crowd.relief.webp`. Trong game: `src/view/crowd.ts`. Hàng `cards` của mỗi phố có 7 số:
+   `[ai (hoặc -1 là rào), x, y, z, hướng, cỡ (rào: dài mấy mét), s]`. Chỉ thêm người vào CUỐI danh sách `PEOPLE`. Chụp lại tất cả mất
+   khoảng 13 phút: `python crowd.py`.
+
 ## Việc kế tiếp
 
-- Task 4 của kế hoạch: người hai bên đường (`art/crowd.py`, `streets/crowd.webp`).
-- Rồi Task 5 (đồ đạc ven đường, `street.py` cho đường dài, dựng lại mười phố), Task 6–8 (ba map), Task 9 (kiểm tra).
+- Task 5: đồ đạc ven đường. Đã có `art/roadside.py` (xe đậu, taxi, xe buýt, xe tải, đèn giao thông, biển báo, trạm xe buýt, băng rôn,
+  cờ, xe bánh mì, cầu cạn metro, nhà ga, tàu, cầu bộ hành, cổng chỉ đường, cổng đích) và `art/cutouts.py` (lan can, hàng rào trường,
+  giậu, cỏ dại, nửa phải của `cutouts.webp`), CHƯA nối vào `props.KIT` và `street.py`. Còn lại: `street.py` cho đường hai đầu và đường
+  dài 5 km, đường nhánh ở ngã tư, đặt đồ đạc, ghi `paving`, rồi dựng lại mười phố một lượt.
+- Rồi Task 6–8 (ba map), Task 9 (kiểm tra).
 - Khi thêm map thứ 11–13: nâng `Rooms.MAPS` lên 13, thêm test phòng chạy map một chiều, thêm nhóm "Đường dài" vào màn chọn map.
 
 ## Cần biết

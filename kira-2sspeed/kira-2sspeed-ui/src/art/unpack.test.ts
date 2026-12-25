@@ -8,7 +8,7 @@ import { MAPS, trackOf } from '../sim/maps';
 import { figure } from '../view/crew';
 import { KIND } from '../view/person';
 import { slot } from '../view/vehicle';
-import type { StreetHead } from './load';
+import type { KitHead, StreetHead } from './load';
 import { crossFade, mirror, Motion, toMatrix, type PeopleHead } from './motion';
 import { unpack } from './unpack';
 
@@ -316,6 +316,36 @@ describe('art files', () => {
         lids[x > 0 ? 0 : 1]++;
       }
       expect(Math.min(...lids), who).toBeGreaterThan(10);
+    }
+  });
+
+  it('has a picture of everybody who stands beside a road, from every side', () => {
+    const { crowd } = open<KitHead>('streets/kit.bin').head;
+    let next = 0;
+    for (const { name, cell, poses, calm } of crowd.people) {
+      expect(cell, name).toBe(next);
+      // Who moves all the time needs two poses for it.
+      expect(poses, name).toBeGreaterThan(calm ? 0 : 1);
+      next += poses * crowd.sides.length;
+    }
+    expect(crowd.people.length).toBeGreaterThan(15);
+    expect(next).toBeLessThanOrEqual(crowd.across * crowd.down);
+    expect([...crowd.sides].sort((a, b) => a - b)).toEqual(crowd.sides);
+    /** Width and height, from the head of the file. */
+    const measure = (name: string): [number, number] => {
+      const b = readFileSync(dir + name);
+      return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+    };
+    const [w, h] = measure('streets/crowd.webp');
+    expect(w / crowd.across / (h / crowd.down)).toBeCloseTo(crowd.wide / crowd.high, 5);
+    expect(measure('streets/crowd.relief.webp')).toEqual([w / 2, h / 2]);
+    const size = (name: string): number => statSync(dir + name).size / 1024;
+    expect(size('streets/crowd.webp') + size('streets/crowd.relief.webp'), 'KB').toBeLessThan(850);
+    for (const { id } of MAPS) {
+      for (const [who, , , , , big] of open<StreetHead>(`streets/${id}.bin`).head.cards) {
+        expect(who, id).toBeLessThan(crowd.people.length);
+        if (who >= 0) expect(Math.abs(big - 1), `${id}: ${big}`).toBeLessThan(0.12);
+      }
     }
   });
 

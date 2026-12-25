@@ -283,17 +283,17 @@ export function underfoot(t: Track, head: StreetHead, tables: { propLight?: Arra
   });
   const [sx, sy, sz] = head.light.sun;
   const flat = Math.hypot(sx, sz);
-  head.cards.forEach(([cell, x, , z, , , h, s], i) => {
-    if (cell < 0) return;
+  head.cards.forEach(([who, x, , z, , size, s], i) => {
+    if (who < 0) return;
     const at = place(x, z, s);
-    add('blob', at.s, at.d, 0.42 * h, 0.42 * h, 0, 0.8);
+    add('blob', at.s, at.d, 0.84 * size, 0.84 * size, 0, 0.8);
     const sun = tables.propLight?.[(head.props.length + i) * 2] ?? 0;
     if (sun < 60 || sy <= 0 || head.night) return;
     // As long as the sun is low, but not up the walls of the houses.
     const turn = bearing(at.i, -sx / flat, -sz / flat);
     const room = (t.hw[at.i] + head.pave - Math.abs(at.d)) / Math.max(1e-3, -Math.sin(turn) * Math.sign(at.d));
-    const l = Math.min((0.88 * h * flat) / sy, 5.5, room > 0 ? Math.max(room, 0.8) : Infinity);
-    add('shade', at.s + (l / 2) * Math.cos(turn), at.d - (l / 2) * Math.sin(turn), 0.42 * h, l, turn, (0.72 * sun) / 255);
+    const l = Math.min((1.76 * size * flat) / sy, 5.5, room > 0 ? Math.max(room, 0.8) : Infinity);
+    add('shade', at.s + (l / 2) * Math.cos(turn), at.d - (l / 2) * Math.sin(turn), 0.84 * size, l, turn, (0.72 * sun) / 255);
   });
   return out;
 }

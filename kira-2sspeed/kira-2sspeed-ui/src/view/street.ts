@@ -4,17 +4,21 @@ import type { Raw } from '../art/unpack';
 import { clamp, lerp, rng } from '../sim/math';
 import { metres, sample, type MapDef, type Track } from '../sim/track';
 import { air, linear, texture, type Air } from './air';
+import { crowdMaterial, gather, onlookers } from './crowd';
 import { cutouts, FAR_FROM_CROSSING, ground, heaven, houses, PAINTED, roadmarks, solids, water } from './materials';
 import { crossingsOf, layMarks, paintOf, roadMarks, underfoot } from './roadmarks';
 
 /** Metres of road per piece of the world. Pieces far away are not drawn. */
 const PIECE = 60;
-/** Road marks are drawn for so many pieces at once, and as far as they can be told apart. */
-const MARKED = 4;
+/** Road marks and people are drawn for so many pieces at once, marks only as far as they can be told apart. */
+const TOGETHER = 4;
 const MARKS_SEEN = 190;
+const PEOPLE_SEEN = 330;
 /** Trees and intricate furniture closer than this are shown in full, by detail. */
 const NEAR = [0, 45, 80];
 const TINTED = 255;
+/** Metres a crowd barrier is high. */
+const FENCE = 1.12;
 const GLOWING = 128;
 const WATER_Y = -1.05;
 
@@ -254,29 +258,19 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     }
   });
 
-  // People and barriers.
-  head.cards.forEach(([cell, x, y, z, turn, w, h, s], i) => {
-    if (thin && cell >= 0 && random() < 0.45) return;
+  // Barriers. One starts at its corner and runs along our -x.
+  head.cards.forEach(([who, x, y, z, turn, long, s], i) => {
+    if (who >= 0) return;
     const at = (head.props.length + i) * 2;
-    const [sun, sky] = [tables.propLight[at], tables.propLight[at + 1]];
+    const [c, sn] = [Math.cos(turn), Math.sin(turn)];
     batches[pieceOf(s)].cut.add(CARD, (o, first) => {
-      const fence = cell < 0;
-      const col = cell % 4;
-      const row = Math.floor(cell / 4);
-      const [u0, u1] = fence ? [0.5, 1] : [0.5 + (col + 0.16) / 8, 0.5 + (col + 0.84) / 8];
-      const [v0, v1] = fence ? [0, 0.12] : [1 - 0.22 * (row + 1), 1 - 0.22 * row];
-      const c = Math.cos(turn);
-      const sn = Math.sin(turn);
-      const width = fence ? w : h * 0.68;
       for (let k = 0; k < 4; k++) {
-        const p = CARD.position;
+        const [px, py] = [-(CARD.position[k * 3] + 0.5) * long, CARD.position[k * 3 + 1]];
         const q = first + k;
-        // A barrier starts at its corner and runs along our -x, a person stands on the middle of its foot.
-        const px = fence ? -(p[k * 3] + 0.5) * width : p[k * 3] * width;
-        o.position.set([x + px * c, y + (fence ? 0 : 0.15) + p[k * 3 + 1] * h, z - px * sn], q * 3);
+        o.position.set([x + px * c, y + py * FENCE, z - px * sn], q * 3);
         o.normal.set([Math.round(sn * 100), 78, Math.round(c * 100), 0], q * 4);
-        o.uv!.set([p[k * 3] < 0 ? u0 : u1, p[k * 3 + 1] > 0 ? v1 : v0], q * 2);
-        o.light.set([sun, sky, 0, 0], q * 4);
+        o.uv!.set([px < 0 ? 1 : 0.5, py * 0.12], q * 2);
+        o.light.set([tables.propLight[at], tables.propLight[at + 1], 0, 0], q * 4);
         o.paint.set([150, 150, 150, 0], q * 4);
       }
     });
@@ -309,16 +303,23 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   // Everything that lies on the ground, in long stretches: there is little of it and it is flat.
   const mMarks = keep(roadmarks(a, tex(art.roadmarks, { sharp: Math.min(sharp, detail > 0 ? 8 : 2) }), { night, fine: detail > 0 }));
   const lying = [...roadMarks(track, map, SEED), ...underfoot(track, head, tables, SEED)].filter((m) => detail > 0 || !FINE_DIRT.has(m.cell));
+  const { crowd } = art.kit.head;
+  const mCrowd = keep(crowdMaterial(a, tex(art.crowd, { sharp: 1 }), tex(art.relief, { data: true }), crowd, night, smooth));
+  const people = onlookers(track, head, tables, crowd, SEED).filter(() => !thin || random() > 0.45);
   const stretches: { mesh: Mesh; x: number; z: number; r: number }[] = [];
-  for (let from = 0; from < count; from += MARKED) {
-    const here = lying.filter((m) => Math.floor(pieceOf(m.s) / MARKED) * MARKED === from);
-    if (!here.length) continue;
-    const it = new Mesh(keep(layMarks(track, here, art.kit.head.marks)), mMarks);
-    it.matrixAutoUpdate = false;
-    it.renderOrder = -1; // before anything else that can be seen through
-    group.add(it);
-    const { center, radius } = it.geometry.boundingSphere!;
-    stretches.push({ mesh: it, x: center.x, z: center.z, r: radius });
+  for (let from = 0; from < count; from += TOGETHER) {
+    const here = <T extends { s: number }>(all: T[]): T[] => all.filter((m) => Math.floor(pieceOf(m.s) / TOGETHER) * TOGETHER === from);
+    const [flat, standing] = [here(lying), here(people)];
+    const lay = (g: BufferGeometry, m: Material, seen: number): Mesh => {
+      const it = new Mesh(keep(g), m);
+      it.matrixAutoUpdate = false;
+      group.add(it);
+      const { center, radius } = g.boundingSphere!;
+      stretches.push({ mesh: it, x: center.x, z: center.z, r: radius + seen });
+      return it;
+    };
+    if (flat.length) lay(layMarks(track, flat, art.kit.head.marks), mMarks, MARKS_SEEN).renderOrder = -1; // before anything else that can be seen through
+    if (standing.length) lay(gather(standing), mCrowd, PEOPLE_SEEN);
   }
 
   // What stands alone: landmarks, towers, water, land and sky.
@@ -373,6 +374,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     update(time, eye, far) {
       a.uHaze.value.x = day.fogK / far;
       mCut.uniforms.uTime.value = time;
+      mCrowd.uniforms.uTime.value = time;
       mGround.uniforms.uTime.value = time;
       if (mWater) mWater.uniforms.uTime.value = time;
       for (const p of pieces) {
@@ -384,7 +386,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
         for (const m of p.near) m.visible = on && close;
         for (const m of p.far) m.visible = on && !close;
       }
-      for (const q of stretches) q.mesh.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < q.r + MARKS_SEEN;
+      for (const q of stretches) q.mesh.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < q.r;
     },
     dispose() {
       for (const thing of own) thing.dispose();

@@ -118,7 +118,7 @@ export interface StreetHead {
   trees: [string, number, number, number, number, number, number, number, number, number][];
   /** Kind, x, y, z, turn, size, colour, metres along the lap, rise. */
   props: number[][];
-  /** Picture cell or -1 for the crowd barrier, x, y, z, turn, width, height, metres along the lap. */
+  /** Number in `Crowd.people`, or -1 for the crowd barrier; x, y, z; turn; size, for a barrier metres long; metres along the lap. */
   cards: number[][];
   free: [string, number, number, number, number, number][];
   marks: number[];
@@ -126,9 +126,34 @@ export interface StreetHead {
   paving?: Paving;
 }
 
-/** Furniture and trees that every street shares, and where to find what in the picture of the road marks. */
+/** The people beside the road, and where their pictures are: cells side by side, three for every pose, one from each side. */
+export interface Crowd {
+  across: number;
+  down: number;
+  /** Metres a cell is wide and high, and how much of it is below the soles. */
+  wide: number;
+  high: number;
+  foot: number;
+  /** From where they were photographed: degrees from straight ahead, positive to their right. */
+  sides: [number, number, number];
+  people: {
+    name: string;
+    /** Their first cell. */
+    cell: number;
+    poses: number;
+    /** 1: changes the pose now and then. 0: moves all the time, between the last two poses. */
+    calm: 0 | 1;
+    /** 1: holds words, so never the mirror image. */
+    straight: 0 | 1;
+    /** What they wear in other colours, first the one in the picture. */
+    dyes: number[];
+  }[];
+}
+
+/** Furniture and trees that every street shares, and where to find what in the pictures of the road marks and of the people. */
 export interface KitHead {
   marks: Cells;
+  crowd: Crowd;
 }
 
 export interface StreetArt {
@@ -140,6 +165,9 @@ export interface StreetArt {
   dome: ImageBitmap;
   walls: ImageBitmap;
   cutouts: ImageBitmap;
+  /** People: their colours; which way every spot faces, with what may be dyed. */
+  crowd: ImageBitmap;
+  relief: ImageBitmap;
   asphalt: ImageBitmap;
   land: ImageBitmap;
   wear: ImageBitmap;
@@ -147,23 +175,23 @@ export interface StreetArt {
   roadmarks: ImageBitmap;
 }
 
-/** About 2.1 MB the first time. Shared files stay in memory; a street is let go when the next one is built. */
+/** About 2.7 MB the first time. Shared files stay in memory; a street is let go when the next one is built. */
 export async function loadStreet(id: string, detail: number, progress: Progress = () => {}): Promise<StreetArt> {
   let bytes = 0;
   const seen = (n: number): void => {
     bytes += n;
-    progress(Math.min(0.98, bytes / 2_100_000));
+    progress(Math.min(0.98, bytes / 2_700_000));
   };
   const s = `streets/${id}`;
   const small = detail === 0 ? 1 : 0;
   /** One of the pictures that all streets share. */
   const shared = (name: string, shrink = 0): Promise<ImageBitmap> => once(`${name}${shrink}`, () => picture(`streets/${name}.webp`, seen, shrink));
   const own = read<StreetHead>(`${s}.bin`, seen);
-  const [pack, kit, fronts, marks, light, dome, walls, cutouts, asphalt, land, wear, paving, roadmarks] = await Promise.all([
+  const [pack, kit, fronts, marks, light, dome, walls, cutouts, crowd, relief, asphalt, land, wear, paving, roadmarks] = await Promise.all([
     own, once('kit', () => read<KitHead>('streets/kit.bin', seen)), picture(`${s}.fronts.webp`, seen, small),
     has(`${s}.marks.webp`) ? picture(`${s}.marks.webp`, seen, small) : null, picture(`${s}.light.webp`, seen), picture(`${s}.sky.webp`, seen, small), picture(`${s}.walls.webp`, seen),
-    shared('cutouts', small), shared('asphalt'), shared('land'), shared('wear'), own.then((p) => shared(`paving-${p.head.paving ?? 'da'}`)), shared('roadmarks', small),
+    shared('cutouts', small), shared('crowd', small), shared('crowd.relief', small), shared('asphalt'), shared('land'), shared('wear'), own.then((p) => shared(`paving-${p.head.paving ?? 'da'}`)), shared('roadmarks', small),
   ]);
   progress(1);
-  return { pack, kit, fronts, marks, light, dome, walls, cutouts, asphalt, land, wear, paving, roadmarks };
+  return { pack, kit, fronts, marks, light, dome, walls, cutouts, crowd, relief, asphalt, land, wear, paving, roadmarks };
 }

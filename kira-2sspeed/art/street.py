@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 import atlas
+import crowd
 import landmarks
 import plans
 import props
@@ -29,7 +30,10 @@ STREETS = OUT / 'streets'
 FREE = {f.__name__: f for f in (props.turtle_tower, props.the_huc, props.tran_quoc, props.water_tower, props.pylon, props.but_tower)}
 # Seen from far away and at 150 km/h.
 LARGER = {'turtle_tower': 1.6, 'tran_quoc': 1.45}
-CELLS = 8      # the cut-out picture is 2 x 1 squares; trees use the left one
+# The people beside the road, by their number, and how often each of them comes by where a plan says nothing else (1 if it is not said here).
+WHO = [p['name'] for p in crowd.PEOPLE]
+SEATED = {'sitting', 'sitting lady'}
+CROWD = {'ao dai': 0.35, 'office man': 0.7, 'vendor': 0.6, 'fan': 0.8, 'flag girl': 0.8, 'sign': 0.35, 'tourist': 0.5, 'grandfather': 0.5, 'marshal': 0.2, 'office woman': 0.6}
 
 
 class Road:
@@ -308,12 +312,16 @@ class Street:
         y = -np.sign(d) * np.array([t[1], -t[0]]) if face is None else face
         s.props.append(dict(kind=kind, p=p, a=turn_to(y) + turn, k=k, tint=tint if tint is not None else 0xffffff, s=q % s.r.L))
 
-    def card(s, cell, q, d, w, h, turn, along=None):
+    def somebody(s, q, d, turn, size=1.0, seated=False, along=None):
+        """Puts a person there. Everybody comes by about as often as `CROWD` or the plan says."""
+        names = [n for n in WHO if (n in SEATED) == seated]
+        often = np.array([s.plan.get('crowd', {}).get(n, CROWD.get(n, 1.0)) for n in names])
+        who = WHO.index(names[int(s.rng.choice(len(names), p=often / often.sum()))])
         p = s.r.at(q, d)
         t = s.r.dir(q)
         # They look back along the road: the side drivers see.
         y = -t if along is None else along
-        s.cards.append(dict(cell=cell, p=p, a=turn_to(y) + turn, w=w, h=h, s=q % s.r.L))
+        s.cards.append(dict(who=who, p=p, a=turn_to(y) + turn, size=size, s=q % s.r.L))
 
     def place_props(s):
         r, plan, rng = s.r, s.plan, s.rng
@@ -336,7 +344,7 @@ class Street:
                 if hard:
                     s.props.append(dict(kind='barrier', p=a, a=turn_to(np.array([-u[1], u[0]])), k=1.0, tint=red[0], s=q, rise=float(np.arcsin(np.clip((b[2] - a[2]) / w, -1, 1)))))
                 else:
-                    s.cards.append(dict(cell=-1, p=a, a=turn_to(np.array([-u[1], u[0]])), w=w, h=1.12, s=q))
+                    s.cards.append(dict(who=-1, p=a, a=turn_to(np.array([-u[1], u[0]])), size=w, s=q))
                 q = e
             # Lamps.
             for q in np.arange(9 if side > 0 else 9 + 14, r.L - 6, 28 if plan['lamps'] != 'pole' else 24):
@@ -378,7 +386,7 @@ class Street:
                     for j in range(int(rng.integers(2, 5))):
                         s.add('stools', q + 1.7 * j, side * (d0 + s.pave - rng.uniform(1.4, 2.9)), tint=int(rng.choice([0xc62a20, 0x1f5fb0, 0xc62a20])), turn=rng.uniform(-0.5, 0.5))
                         for _ in range(2):
-                            s.card(int(rng.integers(16)), q + 1.7 * j + rng.uniform(-0.7, 0.7), side * (d0 + s.pave - rng.uniform(1.2, 3.0)), 1.0, 2.0 * rng.uniform(0.62, 0.70), rng.uniform(-0.6, 0.6))
+                            s.somebody(q + 1.7 * j + rng.uniform(-0.7, 0.7), side * (d0 + s.pave - rng.uniform(1.2, 3.0)), rng.uniform(-0.6, 0.6), rng.uniform(0.96, 1.04), True)
                     q += 7
                 else:
                     s.add(name, q, back if name != 'planter' else side * (d0 + 3.0), tint=int(rng.choice([0xb03024, 0x2f6b46, 0x2c5a9a, 0xe0a51e])), turn=rng.normal(0, 0.1) if name != 'planter' else 0)
@@ -409,8 +417,7 @@ class Street:
                 rate = plan['people'] * (0.10 + 1.0 * near + 0.45 * curve)
                 if rng.random() < rate and r.lerp(r.p, q)[2] < 5:
                     for _ in range(1 + int(rng.random() < near) + int(rng.random() < 0.3)):
-                        c = int(rng.integers(16))
-                        s.card(c, q + rng.uniform(-0.8, 0.8), side * (r.width(q) + rng.uniform(0.75, 2.6)), 1.0, 2.0 * rng.uniform(0.93, 1.05), side * rng.uniform(0.1, 0.9))
+                        s.somebody(q + rng.uniform(-0.8, 0.8), side * (r.width(q) + rng.uniform(0.75, 2.6)), side * rng.uniform(0.35, 0.87), rng.uniform(0.95, 1.05))
                 q += 1.5
 
     def place_towers(s):
@@ -1016,7 +1023,7 @@ def build(name, quick=False):
         fronts=[[f['i'], *place(f['p']), round(f['a'], 4), *[int(q * 200) for q in f['tint']], round(f['s'], 1)] for f in st.fronts],
         trees=[[t['kind'], t['v'], *place(t['p']), round(t['a'], 2), round(t['k'], 2), t['tint'] or 0, round(t['s'], 1), 1 if t.get('far') else 0] for t in st.trees],
         props=[[kinds.index(p['kind']), *place(p['p']), round(p['a'], 3), round(p['k'], 2), p['tint'], round(p['s'], 1), round(p.get('rise', 0), 3)] for p in st.props],
-        cards=[[c['cell'], *place(c['p']), round(c['a'], 3), round(c['w'], 2), round(c['h'], 2), round(c['s'], 1)] for c in st.cards],
+        cards=[[c['who'], *place(c['p']), round(c['a'], 3), round(c['size'], 2), round(c['s'], 1)] for c in st.cards],
         free=[[f['name'], *place(f['p']), round(f['a'], 3), round(f['s'], 1)] for f in st.free], marks=[round(m['s'], 1) for m in st.marks],
     )
     (STREETS / f'{name}.bin').write_bytes(data)
@@ -1048,7 +1055,7 @@ def build_kit():
                     w = t['wood']
                     low_ = np.clip(w['v'][:, 2] / 0.8, 0, 1) * 0.45 + 0.55
                     meshes[f'wood:{tag}'] = dict(v=to_game(w['v']), f=w['f'], n=to_game(w['n']), data=np.c_[np.round(w['colour']), np.zeros(len(w['v'])), np.round(low_ * 235)])
-    d = pack(meshes, marks=roadmarks.table())
+    d = pack(meshes, marks=roadmarks.table(), crowd=crowd.table())
     STREETS.mkdir(parents=True, exist_ok=True)
     (STREETS / 'kit.bin').write_bytes(d)
     print('kit', len(d) // 1024, 'KB')
