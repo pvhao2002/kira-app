@@ -1,6 +1,6 @@
 # kira-2sspeed: đường đua thật hơn và sáu map mới, sổ tiến độ
 
-TRẠNG THÁI: ĐANG LÀM
+TRẠNG THÁI: XONG
 
 Đọc file này trước khi làm tiếp. Nhánh: `claude/eloquent-volta-vug9h9` (commit và push lên đây sau mỗi phần; không đụng
 `master`, không mở pull request).
@@ -64,7 +64,7 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
 
 ## Việc kế tiếp
 
-Còn Task 9, theo thứ tự:
+Không còn việc nào. Task 9 đã làm, theo thứ tự:
 
 - [x] Xem lại ba map cũ có nước (4 Bến Bạch Đằng, 5 Hồ Gươm, 8 Thanh Niên): shader mặt nước đã đổi cho mọi map.
 - [x] Đo độ nặng 16 map: vạch xuất phát nhiều nhất 123 lệnh vẽ và 421 nghìn tam giác, trung vị cả trận nhiều nhất 83 lệnh và 283
@@ -75,9 +75,13 @@ Còn Task 9, theo thứ tự:
 - [x] Dựng lại đủ cả 16 phố: cổng xuất phát và nhiều công trình bị tối đen vì độ sáng chỉ đo ở góc khối; `props.openness` giờ đo trên cả
   mặt, cổng cao 9 m để không che tầm nhìn ở vạch xuất phát, các gian chùa Trấn Quốc có cửa, cột và cửa sổ tròn (`props.shrine`).
   Test `lets the light onto its arches and signs` trong `src/art/unpack.test.ts` giữ cho lỗi này không quay lại.
-- [ ] Chạy lại `npm run build`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs` và chụp lại ảnh README sau khi dựng lại phố.
-- [ ] Ảnh trong README (`docs/images`), tự rà soát cả nhánh, ghi "TRẠNG THÁI: XONG".
+- [x] Chạy lại `npm test` (575 test), `npm run build`, `mvn verify` (49 test), `e2e/solo.mjs`, `phone.mjs`, `online.mjs` sau khi dựng lại
+  phố: đều đạt. Đo lại các phố thay đổi nhiều: vẫn trong mức cho phép.
+- [x] Ảnh trong README (`docs/images`) và 16 ảnh chọn map (`e2e/photos.mjs`) chụp lại trên phố mới. Đã tự rà soát cả nhánh:
+  `src/` và máy chủ đọc lại hết; trong `art/` đọc lại `layout.py` và `street.py`, phần dựng hình còn lại kiểm bằng công cụ bắt lỗi và bằng
+  mắt trong game. Dựng lại một phố hai lần giờ ra đúng cùng một file.
 
 ## Cần biết
 
-- Lịch tự chạy lại sau khi reset token CHƯA đặt được: chế độ auto chặn lệnh tạo lịch. Chủ repo phải duyệt.
+- Lịch tự chạy lại sau khi reset token CHƯA đặt được: chế độ auto chặn lệnh tạo lịch, chủ repo phải duyệt. Việc ở đây đã xong nên
+  không cần lịch nữa; chỉ cần nếu có việc dài khác.

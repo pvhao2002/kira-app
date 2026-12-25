@@ -48,13 +48,13 @@ maps with their landmarks are added on top.
 - `Spot.over: number` – metres beyond an end of the road, negative before its first sample, 0 on it
 - `Car.place(s, d)` and `Bot.place(s, d)` count from the start line
 
-- [ ] Tests: an open path is walked from its first token, `length` is the sum of its pieces within 1 %, first and last heading differ by
+- [x] Tests: an open path is walked from its first token, `length` is the sum of its pieces within 1 %, first and last heading differ by
       the sum of its bends; `*` in it is an error; `start` 45, `span = length − 235`; `locate` before and behind the ends gives
       `s` 0 / `length` and `over`; heights and widths do not wrap; a car placed at −5 has progress `−5 / span`; reversing for 20 s
       behind the start stays on the road; full throttle past the finish stays on the road; a computer driver finishes and stands
       still before the end; loops give bit for bit the same numbers as before (sum over all ten tracks, recorded first).
-- [ ] Watch them fail, implement, all of `npx vitest run src/sim` green.
-- [ ] Commit.
+- [x] Watch them fail, implement, all of `npx vitest run src/sim` green.
+- [x] Commit.
 
 ### Task 2: One-way roads in the game and in rooms
 
@@ -66,10 +66,10 @@ maps with their landmarks are added on top.
 - `courseText(map: number, laps: number): string` in `src/sim/maps.ts`: "2 vòng" or "một chặng, 5,0 km"
 - shader: `uEnds: vec2` start and finish line in metres along the road
 
-- [ ] Tests: `lapsOn(open, 3) = 1`, `lapsOn(loop, 3) = 3`, long loop drawn by lot = 1; remote car near both ends; service: a room with a one-way
+- [x] Tests: `lapsOn(open, 3) = 1`, `lapsOn(loop, 3) = 3`, long loop drawn by lot = 1; remote car near both ends; service: a room with a one-way
       map loads with 1 lap, a drawn one, too; a finish after one run counts.
-- [ ] Implement; try it with a one-way map made for the test in the running game (`window.kira`).
-- [ ] Commit.
+- [x] Implement; try it with a one-way map made for the test in the running game (`window.kira`).
+- [x] Commit.
 
 ### Task 3: The road itself
 
@@ -79,10 +79,10 @@ maps with their landmarks are added on top.
 **Produces:** `roadMarks(track: Track, seed: number, night: boolean): Mark[]` with `Mark { s, d, w, l, turn, cell, wear }`, placed the same on
 every machine; `buildMarks(...)`: one mesh.
 
-- [ ] Tests: marks stay on the road, none on the start grid, stop lines and arrows before crossings, the same for the same map.
-- [ ] Asphalt with wheel tracks, patches, seams, gutter with grates, manholes, kerb with joints, terrazzo with a yellow guide strip for the
+- [x] Tests: marks stay on the road, none on the start grid, stop lines and arrows before crossings, the same for the same map.
+- [x] Asphalt with wheel tracks, patches, seams, gutter with grates, manholes, kerb with joints, terrazzo with a yellow guide strip for the
       blind, tree wells. Look at it on Nguyễn Huệ, Hàng Đào, Thanh Niên by day and Bùi Viện at night.
-- [ ] Commit.
+- [x] Commit.
 
 ### Task 4: People
 
@@ -93,10 +93,10 @@ every machine; `buildMarks(...)`: one mesh.
 `film`, `sit`); `crowd(a, picture, night)`: material that picks side and pose; people turn towards the eye only as far as the sides
 they were taken from.
 
-- [ ] About 18 persons: students, office workers, áo dài, vendor with nón lá, shipper without a brand, tourists, elders, children, a guard;
+- [x] About 18 persons: students, office workers, áo dài, vendor with nón lá, shipper without a brand, tourists, elders, children, a guard;
       faces, hair, real clothes (T-shirt, shirt, dress, jeans, shorts, sandals).
-- [ ] Look at them beside the road at 8, 15 and 40 m, from all sides, by day and at night.
-- [ ] Commit.
+- [x] Look at them beside the road at 8, 15 and 40 m, from all sides, by day and at night.
+- [x] Commit.
 
 ### Task 5: Furniture, long roads and the ten streets again
 
@@ -105,8 +105,8 @@ they were taken from.
 **Produces:** kit pieces traffic light, street sign, direction gantry, bus stop, parked car, taxi, van and bus, banner, flag, food cart, tree
 well; `street.py` with `open`, rows of the light picture by plan, larger land and water, viaduct, more kinds of sides.
 
-- [ ] Rebuild the ten streets, look at each, budgets.
-- [ ] Commit.
+- [x] Rebuild the ten streets, look at each, budgets.
+- [x] Commit.
 
 ### Tasks 6–8: The maps `ute`, `thu-duc`, `tan-son-nhat`
 
@@ -126,6 +126,6 @@ As Tasks 6–8, with the table "Three more" in the spec. They are done before Ta
 
 ### Task 9: Checks and papers
 
-- [ ] `npm test && npm run build`, `mvn -q verify`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs`, budgets on 16 maps.
-- [ ] `AGENTS.override.md`, `README.md` with pictures, `art/README.md`, `docs/protocol.md`, credit for the map data.
-- [ ] Self-review of the whole branch (no subagents: say so); progress log to "TRẠNG THÁI: XONG"; commit, push.
+- [x] `npm test && npm run build`, `mvn -q verify`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs`, budgets on 16 maps.
+- [x] `AGENTS.override.md`, `README.md` with pictures, `art/README.md`, `docs/protocol.md`, credit for the map data.
+- [x] Self-review of the whole branch (no subagents: say so); progress log to "TRẠNG THÁI: XONG"; commit, push.

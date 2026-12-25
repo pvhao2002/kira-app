@@ -26,6 +26,14 @@ máy hoặc với bạn bè. Gõ tên, chọn tay đua Alex hay Elena là chơi,
 | **Thủ Đức – Nguyễn Huệ** (một chiều) | chợ Thủ Đức, Võ Văn Ngân, xa lộ dọc tuyến metro, cầu Rạch Chiếc, cầu Sài Gòn, Nguyễn Hữu Cảnh, bờ sông Tôn Đức Thắng, phố đi bộ Nguyễn Huệ |
 | **Tân Sơn Nhất – Quận 7** (một chiều) | sân bay, Nguyễn Văn Trỗi, chùa Vĩnh Nghiêm, Dinh Độc Lập, cầu Calmette, cầu Kênh Tẻ, Nguyễn Văn Linh, hồ Bán Nguyệt |
 
+| UTE – Hồ Đá: qua Suối Tiên | Thủ Đức – Nguyễn Huệ: cầu Ba Son | Tân Sơn Nhất – Quận 7 lúc hoàng hôn |
+|---|---|---|
+| ![Suối Tiên](docs/images/ute.jpg) | ![Cầu Ba Son](docs/images/thu-duc.jpg) | ![Quận 7](docs/images/tan-son-nhat.jpg) |
+
+| Thái Văn Lung ban đêm | Trần Duy Hưng | Hồ Tây |
+|---|---|---|
+| ![Thái Văn Lung](docs/images/thai-van-lung.jpg) | ![Trần Duy Hưng](docs/images/tran-duy-hung.jpg) | ![Hồ Tây](docs/images/ho-tay.jpg) |
+
 Mười phố đầu được nối thành vòng để đua nên không khớp bản đồ thật. Ba đường dài cùng Thái Văn Lung, Trần Duy Hưng và Hồ
 Tây đi theo đường thật: thứ tự các khúc cua, bên trái và bên phải có gì, đâu là cầu, đâu là hồ. Chiều dài thu nhỏ lại cho
 vừa một trận đua, công trình lớn thì đơn giản hóa. Tên cửa hàng, khách sạn, tòa nhà đều là bịa.
