@@ -300,6 +300,37 @@ class RoomsTest {
     }
 
     @Test
+    void aRoadWithTwoEndsIsDrivenOnceAndALongLoopLeftToChanceToo() {
+        assertEquals(3, Rooms.laps(0, 3, false));
+        assertEquals(3, Rooms.laps(0, 3, true));
+        assertEquals(3, Rooms.laps(10, 3, false), "the host asked for three times UTE");
+        assertEquals(1, Rooms.laps(10, 3, true));
+        assertEquals(1, Rooms.laps(15, 3, true), "once round the lake is a whole race");
+        assertTrue(Rooms.validRace(15, 2) && !Rooms.validRace(16, 2), "the client has sixteen maps");
+        for (int map : new int[]{11, 12}) {
+            assertEquals(1, Rooms.laps(map, 3, false));
+            assertEquals(1, Rooms.laps(map, 3, true));
+        }
+    }
+
+    @Test
+    void aRoadAcrossTheCityIsWonOnTheFirstRun() {
+        Client[] all = group(2);
+        rooms.choose(all[0].player, 12, 3);
+        assertEquals(12, all[1].room().map());
+        assertEquals(1, all[1].room().laps(), "there is no second lap on a road with two ends");
+        rooms.start(all[0].player);
+        Load load = all[1].wire.last(Load.class);
+        assertEquals(12, load.map());
+        assertEquals(1, load.laps());
+        for (Client c : all) rooms.loaded(c.player, load.race());
+        pass(Rooms.GO_LEAD);
+        drive(all, 60_000, 1.02, 0.7);
+        finish(all[0]);
+        assertEquals(all[0].slot(), all[1].wire.last(Fin.class).slot());
+    }
+
+    @Test
     void onlyTheHostStartsTheRace() {
         Client[] all = group(3);
         for (Client c : all) rooms.ready(c.player, true);
@@ -653,6 +684,21 @@ class RoomsTest {
         pass(10 * 60_000 + 1000);
         assertNotNull(all[0].wire.last(Result.class));
         assertEquals("LOBBY", all[0].room().phase());
+    }
+
+    @Test
+    void manyLapsOfALongLoopGetTheTimeTheyNeed() {
+        Client[] all = group(2);
+        rooms.choose(all[0].player, 10, 5);
+        rooms.start(all[0].player);
+        for (Client c : all) rooms.loaded(c.player, c.wire.last(Load.class).race());
+        pass(Rooms.GO_LEAD);
+        // Two and a quarter minutes a lap: nobody in a hurry, over five kilometres each time round.
+        drive(all, 11 * 60_000, 0.445, 0.4);
+        assertNull(all[0].wire.last(Result.class), "cut off on the last lap");
+        drive(all, 20_000, 0.445, 0.4);
+        finish(all[0]);
+        assertEquals(all[0].slot(), all[1].wire.last(Fin.class).slot());
     }
 
     @Test

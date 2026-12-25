@@ -1,3 +1,7 @@
+import type { Car, Input } from './car';
+import { wrapAngle } from './math';
+import { sample, type Track } from './track';
+
 export interface Racer {
   slot: number;
   progress: number;
@@ -13,6 +17,19 @@ const ROW = [3, 4, 2, 5, 1, 6, 0, 7];
 /** Eight places side by side in one straight row. `s` is negative: metres before the line. */
 export function gridSpot(index: number): { s: number; d: number } {
   return { s: -5, d: (ROW[index] - 3.5) * 2.7 };
+}
+
+/** After the finish: along the middle of the road at an easy pace, and to a halt before a road ends, each at a place of their own. */
+export function homeward(car: Car, track: Track, place: number, keys: Input): void {
+  const i = sample(track, car.i + Math.round(14 / track.ds));
+  const off = wrapAngle(Math.atan2(track.x[i] - car.x, track.z[i] - car.z) - car.yaw);
+  const left = track.open ? track.length - 14 - place * 7 - car.s : Infinity;
+  const pace = Math.min(20, Math.sqrt(10 * Math.max(0, left)));
+  keys.left = off > 0.04 && car.speed > 1;
+  keys.right = off < -0.04 && car.speed > 1;
+  keys.gas = car.speed < pace;
+  keys.brake = car.speed > pace + (pace < 20 ? 0.6 : 4);
+  keys.drift = keys.nitro = keys.reset = false;
 }
 
 /** Finishers by time, then everyone else by distance. */

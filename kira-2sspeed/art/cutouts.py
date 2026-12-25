@@ -1,95 +1,185 @@
-"""One picture of everything cut out by its alpha: leaf clusters on the left, people and the crowd barrier on the right."""
+"""One picture of everything cut out by its alpha: leaf clusters on the left; on the right, one above the other, what runs along a road for
+miles: the crowd barrier, the guard rail, the railing round a campus, a hedge, wild growth, the edge of a bridge. Those but the first repeat
+without a seam."""
 import bpy
 import numpy as np
 
-import people
-import studio
 import trees
-from props import fence
+from facades import lin, mix
+from props import STEEL, fence
 from shape import *
 
-# column, row and size of a person's cell in 1/8 of the right half
-PEOPLE = 16
+# name, lower and upper edge in the picture, metres long and high, 1 if it has leaves. A street names them as -1, -2, ... in its list `cards`: append only.
+STRIPS = [('barrier', 0.0, 0.12, 2.2, 1.12, 0), ('guard', 0.135, 0.215, 4.0, 0.86, 0), ('railing', 0.23, 0.455, 4.0, 2.30, 0), ('hedge', 0.47, 0.625, 4.0, 1.35, 1), ('wild', 0.64, 0.895, 4.0, 2.9, 1),
+          ('parapet', 0.91, 1.0, 4.0, 1.28, 0)]
 
 
-def crowd():
-    """Sixteen onlookers, as (pieces, clothes, extras)."""
-    rng = np.random.default_rng(5)
-    tops = [0xd8d4cc, 0xb03a34, 0x2f5f8f, 0xe0b23a, 0x3b3f46, 0x5f8a5a, 0xd98aa0, 0xf1efe9, 0x7a4a6a, 0x4a90a4, 0xc9602e, 0x8a9aa6, 0x20262e, 0xe6d3b8, 0x9a2f3f, 0x6d7f3a]
-    legs = [0x2b3a50, 0x1f2226, 0x6b5a48, 0x3f4a58, 0x8a8a86, 0x26324a, 0x4a3a34, 0x59616b]
-    out, base = [], {}
-    for i in range(PEOPLE):
-        male, pose = i % 2 == 0, (0, 1, 2, 3)[(i // 2) % 4]
-        if (male, pose) not in base:
-            base[male, pose] = people.standing(male, False, False, pose)
-        tint = {'jacket': tops[i], 'jeans': legs[int(rng.integers(len(legs)))], 'shoe': [0xe6e4de, 0x2a2c30, 0x8a5a3a][i % 3], 'skin': [0xc78f6b, 0xb87f5c, 0xd6a27e][i % 3]}
-        ps = [p.copy() for p in base[male, pose]]
-        head = np.concatenate([p.v for p in ps if p.mat == 'hair' and p.part == 6])
-        top = head[:, 2].max()
-        c = np.array([head[head[:, 2] > top - 0.06][:, 0].mean(), head[head[:, 2] > top - 0.06][:, 1].mean() + 0.01])
-        hat = (None, 'non', 'cap', None, 'non', None, 'cap', 'helmet')[(i * 3 + i // 8) % 8]
-        if hat == 'non':      # conical leaf hat
-            ps.append(lathe([(top + 0.055, 0.004), (top - 0.095, 0.205), (top - 0.10, 0.205), (top + 0.045, 0.004)], 'non', 6, 24, 'z', (*c, 0)))
-        elif hat == 'cap':
-            ps.append(solid(lambda x, y, z: smin(np.maximum(blob(x, y, z, (*c, top - 0.075), (0.096, 0.115, 0.100)), top - 0.075 - z), box(x, y, z, (c[0], c[1] + 0.14, top - 0.070), (0.065, 0.07, 0.006), 0.005), 0.01),
-                            (c[0] - 0.15, c[1] - 0.15, top - 0.12), (c[0] + 0.15, c[1] + 0.25, top + 0.06), 0.008, 'cap', 6, 300))
-        elif hat == 'helmet':
-            ps.append(solid(lambda x, y, z: np.maximum(blob(x, y, z, (*c, top - 0.085), (0.118, 0.140, 0.125)), top - 0.10 - z), (c[0] - 0.16, c[1] - 0.18, top - 0.14), (c[0] + 0.16, c[1] + 0.18, top + 0.08), 0.009, 'cap', 6, 300))
-        tint['cap'] = [0xb03a34, 0x2a4a7a, 0xe8e6e0, 0x2f6b46][i % 4]
-        out.append((ps, tint))
+def table():
+    return [[*row[1:]] for row in STRIPS]
+
+
+def bar(x0, x1, y0, y1, z0, z1, col):
+    return slab([(y0, z0), (y1, z0), (y1, z1), (y0, z1)], x0, x1, col)
+
+
+def guard():
+    """A steel guard rail as on every big road, posts two metres apart, a reflector on each."""
+    w = [(-0.02, 0.40), (0.05, 0.44), (0.05, 0.50), (-0.02, 0.555), (-0.02, 0.585), (0.05, 0.64), (0.05, 0.70), (-0.02, 0.74)]
+    out = [slab(w + [(y - 0.012, z) for y, z in w[::-1]], -0.1, 4.1, 0xc3c8ca)]
+    for x in (0.0, 2.0, 4.0):
+        out += [bar(x - 0.075, x + 0.075, -0.20, -0.08, 0, 0.80, 0x9aa0a3), bar(x - 0.05, x + 0.05, 0.052, 0.062, 0.545, 0.60, 0xe8b72c)]
     return out
 
 
-def picture(size=1024):
-    """RGBA of size x size: 4 x 4 people, each in a cell 1/4 wide and high (2 m tall), and the barrier across the bottom."""
-    from palette import PALETTE
-    PALETTE.update({'non': (0xe3d2a0, 0.8, 0, 0, 0), 'cap': (0xffffff, 0.7, 0, 0, 0), 'steel_': (0xa9afb2, 0.5, 0.3, 0, 0)})
-    folk = crowd()
-    s = studio.reset(56, (size, size))
-    s.cycles.use_denoising = False
-    s.render.film_transparent = True
-    s.view_settings.view_transform = 'Standard'
-    s.render.image_settings.file_format = 'OPEN_EXR'
-    s.render.image_settings.color_mode = 'RGBA'
-    cell = 2.0      # metres
-    high = 0.88     # share of the picture for people
-    span = 4 * cell / 1.0
-    for i, (ps, tint) in enumerate(folk):
-        cx, row = i % 4, i // 4
-        x = span - (cx + 0.5) * cell
-        z = span * (1 - high * (row + 1) / 4) + 0.02
-        for p in ps:
-            if p.mat not in PALETTE:
-                raise KeyError(p.mat)
-        before = set(bpy.data.materials.keys())
-        k = high      # squeezed a little to make room for the barrier
-        studio.add([p.moved(np.diag([k, k, k]) @ people.rot((0, 0, 1), -32 if i % 3 else 28)) for p in ps], f'p{i}', tint, at=(x, -6.0 * i, z))
-        for m in set(bpy.data.materials.keys()) - before:
-            bpy.data.materials[m].name = f'{m}~{i}'
-    bar = [p.moved(np.diag([span / 2.2, 1, span * (1 - high) / 1.12]), (0, -120, 0.0)).copy(mat='steel_') for p in tidy(fence())]
-    studio.add(bar, 'bar')
+def railing():
+    """The fence of a school: a low wall, pillars, iron spears."""
+    c, trim, iron = 0xd9cfb4, 0xe9e3d2, 0x3a5a56
+    out = [bar(-0.1, 4.1, -0.12, 0.10, 0, 0.55, c), bar(-0.1, 4.1, -0.15, 0.13, 0.55, 0.62, trim), bar(-0.1, 4.1, -0.12, 0.115, 0, 0.12, 0x9a9484)]
+    for x in (0.0, 4.0):
+        out += [bar(x - 0.19, x + 0.19, -0.21, 0.19, 0, 2.12, c), bar(x - 0.24, x + 0.24, -0.26, 0.24, 2.12, 2.20, trim), bar(x - 0.16, x + 0.16, -0.18, 0.16, 2.20, 2.27, c)]
+    out += [bar(-0.1, 4.1, -0.02, 0.02, z, z + 0.045, iron) for z in (0.76, 1.85)]
+    for x in np.arange(0.26, 3.8, 0.125):
+        out += [tube(np.array([(x, 0, 0.62), (x, 0, 2.06)]), 0.0125, iron, 0, 6), lathe([(2.04, 0.022), (2.14, 0.0)], iron, 0, 6, 'z', (x, 0, 0))]
+    return out
+
+
+def parapet():
+    """The edge of a bridge: a concrete kerb, steel posts two metres apart, four rails."""
+    out = [bar(-0.1, 4.1, -0.14, 0.12, 0, 0.36, 0xbdb9ac), bar(-0.1, 4.1, -0.17, 0.15, 0.36, 0.42, 0xd8d4c8)]
+    out += [bar(-0.1, 4.1, -0.035, 0.035, z, z + 0.06, 0xcfd6d8) for z in (0.58, 0.78, 0.98)] + [bar(-0.1, 4.1, -0.05, 0.05, 1.17, 1.25, 0xdfe4e5)]
+    return out + [bar(x - 0.07, x + 0.07, -0.09, 0.07, 0.42, 1.21, 0x93a2a8) for x in (0.0, 2.0, 4.0)]
+
+
+def leaves_of(points, along, size, width, tones, rng):
+    """Leaves at the points: quads and their colours."""
+    q, c = [], []
+    for p, a, s, w in zip(points, along, size, width):
+        tone = mix(tones[rng.integers(len(tones))], tones[rng.integers(len(tones))], rng.random())
+        for f in trees.leaf(p, a, np.array([0, 1.0, 0.35]) + rng.normal(0, 0.3, 3), s, w, rng):
+            q.append(f)
+            c.append(tone)
+    return q, c
+
+
+def shrub(rng, n, high, deep, size, tones, long=4.0, ragged=0.10):
+    """A clipped hedge or a thicket: n leaves on the outside of a long heap, darker further in."""
+    x, u = rng.uniform(0, long, n), rng.uniform(0, 1, n)
+    top = high * (1 - ragged) + ragged * high * np.sin(x * 2 * np.pi / long * 3 + 1) * 0.5 + rng.normal(0, ragged * high * 0.35, n)
+    z = top * u ** 0.8
+    y = deep * np.sqrt(np.clip(1 - (z / high) ** 6, 0, 1)) * rng.uniform(0.35, 1.0, n)
+    p = np.c_[x, y, z]
+    a = np.c_[rng.normal(0, 0.8, n), rng.uniform(0.1, 1.0, n), rng.normal(0.25, 0.6, n)]
+    return leaves_of(p, a, size * rng.uniform(0.7, 1.3, n), np.full(n, 0.27), tones, rng)
+
+
+def core(high, ragged, col):
+    """The dark inside, so that nobody looks through."""
+    x = np.linspace(0, 4, 41)
+    top = high * (1 - ragged) * (0.90 + 0.05 * np.sin(x * 2 * np.pi / 4 * 3 + 1))
+    q = [(np.array([a, -0.1, 0.0]), np.array([b, -0.1, 0.0]), np.array([b, -0.1, d]), np.array([a, -0.1, c])) for a, b, c, d in zip(x, x[1:], top, top[1:])]
+    return q, [col] * len(q)
+
+
+def hedge(rng):
+    q, c = shrub(rng, 9500, 1.28, 0.35, 0.066, (0x3f5f28, 0x51752f, 0x33502a, 0x66893b), ragged=0.06)
+    f, g = core(1.28, 0.06, 0x1a2714)
+    return q + f, c + g
+
+
+def wild(rng):
+    """What grows where nobody mows: bushes and elephant grass with its plumes."""
+    q, c = shrub(rng, 5200, 1.25, 0.45, 0.105, (0x4a6a2c, 0x5f7f36, 0x3a5526, 0x7b9444), ragged=0.45)
+    f, g = core(0.95, 0.30, 0x1c2814)
+    q += f; c += g
+    for _ in range(150):      # tufts
+        x, tall = rng.uniform(0, 4), rng.uniform(1.3, 2.5)
+        for _ in range(9):
+            a = np.array([rng.normal(0, 0.30), rng.uniform(-0.1, 0.25), 1.0])
+            f, g = leaves_of([np.array([x + rng.normal(0, 0.05), rng.uniform(-0.1, 0.3), 0.0])], [a], [tall * rng.uniform(0.6, 1.05)], [0.0055 + 0.0035 * rng.random()], (0x8a9a4a, 0x6f8638, 0xa9a860, 0x587030), rng)
+            q += f; c += g
+    for _ in range(22):      # plumes
+        x, k = rng.uniform(0, 4), rng.uniform(2.1, 2.75)
+        lean = rng.normal(0, 0.10)
+        f, g = leaves_of([np.array([x + lean * t, 0.32, k * t]) for t in np.linspace(0.78, 1.0, 34)], [np.array([rng.normal(0, 0.5), 0.2, 1.0]) for _ in range(34)], [0.12] * 34, [0.05] * 34, (0xd8c9a4, 0xe6dcc0, 0xc9b48c), rng)
+        q += f; c += g
+    return q, c
+
+
+def photographed(quads, colours, long, high, size, leafy):
+    """Seen straight from the road, `size` pixels: linear, premultiplied."""
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    v, col = np.array(quads, float), np.array([(*lin(x), 1) for x in colours], np.float32)
+    # Beyond both ends it goes on, so that the next one joins.
+    v = np.concatenate([v + (k * long, 0, 0) for k in (-1, 0, 1)]) if leafy else v
+    col = np.tile(col, (3, 1)) if leafy else col
+    n = len(v)
+    me = bpy.data.meshes.new('m')
+    me.vertices.add(4 * n); me.vertices.foreach_set('co', v.ravel())
+    me.loops.add(4 * n); me.loops.foreach_set('vertex_index', np.arange(4 * n))
+    me.polygons.add(n); me.polygons.foreach_set('loop_start', np.arange(n) * 4)
+    a = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    a.data.foreach_set('color', np.repeat(col, 4, 0).ravel())
+    me.update(calc_edges=True)
+    m = bpy.data.materials.new('m')
+    m.use_nodes = True
+    t, l = m.node_tree.nodes, m.node_tree.links
+    t.clear()
+    src, d, tr, mx, out = (t.new(k) for k in ('ShaderNodeVertexColor', 'ShaderNodeBsdfDiffuse', 'ShaderNodeBsdfTranslucent', 'ShaderNodeMixShader', 'ShaderNodeOutputMaterial'))
+    src.layer_name = 'Col'
+    mx.inputs['Fac'].default_value = 0.35 if leafy else 0.0
+    l.new(src.outputs['Color'], d.inputs['Color']); l.new(src.outputs['Color'], tr.inputs['Color'])
+    l.new(d.outputs[0], mx.inputs[1]); l.new(tr.outputs[0], mx.inputs[2]); l.new(mx.outputs[0], out.inputs['Surface'])
+    me.materials.append(m)
+    sc.collection.objects.link(bpy.data.objects.new('m', me))
+    sc.render.engine = 'CYCLES'
+    sc.cycles.samples, sc.cycles.use_denoising, sc.render.film_transparent = 48, False, True
+    sc.render.resolution_x, sc.render.resolution_y = size
+    # The picture is squeezed upright: pixels need not be square.
+    sc.render.pixel_aspect_x, sc.render.pixel_aspect_y = 1, (high / size[1]) / (long / size[0])
+    if sc.render.pixel_aspect_y < 1:
+        sc.render.pixel_aspect_x, sc.render.pixel_aspect_y = 1 / sc.render.pixel_aspect_y, 1
+    sc.render.image_settings.file_format, sc.render.image_settings.color_mode = 'OPEN_EXR', 'RGBA'
+    sc.view_settings.view_transform = 'Standard'
     cam = bpy.data.cameras.new('cam')
-    cam.type, cam.ortho_scale, cam.clip_end = 'ORTHO', span, 1e4
+    cam.type, cam.sensor_fit, cam.ortho_scale, cam.clip_end = 'ORTHO', 'HORIZONTAL', long, 1e3
     co = bpy.data.objects.new('cam', cam)
-    co.location, co.rotation_euler = (span / 2, 40, span / 2), (np.pi / 2, 0, np.pi)
-    s.collection.objects.link(co)
-    s.camera = co
+    co.location, co.rotation_euler = (long / 2, 30, high / 2), (np.pi / 2, 0, np.pi)
+    sc.collection.objects.link(co)
+    sc.camera = co
     w = bpy.data.worlds.new('w')
-    s.world = w
+    sc.world = w
     w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs['Color'].default_value = (1, 1, 1, 1)
-    w.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.6
-    d = bpy.data.lights.new('sun', 'SUN')
-    d.energy, d.angle = 1.6, 0.2
-    o = bpy.data.objects.new('sun', d)
-    o.rotation_euler = (np.radians(-48), 0, np.radians(20))
-    s.collection.objects.link(o)
-    s.render.filepath = '/tmp/people.exr'
+    w.node_tree.nodes['Background'].inputs['Color'].default_value, w.node_tree.nodes['Background'].inputs['Strength'].default_value = (1, 1, 1, 1), 0.6
+    lamp = bpy.data.lights.new('sun', 'SUN')
+    lamp.energy, lamp.angle = 2.2 if leafy else 1.6, 0.2
+    so = bpy.data.objects.new('sun', lamp)
+    so.rotation_euler = (np.radians(-48), 0, np.radians(20))
+    sc.collection.objects.link(so)
+    sc.render.filepath = '/tmp/strip.exr'
     bpy.ops.render.render(write_still=True)
-    im = bpy.data.images.load('/tmp/people.exr')
-    px = np.empty(size * size * 4, np.float32)
+    im = bpy.data.images.load('/tmp/strip.exr')
+    px = np.empty(size[0] * size[1] * 4, np.float32)
     im.pixels.foreach_get(px)
-    return finish(px.reshape(size, size, 4)[::-1])
+    return px.reshape(size[1], size[0], 4)[::-1]
+
+
+def picture(size=1024):
+    """RGBA of size x size: the strips, each as wide as the picture."""
+    rng = np.random.default_rng(8)
+    out = np.zeros((size, size, 4), np.uint8)
+    for name, v0, v1, long, high, _ in STRIPS:
+        y0, y1 = int(round((1 - v1) * size)), int(round((1 - v0) * size))
+        if name in ('hedge', 'wild'):
+            q, c = {'hedge': hedge, 'wild': wild}[name](rng)
+            px = photographed(q, c, long, high, (size, y1 - y0), True)
+        else:
+            ps = tidy({'barrier': fence, 'guard': guard, 'railing': railing, 'parapet': parapet}[name]())
+            q = [(*p.v[f], p.v[f[2]]) for p in ps for f in p.f]
+            c = [0xa9afb2 if p.mat == STEEL else p.mat for p in ps for _ in p.f]
+            px = photographed(q, c, long, high, (size, y1 - y0), False)
+        out[y0:y1] = finish(px)
+    return out
 
 
 def finish(px):
@@ -111,5 +201,6 @@ if __name__ == '__main__':
     from PIL import Image
 
     from tools import OUT
-    a, b = trees.picture(1024), picture(1024)
-    Image.fromarray(np.hstack([a, b])).save(OUT / 'streets/cutouts.webp', quality=82, alpha_quality=90, method=6, exact=True)
+    path = OUT / 'streets/cutouts.webp'
+    Image.fromarray(np.hstack([trees.picture(1024), picture(1024)])).save(path, quality=82, alpha_quality=90, method=6, exact=True)
+    print(path.stat().st_size // 1024, 'KB')

@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from tools import FONTS
 
 TYPE = {'sans': 'be-vietnam-pro-900', 'thin': 'be-vietnam-pro-700', 'block': 'anton-400', 'fun': 'bungee-400', 'script': 'lobster-400', 'brush': 'pacifico-400',
-        'tall': 'oswald-600', 'serif': 'playfair-display-700', 'round': 'baloo-2-700', 'hand': 'patrick-hand-400', 'cond': 'barlow-condensed-700', 'pen': 'dancing-script-700'}
+        'tall': 'oswald-600', 'serif': 'playfair-display-700', 'round': 'baloo-2-700', 'hand': 'patrick-hand-400', 'cond': 'barlow-condensed-700', 'pen': 'dancing-script-700', 'nhat': 'dela-gothic-one-400', 'but': 'yuji-boku-400'}
 
 # (big line, small line, background, letters, second colour, face)
 SHOPS = [
@@ -22,6 +22,13 @@ SHOPS = [
     ('LỤA HÀNG ĐÀO', 'Khăn - Áo - Vải', 0x6c1226, 0xfbe6b2, 0xfbe6b2, 'serif'), ('KEM CỐM PHỐ', 'Cốm - Đậu xanh - Dừa', 0xe8f3f2, 0x0d6a74, 0xd1495b, 'round'),
     ('SỬA XE - RỬA XE', 'Vá nhanh - Thay nhớt', 0xffd21f, 0x17181a, 0xc8161d, 'block'), ('NEM CHUA RÁN', 'Trà chanh', 0xe85a1a, 0xffffff, 0xfff0a8, 'fun'),
     ('BÁNH CUỐN NÓNG', 'Chả quế - Ruốc tôm', 0xffffff, 0xb3121a, 0x2d2d2d, 'sans'), ('ĐÈN LỒNG', 'Đồ trang trí', 0xa3141c, 0xffdf7a, 0xffdf7a, 'brush'),
+]
+# The Japanese quarter in District 1: what is served, no name of any house. Written downwards on a tall board.
+NHAT = [
+    ('居酒屋', 'Quán nhậu kiểu Nhật', 0x2a1712, 0xffe2a8, 0xe8552e, 'but'), ('らーめん', 'Mì ramen - Sủi cảo', 0xb3161a, 0xffffff, 0xffd98a, 'nhat'), ('寿司', 'Sushi - Sashimi', 0x14233f, 0xffffff, 0xf3c56a, 'but'),
+    ('焼き鳥', 'Gà xiên nướng than', 0x1c1210, 0xffb04a, 0xffffff, 'nhat'), ('カラオケ', 'Phòng riêng - Mở khuya', 0x1b0f3a, 0xff5fc0, 0x6fe8ff, 'nhat'), ('うどん', 'Mì udon - Tempura', 0xf1e6cf, 0x2a1712, 0xb3161a, 'but'),
+    ('天ぷら', 'Tôm rau chiên giòn', 0xe8d9b4, 0x9c1c14, 0x2a1712, 'but'), ('焼肉', 'Thịt nướng tại bàn', 0x0f0d0d, 0xff4a2a, 0xffd98a, 'nhat'), ('抹茶', 'Trà xanh - Kem', 0x2f5a34, 0xf4f0d8, 0xd9e8a8, 'but'),
+    ('酒場', 'Sake - Bia tươi', 0x5a1414, 0xffe9c0, 0xffb52e, 'but'), ('おでん', 'Lẩu Nhật - Rượu ấm', 0x21303a, 0xffd070, 0xffffff, 'nhat'), ('海鮮', 'Hải sản tươi mỗi sáng', 0x0c4a6e, 0xffffff, 0xffd98a, 'but'),
 ]
 BARS = [
     ('BIA HƠI 99', 'Fresh beer', 0x120a14, 0xffb52e, 0xff3b6b, 'fun'), ('BAR ĐÈN MÀU', 'Live music', 0x0b0716, 0xff39c8, 0x32e0ff, 'round'), ('ỐC ĐÊM', 'Mở tới 4 giờ sáng', 0x170b08, 0xff6a2a, 0xffe25a, 'block'),
@@ -68,6 +75,7 @@ def sign(shop, w, h, neon=False, phone=True):
         d = ImageDraw.Draw(im)
         d.rectangle([H * 0.03 if not tall else W * 0.04] * 2 + [W - (H * 0.03 if not tall else W * 0.04), H - (H * 0.03 if not tall else W * 0.04)], outline=rgb(second), width=max(2, int(min(W, H) * 0.02)))
     if tall:
+        big = big.replace('ー', '｜')      # written downwards the long vowel stands upright
         words = big.split(' ')
         rows = words if len(words) > 1 else list(big)
         rh = H * 0.80 / len(rows)

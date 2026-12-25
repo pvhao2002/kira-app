@@ -1,4 +1,4 @@
-import type { Track } from '../sim/track';
+import { sample, type Track } from '../sim/track';
 
 /** Seen from above; a car heading along +z goes up the picture. */
 export class Outline {
@@ -8,7 +8,7 @@ export class Outline {
   private readonly ox: number;
   private readonly oy: number;
 
-  /** Fits the lap into a square of `size` with `margin` left free on every side. */
+  /** Fits the road into a square of `size` with `margin` left free on every side. */
   constructor(track: Track, readonly size: number, margin: number) {
     let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
     for (let i = 0; i < track.n; i++) {
@@ -22,7 +22,7 @@ export class Outline {
     this.oy = size / 2 + ((z0 + z1) / 2) * this.scale;
     let d = '';
     for (let i = 0; i < track.n; i += 2) d += `${i ? 'L' : 'M'}${this.x(track.x[i]).toFixed(1)} ${this.y(track.z[i]).toFixed(1)}`;
-    this.d = `${d}Z`;
+    this.d = track.open ? d : `${d}Z`;
   }
 
   x(worldX: number): number {
@@ -50,22 +50,28 @@ export class Minimap {
     const r = this.road.getContext('2d')!;
     r.scale(this.dpr, this.dpr);
     const path = new Path2D(this.outline.d);
-    r.lineJoin = 'round';
+    r.lineJoin = r.lineCap = 'round';
     r.strokeStyle = '#fff';
     r.lineWidth = 9;
     r.stroke(path);
     r.strokeStyle = '#3c4653';
     r.lineWidth = 6;
     r.stroke(path);
-    // Start line, across the road.
-    const [x, y] = [this.outline.x(track.x[0]), this.outline.y(track.z[0])];
-    const [nx, ny] = [track.tz[0], -track.tx[0]];
-    r.strokeStyle = '#d3231f';
-    r.lineWidth = 4;
-    r.beginPath();
-    r.moveTo(x - nx * 7, y - ny * 7);
-    r.lineTo(x + nx * 7, y + ny * 7);
-    r.stroke();
+    // Across the road: red where the race ends, green where it begins somewhere else.
+    r.lineCap = 'butt';
+    const line = (s: number, color: string): void => {
+      const i = sample(track, Math.round(s / track.ds));
+      const [x, y] = [this.outline.x(track.x[i]), this.outline.y(track.z[i])];
+      const [nx, ny] = [track.tz[i], -track.tx[i]];
+      r.strokeStyle = color;
+      r.lineWidth = 4;
+      r.beginPath();
+      r.moveTo(x - nx * 7, y - ny * 7);
+      r.lineTo(x + nx * 7, y + ny * 7);
+      r.stroke();
+    };
+    if (track.open) line(track.start, '#2fae5c');
+    line(track.start + track.span, '#d3231f');
   }
 
   clear(): void {

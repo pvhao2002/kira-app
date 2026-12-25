@@ -161,6 +161,8 @@ SPECIES = {
     'phuong': dict(r=0.30, fork=3.2, mid=6.6, wide=5.4, high=2.4, near=130, far=28, card=1.8, cells=(4, 5, 14, 15), bark=0x7a7060),
     'lieu': dict(r=0.30, fork=3.0, mid=6.4, wide=3.8, high=2.6, near=96, far=26, card=2.6, cells=(8, 9), bark=0x5c5244),
     'cau': dict(r=0.17, fork=8.6, mid=9.0, wide=2.6, high=1.2, near=30, far=14, card=3.1, cells=(10, 11), bark=0xa39a86),
+    # The edge of a wood some way off: crowns that hide what is behind them, no trunks.
+    'rung': dict(r=0, fork=0, mid=3.3, wide=7.6, high=3.5, near=24, far=20, card=4.6, cells=(0, 1, 2, 3), bark=0x5c5244),
     'bui': dict(r=0, fork=0, mid=0.55, wide=0.9, high=0.55, near=22, far=8, card=0.95, cells=(12, 13), bark=0x5c5244),
 }
 

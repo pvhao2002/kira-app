@@ -1,5 +1,5 @@
 import { clamp, damp, lerp, wrapAngle } from './math';
-import { locate, type Spot, type Track } from './track';
+import { locate, metres, sample, type Spot, type Track } from './track';
 
 export interface Input {
   gas: boolean;
@@ -62,6 +62,8 @@ const GAUGE_RATE = 0.55;
 const DRIFT_MIN_SPEED = 13;
 /** Distance kept from the wall: half a car and a bit. */
 const WALL_GAP = 1.15;
+/** The same for the walls across the ends of an open road. */
+const NOSE = 3;
 const RESET_SECONDS = 0.6;
 
 /**
@@ -107,7 +109,7 @@ export class Car implements Pose {
   s = 0;
   d = 0;
   i = 0;
-  /** Laps driven, negative on the grid. */
+  /** Laps driven, or the share of an open road; negative on the grid. */
   progress = 0;
   drifting = false;
   /** 1 sliding left, -1 sliding right. */
@@ -133,7 +135,7 @@ export class Car implements Pose {
   private startReady = false;
   private started = false;
   private held = 0;
-  private readonly spot: Spot = { i: 0, s: 0, d: 0, y: 0, slope: 0 };
+  private readonly spot: Spot = { i: 0, s: 0, d: 0, y: 0, slope: 0, over: 0 };
 
   constructor(
     private readonly track: Track,
@@ -150,15 +152,15 @@ export class Car implements Pose {
     return this.spec.handling * lerp(2.1, 0.92, clamp(v / V_REF, 0, 1)) * clamp(v / 6, 0, 1);
   }
 
-  /** Puts the car on the road, facing forward and standing still. Negative `s` is behind the line. */
+  /** Puts the car on the road, facing forward and standing still. `s` counts from the start line, negative behind it. */
   place(s: number, d: number): void {
     const t = this.track;
-    const at = ((s % t.length) + t.length) % t.length;
-    this.i = Math.round(at / t.ds) % t.n;
+    const at = metres(t, t.start + s);
+    this.i = sample(t, Math.round(at / t.ds));
     const along = at - this.i * t.ds;
     this.x = t.x[this.i] + t.tx[this.i] * along - t.tz[this.i] * d;
     this.z = t.z[this.i] + t.tz[this.i] * along + t.tx[this.i] * d;
-    this.progress = s / t.length;
+    this.progress = s / t.span;
     this.settle();
   }
 
@@ -196,7 +198,7 @@ export class Car implements Pose {
 
     if (pressed & 8 && this.resetT <= 0) {
       const { progress } = this;
-      this.place(this.s, 0);
+      this.place(this.s - this.track.start, 0);
       this.progress = progress;
       this.resetT = RESET_SECONDS;
       this.events |= EV.RESET;
@@ -333,13 +335,16 @@ export class Car implements Pose {
       this.hitWall(dt, limit);
       locate(t, this.x, this.z, spot.i, spot);
     }
+    if (t.open) this.holdEnds();
     this.i = spot.i;
     this.d = spot.d;
     let ds = spot.s - this.s;
-    if (ds > t.length / 2) ds -= t.length;
-    else if (ds < -t.length / 2) ds += t.length;
+    if (!t.open) {
+      if (ds > t.length / 2) ds -= t.length;
+      else if (ds < -t.length / 2) ds += t.length;
+    }
     this.s = spot.s;
-    this.progress += ds / t.length;
+    this.progress += ds / t.span;
 
     const forward = Math.cos(this.dir - Math.atan2(t.tx[spot.i], t.tz[spot.i]));
     if (fall(this, spot.y, spot.slope * this.speed * forward, dt) && this.airT > 0.25) this.events |= EV.LAND;
@@ -352,6 +357,28 @@ export class Car implements Pose {
         this.boost(0.9, 1.25, 30, EV.PAD);
       }
     }
+  }
+
+  /** Across both ends of an open road stands a wall: a full stop, and no turning round. */
+  private holdEnds(): void {
+    const t = this.track;
+    const { spot } = this;
+    const at = spot.s + spot.over;
+    const past = at < NOSE ? at - NOSE : Math.max(0, at - t.length + NOSE);
+    if (past === 0) return;
+    const tx = t.tx[spot.i] * Math.sign(past);
+    const tz = t.tz[spot.i] * Math.sign(past);
+    this.x -= tx * Math.abs(past);
+    this.z -= tz * Math.abs(past);
+    const vx = Math.sin(this.dir) * this.speed;
+    const vz = Math.cos(this.dir) * this.speed;
+    const out = vx * tx + vz * tz;
+    if (out > 0) this.setVelocity(vx - tx * out, vz - tz * out);
+    if (out > 2 && this.wallT <= 0) {
+      this.events |= EV.WALL;
+      this.wallT = 0.25;
+    }
+    locate(t, this.x, this.z, spot.i, spot);
   }
 
   private hitWall(dt: number, limit: number): void {

@@ -61,6 +61,7 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       },
     })),
     iphoneHint(),
+    h('p', { class: 'help' }, 'Sáu đường đua mới đo theo bản đồ thật, dữ liệu © OpenStreetMap contributors (ODbL).'),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn', onclick: hooks.help }, 'Cách chơi'),
       canTakeScreen() ? h('button', { type: 'button', class: 'btn', onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : takeScreen()) }, 'Toàn màn hình') : null,

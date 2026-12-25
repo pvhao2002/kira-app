@@ -479,4 +479,7 @@ def north_church():
     return s
 
 
+# Towers everybody knows, put together from boxes: metres to the right and forwards, width, depth, from and to which height, which tower picture.
+GIANTS = {}
+
 ALL = {f.__name__: f for f in (city_hall, cathedral, opera_sg, post_office, ben_thanh, nha_rong, opera_hn, north_gate, quan_chuong, north_church)}

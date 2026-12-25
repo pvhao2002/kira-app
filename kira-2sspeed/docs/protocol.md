@@ -6,8 +6,12 @@ together.
 
 Seats (`slot`) are 0–7 and stay the same while a player is in the room. Times are milliseconds. `look` is seven indexes
 into the shop catalog: `[car, paint, smoke, flame, glow, wear, who]`, each 0–63. `map` is an index into `src/sim/maps.ts`
-(0–9; adding a map means raising `Rooms.MAPS`), or −1 in `create`, `choose` and `room` when the host leaves it to chance:
+(0–15; adding a map means raising `Rooms.MAPS`), or −1 in `create`, `choose` and `room` when the host leaves it to chance:
 the service draws one when the race loads, never the same twice in a row.
+
+A map with a start and a finish of its own is driven once, whatever `laps` was asked for, and so is a loop as long as a
+whole race when it was drawn: `laps` in `load` and `result` is what counts. The rule stands on both sides, `Rooms.laps`
+and `lapsOn` in `src/sim/maps.ts`.
 
 ## Client → server
 
@@ -49,6 +53,7 @@ ways, 20 per second → the first `fin` gives the others 30 s → `result` → `
 
 A finish is ignored when it is faster than 15 s per lap, more than 3 s away from the server clock, or when the states
 sent so far do not add up to the distance. A dropped racer has 15 s to come back; the seat itself is kept for 2 minutes.
+A race that nobody finishes is over after 10 minutes, or after 4 minutes for every lap if that is longer.
 
 ## Binary frames (little-endian)
 
@@ -64,7 +69,7 @@ State, client → server, 36 bytes:
 | 8, 12, 16 | f32 | x, y, z |
 | 20, 24 | f32 | velocity x, z in m/s |
 | 28 | f32 | yaw, radians |
-| 32 | f32 | progress in laps |
+| 32 | f32 | progress in laps; on a road with two ends 0 is its start line and 1 its finish |
 
 Snapshot, server → client: `u8` kind = 2, `u8` number of cars, `u16` 0, then for each car the same 36 bytes with the
 slot in place of the kind. It holds only cars that sent something since the last one.

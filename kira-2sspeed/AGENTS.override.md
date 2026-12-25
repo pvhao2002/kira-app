@@ -1,7 +1,7 @@
 # kira-2sspeed — module rules
 
-Scope: `kira-2sspeed/` only. A Vietnamese 3D racing game for the browser: drift, N2O, ten famous streets of Saigon and
-Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8. No account: the player types a name.
+Scope: `kira-2sspeed/` only. A Vietnamese 3D racing game for the browser: drift, N2O, sixteen roads of Saigon and Hanoi,
+scooters and cars, a shop, computer drivers and online rooms for up to 8. No account: the player types a name.
 
 - `kira-2sspeed-service` — Java 25, Spring Boot 3.5 WebSocket (port 8092). `race` holds the rooms and the race clock
   and knows neither Spring nor Jackson; `ws` connects it to sockets. Everything is in memory: no database, no secrets,
@@ -17,8 +17,9 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
 ## Rules
 - Frame rate comes before looks. Budgets with 8 vehicles, measured on every street at "Vừa" (what a phone starts with):
   ≤ 150 draw calls and ≤ 450k triangles at the start line, where all eight stand in view; ≤ 90 and ≤ 300k for the median
-  of a lap; ≤ 2 ms of main-thread work per frame; ≤ 1.5 MB per street. No shadow maps, no post-processing: light is baked
-  by `art/street.py`. What is far away has a version of its own (`far:` in the kit, `shade` of a vehicle).
+  of a lap; ≤ 2 ms of main-thread work per frame; ≤ 1.5 MB per street, ≤ 2.6 MB for a road of five kilometres. No shadow
+  maps, no post-processing: light is baked by `art/street.py`. What is far away has a version of its own (`far:` in the
+  kit, `shade` of a vehicle).
 - A room of eight people: ≤ 15 draw calls and ≤ 105k triangles; ≤ 330 KB per person on foot, and only the one who is asked for is
   waited for. Everybody of one sex shares model and pictures; name and look set skin, hair, clothes and height, on foot
   and on the road alike (`view/taste.ts`).
@@ -27,11 +28,26 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
 - Each player simulates only their own vehicle; the server relays states and decides who finished when. Never make the
   own vehicle wait for the network.
 - The order of `CARS`, every list in `ITEMS`, `KINDS` and `MAPS` is wire format and save format: append, never reorder
-  or remove. A new map also raises `Rooms.MAPS` and needs its files (`art/plans.py`, `art/street.py`).
+  or remove. A new map also raises `Rooms.MAPS` and needs its files (`art/routes.py`, `art/street.py`, `e2e/photos.mjs`).
+- The six maps after the first ten follow real roads: order of the bends, what stands on the left and on the right, water,
+  bridges (`docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` at the repo root says how each was scaled). They
+  were measured in map data © OpenStreetMap contributors (ODbL): keep that credit in README.md, `art/README.md` and the
+  settings page.
+- Maps 11 and 12 have two ends (`open`): one run, never laps, walls at both ends. A loop long enough for a whole race
+  (`laps: 1`: 10, 15) counts one lap when it is drawn by lot. Both rules stand on both sides: `lapsOn` in `sim/maps.ts`,
+  `Rooms`.
+- What is painted on a stretch of road is `lines` of the map (`two`, `one`, `fast`, `bare`); `view/roadmarks.ts` lays
+  crossings, arrows, drains and patches from that, and `art/layout.py` opens side streets and puts up traffic lights
+  where it lays a crossing: after touching either, run `art/tracks.ts` and `art/street.py` for every map whose crossings
+  moved.
 - After changing the road of a map in `sim/maps.ts`, run `art/tracks.ts` and `art/street.py <id>` again: houses, light and
   road belong together. `src/art/unpack.test.ts` checks that every file is there and whole.
-- The way through the game is the owner's: menu (Đua | Shopping) → room, wait until all are ready → a street or a random one →
-  dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the server draws it online.
+- The way through the game is the owner's: menu (Đua | Shopping) → driver, Alex or Elena → room, wait until all are ready → a
+  street or a random one → dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the
+  server draws it online. Who comes by a link chooses a driver first, too.
+- Alex and Elena are `look.who` 0 and 1: portrait, model, name in the shop and stats are always one person (`shop/drivers.ts`).
+  Stats are what the bars show, 75 is the vehicle as it is; they reach the car only through `specOf`, never `sim/car.ts`, and
+  computer drivers have none. `src/shop/drivers.test.ts` drives both over every street: neither may be the better one.
 - All eight start side by side on one line (`gridSpot`). Vehicles differ by a few percent only. After touching physics, a
   map or a vehicle, `npm test` must still show the test driver lapping every map and drifting being worth it on the two
   hardest ones.
@@ -45,10 +61,16 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
   and `display.box`, CSS uses `cqw` / `cqh` and `@container screen`. A page with a text field is `upright`. Thumbs steer,
   drift, fire N2O and brake; the throttle, the start boost and the mini boost come by themselves (`Game.thumbs`).
 - Vehicles are our own designs. No badge, name, mascot or shape that stands for a real make, in the game or in its texts.
-  Shop signs are invented (`art/signs.py`). No real shop, no real person: photos may suggest a haircut or a jacket, never a face.
-- Nothing downloaded goes into the game: no models, photos, textures, fonts from a CDN, music, cookies or analytics. The
-  only outside source is the MakeHuman base body (CC0), used while building. The look of the interface is Vietnamese road
-  furniture (guide signs, plates, kilometre stones, traffic light).
+  Shop signs are invented (`art/signs.py`), and so is what is written on hotels, towers and buses; names of places are real.
+  No real shop, no real person: photos may suggest a haircut or a jacket, never a face.
+- People beside the road are pictures from three sides (`art/folk.py`, `art/crowd.py`, `view/crowd.ts`). Their number in
+  `PEOPLE` is written into the file of every street: append, never reorder.
+- Nothing downloaded goes into the game: no models, photos, textures, fonts from a CDN, music, cookies or analytics.
+  Outside sources are used while building only, and `art/README.md` lists all of them: the MakeHuman base body (CC0),
+  sign fonts (OFL), the map data named above. One exception, asked for by the owner: the portraits in
+  `src/art/drivers/`, cut out of pictures the owner sent. The look of the interface is Vietnamese road furniture (guide
+  signs, plates, kilometre stones, traffic light), but for the driver page and the driver's frame in the race: dark
+  garage, neon (owner's wish).
 - Nothing from ZingSpeed but the mechanics and the key bindings: no names, art, maps, music or logos.
 - Coins, vehicles and records live in the browser (`localStorage`, key `kira-2sspeed:v2`) and can be edited there; that
   was accepted. Nothing of value may depend on them.

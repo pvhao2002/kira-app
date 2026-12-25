@@ -12,11 +12,12 @@ def unit(v):
 
 
 class Human:
-    """The base mesh with its rig in rest pose. tall, slim: how much taller and slighter than average, 0 to 1; shape: how much of each
-    of the free body's other shapes."""
+    """The base mesh with its rig in rest pose. tall, slim, fit: how much taller, slighter and stronger than average, 0 to 1; west: how
+    much of the second of the free body's faces is in it; shape: how much of each of its other shapes; age: -1 is a child of ten, 0 is
+    young, 1 is very old; heavy: -1 lean to 1 stout."""
     _mesh = None
 
-    def __init__(s, male, tall=0.0, slim=0.0, shape={}):
+    def __init__(s, male, tall=0.0, slim=0.0, shape={}, fit=0.0, west=0.0, age=0.0, heavy=0.0):
         if Human._mesh is None:
             v, groups, g = [], {}, None
             for line in open(BODY / '3dobjs/base.obj'):
@@ -30,10 +31,18 @@ class Human:
         base, s.groups = Human._mesh
         v = base.copy()
         sex = 'male' if male else 'female'
-        m = f'{sex}-young-averagemuscle-averageweight'
-        for path, w in ((f'asian-{sex}-young', 1), (f'universal-{m}', 1 - slim), (f'universal-{sex}-young-minmuscle-averageweight', slim), (f'height/{m}-maxheight', tall), (f'proportions/{m}-idealproportions', 0.5), *((f'../{k}', w) for k, w in shape.items())):
+        want = [(f'../{k}', w) for k, w in shape.items()]
+        for years, a in (('child', max(0, -age)), ('young', 1 - abs(age)), ('old', max(0, age))):
+            want += [(f'asian-{sex}-{years}', a * (1 - west)), (f'caucasian-{sex}-{years}', a * west)]
+            for weight, b in (('minweight', max(0, -heavy)), ('averageweight', 1 - abs(heavy)), ('maxweight', max(0, heavy))):
+                want += [(f'universal-{sex}-{years}-{muscle}-{weight}', a * b * c) for muscle, c in (('minmuscle', slim), ('averagemuscle', 1 - slim - fit), ('maxmuscle', fit))]
+                m = f'{sex}-{years}-averagemuscle-{weight}'
+                want += [(f'height/{m}-{"max" if tall > 0 else "min"}height', a * b * abs(tall)), (f'proportions/{m}-idealproportions', a * b * 0.5)]
+        for path, w in want:
+            if not w:
+                continue
             for line in open(BODY / f'targets/macrodetails/{path}.target'):
-                if line[0] not in '#\n ' and w:
+                if line[0] not in '#\n ':
                     i, *d = line.split()
                     v[int(i)] += np.array(d, float) * w
         s.v = v @ AXES.T
@@ -302,19 +311,16 @@ def surface_y_front(f, x, z):
     return q[np.argmax(v)] if v.any() else 0.0
 
 
-def shoe(M, h, sd, mat='shoe', sole=0.0):
-    """A sneaker around the foot, built in the foot's rest frame; sole: how much thicker than usual it is underneath, in metres."""
+def shoe(M, h, sd, mat='shoe'):
+    """A sneaker around the foot, built in the foot's rest frame."""
     a, t = h.head(f'foot.{sd}'), h.head(f'toe2-1.{sd}')
     x0 = (a[0] + t[0]) / 2
     y0 = a[1] - 0.062
     z0 = h.floor
     w = curve((0.0, 0.034), (0.05, 0.038), (0.12, 0.036), (0.18, 0.047), (0.23, 0.042), (0.262, 0.016))
     top = curve((0.0, 0.082), (0.06, 0.092), (0.10, 0.086), (0.15, 0.064), (0.21, 0.048), (0.262, 0.032))
-    # A thick sole stands out a little and is cut in waves.
-    out = lambda y, z: sole and np.clip((0.024 - z + z0) / 0.010, 0, 1) * (0.008 + 0.0022 * np.sin((y - y0) * 2 * np.pi / 0.030) * (z < z0 + 0.004))
-    f = lambda x, y, z: smax(smax(np.abs(x - x0) - w(y - y0) - out(y, z), z - z0 - top(y - y0) - 0.3 * sole, 0.024), smax(z0 - 0.012 - sole - z, np.abs(y - y0 - 0.131) - 0.134 - out(y, z), 0.012), 0.012)
-    m = 0.01 if sole else 0.0
-    p = solid(f, (x0 - 0.07 - m, y0 - 0.02 - m, z0 - 0.03 - sole), (x0 + 0.07 + m, y0 + 0.29 + m, z0 + 0.12 + m), 0.0065, mat, 0, 560)
+    f = lambda x, y, z: smax(smax(np.abs(x - x0) - w(y - y0), z - z0 - top(y - y0), 0.024), smax(z0 - 0.012 - z, np.abs(y - y0 - 0.131) - 0.134, 0.012), 0.012)
+    p = solid(f, (x0 - 0.07, y0 - 0.02, z0 - 0.03), (x0 + 0.07, y0 + 0.29, z0 + 0.12), 0.0065, mat, 0, 560)
     sole, up = cut(p, lambda x, y, z: z - z0 - 0.014, 'jacket' if mat == 'x' else 'plate')
     k = h.names.index(f'foot.{sd}')
     return [q.moved(M[k][:3, :3], M[k][:3, 3]) for q in tidy([sole, up])]
@@ -432,27 +438,28 @@ def long_hair(c, R):
     return [solid(f, (-0.13, -0.2, -0.37), (0.13, 0.0, 0.0), 0.0065, 'hair', 6, 900).moved(R, c)]
 
 
-def loose_hair(c, R, back):
-    """Waves from under the helmet down her back, which `back`, the corners of the jacket, keeps them out of. c, R: middle and turn of the head."""
-    around, along = 30, 22
+def tail(c, R, back):
+    """Her ponytail, from under the helmet down her back, which `back`, the corners of what she wears there, keeps it out of. c, R: middle
+    and turn of the head."""
+    around, along = 24, 22
     t = np.linspace(0, 1, along)
-    top = c + R @ np.array((0, -0.068, -0.040))
-    z = top[2] - 0.41 * t
+    top = c + R @ np.array((0, -0.088, -0.050))
+    z = top[2] - 0.44 * t
+    wide = np.interp(t, [0, 0.09, 0.24, 0.50, 0.80, 1], [0.034, 0.028, 0.050, 0.062, 0.046, 0.010])
+    deep = np.interp(t, [0, 0.09, 0.24, 0.50, 0.80, 1], [0.024, 0.022, 0.034, 0.038, 0.028, 0.006])
     y = np.full(along, top[1] - 0.012)
     for i in range(1, along):
         near = back[(np.abs(back[:, 0] - c[0]) < 0.07) & (np.abs(back[:, 2] - z[i]) < 0.030)]
-        y[i] = min(y[i - 1] + 0.004, near[:, 1].min() - 0.020 if len(near) and t[i] > 0.12 else y[i])
+        y[i] = min(y[i - 1] + 0.004, near[:, 1].min() - 0.8 * deep[i] if len(near) and t[i] > 0.12 else y[i])
     for _ in range(6):
         y[1:-1] = (y[:-2] + 2 * y[1:-1] + y[2:]) / 4
-    wide = np.interp(t, [0, 0.18, 0.45, 0.80, 1], [0.062, 0.082, 0.108, 0.104, 0.070])
-    deep = np.interp(t, [0, 0.18, 0.45, 0.80, 1], [0.040, 0.036, 0.030, 0.024, 0.006])
     a = np.linspace(0, 2 * np.pi, around, endpoint=False)[None]
-    swing = np.sin(2 * np.pi * (2.5 * t + 0.1))[:, None] * np.clip(t * 2.2 - 0.25, 0, 1)[:, None]
+    swing = np.sin(2 * np.pi * (1.7 * t + 0.1))[:, None] * np.clip(t * 2.2 - 0.25, 0, 1)[:, None]
     # Locks: grooves that wind along with the waves, and end one by one.
-    lock = np.cos(8 * a + 2.2 * swing + 3 * t[:, None])
-    r = 1 + 0.13 * lock * np.clip(t * 4, 0, 1)[:, None]
-    x = c[0] + wide[:, None] * np.sin(a) * r + 0.017 * swing * (1 + 0.5 * np.sin(a))
-    v = np.stack([x, y[:, None] + deep[:, None] * np.cos(a) * r, z[:, None] + (0.030 * lock - 0.020 * np.sin(a) ** 2) * (t[:, None] ** 4)], -1).reshape(-1, 3)
+    lock = np.cos(6 * a + 2.2 * swing + 3 * t[:, None])
+    r = 1 + 0.15 * lock * np.clip(t * 4, 0, 1)[:, None]
+    x = c[0] + wide[:, None] * np.sin(a) * r + 0.022 * swing * (1 + 0.5 * np.sin(a))
+    v = np.stack([x, y[:, None] + deep[:, None] * np.cos(a) * r, z[:, None] + (0.045 * lock - 0.020 * np.sin(a) ** 2) * (t[:, None] ** 4)], -1).reshape(-1, 3)
     i, k = (q.ravel() for q in np.meshgrid(np.arange(along - 1), np.arange(around), indexing='ij'))
     n = (k + 1) % around
     f = np.c_[i * around + k, i * around + n, (i + 1) * around + n, (i + 1) * around + k]
@@ -464,9 +471,10 @@ def loose_hair(c, R, back):
     return p
 
 
-# What her clothes are made of on a vehicle, where there is no picture to look it up in.
-WORN = {'jacket': 'jacket', 'collar': 'rib', 'hem': 'rib', 'cuff.L': 'rib', 'cuff.R': 'rib', 'trousers': 'jeans', 'shirt': 'plate', 'belt': 'black', 'buckle': 'alloy', 'boot.L': 'black', 'boot.R': 'black',
-        'belly': 'skin', 'chest': 'skin', 'wrist.L': 'skin', 'wrist.R': 'skin', 'thigh.L': 'skin', 'thigh.R': 'skin'}
+# What people wear is made of on a vehicle, where there is no picture to look it up in. `jacket` takes the dye; on her suit only the panels
+# do, and the rest of it is `jeans`.
+WORN = {'jacket': 'jacket', 'collar': 'jacket', 'cuff': 'jacket', 'shirt': 'black', 'trousers': 'jeans', 'vest': 'matte', 'belt': 'black', 'buckle': 'alloy', 'wrist': 'black', 'pad': 'matte',
+        'pouch': 'black', 'radio': 'black', 'pack': 'matte', 'bag': 'black', 'boot': 'black', 'shoe': 'black', 'arm': 'skin', 'throat': 'skin'}
 
 
 def welded(v, f):
@@ -476,30 +484,31 @@ def welded(v, f):
     return first, f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]
 
 
-def border(v, f):
-    """Corners on the open edges of a surface."""
-    first, f = welded(v, f)
-    e, times = np.unique(np.sort(np.r_[f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]], 1), axis=0, return_counts=True)
-    return v[first][np.unique(e[times == 1])]
+def parted(p, inside, mat):
+    """A piece cut in two where `inside`, a number for each of its corners, changes its sign; what is above 0 becomes `mat`."""
+    from figures import clip
+    if not (inside > 0).any() or not (inside <= 0).any():
+        return [p.copy(mat=mat if (inside > 0).any() else p.mat)]
+    out = []
+    for value, m in ((inside, mat), (-inside, p.mat)):
+        v, n, f = clip(p.f, value, p.v, p.n)
+        out.append(Piece(v, f, n, m, p.part).unit())
+    return out
 
 
-def quarters(p):
-    """Every triangle in four: light is worked out at corners, and a strip of skin between two edges of cloth has few of them in the open."""
-    e = np.sort(np.r_[p.f[:, [0, 1]], p.f[:, [1, 2]], p.f[:, [2, 0]]], 1)
-    e, at = np.unique(e, axis=0, return_inverse=True)
-    a, b, c = at.reshape(3, -1) + len(p.v)
-    i, j, k = p.f.T
-    return Piece(np.r_[p.v, p.v[e].mean(1)], np.r_[np.c_[i, a, c], np.c_[a, j, b], np.c_[c, b, k], np.c_[a, b, c]], None, p.mat, p.part)
-
-
-def idol(hip, lean, chest, head, hands, feet, mask=True, size=1, **k):
-    """The woman of dancers.py on a vehicle, with a helmet; pieces like those of `person`. size: share of the triangles of her clothes."""
+def hero(who, hip, lean, chest, head, hands, feet, mask=True, size=1.0, **k):
+    """One of the two of dancers.py on a vehicle, in what they wear on foot and a helmet: part 5 is the body, 6 the head. size: share of the
+    triangles of the clothes."""
     from scipy.spatial import cKDTree
     import dancers
+    from face import LARGER
     from figures import SOLE
-    feet = {sd: ((x, y, z + SOLE - 0.006), *way) for sd, ((x, y, z), *way) in feet.items()}
-    # Her arms are shorter than his: she leans forward until they reach, elbows a little bent.
-    h = dancers.body('nu')
+    from paint import bare
+    h = dancers.body(who)
+    # Feet are given for ankles 92 mm above what they stand on.
+    up = h.head('foot.R')[2] - h.floor + SOLE[who] - 0.092
+    feet = {sd: ((x, y, z + up), *way) for sd, ((x, y, z), *way) in feet.items()}
+    # Arms of some people are shorter: they lean forward until they reach, elbows a little bent.
     arm = sum(np.linalg.norm(h.head(f'{a}.R') - h.head(f'{b}.R')) for a, b in (('upperarm01', 'lowerarm01'), ('lowerarm01', 'wrist')))
     for more in np.arange(0, 24, 1.0):
         bent = (lean[0] + 0.3 * more, lean[1] + 0.4 * more, lean[2] + 0.3 * more)
@@ -507,29 +516,33 @@ def idol(hip, lean, chest, head, hands, feet, mask=True, size=1, **k):
         far = max(np.linalg.norm(put(M[h.names.index('spine01')], h.head(f'upperarm01.{sd}')) - hands[sd][0]) for sd in 'LR')
         if far < arm * 0.95 + 0.02:
             break
-    h, M, worn = dancers.worn('nu', hip=hip, lean=bent, chest=chest, head=head - 0.6 * more, hands=hands, feet=feet, **k)
+    h, M, worn = dancers.worn(who, hip=hip, lean=bent, chest=chest, head=head - 0.6 * more, hands=hands, feet=feet, **k)
     out = []
-    level = lambda edge, at: edge[cKDTree(edge[:, :2]).query(at[:, :2])[1], 2]
-    for name, mat in WORN.items():
-        v, f, stood = worn[name]
-        # Skin that is well inside her clothes would come through them now that she sits.
-        at = stood[f].mean(1)
-        if name == 'belly':
-            f = f[at[:, 2] > worn['belt'][2][:, 2].min() + 0.012]
-        elif name[:-1] == 'thigh.':
-            legs, boot = (border(worn[k][2], worn[k][1]) for k in ('trousers', 'boot.' + name[-1]))
-            boot = boot[boot[:, 2] > at[:, 2].min() - 0.02]
-            f = f[at[:, 2] < level(legs[legs[:, 2] < at[:, 2].max() + 0.02], at) + 0.014]
+    for name, (v, f, _, deep, panels) in worn.items():
+        mat = WORN.get(name.split('.')[0])
+        if mat is None:
+            continue
+        if panels and DETAIL_OF() == 1:
+            # Near the camera her panels have their exact outlines.
+            mix_, f, on = panels
+            v = mix_ @ v
+            n = Piece(v, f).n
+            for m, side in (('jacket', on), ('jeans', ~on)):
+                if side.any():
+                    pv, pf, used = take(v, f[side])
+                    out.append(Piece(pv, pf, n[used], m, 5))
+            continue
         keep, f = welded(v, f)
-        p = Piece(v[keep], f, None, mat, 5)
-        if name[:-1] == 'thigh.':
-            # Slimmer where it goes into the boot: a bent knee would press it through the edge.
-            p.v = p.v - p.n * (0.008 * np.clip(1 - (stood[keep, 2] - level(boot, stood[keep])) / 0.020, 0, 1))[:, None]
-        out.append(quarters(p) if name == 'belly' else p if size == 1 else thin(p, len(p.f) * size))
+        p = Piece(v[keep], f, None, 'jeans' if deep is not None else mat, 5)
+        q = thin(p, len(f) * size)
+        out += [q] if deep is None else parted(q, np.clip(deep[keep][cKDTree(p.v).query(q.v)[1]], -0.015, 0.015), 'jacket')
     v, f, rest = skin(h, M), tris(h.groups['body']), h.v
     c = rest[f].mean(1)
-    hv, hf, _ = take(v, f[np.abs(c[:, 0]) > np.abs(h.head('wrist.R')[0]) - 0.004])
-    out.append(thin(Piece(hv, hf, None, 'skin', 5), 1100))
+    for x in (-1, 1):
+        # Hands in gloves that leave the fingers free.
+        hv, hf, used = take(v, f[c[:, 0] * x > np.abs(h.head('wrist.R')[0]) - 0.004])
+        p = thin(Piece(hv, hf, None, 'black', 5), 550)
+        out += parted(p, bare(h, rest[used][cKDTree(hv).query(p.v)[1]] * (x, 1, 1)), 'skin')
     # The head: skin, mask, helmet, hair.
     H = M[h.names.index('head')]
     eyes = (rest[h.groups['helper-l-eye']].reshape(-1, 3).mean(0) + rest[h.groups['helper-r-eye']].reshape(-1, 3).mean(0)) / 2
@@ -543,10 +556,10 @@ def idol(hip, lean, chest, head, hands, feet, mask=True, size=1, **k):
         m = Piece(mv, mf, None, 'mask', 6)
         out.append(thin(Piece(relax(m.v + m.n * 0.007, m.f, 6, 0.5), m.f, None, 'mask', 6), 260))
     out.append(thin(face, 900))
-    for sd in 'LR':
-        out += [p.copy(part=5, mat='matte' if p.mat == 'plate' else 'black') for p in shoe(M, h, sd, sole=SOLE)]
-    back = np.concatenate([p.v for p in out if p.mat in ('jacket', 'rib')])
-    return tidy(out + helmet(mid, H[:3, :3]) + [loose_hair(mid, H[:3, :3], back)])
+    out += helmet(mid, H[:3, :3] * (1 + 0.5 * LARGER[who]['head']))
+    if who == 'nu':
+        out.append(tail(mid, H[:3, :3], np.concatenate([p.v for p in out if p.part == 5])))
+    return tidy(out)
 
 
 # Where each vehicle holds its driver: hips, wrists, ankles.
@@ -563,7 +576,7 @@ def rider(vehicle, male):
     fx, fy, fz = s['foot']
     hands = {sd: ((x * (gx + 0.012), gy - 0.082, gz + 0.030), (-x * 0.05, 1, -0.10), (0, -0.1, -1)) for sd, x in (('L', -1), ('R', 1))}
     feet = {sd: ((x * fx, fy, fz + 0.070), (x * 0.12, 1, 0), (0, 0, 1)) for sd, x in (('L', -1), ('R', 1))}
-    return person(True, s['hip'], s['lean'], s['chest'], s['head'], hands, feet)[0] if male else idol(s['hip'], s['lean'], s['chest'], s['head'], hands, feet)
+    return hero('nam' if male else 'nu', s['hip'], s['lean'], s['chest'], s['head'], hands, feet)
 
 # In the cars: hands on the wheel, right foot on the pedal.
 WHEELS = {
@@ -584,7 +597,7 @@ def driver(vehicle, male):
         hands[sd] = (p + (x * 0.030, -0.075, -0.005), (-x * 0.25, 1, 0.12), (-x * 1.0, 0.1, -0.25))
         feet[sd] = ((s['hip'][0] + x * 0.12, s['pedal'][0] - 0.05 - (0.10 if x < 0 else 0), s['pedal'][1]), (x * 0.1, 1, 0.35), (0, -0.35, 1))
     lean, bend = (-20 if vehicle == 'bao' else -15, 2, 4), dict(knee=(0.12, 1, 1.2), elbow=(0.7, -0.4, -1))
-    return person(True, s['hip'], lean, 0, 10, hands, feet, mask=False, size=(1800, 700), **bend)[0] if male else idol(s['hip'], lean, 0, 10, hands, feet, mask=False, size=0.55, **bend)
+    return hero('nam' if male else 'nu', s['hip'], lean, 0, 10, hands, feet, mask=False, size=0.55, **bend)
 
 
 def standing(male, helmet_on=True, mask=False, pose_=0):

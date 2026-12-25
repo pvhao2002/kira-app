@@ -1,7 +1,7 @@
 """The people in the waiting room and on the loading screen: the figures of figures.py with a skeleton, and what they do.
 Writes src/art/people/<nam|nu>.bin, .webp (colours) and .relief.webp (folds and shade).
-Usage: python dancers.py [nam|nu] [--again]     (--again lets the clothes fall anew, three minutes each)
-What it made of her also rides the vehicles: after a change to `nu` run build_vehicles.py too."""
+Usage: python dancers.py [nam|nu] [--again]     (--again lets the clothes fall anew, five minutes each)
+What it made of them also rides the vehicles: after a change to clothes, hair or a body run build_vehicles.py too."""
 import pickle
 import sys
 from functools import partial
@@ -14,8 +14,7 @@ from scipy.spatial import cKDTree
 from face import body
 from figures import KIND, LID, SIZE, figure
 from pack import pack, planes, to_game
-from people import pose, put, skin, tris
-from shape import Piece
+from people import pose, put, skin
 from tools import CACHE, OUT
 
 FPS, BPM = 20, 120
@@ -83,56 +82,48 @@ def beat_dip(b, deep):
 
 
 # How high their hips and ankles are when they stand, and how far their arms reach in what is written below.
-STAND = {'nam': (0.955, 0.080, 1.0), 'nu': (0.982, 0.114, 0.885)}
-# Her left hand on her hip: how far out, forward and above the middle of the hips, where fingers and palm point.
-AKIMBO = -0.196, 0.028, 0.118, (0.62, 0.62, -0.50), (0.55, -0.80, 0.1)
+STAND = {'nam': (1.020, 0.097, 0.95), 'nu': (0.961, 0.091, 0.90)}
+# A hand on the hip, where the belt is free: how far out, forward and above the middle of the hips, where fingers and palm point.
+AKIMBO = {'nam': (-0.232, 0.045, 0.085, (0.66, 0.52, -0.52), (0.55, -0.82, 0.05)), 'nu': (-0.205, 0.030, 0.105, (0.62, 0.60, -0.50), (0.55, -0.80, 0.1))}
 
 
-def idle(H, foot):
-    """Weight from one leg to the other, a look around. Eight beats."""
+def idle(H, foot, hip=None):
+    """His: feet apart, chest out, arms free of the vest and hands half closed. The weight goes slowly from one leg to the other, and he looks
+    around. Eight beats. hip: a hand rests on it."""
     n = 8
-    sway, look = track(n, (0, -0.018), (4, 0.022)), track(n, (0, -12), (2.5, 10), (5.5, 2))
+    sway, look = track(n, (0, -0.020), (4, 0.016)), track(n, (0, -16), (2.5, 12), (5.5, 0))
     def at(b):
         breath = np.sin(2 * np.pi * b / 4)
         x = sway(b)
-        return dict(hip=(x, 0, H - 0.012 - 0.004 * abs(x) / 0.02), lean=(1, 1, 0.6 * breath), hips=(0, -60 * x), twist=(0, 90 * x), head=2 + breath, look=look(b), tilt=0,
-                    hands={s: hand(k * 0.242 + x * 0.6, 0.045, H - 0.072 + 0.004 * breath, (k * 0.05, 0.14, -1), (-k, 0.1, 0)) for s, k in SIDE.items()},
-                    feet={'L': ((-0.118, -0.02, foot), (-0.22, 1, 0), (0, 0, 1)), 'R': ((0.122, 0.03, foot), (0.28, 1, 0), (0, 0, 1))}, elbow=(0.3, -1, -0.2), curl=(24, 30, 22))
+        rest = {s: hand(k * 0.292 + x * 0.6, 0.060, H - 0.050 + 0.005 * breath, (-k * 0.02, 0.24, -1), (-k, -0.10, 0)) for s, k in SIDE.items()}
+        elbow = {s: (0.50, -0.90, -0.1) for s in SIDE}
+        if hip:
+            out, ahead, above, *turn = hip
+            rest['L'], elbow['L'] = hand(x * 0.8 + out, ahead, H + above + 0.003 * breath, *turn), (1.0, -0.50, 0.0)
+        return dict(hip=(x, 0, H - 0.014 - 0.004 * abs(x) / 0.02), lean=(0, -2, -3 + 0.8 * breath), hips=(-5, -50 * x), twist=(9, 80 * x), head=4 + breath, look=look(b) - 4, tilt=0, hands=rest, elbow=elbow,
+                    feet={'L': ((-0.165, 0.055, foot), (-0.34, 1, 0), (0, 0, 1)), 'R': ((0.170, -0.045, foot), (0.46, 1, 0), (0, 0, 1))}, curl=(46, 58, 40), knee=(0.14, 1, 0.1))
     return n, at
 
 
-def cool(H, foot):
-    """One hand on the hip."""
-    n, base = idle(H, foot)
-    def at(b):
-        p = base(b)
-        x = p['hip'][0]
-        p['hands'] = {'L': hand(-0.192 + x, 0.055, H + 0.045, (0.80, 0.35, -0.45), (0.45, -1, 0.1)), 'R': p['hands']['R']}
-        p['elbow'] = {'L': (1.0, -0.55, 0.0), 'R': (0.3, -1, -0.2)}
-        p['twist'] = (4, p['twist'][1])
-        return p
-    return n, at
-
-
-def poised(H, foot, hip=0.0):
-    """Her weight on one leg and that hip out, the other knee forward, shoulders back; she sways a little and looks around. Eight beats.
-    hip: 1 puts a hand on it."""
+def poised(H, foot, hip=None):
+    """Hers: the weight on one leg and that hip out, the other knee forward, shoulders back; she sways a little and looks around. Eight beats."""
     n = 8
-    sway, look = track(n, (0, 0.034), (4, 0.046)), track(n, (0, -9), (2.5, 14), (5.5, 4))
+    sway, look = track(n, (0, 0.030), (4, 0.042)), track(n, (0, -9), (2.5, 14), (5.5, 4))
     def at(b):
         breath = np.sin(2 * np.pi * b / 4)
         x = sway(b)
-        out = (x - 0.034) / 0.012
-        rest = {s: hand(k * 0.238 + x * 0.7, 0.020, H - 0.020 + 0.004 * breath, (k * 0.04, 0.10, -1), (-k, 0.25, 0)) for s, k in SIDE.items()}
-        out_, ahead, above, *turn = AKIMBO
-        akimbo = hand(x - out_, ahead, H + above + 0.003 * breath, *(np.array(q) * (-1, 1, 1) for q in turn))
-        return dict(hip=(x, 0, H - 0.010), lean=(-1, -2, -1.5 + 0.6 * breath), hips=(-10, -6.5 - 1.5 * out), twist=(6, 10 + 2 * out), head=1 + breath, look=look(b) + 5, tilt=-4,
-                    hands={'L': rest['L'], 'R': akimbo if hip else rest['R']}, elbow={'L': (0.35, -1, -0.2), 'R': (1.0, -0.65, 0.0) if hip else (0.35, -1, -0.2)},
-                    feet={'L': ((-0.112, 0.085, foot), (-0.34, 1, 0), (0, 0, 1)), 'R': ((0.070, -0.035, foot), (0.20, 1, 0), (0, 0, 1))}, curl=(20, 26, 20), knee=(-0.12, 1, 0.1))
+        out_ = (x - 0.030) / 0.012
+        rest = {s: hand(k * 0.246 + x * 0.7, 0.045, H - 0.026 + 0.004 * breath, (k * 0.01, 0.18, -1), (-k, 0.0, 0)) for s, k in SIDE.items()}
+        elbow = {s: (0.42, -0.92, -0.1) for s in SIDE}
+        if hip:
+            out, ahead, above, *turn = hip
+            rest['R'], elbow['R'] = hand(x - out, ahead, H + above + 0.003 * breath, *(np.array(q) * (-1, 1, 1) for q in turn)), (1.0, -0.60, 0.0)
+        return dict(hip=(x, 0, H - 0.012), lean=(-1, -2, -2.5 + 0.6 * breath), hips=(-10, -6 - 1.5 * out_), twist=(6, 9.5 + 2 * out_), head=2 + breath, look=look(b) + 5, tilt=-3, hands=rest, elbow=elbow,
+                    feet={'L': ((-0.135, 0.090, foot), (-0.36, 1, 0), (0, 0, 1)), 'R': ((0.080, -0.035, foot), (0.24, 1, 0), (0, 0, 1))}, curl=(34, 44, 32), knee=(-0.04, 1, 0.1))
     return n, at
 
 
-def ready(H, foot, hip=(-0.192, 0.055, 0.045, (0.80, 0.35, -0.45), (0.45, -1, 0.1))):
+def ready(H, foot, hip):
     """An arm goes up: I am in. Two beats."""
     n = 2
     def at(b):
@@ -144,7 +135,7 @@ def ready(H, foot, hip=(-0.192, 0.055, 0.045, (0.80, 0.35, -0.45), (0.45, -1, 0.
     return n, at
 
 
-def dance(H, foot, hip=(-0.205, 0.060, 0.050, (0.80, 0.35, -0.45), (0.45, -1, 0.1))):
+def dance(H, foot, hip):
     """Sixteen beats: side steps with swinging arms, side steps with claps, rolling hands, pointing up and down."""
     n = 16
     x = track(n, (0, -0.15), (1, 0.0), (2, 0.16), (3, 0.0), (4, -0.15), (5, 0.0), (6, 0.16), (7, 0.0), (8, -0.06), (9, 0.07), (10, -0.07), (11, 0.07), (12, 0.0), (13, 0.07), (14, -0.05), (15, 0.07))
@@ -158,12 +149,14 @@ def dance(H, foot, hip=(-0.205, 0.060, 0.050, (0.80, 0.35, -0.45), (0.45, -1, 0.
     clap = {s: hand(k * 0.040, 0.330, H + 0.47, (-k * 0.10, 0.55, 0.85), (-k, 0.05, 0)) for s, k in SIDE.items()}
     wide = {s: hand(k * 0.40, 0.200, H + 0.42, (k * 0.30, 0.65, 0.65), (-k, 0.4, 0)) for s, k in SIDE.items()}
     waist = {'L': hand(*hip[:2], H + hip[2], *hip[3:])}
+    # On the way there the hand goes round the body, not through it.
+    aside = hand(-0.36, 0.24, H + 0.20, (0.35, 0.80, -0.30), (0.75, -0.45, -0.25))
     up = hand(0.43, 0.120, H + 0.90, (0.42, 0.10, 1), (0.2, 1, -0.2))
     down = hand(-0.16, 0.300, H + 0.03, (-0.55, 0.45, -0.75), (-0.5, -0.6, 0.2))
     ring = {'L': hand(-0.07, 0.30, H + 0.32, (0.9, 0.35, 0), (0, -0.2, -1)), 'R': hand(0.07, 0.30, H + 0.32, (-0.9, 0.35, 0), (0, -0.2, -1))}
     arm = {
         'R': hands_track(n, (0, low('R', 1, 0.02, 0.32, 0.20)), (2, low('R', 1, 0.44, 0.06, 0.13)), (4, low('R', 1, 0.05, 0.32, 0.22)), (5, wide['R']), (6, clap['R']), (7, wide['R']), (7.75, clap['R']), (8.5, ring['R']), (11.5, ring['R']), (13, up), (14, down), (15, up)),
-        'L': hands_track(n, (0, low('L', -1, -0.44, 0.06, 0.13)), (2, low('L', -1, -0.02, 0.32, 0.20)), (4, low('L', -1, -0.40, 0.08, 0.15)), (5, wide['L']), (6, clap['L']), (7, wide['L']), (7.75, clap['L']), (8.5, ring['L']), (11.5, ring['L']), (12.75, waist['L']), (15, waist['L'])),
+        'L': hands_track(n, (0, low('L', -1, -0.44, 0.06, 0.13)), (2, low('L', -1, -0.02, 0.32, 0.20)), (4, low('L', -1, -0.40, 0.08, 0.15)), (5, wide['L']), (6, clap['L']), (7, wide['L']), (7.75, clap['L']), (8.5, ring['L']), (11.5, ring['L']), (12.1, aside), (12.75, waist['L']), (15, waist['L'])),
     }
 
     def at(b):
@@ -184,8 +177,8 @@ def dance(H, foot, hip=(-0.205, 0.060, 0.050, (0.80, 0.35, -0.45), (0.45, -1, 0.
 
 
 CLIPS = {
-    'nam': dict(idle=idle, cool=cool, ready=ready, dance=dance),
-    'nu': dict(idle=poised, cool=partial(poised, hip=1), ready=partial(ready, hip=AKIMBO), dance=partial(dance, hip=AKIMBO)),
+    'nam': dict(idle=idle, cool=partial(idle, hip=AKIMBO['nam']), ready=partial(ready, hip=AKIMBO['nam']), dance=partial(dance, hip=AKIMBO['nam'])),
+    'nu': dict(idle=poised, cool=partial(poised, hip=AKIMBO['nu']), ready=partial(ready, hip=AKIMBO['nu']), dance=partial(dance, hip=AKIMBO['nu'])),
 }
 
 
@@ -203,7 +196,7 @@ def to_line(p, a, b):
 
 
 def weights(h, M, pieces):
-    """Three joints and their shares for every corner of the clothes, from the nearest skin."""
+    """Three joints and their shares for every corner of the light pieces, from the nearest skin."""
     group = np.zeros(len(h.names), int)
     for i, b in enumerate(h.names):
         q = b
@@ -214,39 +207,46 @@ def weights(h, M, pieces):
     np.add.at(W.T, group, h.w.T)
     body = np.unique(h.groups['body'])
     tree = cKDTree(skin(h, M, body))
-    arms = {s: [put(M[h.names.index(f'{b}.{s}')], h.head(f'{b}.{s}')) for b in ('upperarm01', 'lowerarm01', 'wrist')] for s in 'LR'}
+    at = lambda k: put(M[h.names.index(k)], h.head(k))
+    arms = {s: [at(f'{b}.{s}') for b in ('upperarm01', 'lowerarm01', 'wrist')] for s in 'LR'}
+    limbs = lambda *names: [JOINTS.index(f'{b}.{s}') for b in names for s in 'LR']
+    arm, leg = limbs('upperarm01', 'lowerarm01', 'wrist'), limbs('upperleg01', 'lowerleg01', 'foot')
     out = []
     for p in pieces:
         # A surface that was cut open for its picture has corners that lie on top of each other: they have to move as one.
         _, first, same = np.unique(np.round(p.v / 1e-5), axis=0, return_index=True, return_inverse=True)
-        same = same.ravel()
-        p = Piece(p.v[first], same[p.f], p.n[first], p.mat, p.part)
+        v, same = p.v[first], same.ravel()
         if p.part == 6 and p.mat != 'skin':
-            w = np.zeros((len(p.v), len(JOINTS)), np.float32)
+            w = np.zeros((len(v), len(JOINTS)), np.float32)
             w[:, JOINTS.index('head')] = 1
             if p.mat == 'hair':
-                # Long hair rests on the back.
-                q = np.clip((p.v[:, 2].max() - 0.12 - p.v[:, 2]) / 0.16, 0, 1) * 0.75
+                # The end of a ponytail rests on the back.
+                neck = at('neck03')
+                q = np.clip((neck[2] + 0.10 - v[:, 2]) / 0.20, 0, 1) * 0.70 * (v[:, 1] < neck[1] - 0.03)
                 w[:, JOINTS.index('head')] = 1 - q
                 w[:, JOINTS.index('spine01')] = q
         else:
             # Cloth takes the mean of the skin around, not of its own corners: those are far apart, and layers have to move alike.
             cloth = p.mat != 'skin'
-            d, i = tree.query(p.v, k=64 if cloth else 8)
+            d, i = tree.query(v, k=64 if cloth else 8)
             k = np.exp(-(d ** 2 - d[:, :1] ** 2) / (2 * 0.024 ** 2)) if cloth else 1 / (d + 0.004) ** 2
             w = (W[body[i]] * (k / k.sum(1, keepdims=True))[..., None]).sum(1)
-            if p.mat in ('jacket', 'jeans', 'zip', 'alloy'):
+            if p.mat in ('jacket', 'jeans'):
                 # A hem next to a hand still belongs to the body.
                 for s, (a, b, c) in arms.items():
-                    near = np.clip((0.125 - np.minimum(to_line(p.v, a, b), to_line(p.v, b, c))) / 0.045, 0, 1)
+                    near = np.clip((0.125 - np.minimum(to_line(v, a, b), to_line(v, b, c))) / 0.045, 0, 1)
                     for q in ('upperarm01', 'lowerarm01', 'wrist'):
                         w[:, JOINTS.index(f'{q}.{s}')] *= near * near * (3 - 2 * near)
-                    # Sleeves and cuffs end before the wrist and do not follow the hand.
-                    w[:, JOINTS.index(f'lowerarm01.{s}')] += w[:, JOINTS.index(f'wrist.{s}')]
-                    w[:, JOINTS.index(f'wrist.{s}')] = 0
-                bare = w.sum(1) < 1e-4
-                w[bare, JOINTS.index('spine04')] = 1
-                w /= w.sum(1, keepdims=True)
+            if p.mat in ('gear', 'stiff'):
+                w[:, arm] = 0
+            if p.mat == 'stiff':
+                # Every corner of what does not bend moves alike, and what hangs on the belt does not go with a leg.
+                w[:] = w.mean(0)
+                if v[:, 2].mean() > at('upperleg01.R')[2] - 0.05:
+                    w[:, leg] = 0
+            bare = w.sum(1) < 1e-4
+            w[bare, JOINTS.index('spine04')] = 1
+            w /= w.sum(1, keepdims=True)
         out.append(w[same])
     w = np.concatenate(out)
     top = np.argsort(-w, axis=1)[:, :3]
@@ -271,23 +271,35 @@ def scaled(p, H, k):
     return dict(p, hands={s: ((x * k, y * k, H + (z - H) * k), *turn) for s, ((x, y, z), *turn) in p['hands'].items()})
 
 
-def in_front(h, poses, room=0.050):
-    """How much further forward the hands have to be, per frame and side, for them and the forearms to pass in front of the chest.
-    room: what the clothes on both take up."""
-    x, y, z = h.v[(body := np.unique(h.groups['body']))].T
+def carried(h, M0, M):
+    """What each joint does in a pose to what was modelled in the neutral one."""
+    return np.array([M[h.names.index(k)] @ np.linalg.inv(M0[h.names.index(k)]) for k in JOINTS])
+
+
+def in_front(h, M0, low, joints, shares, poses, room=0.010):
+    """How much further forward the hands have to be, per frame and side, for them and the forearms to pass in front of all that is worn on
+    the chest, with this much room between."""
+    v, n = (np.concatenate([getattr(L, k) for L in low]) for k in 'vn')
+    f = np.concatenate([L.f + k for L, k in zip(low, np.cumsum([0] + [len(L.v) for L in low]))])
+    of = np.array(JOINTS)[joints[:, 0]]
     # Not the hips: a hand may rest on them.
-    ahead = Piece(h.v, tris(h.groups['body'])).n[body, 1] > 0.5
-    chest = body[(np.abs(x) < 0.17) & ahead & (z > h.head('spine04')[2]) & (z < h.head('neck01')[2] - 0.03)]
-    arm = {s: body[x * k > abs(h.head('lowerarm01.R')[0]) + 0.05] for s, k in SIDE.items()}
+    chest = np.isin(of, ('spine04', 'spine03', 'spine02', 'spine01')) & (np.abs(v[:, 0]) < 0.17) & (n[:, 1] > 0.3) & (v[:, 2] > put(M0[h.names.index('upperleg01.R')], h.head('upperleg01.R'))[2] + 0.18)
+    front = f[chest[f].all(1)]
+    arms = [np.flatnonzero(np.isin(of, (f'lowerarm01.{s}', f'wrist.{s}'))) for s in 'LR']
+    used, at = np.unique(np.concatenate([front.ravel(), *arms]), return_inverse=True)
+    front, *arms = np.split(at, np.cumsum([front.size, len(arms[0])]))
+    # Spots on every triangle, a centimetre or two from each other.
+    a, b = np.array([(1, 0), (0, 1), (0, 0), (.5, .5), (.5, 0), (0, .5), (.34, .33), (.66, .17), (.17, .66), (.17, .17)]).T
     out = np.zeros((len(poses), 2))
     for i, p in enumerate(poses):
-        M = pose(h, **p)
-        front = skin(h, M, chest)
-        for j, s in enumerate('LR'):
-            q = skin(h, M, arm[s])
-            d, near = cKDTree(front[:, [0, 2]]).query(q[:, [0, 2]], k=3)
-            deep = front[near, 1].max(1) + room - q[:, 1]
-            out[i, j] = np.where((d[:, 0] < 0.02) & (deep < 0.25), deep, 0).max(initial=0)
+        S = carried(h, M0, pose(h, **p))[joints[used]][..., :3, :]
+        q = np.einsum('nkij,nj,nk->ni', S, np.c_[v[used], np.ones(len(used))], shares[used] / 255)
+        spots = np.einsum('sk,tkc->tsc', np.c_[a, b, 1 - a - b], q[front].reshape(-1, 3, 3)).reshape(-1, 3)
+        tree = cKDTree(spots[:, [0, 2]])
+        for k, arm in enumerate(arms):
+            d, near = tree.query(q[arm][:, [0, 2]], k=4)
+            deep = spots[near, 1].max(1) + room - q[arm, 1]
+            out[i, k] = np.where((d[:, 0] < 0.010) & (deep < 0.30), deep, 0).max(initial=0)
     return out
 
 
@@ -295,25 +307,22 @@ def forward(p, by):
     return dict(p, hands={s: ((x, y + by[j], z), *turn) for j, (s, ((x, y, z), *turn)) in enumerate(sorted(p['hands'].items()))})
 
 
-def clip(h, M0, make, H, foot, reach, game, chest=False):
-    """Frames x joints x 7: how each joint moves what was modelled in the neutral pose, in the game's axes. chest: hands must not pass
-    through it."""
+def clip(h, M0, make, H, foot, reach, game, short=None):
+    """Frames x joints x 7: how each joint moves what was modelled in the neutral pose, in the game's axes. short: tells how much further
+    forward the hands have to be, see in_front."""
     beats, at = make(H, foot)
     n = int(round(beats * 60 / BPM * FPS))
     poses = [scaled(at(f * beats / n), H, reach) for f in range(n)]
-    if chest:
+    if short:
         # They give way a little before and after they have to.
         for _ in range(3):
-            by = in_front(h, poses)
-            by = gaussian_filter1d(maximum_filter1d(by, 7, axis=0, mode='wrap'), 2.0, axis=0, mode='wrap')
+            by = gaussian_filter1d(maximum_filter1d(short(poses), 7, axis=0, mode='wrap'), 2.0, axis=0, mode='wrap')
             poses = [forward(p, q) for p, q in zip(poses, by)]
-        print('hands still in the way, mm:', np.round(in_front(h, poses, 0.030).max(0) * 1000))
-    inv = {j: np.linalg.inv(M0[h.names.index(j)]) for j in JOINTS}
+        print('hands still in the way, mm:', np.round(short(poses, room=0).max(0) * 1000))
     out = np.empty((n, len(JOINTS), 7))
     for f in range(n):
-        M = pose(h, **poses[f])
-        for k, j in enumerate(JOINTS):
-            S = game @ M[h.names.index(j)] @ inv[j] @ game.T
+        for k, S in enumerate(carried(h, M0, pose(h, **poses[f]))):
+            S = game @ S @ game.T
             q = quaternion(S[:3, :3])
             if f and q @ out[f - 1, k, :4] < 0:
                 q = -q
@@ -323,16 +332,17 @@ def clip(h, M0, make, H, foot, reach, game, chest=False):
 
 def worn(name, **how):
     """The figure of the last build in another pose, as its skeleton carries it: the bare body, its matrices, and
-    {piece: corners, triangles, corners as they were built}."""
+    {piece: corners, triangles, corners as they were built, and for her suit how far inside a panel each of them is and how to cut it out:
+    see figures.panelled}."""
     kept = pickle.loads((CACHE / f'light-{name}.pkl').read_bytes())
     h = body(name)
     M = pose(h, **how)
-    S = np.array([M[h.names.index(j)] @ np.linalg.inv(kept['M0'][h.names.index(j)]) for j in JOINTS])
+    S = carried(h, kept['M0'], M)
     out, at = {}, 0
-    for k, v, f in kept['pieces']:
+    for k, v, f, *cut in kept['pieces']:
         j, w = (kept[q][at:at + len(v)] for q in ('joints', 'shares'))
         p = np.einsum('nkij,nj->nki', S[j], np.c_[v, np.ones(len(v))])[..., :3]
-        out[k] = (p * (w / 255)[..., None]).sum(1), f, v
+        out[k] = (p * (w / 255)[..., None]).sum(1), f, v, *cut
         at += len(v)
     return h, M, out
 
@@ -341,8 +351,8 @@ def build(male, again=False):
     name = 'nam' if male else 'nu'
     H, foot, reach = STAND[name]
     h, M0, low, colour, relief, light = figure(male, scaled(neutral(H, foot), H, reach), again)
-    j, w = weights(h, M0, [Piece(L.v, L.f, L.n, L.mat, L.part) for L in low])
-    (CACHE / f'light-{name}.pkl').write_bytes(pickle.dumps(dict(M0=M0, joints=j, shares=w, pieces=[(L.name, L.v, L.f) for L in low])))
+    j, w = weights(h, M0, low)
+    (CACHE / f'light-{name}.pkl').write_bytes(pickle.dumps(dict(M0=M0, joints=j, shares=w, pieces=[(L.name, L.v, L.f, getattr(L, 'deep', None), getattr(L, 'panels', None)) for L in low], paint=[(L.uv, L.kind) for L in low])))
     at = np.cumsum([0] + [len(L.v) for L in low])
     each = lambda make: np.concatenate([np.asarray(make(L)) for L in low])
     # Kind; how open to light it is (hair; the rest has a picture of that) or how far it turns when the eye closes (skin, lashes); three
@@ -355,7 +365,7 @@ def build(male, again=False):
     game[:3, :3], game[3, 3] = to_game(np.eye(3)).T, 1
     clips, head = {}, []
     for k, make in CLIPS[name].items():
-        c = clip(h, M0, make, H, foot, reach, game, not male and k == 'dance')
+        c = clip(h, M0, make, H, foot, reach, game, k == 'dance' and partial(in_front, h, M0, low, j, w))
         head.append([k, len(c)])
         q = np.concatenate([np.round(c[..., :4] * 32767), np.round(c[..., 4:] * 8192)], -1).reshape(len(c), -1)
         clips[k] = np.frombuffer(planes(q, 16), np.uint8)

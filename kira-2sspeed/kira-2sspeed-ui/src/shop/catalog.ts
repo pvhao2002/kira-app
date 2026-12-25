@@ -11,7 +11,7 @@ export interface Item {
   price: number;
 }
 
-/** `color` is what the item adds to the car; null means "none" or "the car's own". Several colours cycle. */
+/** `color` is what the item adds to the car; null means "none", "the car's own" or "the driver's own". Several colours cycle. */
 export interface ColorItem extends Item {
   color: number | null;
   cycle?: true;
@@ -86,9 +86,9 @@ export const ITEMS: Record<Exclude<Kind, 'car'>, ColorItem[]> = {
     { name: 'Đèn gầm cam', price: 600, color: 0xff8a2a },
     { name: 'Đèn gầm đổi màu', price: 2000, color: 0x2ea8ff, cycle: true },
   ],
-  // The rider's jacket; the helmet goes with it.
+  // The rider's jacket, on her the coloured parts of the suit; the helmet goes with it.
   wear: [
-    { name: 'Áo khoác xám', price: 0, color: 0x59616b, helmet: 0xe9ebee },
+    { name: 'Màu của tay đua', price: 0, color: null },
     { name: 'Áo khoác jean', price: 400, color: 0x35557f, helmet: 0x20262e },
     { name: 'Áo đỏ', price: 500, color: 0xb4212a, helmet: 0xb4212a },
     { name: 'Áo xanh ngọc', price: 500, color: 0x128a86, helmet: 0xf1f2ef },
@@ -97,9 +97,10 @@ export const ITEMS: Record<Exclude<Kind, 'car'>, ColorItem[]> = {
     { name: 'Áo trắng', price: 900, color: 0xe8e6e0, helmet: 0x15181d },
     { name: 'Áo da đen', price: 1600, color: 0x1a1b1e, helmet: 0x1a1b1e, leather: true },
   ],
+  // Him and her; what they are good at is in `drivers.ts`.
   who: [
-    { name: 'Nam', price: 0, color: null },
-    { name: 'Nữ', price: 0, color: null },
+    { name: 'Alex', price: 0, color: null },
+    { name: 'Elena', price: 0, color: null },
   ],
 };
 

@@ -1,6 +1,6 @@
 import { fall, type Pose } from './car';
 import { clamp, damp, rng } from './math';
-import type { Track } from './track';
+import { metres, sample, type Track } from './track';
 
 /** Shown in the menu, in this order. */
 export const SKILLS = [
@@ -13,7 +13,7 @@ const V_MAX = 46;
 const BRAKE = 20;
 
 /**
- * A computer driver. It does not press keys: it rides along the lap at the speed the next bends allow and looks as if
+ * A computer driver. It does not press keys: it rides along the road at the speed the next bends allow and looks as if
  * it drifted. That keeps eight cars cheap and makes sure none of them ever gets stuck on a wall.
  */
 export class Bot implements Pose {
@@ -64,16 +64,19 @@ export class Bot implements Pose {
     const { n, ds, k } = track;
     const turn = 1.08 + 0.42 * skill;
     this.limit = Float32Array.from(k, (c) => Math.min(80, turn / Math.max(1e-6, Math.abs(c))));
-    for (let i = 2 * n - 1; i >= 0; i--) {
+    // Where the road ends everyone stands still, each at a place of their own.
+    if (track.open) this.limit.fill(0, n - Math.round((8 + random() * 45) / ds));
+    for (let i = (track.open ? n - 1 : 2 * n) - 1; i >= 0; i--) {
       const next = this.limit[(i + 1) % n];
       this.limit[i % n] = Math.min(this.limit[i % n], Math.sqrt(next * next + 2 * BRAKE * ds));
     }
   }
 
+  /** `s` counts from the start line, negative behind it. */
   place(s: number, d: number, speed = 0): void {
-    const { length } = this.track;
-    this.progress = s / length;
-    this.s = ((s % length) + length) % length;
+    const t = this.track;
+    this.progress = s / t.span;
+    this.s = metres(t, t.start + s);
     this.d = this.aim = d;
     this.speed = speed;
     this.y = -1e9; // the first step drops it onto the road
@@ -94,7 +97,7 @@ export class Bot implements Pose {
   }
 
   private avoid(other: { progress: number; d: number }, dt: number, bot?: Bot): void {
-    const gap = (this.progress - other.progress) * this.track.length;
+    const gap = (this.progress - other.progress) * this.track.span;
     const side = this.d - other.d;
     if (Math.abs(gap) > 9 || Math.abs(side) > 3.4) return;
     const away = (side === 0 ? 1 : Math.sign(side)) * 22 * dt;
@@ -114,10 +117,10 @@ export class Bot implements Pose {
   step(dt: number, raceMs: number, playerProgress: number): void {
     const t = this.track;
     if (raceMs < this.reaction) return;
-    const i = Math.floor(this.s / t.ds) % t.n;
+    const i = sample(t, Math.floor(this.s / t.ds));
 
     // Stay in the player's race without being obvious about it.
-    const gap = (this.progress - playerProgress) * t.length;
+    const gap = (this.progress - playerProgress) * t.span;
     const mood = gap > 30 ? 1 - 0.06 * clamp((gap - 30) / 120, 0, 1) : 1 + 0.05 * this.skill * clamp((-gap - 40) / 150, 0, 1);
     let top = V_MAX * (0.89 + 0.1 * this.skill) * mood;
     let push = 17;
@@ -136,13 +139,13 @@ export class Bot implements Pose {
     this.drifting = rate > 0.95 && this.speed > 18;
     if (this.drifting) this.driftSide = Math.sign(bend);
     this.gauge += this.drifting ? rate * (0.12 + 0.12 * this.skill) * dt : 0;
-    if (this.gauge >= 1 && this.nitroT <= 0 && !this.cruise && this.limit[(i + Math.round(90 / t.ds)) % t.n] > 55) {
+    if (this.gauge >= 1 && this.nitroT <= 0 && !this.cruise && this.limit[sample(t, i + Math.round(90 / t.ds))] > 55) {
       this.gauge = 0;
       this.nitroT = 2.2;
     }
 
     // Line: a personal lane on the straights, the inside of the bends, whatever is free in a crowd.
-    const ahead = t.k[(i + Math.round((this.speed * 0.5) / t.ds)) % t.n];
+    const ahead = t.k[sample(t, i + Math.round((this.speed * 0.5) / t.ds))];
     const inside = clamp(-ahead * 260, -1, 1) * t.hw[i] * 0.42;
     if (this.random() < dt * 0.4) {
       this.settled = true;
@@ -160,16 +163,16 @@ export class Bot implements Pose {
 
     // On the inside of a bend the same speed covers more of the lap.
     const ds = (this.speed * dt) / (1 + this.d * bend);
-    this.s = (this.s + ds) % t.length;
-    this.progress += ds / t.length;
+    this.s = metres(t, this.s + ds);
+    this.progress += ds / t.span;
     this.pose(dt);
   }
 
   private pose(dt: number): void {
     const t = this.track;
     const at = this.s / t.ds;
-    const i = Math.floor(at) % t.n;
-    const j = (i + 1) % t.n;
+    const i = sample(t, Math.floor(at));
+    const j = sample(t, i + 1);
     const f = at - Math.floor(at);
     const tx = t.tx[i] + (t.tx[j] - t.tx[i]) * f;
     const tz = t.tz[i] + (t.tz[j] - t.tz[i]) * f;

@@ -12,493 +12,60 @@ import numpy as np
 from PIL import Image
 
 import atlas
-import landmarks
+import crowd
+import cutouts
 import plans
+import routes
 import props
 import relief
+import roadmarks
+import roadside
 import sky
 import trees
+import wild
 from denoise import denoise
 from facades import rgb
+from layout import Road, Street, bundled, spin
 from pack import pack, to_game
 from shape import coarse
 from tools import CACHE, HERE, OUT, TRACKS
 
 STREETS = OUT / 'streets'
-FREE = {f.__name__: f for f in (props.turtle_tower, props.the_huc, props.tran_quoc, props.water_tower, props.pylon, props.but_tower)}
+PLANS = {**plans.PLANS, **routes.ROUTES}      # in the order of MAPS
+# Landmarks that stand alone, made for one street or another.
+FREE = {f.__name__: f for f in (props.turtle_tower, props.the_huc, props.tran_quoc, props.water_tower, props.pylon, props.but_tower)} | wild.WILD
 # Seen from far away and at 150 km/h.
 LARGER = {'turtle_tower': 1.6, 'tran_quoc': 1.45}
-CELLS = 8      # the cut-out picture is 2 x 1 squares; trees use the left one
 
 
-class Road:
-    def __init__(s, t):
-        s.id, s.L, s.pads = t['id'], t['length'], t['pads']
-        s.p = np.c_[-np.array(t['x']), np.array(t['z']), np.array(t['y'])]
-        s.hw, s.k, s.n = np.array(t['hw']), np.array(t['k']), len(t['x'])
-        s.ds = s.L / s.n
-        d = np.roll(s.p, -1, 0) - np.roll(s.p, 1, 0)
-        s.t = d[:, :2] / np.linalg.norm(d[:, :2], axis=1, keepdims=True)
-        s.corners = s.find_corners()
-
-    def lerp(s, a, q):
-        q = np.asarray(q, float) / s.ds % s.n
-        i = np.floor(q).astype(int) % s.n
-        f = (q - np.floor(q))
-        f = f[..., None] if a.ndim > 1 else f
-        return a[i] * (1 - f) + a[(i + 1) % s.n] * f
-
-    def dir(s, q):
-        t = s.lerp(s.t, q)
-        return t / np.linalg.norm(t, axis=-1, keepdims=True)
-
-    def at(s, q, d, h=0.0):
-        """Point at q metres, d metres to the right."""
-        t, p = s.dir(q), s.lerp(s.p, q).copy()
-        p[..., 0] += t[..., 1] * d
-        p[..., 1] -= t[..., 0] * d
-        p[..., 2] += h
-        return p
-
-    def width(s, q):
-        return s.lerp(s.hw, q)
-
-    def bend(s, q):
-        return s.lerp(s.k, q)
-
-    def find_corners(s):
-        """(start, end, radius, turn) of every bend sharper than 90 m."""
-        on = np.abs(s.k) > 1 / 90
-        i0 = int(np.argmin(on))
-        out, i = [], 0
-        while i < s.n:
-            j = (i0 + i) % s.n
-            if on[j]:
-                m = i
-                while on[(i0 + m) % s.n] and np.sign(s.k[(i0 + m) % s.n]) == np.sign(s.k[j]):
-                    m += 1
-                idx = (i0 + np.arange(i, m)) % s.n
-                turn = s.k[idx].sum() * s.ds
-                if abs(turn) > 0.5:
-                    out.append(((i0 + i) * s.ds % s.L, (i0 + m) * s.ds % s.L, 1 / np.abs(s.k[idx]).max(), turn))
-                i = m
-            else:
-                i += 1
-        return sorted(out)
-
-    def near(s, x, y, ignore, span=40):
-        """Distance to the edge of any part of the road that is not within `span` metres of `ignore`."""
-        q = np.arange(s.n) * s.ds
-        gap = np.abs((q - ignore + s.L / 2) % s.L - s.L / 2)
-        d = np.hypot(s.p[:, 0] - x, s.p[:, 1] - y) - s.hw
-        return d[gap > span].min() if (gap > span).any() else 1e9
-
-
-def turn_to(v):
-    """Angle that turns local +y into direction v."""
-    return float(np.arctan2(-v[0], v[1]))
-
-
-def spin(v, a):
-    c, s = np.cos(a), np.sin(a)
-    return np.c_[v[:, 0] * c - v[:, 1] * s, v[:, 0] * s + v[:, 1] * c, v[:, 2]]
-
-
-class Street:
-    def __init__(s, road, plan, seed):
-        s.r, s.plan, s.rng = road, plan, np.random.default_rng(seed)
-        s.pave = plan['pave']
-        s.fronts, s.trees, s.props, s.cards, s.marks, s.free, s.towers = [], [], [], [], [], [], []
-        s.blocked = []      # (centre, axis along the front, half width, metres in front, metres behind)
-        s.views = []        # (centre, axis along the front, half width, metres in front, bend from, bend to, its outer side, which mark)
-
-    def kind(s, side, q):
-        f = (q % s.r.L) / s.r.L
-        for a, b, k in s.plan['left' if side < 0 else 'right']:
-            if a <= f < b:
-                return k
-        return 'houses'
-
-    def free_at(s, p, margin=0.0):
-        for c, u, half, front, back in s.blocked:
-            d = p[:2] - c
-            a, b = d @ u, d @ np.array([-u[1], u[0]])
-            if abs(a) < half + margin and -back - margin < b < front + margin:
-                return False
-        return True
-
-    def in_view(s, p, q, side, share=1.0):
-        """Whether something at p, q metres along the lap, would hide the landmark at the end of the road, or the middle `share` of it."""
-        for c, x, half, deep, q0, q1, outer, _ in s.views:
-            d = p[:2] - c
-            if side == outer and (q - q0) % s.r.L < (q1 - q0) % s.r.L and abs(d @ x) < half * share and 0 < d @ np.array([-x[1], x[0]]) < deep:
-                return True
-        return False
-
-    # --- landmarks first: they claim their ground
-    def place_marks(s):
-        r = s.r
-        for name, how, *a in s.plan['marks']:
-            f = landmarks.ALL[name]()
-            f.skyline = True
-            if how == 'corner':
-                q0, q1, rad, turn = r.corners[a[0]]
-                aim = a[2] if len(a) > 2 else q0
-                t = r.dir(aim)
-                # Straight on where the road turns away, as seen from `aim`.
-                p0 = r.at(aim, 0.0)
-                reach = 0
-                for q in np.arange(q0, q1 if q1 > q0 else q1 + r.L, 2.0):
-                    e = r.at(q, np.sign(turn) * (r.width(q) + s.pave))
-                    if abs((e[:2] - p0[:2]) @ np.array([t[1], -t[0]])) < f.w / 2:
-                        reach = max(reach, (e[:2] - p0[:2]) @ t)
-                c = p0[:2] + t * (reach + a[1])
-                y = -t
-                z = p0[2]
-                where = (q0 + 0.5 * ((q1 - q0) % r.L)) % r.L
-                plaza = a[1] + 6
-                # Whoever comes down the road sees all of it: no house in front.
-                s.views.append((c, np.array([y[1], -y[0]]), f.w / 2, reach + a[1], q0 - 4, q1, np.sign(turn), len(s.marks)))
-            else:      # beside the road, at a share of the lap
-                q = a[0] * r.L
-                e = r.at(q, r.width(q) + s.pave + a[1])
-                t = r.dir(q)
-                y = np.array([-t[1], t[0]])      # it stands on the right and looks left
-                c, z, where, plaza = e[:2], e[2], q, a[1] + 3
-            x = np.array([y[1], -y[0]])
-            s.marks.append(dict(front=f, p=np.array([*(c - x * f.w / 2), z]), a=turn_to(y), s=where))
-            s.blocked.append((c, x, f.w / 2 + 3, plaza, 16))
-        for name, how, *a in s.plan.get('free', []):
-            q = a[0] * r.L if how != 'centre' else r.corners[a[0]][0]
-            t = r.dir(q)
-            right = np.array([t[1], -t[0]])
-            if how == 'on':
-                p, ang = r.at(q, 0.0), turn_to(t)
-            elif how == 'centre':      # the middle of a bend
-                q0, q1, rad, turn = r.corners[a[0]]
-                q = (q0 + 0.5 * ((q1 - q0) % r.L)) % r.L
-                p, ang = r.at(q, -np.sign(turn) * rad * 0.97), 0.0
-                s.blocked.append((p[:2], np.array([1.0, 0]), 15, 15, 15))
-            elif how == 'shore':      # starts at the kerb on the left and runs out over the water
-                p, ang = r.at(q, -(r.width(q) + s.pave + 0.2)), turn_to(-right)
-            else:
-                sd = 1 if how == 'off' else -1
-                p, ang = r.at(q, sd * (r.width(q) + s.pave + a[1])), turn_to(-sd * right) if name in ('tran_quoc',) else s.rng.uniform(0, 6.28) if name == 'swan' else turn_to(t)
-                p[2] = -1.0 if name in ('swan', 'river_bus', 'sampan') else -0.6
-            s.free.append(dict(name=name, p=p, a=ang, s=q))
-
-    def place_houses(s, sizes):
-        r, plan = s.r, s.plan
-        n = len(plan['fronts'])
-        wide_any = {i for i in range(n) if sizes[i][0] > 9 and plan['fronts'][i] is not plans.rampart}
-        for side in (-1, 1):
-            q, last = 0.0, []
-            while q < r.L - 1:
-                kind = s.kind(side, q)
-                if kind not in ('houses', 'wall'):
-                    q += 4
-                    continue
-                tight = r.bend(q + 4) * side > 1 / 120 or r.bend(q + 10) * side > 1 / 120
-                fit = [i for i in range(n) if plan['fronts'][i] is not plans.rampart and not (tight and i in wide_any)]
-                choices = [i for i in fit if i not in last] or fit
-                w8 = np.array([(0.55 if i in wide_any else 1.0) for i in choices])
-                i = int(s.rng.choice(choices, p=w8 / w8.sum())) if kind == 'houses' else [j for j in range(n) if plan['fronts'][j] is plans.rampart][0]
-                # Where that one does not fit, a narrower one may.
-                slim = sorted((j for j in fit if sizes[j][0] < sizes[i][0] - 1), key=lambda j: -sizes[j][0])
-                for j in [i] + (slim[:1] + slim[-1:] if kind == 'houses' else []):
-                    e, house = s.house_at(q, side, sizes[j])
-                    if e > r.L + 0.6 * (e - q):
-                        q = r.L
-                        break
-                    if house:
-                        tint = np.clip(s.rng.normal(1.0, 0.045, 3) * s.rng.uniform(0.90, 1.05), 0.75, 1.1)
-                        s.fronts.append(dict(i=j, tint=tint, **house))
-                        last = (last + [j])[-min(5, n - 4):]
-                        q = e + 0.05
-                        break
-                else:
-                    q += 2.0
-
-    def house_at(s, q, side, size):
-        """A house whose front begins q metres along the lap: where it ends, and where it stands unless something is in the way."""
-        r = s.r
-        w, _, deep = size
-        a = r.at(q, side * (r.width(q) + s.pave))
-        e = q
-        while e < q + 80:
-            e += 0.5
-            b = r.at(e, side * (r.width(e) + s.pave))
-            if np.hypot(*(b[:2] - a[:2])) >= w:
-                break
-        at = (q + e) / 2
-        mid = (a + b) / 2
-        u = (b[:2] - a[:2]) / np.hypot(*(b[:2] - a[:2]))      # along the road
-        y = -side * np.array([u[1], -u[0]])                   # towards the road
-        ok = s.free_at(mid - np.array([*(y * 4), 0]), 1.0) and s.free_at(a, 0.5) and s.free_at(b, 0.5) and not any(s.in_view(p, at, side) for p in (a, mid, b))
-        for back in (deep, deep * 0.5):
-            c = mid[:2] - y * back
-            ok = ok and r.near(*c, at, 45) >= 3.0 and r.near(*mid[:2], at, 45) >= s.pave * 0.6
-        o = a if side > 0 else b      # local x runs forwards on the right, backwards on the left
-        return e, dict(p=np.array([o[0], o[1], min(a[2], b[2])]), a=turn_to(y), s=at % r.L, mid=mid[:2] - y * 6) if ok else None
-
-    def close_squares(s, sizes):
-        """Houses in line with a landmark at the end of a road, left and right of it, so that nobody looks past it into nothing."""
-        lined = np.array([f['mid'] for f in s.fronts])
-        narrow = [i for i in range(len(s.plan['fronts'])) if sizes[i][0] < 9 and s.plan['fronts'][i] is not plans.rampart]
-        for c, x, half, *_, n in s.views:
-            m = s.marks[n]
-            y = np.array([-x[1], x[0]])
-            for way in (-1, 1):
-                out, last = half + 2.0, []
-                while out < half + 75:
-                    i = int(s.rng.choice([j for j in narrow if j not in last] or narrow))
-                    w, h, deep = sizes[i]
-                    mid = c + x * way * (out + w / 2)
-                    corners = [mid + x * a + y * b for a in (-w / 2, w / 2) for b in (0.5, -deep)]
-                    if min(s.r.near(*q, 0, -1) for q in corners) < s.pave - 1 or np.hypot(*(lined - mid + y * 6).T).min() < 12:
-                        break
-                    s.fronts.append(dict(i=i, p=np.array([*(mid - x * w / 2), m['p'][2]]), a=turn_to(y), s=m['s'], tint=np.clip(s.rng.normal(0.98, 0.04, 3), 0.75, 1.1), mid=mid))
-                    last = (last + [i])[-3:]
-                    out += w + 0.05
-
-    def place_trees(s):
-        r, plan = s.r, s.plan
-        def species(options):
-            names, w = zip(*options)
-            return names[int(s.rng.choice(len(names), p=np.array(w) / sum(w)))]
-        for side in (-1, 1):
-            q = s.rng.uniform(4, 9)
-            while q < r.L - 3 and plan['gap']:
-                kind = s.kind(side, q)
-                shore = kind in ('lake', 'river')
-                opts = plan.get('shore', plan['trees']) if shore else plan['trees']
-                for row in range(plan.get('rows', 1) if not shore else 1):
-                    name = species(opts)
-                    d = r.width(q) + (s.pave - 1.7 if shore else 1.75 + row * 4.4)
-                    p = r.at(q + s.rng.uniform(-1, 1), side * d)
-                    hidden = any(s_ == side and a <= (q % r.L) / r.L < b for s_, a, b in plan.get('clear', []))      # a view to keep open
-                    hidden = hidden or s.in_view(p, q, side, 0.35)
-                    if not hidden and (name == 'cau' or not (min(q, r.L - q) < 14)):
-                        k = r.bend(q) * side      # inside of a bend: keep the view open
-                        if s.free_at(p, 2.0) and not (k > 1 / 60 and row == 0 and s.rng.random() < 0.6) and p[2] < 6:
-                            col = None
-                            if plan.get('leaf'):
-                                c, w = zip(*plan['leaf'])
-                                col = c[int(s.rng.choice(len(c), p=np.array(w) / sum(w)))]
-                            s.trees.append(dict(kind=name, v=int(s.rng.integers(2)), p=p, a=s.rng.uniform(0, 6.28), k=s.rng.uniform(0.82, 1.12) * (0.62 if plan['pave'] < 6 else 1), s=q % r.L, tint=col))
-                q += plan['gap'] * s.rng.uniform(0.75, 1.3)
-        # A screen of trees behind the houses, where there are no towers.
-        if not plan['towers'] and not plan.get('night'):
-            for side in (-1, 1):
-                q = 0.0
-                while q < r.L:
-                    if s.kind(side, q) in ('houses', 'wall'):
-                        d = r.width(q) + s.pave + s.rng.uniform(17, 26)
-                        if d < 0.85 / max(1e-6, r.bend(q) * side) or r.bend(q) * side <= 0:
-                            p = r.at(q, side * d)
-                            if r.near(*p[:2], q, 60) > 14 and s.free_at(p, 2):
-                                s.trees.append(dict(kind=s.rng.choice(['xa-cu', 'sau']), v=0, p=p, a=s.rng.uniform(0, 6.28), k=s.rng.uniform(1.1, 1.6), s=q, tint=None, far=True))
-                    q += s.rng.uniform(13, 24)
-
-    def add(s, kind, q, d, face=None, k=1.0, tint=None, h=0.0, turn=0.0):
-        """Prop at (q, d); its +y looks at the road unless `face` is given."""
-        p = s.r.at(q, d, h)
-        t = s.r.dir(q)
-        y = -np.sign(d) * np.array([t[1], -t[0]]) if face is None else face
-        s.props.append(dict(kind=kind, p=p, a=turn_to(y) + turn, k=k, tint=tint if tint is not None else 0xffffff, s=q % s.r.L))
-
-    def card(s, cell, q, d, w, h, turn, along=None):
-        p = s.r.at(q, d)
-        t = s.r.dir(q)
-        # They look back along the road: the side drivers see.
-        y = -t if along is None else along
-        s.cards.append(dict(cell=cell, p=p, a=turn_to(y) + turn, w=w, h=h, s=q % s.r.L))
-
-    def place_props(s):
-        r, plan, rng = s.r, s.plan, s.rng
-        dens = plan['props']
-        red = [0xb3261e, 0xc62f24, 0x1f58a8]
-        for side in (-1, 1):
-            # Barrier: concrete round the bends and on the bridge, crowd fence along the straights.
-            q = 0.0
-            while q < r.L - 1:
-                curve = max(abs(r.bend(q + o)) for o in (-24, -12, 0, 12, 24))
-                hard = curve > 1 / 130 or r.lerp(r.p, q)[2] > 5
-                w = 2.0 if hard else 2.2
-                d = side * (r.width(q) + 0.18)
-                a = r.at(q, d)
-                e = q + w * 0.9
-                while np.hypot(*(r.at(e, side * (r.width(e) + 0.18))[:2] - a[:2])) < w:
-                    e += 0.05
-                b = r.at(e, side * (r.width(e) + 0.18))
-                u = (b[:2] - a[:2]) / np.hypot(*(b[:2] - a[:2]))
-                if hard:
-                    s.props.append(dict(kind='barrier', p=a, a=turn_to(np.array([-u[1], u[0]])), k=1.0, tint=red[0], s=q, rise=float(np.arcsin(np.clip((b[2] - a[2]) / w, -1, 1)))))
-                else:
-                    s.cards.append(dict(cell=-1, p=a, a=turn_to(np.array([-u[1], u[0]])), w=w, h=1.12, s=q))
-                q = e
-            # Lamps.
-            for q in np.arange(9 if side > 0 else 9 + 14, r.L - 6, 28 if plan['lamps'] != 'pole' else 24):
-                p = r.at(q, side * (r.width(q) + 0.85))
-                if s.free_at(p, 0) or plan['lamps'] != 'pole':
-                    s.add(plan['lamps'], q, side * (r.width(q) + 0.85), k=1.0 if plan['lamps'] != 'lamp_classic' else 1.15)
-            # Pavement.
-            q = 6.0
-            while q < r.L - 4:
-                kind = s.kind(side, q)
-                d0 = r.width(q)
-                if r.lerp(r.p, q)[2] > 5:
-                    q += 6
-                    continue
-                if kind in ('lake', 'river'):
-                    if rng.random() < dens.get('bench', 0) * 0.35:
-                        s.add('bench', q, side * (d0 + s.pave - 2.9), face=side * np.array([r.dir(q)[1], -r.dir(q)[0]]))
-                    q += rng.uniform(3, 6)
-                    continue
-                roll = rng.random() * 6
-                back = side * (d0 + s.pave - 1.35)
-                for name, w in dens.items():
-                    roll -= w
-                    if roll < 0:
-                        break
-                else:
-                    name = None
-                p = r.at(q, back)
-                if name is None or not s.free_at(p, 1):
-                    q += rng.uniform(2.0, 4.0)
-                    continue
-                if name == 'parked':
-                    m = int(rng.integers(4, 11))
-                    for j in range(m):
-                        s.add(['parked_sen', 'parked_loc', 'parked_ha_long'][int(rng.integers(3))], q + 0.72 * j, back, k=1.0, turn=rng.normal(np.pi, 0.08) + 0.35 * side,
-                              tint=int(rng.choice([0xb3202c, 0x20242a, 0xe6e8e6, 0x1f4fa8, 0x7a8086, 0x15181c, 0x6d1a22, 0xd9d4c6])))
-                    q += 0.72 * m + 1
-                elif name == 'stools':
-                    for j in range(int(rng.integers(2, 5))):
-                        s.add('stools', q + 1.7 * j, side * (d0 + s.pave - rng.uniform(1.4, 2.9)), tint=int(rng.choice([0xc62a20, 0x1f5fb0, 0xc62a20])), turn=rng.uniform(-0.5, 0.5))
-                        for _ in range(2):
-                            s.card(int(rng.integers(16)), q + 1.7 * j + rng.uniform(-0.7, 0.7), side * (d0 + s.pave - rng.uniform(1.2, 3.0)), 1.0, 2.0 * rng.uniform(0.62, 0.70), rng.uniform(-0.6, 0.6))
-                    q += 7
-                else:
-                    s.add(name, q, back if name != 'planter' else side * (d0 + 3.0), tint=int(rng.choice([0xb03024, 0x2f6b46, 0x2c5a9a, 0xe0a51e])), turn=rng.normal(0, 0.1) if name != 'planter' else 0)
-                    if name == 'planter':
-                        s.trees.append(dict(kind='bui', v=int(rng.integers(2)), p=r.at(q, side * (d0 + 3.0), 0.45), a=0, k=1.0, s=q, tint=None))
-                    q += rng.uniform(2.5, 5)
-            # Railing where the pavement ends at the water.
-            q = 0.0
-            while q < r.L - 1:
-                if s.kind(side, q) in ('lake', 'river') and r.lerp(r.p, q)[2] < 5:
-                    d = side * (r.width(q) + s.pave + 0.1)
-                    a = r.at(q, d)
-                    e = q + 1.4
-                    while np.hypot(*(r.at(e, side * (r.width(e) + s.pave + 0.1))[:2] - a[:2])) < 2.4 and e < q + 6:
-                        e += 0.05
-                    b = r.at(e, side * (r.width(e) + s.pave + 0.1))
-                    u = (b[:2] - a[:2]) / np.hypot(*(b[:2] - a[:2]))
-                    if s.free_at(a, 0):
-                        s.props.append(dict(kind='balustrade', p=a, a=turn_to(np.array([-u[1], u[0]])), k=1.0, tint=0xffffff, s=q))
-                    q = e
-                else:
-                    q += 2.4
-            # People: thick near the start and at the bends, thin elsewhere.
-            q = 0.0
-            while q < r.L:
-                near = np.exp(-min(q, r.L - q) / 55)
-                curve = np.clip(abs(r.bend(q)) * 60, 0, 1)
-                rate = plan['people'] * (0.10 + 1.0 * near + 0.45 * curve)
-                if rng.random() < rate and r.lerp(r.p, q)[2] < 5:
-                    for _ in range(1 + int(rng.random() < near) + int(rng.random() < 0.3)):
-                        c = int(rng.integers(16))
-                        s.card(c, q + rng.uniform(-0.8, 0.8), side * (r.width(q) + rng.uniform(0.75, 2.6)), 1.0, 2.0 * rng.uniform(0.93, 1.05), side * rng.uniform(0.1, 0.9))
-                q += 1.5
-
-    def place_towers(s):
-        r, rng = s.r, s.rng
-        c = r.p[:, :2].mean(0)
-        size = np.ptp(r.p[:, :2], axis=0).max() / 2
-        for _ in range(4000):
-            if len(s.towers) >= s.plan['towers']:
-                break
-            a, d = rng.uniform(0, 2 * np.pi), size * rng.uniform(0.2, 1.7) + 30
-            p = c + d * np.array([np.cos(a), np.sin(a)])
-            w = rng.uniform(16, 30)
-            if (np.hypot(*(r.p[:, :2] - p).T) - r.hw).min() < s.pave + 24 + w * 0.8 or any(np.hypot(*(t['p'][:2] - p)) < 45 for t in s.towers) or not s.free_at(p, 34):
-                continue
-            i = int(np.argmin(np.hypot(*(r.p[:, :2] - p).T)))
-            if s.kind(1 if np.cross([*r.t[i], 0], [*(p - r.p[i, :2]), 0])[2] < 0 else -1, i * r.ds) not in ('houses',):
-                if s.id_water(p):
-                    continue
-            s.towers.append(dict(p=np.array([*p, 0.0]), a=rng.uniform(0, 1.57), w=w, d=rng.uniform(15, 26), h=float(rng.choice([38, 52, 66, 80, 105, 130], p=[.25, .25, .2, .15, .1, .05])), s=i * r.ds, tint=np.clip(rng.normal(1, 0.08, 3), 0.8, 1.15)))
-
-    def id_water(s, p):
-        """True when p lies over a river or lake."""
-        r = s.r
-        i = int(np.argmin(np.hypot(*(r.p[:, :2] - p).T)))
-        side = 1 if np.cross([*r.t[i], 0], [*(p - r.p[i, :2]), 0])[2] < 0 else -1
-        return s.kind(side, i * r.ds) in ('lake', 'river')
-
-    def strings(s):
-        """Lanterns or bulbs hung across the road. Returns the wires that carry them, as `cables` does."""
-        kind = s.plan.get('strings')
-        r, wires = s.r, []
-        if not kind:
-            return wires
-        for q in np.arange(16, r.L - 8, 13 if kind == 'lanterns' else 10):
-            w = r.width(q) + s.pave - 0.4
-            a, b = r.at(q, -w, 6.4), r.at(q + s.rng.uniform(-2, 2), w, 6.4)
-            for near, points, thick in ((True, 13, 0.012), (False, 5, 0.025)):
-                t = np.linspace(0, 1, points)[:, None]
-                wires.append((near, q, a + (b - a) * t - np.array([0, 0, 1.0]) * 4 * t * (1 - t) * 1.1, thick))
-            m = 6 if kind == 'lanterns' else 0
-            for j in range(m):
-                u = (j + 0.5) / m
-                c = a + (b - a) * u - np.array([0, 0, 1.0]) * 4 * u * (1 - u) * 1.1
-                s.props.append(dict(kind='lantern', p=c, a=0.0, k=float(s.rng.uniform(0.9, 1.35)), tint=int(s.rng.choice([0xd8261c, 0xe8a21c, 0xd8261c, 0xe0562a, 0xc93a6a, 0x3f8f6a])), s=q))
-        return wires
-
-
-def cables(street):
-    """Bundles of wires from pole to pole: (near, metres along the lap, path, radius). Seen from afar, two stand for seven."""
-    r = street.r
-    out = []
-    ps = {}
-    for p in street.props:
-        if p['kind'] == 'pole':
-            side = np.sign(np.cross([*r.dir(p['s']), 0], [*(p['p'] - r.at(p['s'], 0))[:2], 0])[2])
-            ps.setdefault(side, []).append(p)
-    for side, lst in ps.items():
-        lst.sort(key=lambda p: p['s'])
-        for a, b in zip(lst, lst[1:]):
-            if b['s'] - a['s'] > 32:
-                continue
-            for k in range(7):
-                z = 5.7 + 0.42 * k + street.rng.uniform(-0.05, 0.05)
-                sag = street.rng.uniform(0.35, 0.95)
-                t = np.linspace(0, 1, 9)[:, None]
-                off = np.array([0, 0, z])
-                out.append((True, a['s'], a['p'] + (b['p'] - a['p']) * t + off - np.array([0, 0, 1.0]) * sag * 4 * t * (1 - t), 0.030 if k < 4 else 0.018))
-            for z in (6.0, 7.6):
-                t = np.linspace(0, 1, 5)[:, None]
-                out.append((False, a['s'], a['p'] + (b['p'] - a['p']) * t + np.array([0, 0, 1.0]) * (z - 0.65 * 4 * t * (1 - t)), 0.06))
-    return out
-
-
-def bundled(wires, metres=30.0):
-    """The wires as meshes `wires:<s>` for close by and `cables:<s>` for afar, one for each stretch of road."""
-    groups = {}
-    for near, s, path, thick in wires:
-        groups.setdefault(('wires' if near else 'cables', int(s // metres)), []).append(trees.tube_(path, np.full(len(path), thick), 3))
-    out = {}
-    for (kind, at), tubes in groups.items():
-        v, n, f = (np.concatenate(q) for q in zip(*tubes))
-        f = f + np.repeat(np.cumsum([0] + [len(t[0]) for t in tubes[:-1]]), [len(t[2]) for t in tubes])[:, None]
-        out[f'{kind}:{(at + 0.5) * metres:.0f}'] = dict(v=to_game(v), f=f, n=to_game(n), data=np.tile([18, 18, 20, 0, 255], (len(v), 1)))
-    return out
+def thing(name, st):
+    """The pieces of whatever stands along this road: made for it alone, a landmark, or something every street has."""
+    r = st.r
+    if name in st.plan.get('own', {}):
+        return st.plan['own'][name]()
+    if name.startswith('gate '):
+        q = r.start if name == 'gate start' else r.finish
+        return roadside.arch({'gate start': 'XUẤT PHÁT', 'gate finish': 'VỀ ĐÍCH'}[name], 2 * float(r.width(q)), st.plan.get('gate', 0x0b4ea2))
+    if name.startswith('plate '):
+        return roadside.nameplate(name[6:])
+    if name in st.cliffs:
+        return wild.cliffs(*st.cliffs[name])
+    if name.startswith('viaduct '):
+        return roadside.viaduct(float(name[8:]))
+    return (FREE.get(name) or props.KIT[name])()
 
 
 # --- light
 
-ROWS, REACH, MARGIN = 6, 22.0, 4      # the light picture: rows of road, metres to either side, doubled pixels at row ends
+MARGIN = 4      # doubled pixels at both ends of a row of the light picture
+
+
+class Light:
+    """The picture of the light: the road cut into rows one below the other, `reach` metres to either side of it."""
+
+    def __init__(s, length):
+        long = length > 3000
+        s.rows, s.wide, s.high, s.reach = (12, 2048, 3072, 26.0) if long else (6, 2048, 2048, 22.0)
 
 
 def material(name, picture=None, colour=None, glow=0.0, attr=None):
@@ -546,20 +113,20 @@ def to_blender(name, v, f, mat, uv=None):
     return me
 
 
-def ground(road, pave):
+def ground(road, pave, lay):
     """Strip mesh of road and pavements cut into the rows of the light picture: vertices, quads, uv."""
     V, F, U = [], [], []
-    for row in range(ROWS):
-        a, b = road.L * row / ROWS, road.L * (row + 1) / ROWS
+    for row in range(lay.rows):
+        a, b = road.L * row / lay.rows, road.L * (row + 1) / lay.rows
         q = np.linspace(a, b, int((b - a) / 2) + 1)
         hw = road.width(q)
-        cols = [(-REACH * np.ones_like(q), 0.15), (-(hw + pave), 0.15), (-(hw + 0.42), 0.15), (-(hw + 0.40), 0.0), (0 * q, 0.0), (hw + 0.40, 0.0), (hw + 0.42, 0.15), (hw + pave, 0.15), (REACH * np.ones_like(q), 0.15)]
-        base = len(V) * 0 + sum(len(x) for x in V)
+        cols = [(-lay.reach * np.ones_like(q), 0.15), (-(hw + pave), 0.15), (-(hw + 0.42), 0.15), (-(hw + 0.40), 0.0), (0 * q, 0.0), (hw + 0.40, 0.0), (hw + 0.42, 0.15), (hw + pave, 0.15), (lay.reach * np.ones_like(q), 0.15)]
+        base = sum(len(x) for x in V)
         n, m = len(q), len(cols)
         for d, h in cols:
             V.append(road.at(q, d, h))
-            u = (MARGIN + (q - a) / (b - a) * (2048 - 2 * MARGIN)) / 2048
-            v = 1 - (row + 0.5 + d / REACH * 0.5) / ROWS
+            u = (MARGIN + (q - a) / (b - a) * (lay.wide - 2 * MARGIN)) / lay.wide
+            v = 1 - (row + 0.5 + d / lay.reach * 0.5) / lay.rows
             U.append(np.c_[u, v])
         i, j = np.meshgrid(np.arange(m - 1), np.arange(n - 1), indexing='ij')
         k = base + i * n + j
@@ -593,8 +160,8 @@ def picture_of(name, rgba):
     return im
 
 
-def bake_ground(st, lows, atlas_rgba, mark_lows, mark_rgba, side_uv, samples, size=2048):
-    """Light that falls on road and pavements, linear, `size` x `size`."""
+def bake_ground(st, lay, lows, atlas_rgba, mark_lows, mark_rgba, side_uv, samples):
+    """Light that falls on road and pavements, linear."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     night = st.plan.get('night')
@@ -611,7 +178,7 @@ def bake_ground(st, lows, atlas_rgba, mark_lows, mark_rgba, side_uv, samples, si
     for f in st.fronts:
         put(ms[f['i']], f['p'], f['a'])
     for m, low in zip(st.marks, mark_lows):
-        put(to_blender('mark', low['v'], low['f'], mm, np.clip(low['uv'], 0, 1)), m['p'], m['a'])
+        put(to_blender('mark', low['v'], low['f'], mm, np.clip(low['uv'], 0, 1)), m['p'], m['a'], m['k'])
     green, bark = material('leaf', colour=(0.10, 0.16, 0.05)), material('bark', colour=(0.16, 0.13, 0.10))
     if st.plan.get('leaf'):
         green = material('leaf', colour=(0.40, 0.25, 0.06))
@@ -638,15 +205,17 @@ def bake_ground(st, lows, atlas_rgba, mark_lows, mark_rgba, side_uv, samples, si
     for t in st.towers:
         v, f, *_ = tower_box(t)
         put(to_blender('tower', v, f, grey), (0, 0, 0))
-    v, f, uv = ground(st.r, st.pave)
+    v, f, uv = ground(st.r, st.pave, lay)
     gm = material('ground', colour=(0.16, 0.155, 0.15))
-    im = bpy.data.images.new('light', size, size, float_buffer=True)
+    im = bpy.data.images.new('light', lay.wide, lay.high, float_buffer=True)
     nt = gm.node_tree.nodes.new('ShaderNodeTexImage')
     nt.image = im
     gm.node_tree.nodes.active = nt
     go = bpy.data.objects.new('ground', to_blender('ground', v, f, gm, uv))
     col.objects.link(go)
-    far = to_blender('far', np.array([[-900, -900, -0.06], [900, -900, -0.06], [900, 900, -0.06], [-900, 900, -0.06]], float) + [*st.r.p[:, :2].mean(0), 0], np.array([[0, 1, 2, 3]]), material('far', colour=(0.14, 0.14, 0.13)))
+    half = np.ptp(st.r.p[:, :2], axis=0).max() / 2 + 900
+    c = (st.r.p[:, :2].max(0) + st.r.p[:, :2].min(0)) / 2
+    far = to_blender('far', np.array([[-half, -half, -0.06], [half, -half, -0.06], [half, half, -0.06], [-half, half, -0.06]]) + [*c, 0], np.array([[0, 1, 2, 3]]), material('far', colour=(0.14, 0.14, 0.13)))
     put(far, (0, 0, 0))
     w = bpy.data.worlds.new('w')
     sc.world = w
@@ -663,7 +232,7 @@ def bake_ground(st, lows, atlas_rgba, mark_lows, mark_rgba, side_uv, samples, si
         col.objects.link(o)
     if night:
         for p in st.props:
-            if p['kind'] == st.plan['lamps']:
+            if p['kind'].startswith('lamp') or p['kind'] == 'pole':
                 d = bpy.data.lights.new('lamp', 'POINT')
                 d.color, d.energy, d.shadow_soft_size = (1.0, 0.72, 0.42), 520, 0.25
                 o = bpy.data.objects.new('lamp', d)
@@ -680,42 +249,48 @@ def bake_ground(st, lows, atlas_rgba, mark_lows, mark_rgba, side_uv, samples, si
     go.select_set(True)
     bpy.context.view_layer.objects.active = go
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'})
-    px = np.empty(size * size * 4, np.float32)
+    px = np.empty(lay.wide * lay.high * 4, np.float32)
     im.pixels.foreach_get(px)
-    px = np.ascontiguousarray(px.reshape(size, size, 4)[::-1, :, :3])
-    return clean(px, size)
+    return clean(np.ascontiguousarray(px.reshape(lay.high, lay.wide, 4)[::-1, :, :3]), lay, st.r.open)
 
 
-def clean(px, size, more=96):
-    """Takes the grain out, one row at a time. Each row sees how the lap goes on at both of its ends, so they join."""
-    at = [int(round(r * size / ROWS)) for r in range(ROWS)]
-    high = size - at[-1]
+def clean(px, lay, open_, more=96):
+    """Takes the grain out, one row at a time. Each row sees how the road goes on at both of its ends, so they join."""
+    size = lay.wide
+    at = [int(round(r * lay.high / lay.rows)) for r in range(lay.rows)]
+    high = lay.high - at[-1]
     rows = [px[a:a + high] for a in at]
     out = px.copy()
     for r, a in enumerate(at):
-        before, after = rows[r - 1], rows[(r + 1) % ROWS]
-        strip = np.hstack([before[:, size - MARGIN - more:size - MARGIN], rows[r][:, MARGIN:size - MARGIN], after[:, MARGIN:MARGIN + more]])
-        out[a:a + high] = denoise(strip)[:, more - MARGIN:more - MARGIN + size]
+        before, after = rows[r - 1][:, size - MARGIN - more:size - MARGIN], rows[(r + 1) % lay.rows][:, MARGIN:MARGIN + more]
+        if open_:      # its first row has nothing before it, its last one nothing after it
+            before = before if r else rows[r][:, MARGIN:MARGIN + more][:, ::-1]
+            after = after if r + 1 < lay.rows else rows[r][:, size - MARGIN - more:size - MARGIN][:, ::-1]
+        strip = np.hstack([before, rows[r][:, MARGIN:size - MARGIN], after])
+        out[a:a + high] = denoise(np.ascontiguousarray(strip))[:, more - MARGIN:more - MARGIN + size]
     return out
 
 
 def tower_box(t):
-    """A tower's four faces as quads of one storey group each; uv in repeats of the tower picture."""
+    """A tower's four faces, tiled with its picture; uv from corner to corner of each tile."""
     w, d, h = t['w'] / 2, t['d'] / 2, t['h']
     c = np.array([(-w, -d), (w, -d), (w, d), (-w, d)])
     v, f, uv, n = [], [], [], []
+    rows = max(1, int(round(h / 12.6)))
     for i in range(4):
         a, b = c[i], c[(i + 1) % 4]
         k = np.hypot(*(b - a))
-        rows = max(1, int(round(h / 21)))
-        for r in range(rows):
-            z0, z1 = h * r / rows, h * (r + 1) / rows
-            base = len(v)
-            v += [(*a, z0), (*b, z0), (*b, z1), (*a, z1)]
-            f.append([base, base + 1, base + 2, base + 3])
-            uv += [(0, 0), (1, 0), (1, 1), (0, 1)]
-            e = (b - a) / k
-            n += [(e[1], -e[0], 0)] * 4
+        e = (b - a) / k
+        cols = max(1, int(round(k / 10.5)))
+        for x in range(cols):
+            p, q = a + e * k * x / cols, a + e * k * (x + 1) / cols
+            for r in range(rows):
+                z0, z1 = h * r / rows, h * (r + 1) / rows
+                base = len(v)
+                v += [(*p, z0), (*q, z0), (*q, z1), (*p, z1)]
+                f.append([base, base + 1, base + 2, base + 3])
+                uv += [(0, 0), (1, 0), (1, 1), (0, 1)]
+                n += [(e[1], -e[0], 0)] * 4
     base = len(v)
     v += [(*q, h) for q in c]
     f.append([base, base + 1, base + 2, base + 3])
@@ -739,7 +314,7 @@ class Rays:
             m = lows[f['i']]
             add(spin(m['v'], f['a']) + f['p'], m['f'], side_uv(m), 0)
         for m, low in zip(st.marks, mark_lows):
-            add(spin(low['v'], m['a']) + m['p'], low['f'], np.clip(low['uv'], 0, 1), 1)
+            add(spin(low['v'] * m['k'], m['a']) + m['p'], low['f'], np.clip(low['uv'], 0, 1), 1)
         for fr in st.free:
             m = st.kit[fr['name']]
             add(spin(m['v'], fr['a']) + fr['p'], m['f'], None, 2)
@@ -789,8 +364,8 @@ def unit(v):
     return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-9)
 
 
-def walls(st, rays, atlas_rgb, mark_rgb, w=2048, h=64, high=32.0):
-    """What a driver would see reflected: both sides of the street, w columns along the lap, h rows up to `high` metres.
+def walls(st, rays, atlas_rgb, mark_rgb, w, h=64, high=32.0):
+    """What a driver would see reflected: both sides of the street, w columns along the road, h rows up to `high` metres.
     Returns linear colour and cover; left side in the lower half."""
     r, L = st.r, st.plan['light']
     small = cv2.resize(atlas_rgb, None, fx=0.125, fy=0.125, interpolation=cv2.INTER_AREA)
@@ -874,44 +449,40 @@ def heaven(plan):
     return sky.image(dict(sun=plan['light']['sun'], **plan['dome']))
 
 
+def fitting(fs, size, ppm):
+    """The most pixels a metre at which these fronts fit into one picture."""
+    while True:
+        try:
+            atlas.layout(fs, size, ppm)
+            return ppm
+        except ValueError:
+            ppm *= 0.97
+
+
 def build(name, quick=False):
     t0 = time.time()
     say = lambda *a: print(f'[{name} {time.time() - t0:5.0f}s]', *a, flush=True)
     road = Road({t['id']: t for t in json.loads(TRACKS.read_text())}[name])
-    plan = plans.PLANS[name]
+    plan = PLANS[name]
     night = bool(plan.get('night'))
-    st = Street(road, plan, 100 + list(plans.PLANS).index(name))
-    fronts = [f() for f in plan['fronts']] + [plans.side()] + ([plans.tower()] if plan['towers'] else [])
-    size, ppm = 2048, 40.0
-    while True:
-        try:
-            atlas.layout(fronts, size, ppm)
-            break
-        except ValueError:
-            ppm *= 0.97
-    say(f'{len(fronts)} fronts at {ppm:.0f} px/m')
-    im, lows, _ = photographed(fronts, name, size, ppm, night, 8 if quick else 14)
+    lay = Light(road.L)
+    st = Street(road, plan, 100 + list(PLANS).index(name))
+    faces = plan.get('faces', [plans.tower]) if plan.get('towers') or plan.get('skyline') or plan.get('giants') else []
+    fronts = [f() for f in plan['fronts']] + [plans.side()] + [f() for f in faces]
     ns = len(plan['fronts'])
-    flank, high = lows[ns], (lows[ns + 1] if plan['towers'] else None)
-    say('fronts photographed')
-    st.kit = {}
-    for p in set(props.KIT) | {f['name'] for f in []}:
-        st.kit[p] = None
-    st.place_marks()
-    sizes = [(f.w, f.h, 12.0) for f in fronts[:ns]]
-    st.place_houses(sizes)
-    st.close_squares(sizes)
-    st.place_trees()
-    st.place_props()
-    st.place_towers()
-    wires = st.strings() + cables(st)
+    wires = st.fill([(f.w, f.h, 12.0) for f in fronts[:ns]])
     used = {p['kind'] for p in st.props}
-    st.kit = {k: props.mesh(props.KIT[k](), 32) for k in used}
+    st.kit = {k: props.mesh(thing(k, st), 32) for k in used}
     for f in st.free:
         if f['name'] not in st.kit:
-            m = props.mesh(FREE[f['name']]() if f['name'] in FREE else props.KIT[f['name']](), 32, 4.0, -1.0)
+            m = props.mesh(thing(f['name'], st), 32, 4.0, -1.0)
             st.kit[f['name']] = {**m, 'v': m['v'] * LARGER.get(f['name'], 1.0)}
-    say(len(st.fronts), 'houses', len(st.trees), 'trees', len(st.props), 'props', len(st.cards), 'cards', len(st.towers), 'towers')
+    say(len(st.fronts), 'houses', len(st.lanes), 'side streets', len(st.trees), 'trees', len(st.props), 'props', len(st.cards), 'cards', len(st.towers), 'towers')
+
+    size, ppm = 2048, fitting(fronts, 2048, 40.0)
+    im, lows, _ = photographed(fronts, name, size, ppm, night, 8 if quick else 14)
+    flank, high = lows[ns], lows[ns + 1:]
+    say(f'{len(fronts)} fronts at {ppm:.0f} px/m')
 
     # Flanks and roofs borrow from the picture of a bare wall.
     base = flank['uv'][flank['kind'] == 0]
@@ -926,21 +497,17 @@ def build(name, quick=False):
         u[k] = lo + (hi - lo) * (0.1 + 0.25 * u[k])
         return u
 
-    mark_im = None
-    mark_lows = []
+    # A landmark may stand there more than once, but one picture of it will do.
+    mark_im, once = None, {}
     if st.marks:
-        fs = [m['front'] for m in st.marks]
-        p2 = 30.0
-        while True:
-            try:
-                atlas.layout(fs, 2048, p2)
-                break
-            except ValueError:
-                p2 *= 0.97
-        mark_im, mark_lows, used_px = photographed(fs, name + '-marks', 2048, p2, night, 8 if quick else 14)
-        say(f'landmarks at {p2:.0f} px/m')
+        fs = {m['name']: m['front'] for m in st.marks}
+        p2 = fitting([*fs.values()], 2048, 30.0)
+        mark_im, taken, used_px = photographed([*fs.values()], name + '-marks', 2048, p2, night, 8 if quick else 14)
+        once = dict(zip(fs, taken))
+        say(f'{len(fs)} landmarks at {p2:.0f} px/m')
+    mark_lows = [once[m['name']] for m in st.marks]
 
-    px = bake_ground(st, lows, im, mark_lows, mark_im, side_uv, 4 if quick else 16 if night else 12)
+    px = bake_ground(st, lay, lows, im, mark_lows, mark_im, side_uv, 4 if quick else 16 if night else 12)
     say('ground lit')
     rays = Rays(st, lows, side_uv, mark_lows)
     rng = np.random.default_rng(1)
@@ -960,7 +527,7 @@ def build(name, quick=False):
     crowns, rays.crowns = rays.crowns, None
     ta, tb = rays.light(T, np.tile([0, 0, 1.0], (len(T), 1)), sun, rng) if len(T) else (np.zeros(0), np.zeros(0))
     rays.crowns = crowns
-    Q = np.array([p['p'] + (0, 0, 0.9) for p in st.props] + [c['p'] + (0, 0, 1.1) for c in st.cards])
+    Q = np.array([p.get('lit', p['p'] + (0, 0, 0.9)) for p in st.props] + [c['p'] + (0, 0, 1.1) for c in st.cards])
     pa, pb = rays.light(Q, np.tile([0, 0, 1.0], (len(Q), 1)), sun, rng)
     say('rays done')
 
@@ -971,7 +538,7 @@ def build(name, quick=False):
     sizes_kb['fronts'] = save(im, STREETS / f'{name}.fronts.webp', 80, 70)
     if mark_im is not None:
         h = int(np.ceil(used_px / 256) * 256)
-        for m in mark_lows:
+        for m in once.values():
             m['uv'][:, 1] = 1 - (1 - m['uv'][:, 1]) * 2048 / h
         sizes_kb['marks'] = save(mark_im[:h], STREETS / f'{name}.marks.webp', 82, 70)
     dome = heaven(plan)
@@ -980,7 +547,7 @@ def build(name, quick=False):
     above = dome[int(rows * (1 - 0.40)):int(rows * (1 - 0.27))].mean((0, 1))
     sizes_kb['sky'] = save(encode(dome, 2.5), STREETS / f'{name}.sky.webp', 80)
     wl = walls(st, rays, np.dstack([linear(im[..., :3]), im[..., 3] / 255.0]).astype(np.float32),
-               None if mark_im is None else np.dstack([linear(mark_im[..., :3]), mark_im[..., 3] / 255.0]).astype(np.float32))
+               None if mark_im is None else np.dstack([linear(mark_im[..., :3]), mark_im[..., 3] / 255.0]).astype(np.float32), 2 * lay.wide if road.L > 3000 else lay.wide)
     sizes_kb['walls'] = save(np.dstack([encode(wl[::-1, :, :3], 2.5), np.round(wl[::-1, :, 3] * 255).astype(np.uint8)]), STREETS / f'{name}.walls.webp', 78, 60)
 
     meshes = {}
@@ -988,34 +555,47 @@ def build(name, quick=False):
         meshes[f'front{i}'] = dict(v=to_game(m['v']), f=m['f'], n=to_game(m['n']), uv=side_uv(m))
     for i, m in enumerate(mark_lows):
         q = st.marks[i]
-        meshes[f'mark{i}'] = dict(v=to_game(spin(m['v'], q['a']) + q['p']), f=m['f'], n=to_game(spin(m['n'], q['a'])), uv=np.clip(m['uv'], 0, 1))
-    for f in {f['name'] for f in st.free}:
+        meshes[f'mark{i}'] = dict(v=to_game(spin(m['v'] * q['k'], q['a']) + q['p']), f=m['f'], n=to_game(spin(m['n'], q['a'])), uv=np.clip(m['uv'], 0, 1))
+    # In a fixed order, so that the same street makes the same file.
+    for f in sorted({f['name'] for f in st.free}):
         meshes[f'prop:{f}'] = prop_mesh(st.kit[f])
+    # What stands beside this road only, and from afar with fewer corners.
+    for k in sorted(used - set(props.KIT)):
+        meshes[f'prop:{k}'] = prop_mesh(st.kit[k])
+        if k.startswith('plate '):
+            meshes[f'far:{k}'] = prop_mesh(props.mesh(roadside.nameplate(''), 32))
+        elif not k.startswith('gate ') and len(st.kit[k]['f']) > 500:
+            meshes[f'far:{k}'] = prop_mesh(props.mesh(coarse(thing(k, st), len(st.kit[k]['f']) // 5), 32))
     meshes |= bundled(wires)
     tv, tf, tu, tn, tt, b0 = [], [], [], [], [], 0
-    if st.towers:
-        hb = high['uv'][high['kind'] == 0]
+    for t in st.towers:
+        face = high[t['look']]
+        hb = face['uv'][face['kind'] == 0]
         h0, h1 = hb.min(0), hb.max(0)
-        for t in st.towers:
-            v, f, uv, n = tower_box(t)
-            tv.append(v); tf.append(np.r_[f[:, :3], f[:, [0, 2, 3]]] + b0); tu.append(h0 + (h1 - h0) * np.clip(uv, 0.02, 0.98)); tn.append(n)
-            tt.append(np.tile(np.clip(np.array(t['tint']) * 170, 0, 255), (len(v), 1))); b0 += len(v)
+        v, f, uv, n = tower_box(t)
+        tv.append(v); tf.append(np.r_[f[:, :3], f[:, [0, 2, 3]]] + b0); tu.append(h0 + (h1 - h0) * np.clip(uv, 0.02, 0.98)); tn.append(n)
+        tt.append(np.tile(np.clip(np.array(t['tint']) * 170, 0, 255), (len(v), 1))); b0 += len(v)
+    if tv:
         meshes['towers'] = dict(v=to_game(np.concatenate(tv)), f=np.concatenate(tf), n=to_game(np.concatenate(tn)), uv=np.concatenate(tu), data=np.round(np.concatenate(tt)))
 
     def place(p):
         g = to_game(np.asarray(p)[None])[0]
         return [round(float(q), 2) for q in g]
     kinds = sorted(used)
+    sides = {k: [[round(a / road.L, 5), round(b / road.L, 5), kind] for a, b, kind in st.sides[i]] for k, i in (('left', -1), ('right', 1))}
+    behind = {k: {q: st.kinds[k][q] for q in ('land', 'slope', 'wet', 'shore', 'tone', 'verge')} for k in sorted({'houses', *(q[2] for v in sides.values() for q in v)})}
+    wet = any(k['wet'] for k in behind.values())
     data = pack(
         meshes, tables=dict(frontLight=np.round(front_light * 255).ravel(), treeLight=np.round(np.c_[ta, tb] * 255).ravel(), propLight=np.round(np.c_[pa, pb] * 255).ravel()),
-        id=name, night=night, rows=ROWS, reach=REACH, margin=MARGIN, lightTop=round(top, 3), pave=st.pave, wallHigh=32.0,
+        id=name, night=night, rows=lay.rows, reach=lay.reach, margin=MARGIN, lightTop=round(top, 3), pave=st.pave, wallHigh=32.0,
         light={**plan['light'], 'sun': r3(to_game(np.array([sun]))[0]), 'sunCol': r3(plan['light']['sunCol']), 'sky': r3(plan['light']['sky']), 'high': r3(above)}, tint=plan['tint'], litter=bool(plan.get('litter')), bank='bank' in plan['dome'],
-        sides=dict(left=plan['left'], right=plan['right']), kinds=kinds, species=sorted({t['kind'] for t in st.trees}),
+        paving=plan['paving'], sides=sides, behind=behind, room=[[int(q) for q in a] for a in st.room], lanes=[[a, round(b, 2), round(c, 2)] for a, b, c in st.lanes],
+        water=plan.get('water', 'strips') if wet else None, kinds=kinds, species=sorted({t['kind'] for t in st.trees}),
         # Turning by `a` about our z is turning by -a ... about three's y; the sign is settled in to_game's mirror.
         fronts=[[f['i'], *place(f['p']), round(f['a'], 4), *[int(q * 200) for q in f['tint']], round(f['s'], 1)] for f in st.fronts],
-        trees=[[t['kind'], t['v'], *place(t['p']), round(t['a'], 2), round(t['k'], 2), t['tint'] or 0, round(t['s'], 1), 1 if t.get('far') else 0] for t in st.trees],
+        trees=[[t['kind'], t['v'], *place(t['p']), round(t['a'], 2), round(t['k'], 2), t['tint'] or 0, round(t['s'], 1), t.get('far', 0)] for t in st.trees],
         props=[[kinds.index(p['kind']), *place(p['p']), round(p['a'], 3), round(p['k'], 2), p['tint'], round(p['s'], 1), round(p.get('rise', 0), 3)] for p in st.props],
-        cards=[[c['cell'], *place(c['p']), round(c['a'], 3), round(c['w'], 2), round(c['h'], 2), round(c['s'], 1)] for c in st.cards],
+        cards=[[c['who'], *place(c['p']), round(c['a'], 3), round(c['size'], 2), round(c['s'], 1)] for c in st.cards],
         free=[[f['name'], *place(f['p']), round(f['a'], 3), round(f['s'], 1)] for f in st.free], marks=[round(m['s'], 1) for m in st.marks],
     )
     (STREETS / f'{name}.bin').write_bytes(data)
@@ -1026,35 +606,6 @@ def build(name, quick=False):
 def prop_mesh(m):
     c = m['colour']
     return dict(v=to_game(m['v']), f=m['f'], n=to_game(m['n']), data=np.c_[c, np.round(m['ao'] * 255)])
-
-
-def ground_tile(size=1024):
-    """Repeating picture of 4.8 x 4.8 m: asphalt in red, paving slabs of 40 cm in green, broad blotches in blue."""
-    rng = np.random.default_rng(9)
-    f = np.fft.fftfreq(size) * size
-    r = np.hypot(*np.meshgrid(f, f)) + 1e-6
-
-    def field(low, high, power=1.0):
-        a = np.fft.fft2(rng.normal(0, 1, (size, size))) * np.exp(-(r / high) ** 2) * (1 - np.exp(-(r / low) ** 2)) / r ** power
-        a = np.real(np.fft.ifft2(a))
-        return (a - a.mean()) / a.std()
-    grit, fine, blot, broad = field(90, 260, 0.0), field(30, 400, 0.6), field(2, 14, 0.8), field(1, 5, 0.6)
-    crack = np.abs(field(3, 22, 1.0) + 0.15 * fine)
-    crack = np.clip(1 - crack / 0.020, 0, 1) * (blot > 0.5)
-    asphalt = 0.50 + 0.085 * grit + 0.035 * fine + 0.030 * blot + 0.16 * (grit > 1.9) - 0.30 * crack
-    n = 12
-    u = (np.arange(size) + 0.5) / size * n
-    X, Y = np.meshgrid(u, u)
-    gx, gy = np.abs(X - np.round(X)), np.abs(Y - np.round(Y))
-    groove = np.clip(1 - np.minimum(gx, gy) / 0.022, 0, 1)
-    cell = rng.normal(0, 1, (n, n))[(Y.astype(int) % n), (X.astype(int) % n)]
-    # Each slab carries four raised bars, the way city paving often does.
-    fx, fy = X % 1, Y % 1
-    bars = np.where((X.astype(int) + Y.astype(int)) % 2 == 0, fx, fy)
-    rib = 0.5 + 0.5 * np.cos(bars * 2 * np.pi * 4)
-    slab = 0.58 + 0.055 * cell + 0.030 * fine + 0.045 * blot + 0.035 * (rib - 0.5) + 0.04 * grit * 0.5 - 0.30 * groove
-    im = np.stack([asphalt, slab, 0.5 + 0.17 * broad + 0.06 * blot], -1)
-    return np.round(np.clip(im, 0, 1) * 255).astype(np.uint8)
 
 
 def build_kit():
@@ -1076,17 +627,16 @@ def build_kit():
                     w = t['wood']
                     low_ = np.clip(w['v'][:, 2] / 0.8, 0, 1) * 0.45 + 0.55
                     meshes[f'wood:{tag}'] = dict(v=to_game(w['v']), f=w['f'], n=to_game(w['n']), data=np.c_[np.round(w['colour']), np.zeros(len(w['v'])), np.round(low_ * 235)])
-    d = pack(meshes)
+    d = pack(meshes, marks=roadmarks.table(), crowd=crowd.table(), strips=cutouts.table())
     STREETS.mkdir(parents=True, exist_ok=True)
     (STREETS / 'kit.bin').write_bytes(d)
-    size = save(ground_tile(), STREETS / 'ground.webp', 82)
-    print('kit', len(d) // 1024, 'KB, ground', size // 1024, 'KB')
+    print('kit', len(d) // 1024, 'KB')
 
 
 if __name__ == '__main__':
     if sys.argv[1] == 'kit':
         build_kit()
     elif 'sky' in sys.argv:
-        save(encode(heaven(plans.PLANS[sys.argv[1]]), 2.5), STREETS / f'{sys.argv[1]}.sky.webp', 80)
+        save(encode(heaven(PLANS[sys.argv[1]]), 2.5), STREETS / f'{sys.argv[1]}.sky.webp', 80)
     else:
         build(sys.argv[1], 'quick' in sys.argv)

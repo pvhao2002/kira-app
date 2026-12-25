@@ -1,6 +1,6 @@
 import { RANDOM } from '../party';
 import { barsStay } from '../screen';
-import { MAPS, trackOf } from '../sim/maps';
+import { MAPS, SHOWN, trackOf } from '../sim/maps';
 import type { City } from '../sim/track';
 import { Outline } from '../view/minimap';
 import type { App } from './app';
@@ -60,7 +60,7 @@ const outline = (map: number): string => (outlines[map] ??= new Outline(trackOf(
 
 export interface Stones {
   el: HTMLElement;
-  /** To the next stone in the row; past the end comes the other city. */
+  /** To the next stone in the row; past its end comes the next group. */
   move(by: number): void;
 }
 
@@ -68,9 +68,21 @@ export interface Stones {
 const PHOTOS = import.meta.glob<string>('../art/maps/*.webp', { eager: true, query: '?url', import: 'default' });
 const photoOf = (map: number): string | undefined => PHOTOS[`../art/maps/${MAPS[map].id}.webp`];
 
-export const CITIES: Record<City, string> = { sg: 'Sài Gòn', hn: 'Hà Nội' };
+export const CITIES: Record<City, string> = { sg: 'Sài Gòn', hn: 'Hà Nội', long: 'Đường dài' };
 
-/** Pick a street from a row of kilometre stones, one city at a time. The first stone leaves it to chance (`RANDOM`). */
+/** All stones, as the arrows go along them. */
+const ROW = [RANDOM, ...SHOWN];
+
+/** From the start to the finish, or once round. */
+export const lengthOf = (map: number): string => `${(trackOf(map).span / 1000).toFixed(1).replace('.', ',')} km`;
+
+/** A road from one place to another has a line for each of them. */
+function linesOf(name: string): Child[] {
+  const [from, to] = name.split(' – ');
+  return to ? [`${from} –`, h('br'), to] : [from];
+}
+
+/** Pick a street from a row of kilometre stones, one group at a time. The first stone leaves it to chance (`RANDOM`). */
 export function stones(selected: number, best: Record<string, number>, change: (map: number) => void): Stones {
   let map = selected;
   let city: City = map === RANDOM ? 'sg' : MAPS[map].city;
@@ -78,16 +90,16 @@ export function stones(selected: number, best: Record<string, number>, change: (
   const stone = (i: number, cap: string, ...rest: Child[]): HTMLButtonElement =>
     h('button', { type: 'button', class: i === RANDOM ? 'stone lot' : 'stone', role: 'radio', onclick: () => pick(i) }, h('span', { class: 'cap' }, cap), rest);
   const lot = stone(RANDOM, '?',
-    h('span', { class: 'photo' }, [1, 5, 3, 9].map(picture)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} phố`));
-  const list = MAPS.map((def, i) => stone(i, `${(trackOf(i).length / 1000).toFixed(1).replace('.', ',')} km`,
+    h('span', { class: 'photo' }, [1, 5, 3, 9].map(picture)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} đường`));
+  const list = MAPS.map((def, i) => stone(i, lengthOf(i),
     h('span', { class: 'photo' }, picture(i), shape(outline(i), '0 0 100 100', 'lapline')),
-    h('span', { class: 'name' }, def.name),
+    h('span', { class: 'name' }, linesOf(def.name)),
     h('span', { class: 'level', role: 'img', 'aria-label': `Độ khó: ${LEVELS[def.level]}`, title: LEVELS[def.level] },
       Array.from({ length: 5 }, (_, k) => icon('chevron', k < def.level ? 'icon on' : 'icon'))),
     best[def.id] ? h('span', { class: 'best' }, `Kỷ lục ${raceTime(best[def.id])}`) : null,
   ));
   const row = h('div', { class: 'stones', role: 'radiogroup', 'aria-label': 'Đường đua' }, lot, list);
-  const cities = choices('Thành phố', (Object.keys(CITIES) as City[]).map((value) => ({ value, label: CITIES[value] })), city, (next) => {
+  const cities = choices('Nhóm đường', (Object.keys(CITIES) as City[]).map((value) => ({ value, label: CITIES[value] })), city, (next) => {
     city = next;
     show();
     row.scrollTo({ left: 0 });
@@ -112,6 +124,6 @@ export function stones(selected: number, best: Record<string, number>, change: (
   show();
   return {
     el: h('div', { class: 'streets' }, cities, row),
-    move: (by) => pick(((map + 1 + by + MAPS.length + 1) % (MAPS.length + 1)) - 1),
+    move: (by) => pick(ROW[(ROW.indexOf(map) + by + ROW.length) % ROW.length]),
   };
 }

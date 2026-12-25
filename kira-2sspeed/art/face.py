@@ -6,38 +6,39 @@ from scipy import sparse
 from people import AXES, Human
 from tools import BODY
 
-# How tall and how slight, and how far other shapes of the free body are pulled.
+# How tall, slight and strong they are, how much of the second base face is in them, and how far other shapes of the free body are pulled.
 BUILD = {
-    'nam': (0.45, 0.75, {'torso/torso-scale-horiz-decr': 0.45}),
-    'nu': (0.12, 0.70, {
-        'torso/torso-scale-horiz-decr': 0.55, 'measure/measure-waist-circ-decr': 0.75, 'stomach/stomach-tone-incr': 0.5, 'measure/measure-upperarm-circ-decr': 0.40,
-        'measure/measure-upperleg-height-incr': 0.65, 'measure/measure-lowerleg-height-incr': 0.75, 'measure/measure-thigh-circ-decr': 0.35, 'measure/measure-calf-circ-decr': 0.25,
-        'measure/measure-knee-circ-decr': 0.30, 'measure/measure-neck-height-incr': 0.3, 'measure/measure-neck-circ-decr': 0.3,
+    'nam': dict(tall=0.24, fit=0.55, west=0.50, shape={
+        'torso/torso-vshape-incr': 0.60, 'measure/measure-shoulder-dist-incr': 0.25, 'measure/measure-waist-circ-decr': 0.35, 'measure/measure-neck-circ-incr': 0.15,
+    }),
+    'nu': dict(tall=0.13, slim=0.15, fit=0.15, west=0.45, shape={
+        'measure/measure-waist-circ-decr': 0.55, 'stomach/stomach-tone-incr': 0.4, 'measure/measure-upperleg-height-incr': 0.45, 'measure/measure-lowerleg-height-incr': 0.50,
+        'measure/measure-neck-height-incr': 0.15, 'measure/measure-neck-circ-decr': 0.45, 'measure/measure-shoulder-dist-decr': 0.40, 'measure/measure-upperarm-circ-decr': 0.30,
     }),
 }
 
 # The same for the heads; `*` stands for both sides. The faces are invented.
 FACES = {
     'nam': {
-        'head/head-oval': 0.30, 'head/head-scale-horiz-decr': 0.45, 'ears/*-ear-scale-decr': 0.45, 'head/head-fat-decr': 0.30, 'head/head-scale-vert-decr': 0.10, 'chin/chin-jaw-drop-decr': 0.10,
-        'chin/chin-width-decr': 0.25, 'chin/chin-prominent-incr': 0.35, 'chin/chin-height-decr': 0.15, 'chin/chin-bones-incr': 0.20,
-        'cheek/*-cheek-bones-incr': 0.20, 'cheek/*-cheek-volume-decr': 0.30,
-        'nose/nose-width1-decr': 0.35, 'nose/nose-width2-decr': 0.45, 'nose/nose-width3-decr': 0.45, 'nose/nose-scale-horiz-decr': 0.25,
-        'nose/nose-greek-incr': 0.30, 'nose/nose-point-up': 0.20, 'nose/nose-trans-forward': 0.15, 'nose/nose-nostrils-width-decr': 0.30, 'nose/nose-scale-vert-decr': 0.15,
-        'eyes/*-eye-scale-incr': 0.35, 'eyes/*-eye-height2-incr': 0.25, 'eyes/*-eye-corner2-up': 0.20, 'eyes/*-eye-bag-decr': 0.3, 'eyes/*-eye-push1-in': 0.20,
-        'mouth/mouth-scale-horiz-incr': 0.15, 'mouth/mouth-angles-up': 0.35, 'mouth/mouth-upperlip-volume-incr': 0.10, 'mouth/mouth-lowerlip-volume-incr': 0.25, 'mouth/mouth-trans-up': 0.15,
-        'forehead/forehead-scale-vert-decr': 0.15, 'expression/units/asian/mouth-corner-puller': 0.16, 'expression/units/asian/mouth-compression': 0.10,
+        'head/head-square': 0.20, 'head/head-fat-decr': 0.35, 'head/head-scale-horiz-decr': 0.12, 'chin/chin-bones-incr': 0.40, 'chin/chin-prominent-incr': 0.40, 'chin/chin-width-incr': 0.10,
+        'cheek/*-cheek-bones-incr': 0.40, 'cheek/*-cheek-volume-decr': 0.35,
+        'nose/nose-width1-decr': 0.20, 'nose/nose-width2-decr': 0.35, 'nose/nose-width3-decr': 0.45, 'nose/nose-greek-incr': 0.15, 'nose/nose-volume-decr': 0.15,
+        'eyes/*-eye-push1-in': 0.35, 'eyes/*-eye-bag-decr': 0.60, 'eyes/*-eye-scale-incr': 0.25,
+        'expression/units/asian/eyebrows-left-down': 0.35, 'expression/units/asian/eyebrows-right-down': 0.35,
+        'mouth/mouth-upperlip-volume-decr': 0.15, 'mouth/mouth-lowerlip-volume-incr': 0.15, 'mouth/mouth-angles-up': 0.25,
+        'forehead/forehead-scale-vert-decr': 0.35, 'ears/*-ear-scale-decr': 0.35, 'ears/*-ear-wing-decr': 0.50,
     },
     'nu': {
-        'head/head-oval': 0.30, 'head/head-scale-horiz-decr': 0.50, 'ears/*-ear-scale-decr': 1.0, 'ears/*-ear-wing-decr': 1.0, 'head/head-fat-decr': 0.15, 'chin/chin-width-decr': 0.60, 'chin/chin-triangle': 0.35, 'chin/chin-height-decr': 0.10, 'chin/chin-bones-decr': 0.20,
-        'chin/chin-prominent-incr': 0.25, 'cheek/*-cheek-volume-incr': 0.42,
-        'nose/nose-width1-decr': 0.35, 'nose/nose-width2-decr': 0.50, 'nose/nose-width3-decr': 0.60, 'nose/nose-scale-horiz-decr': 0.35, 'nose/nose-scale-vert-decr': 0.18,
-        'nose/nose-point-up': 0.28, 'nose/nose-volume-decr': 0.30, 'nose/nose-nostrils-width-decr': 0.35, 'nose/nose-greek-incr': 0.20,
-        'eyes/*-eye-scale-incr': 0.95, 'eyes/*-eye-height2-incr': 0.25, 'eyes/*-eye-corner2-up': 0.50, 'eyes/*-eye-bag-decr': 0.5, 'eyes/*-eye-eyefold-up': 0.20,
-        'expression/units/asian/eye-left-closure': 0.12, 'expression/units/asian/eye-right-closure': 0.12,
-        'mouth/mouth-scale-horiz-incr': 0.25, 'mouth/mouth-angles-up': 0.28, 'mouth/mouth-upperlip-volume-incr': 0.25, 'mouth/mouth-lowerlip-volume-incr': 0.12, 'mouth/mouth-lowerlip-height-decr': 0.90, 'mouth/mouth-cupidsbow-incr': 0.40, 'mouth/mouth-lowerlip-middle-up': 0.45,
-        'mouth/mouth-trans-up': 0.20, 'forehead/forehead-scale-vert-decr': 0.10, 'neck/neck-scale-horiz-decr': 0.35,
-        'expression/units/asian/mouth-corner-puller': 0.20, 'expression/units/asian/mouth-compression': 0.10,
+        'head/head-oval': 0.35, 'head/head-age-decr': 0.35, 'head/head-invertedtriangular': 0.30, 'head/head-scale-horiz-decr': 0.18,
+        'chin/chin-width-decr': 0.75, 'chin/chin-height-decr': 0.70, 'chin/chin-bones-decr': 0.45, 'chin/chin-prominent-incr': 0.25, 'chin/chin-triangle': 0.30,
+        'cheek/*-cheek-bones-incr': 0.20, 'cheek/*-cheek-volume-incr': 0.10,
+        'nose/nose-width1-decr': 0.45, 'nose/nose-width2-decr': 0.60, 'nose/nose-width3-decr': 0.65, 'nose/nose-volume-decr': 0.50, 'nose/nose-point-up': 0.30, 'nose/nose-scale-horiz-decr': 0.30,
+        'nose/nose-scale-vert-decr': 0.25, 'nose/nose-scale-depth-decr': 0.20, 'nose/nose-nostrils-width-decr': 0.40,
+        'eyes/*-eye-scale-incr': 1.00, 'eyes/*-eye-height2-incr': 0.10, 'eyes/*-eye-corner2-up': 0.55, 'eyes/*-eye-bag-decr': 1.00, 'eyes/*-eye-eyefold-up': 0.25,
+        'eyes/*-eye-trans-down': 0.20,
+        'mouth/mouth-scale-vert-decr': 0.45, 'mouth/mouth-scale-horiz-decr': 0.35, 'mouth/mouth-upperlip-volume-decr': 0.35, 'mouth/mouth-lowerlip-volume-decr': 0.30, 'mouth/mouth-lowerlip-height-decr': 0.45,
+        'mouth/mouth-cupidsbow-incr': 0.20, 'mouth/mouth-angles-up': 0.80, 'expression/units/asian/mouth-corner-puller': 0.24,
+        'forehead/forehead-scale-vert-decr': 0.30, 'ears/*-ear-scale-decr': 0.45, 'ears/*-ear-wing-decr': 0.70,
     },
 }
 
@@ -48,47 +49,28 @@ def moves(path):
     return np.array([int(r[0]) for r in rows]), np.array([[float(q) for q in r[1:4]] for r in rows]) @ AXES.T
 
 
-# How far her head is from a real one to a drawn one: how much larger the eyes are, nose and mouth smaller, the jaw narrower, how many
-# metres nose, mouth and chin move up, how much larger the head is.
-DRAWN = dict(eyes=0.34, nose=-0.20, mouth=-0.24, jaw=0.015, up=0.0060, head=0.05)
+# How much larger than life the eyes and the whole head are: from the middle of a room a real one is only a few pixels wide.
+LARGER = {'nam': dict(eyes=0.16, head=0.03), 'nu': dict(eyes=0.38, head=0.10)}
 
 
-def drawn(h):
-    """Bends the head of a grown woman a little towards a drawing of one: large eyes, small nose and mouth. Eyeballs stay round."""
+def larger(h, eyes, head):
     v = h.v.copy()
-    middle = lambda g: (h.v[np.unique(h.groups[g])].max(0) + h.v[np.unique(h.groups[g])].min(0)) / 2
-    teeth = h.v[np.unique(h.groups['helper-upper-teeth'])].mean(0)
-    eyes = [middle(f'helper-{s}-eye') for s in 'lr']
-    head = v[:, 2] > h.head('neck01')[2]
-    front = h.v[np.unique(h.groups['body'])]
-    nose = front[(np.abs(front[:, 0]) < 0.004) & (front[:, 2] < eyes[0][2] - 0.02) & (front[:, 2] > teeth[2] + 0.012)]
-    tip = nose[np.argmax(nose[:, 1])]
-
-    def swell(c, k, near, far, shift=(0, 0, 0)):
-        w = smoothstep(far, near, np.linalg.norm(v - c, axis=1)) * head
-        return ((v - c) * k + shift) * w[:, None]
-    # The jaw from below the cheekbones down to the chin, not the neck.
-    chin = teeth[2] - 0.045
-    v[:, 2] += 0.0045 * smoothstep(teeth[2] - 0.016, chin + 0.006, v[:, 2]) * smoothstep(chin - 0.060, chin - 0.012, v[:, 2]) * smoothstep(-0.020, 0.045, v[:, 1]) * head
-    low = (0.35 * smoothstep(eyes[0][2] - 0.006, teeth[2] + 0.030, v[:, 2]) + 0.65 * smoothstep(teeth[2] + 0.030, chin + 0.010, v[:, 2])) * smoothstep(chin - 0.040, chin - 0.012, v[:, 2]) * smoothstep(-0.010, 0.050, v[:, 1]) * head
-    v += swell(tip + (0, -0.010, 0.004), DRAWN['nose'], 0.012, 0.034) - np.c_[v[:, 0] * DRAWN['jaw'] * low, np.zeros((len(v), 2))]
-    v += swell(teeth + (0, 0.004, 0.002), DRAWN['mouth'], 0.026, 0.046)
-    v[:, 2] += DRAWN['up'] * smoothstep(eyes[0][2] - 0.014, eyes[0][2] - 0.046, v[:, 2]) * smoothstep(chin - 0.070, chin - 0.012, v[:, 2]) * smoothstep(-0.020, 0.045, v[:, 1]) * head
-    v += sum(swell(c, DRAWN['eyes'], 0.0165, 0.046, (0, -0.0022, 0)) for c in eyes)
     foot = np.array((0, 0.020, h.head('neck01')[2]))
-    v += (v - foot) * (DRAWN['head'] * smoothstep(foot[2], foot[2] + 0.10, v[:, 2]))[:, None]
-    return v
+    for s in 'lr':
+        ball = h.v[np.unique(h.groups[f'helper-{s}-eye'])]
+        c = (ball.max(0) + ball.min(0)) / 2
+        v += ((h.v - c) * eyes + (0, -0.09 * eyes * 0.12, 0)) * smoothstep(0.044, 0.0160, np.linalg.norm(h.v - c, axis=1))[:, None]
+    return v + (v - foot) * (head * smoothstep(foot[2], foot[2] + 0.10, v[:, 2]))[:, None]
 
 
 def body(who):
     """One of the two, unclothed and in the rest pose."""
-    h = Human(who == 'nam', *BUILD[who])
+    h = Human(who == 'nam', **BUILD[who])
     for name, k in FACES[who].items():
         for side in ('lr' if '*' in name else ' '):
             i, d = moves(name.replace('*', side))
             h.v[i] += d * k
-    if who == 'nu':
-        h.v = drawn(h)
+    h.v = larger(h, **LARGER[who])
     return h
 
 
@@ -206,8 +188,8 @@ def along(line, p):
 # --- skin ---------------------------------------------------------------------------------------------------------------
 
 TONE = {
-    'nam': dict(skin=0xd3a689, red=0xc4705a, lip=0xb9706a, brow=0x261a15, shade=0x9c7a6b, iris=0x3a2116),
-    'nu': dict(skin=0xf2ccb8, red=0xe88a78, lip=0xcf4257, brow=0x46322a, iris=0x4a2a1a),
+    'nam': dict(skin=0xc99873, red=0xb5604a, lip=0xa8655a, brow=0x1a120e, shade=0x7d5443, iris=0x4a2c19),
+    'nu': dict(skin=0xdcac8e, red=0xd4766a, lip=0xcc7f76, brow=0x2a1c16, shade=0x9c6250, iris=0x43281a),
 }
 
 
@@ -235,18 +217,17 @@ class Marks:
                 lids.append(near[np.argsort(near[:, 0])])
             s.eye[k] = dict(c=c, r=np.ptp(ball, axis=0).max() / 2, upper=lids[0], lower=lids[1])
         e = s.eye[1]['c']
-        man = who == 'nam'
-        # How much larger than a real one her eye is, the tip of the nose, and how far from the middle the corner of the mouth is.
-        s.scale = 1 if man else s.eye[1]['r'] / 0.01276
-        s.closed = FACES[who].get('expression/units/asian/eye-left-closure', 0)
+        # Paint is measured on a head whose pupils are 62.2 mm apart, round the eyes on a ball of 12.76 mm: how much larger these two are.
+        s.size, s.scale = e[0] / 0.0311, s.eye[1]['r'] / 0.01276
+        s.eyes = e * (0, 1, 1) + (0, 0.012, 0)
+        # The tip of the nose, and how far from the middle the corner of the mouth is.
         front = h.v[np.unique(h.groups['body'])]
         front = front[(np.abs(front[:, 0]) < 0.004) & (np.abs(front[:, 2] - e[2] + 0.045) < 0.022)]
         s.tip = front[np.argmax(front[:, 1])]
         s.mouth_wide = 1.317 * np.abs(h.v[s.area[:, 0] > 0.2][:, 0]).max()
         # Brows: x and height over the pupils, millimetres; half width at each point.
-        s.brow = np.array([(12, 15.0, 3.2), (19, 17.0, 4.0), (28, 19.0, 4.0), (37, 20.0, 3.3), (45, 18.0, 2.4), (53, 13.5, 0.9)] if man else
-                          [(13, 13.6, 2.0), (21, 14.7, 2.4), (31, 16.0, 2.4), (40, 16.6, 2.1), (49, 14.9, 1.4), (57, 11.6, 0.4)]) / 1000
-        s.brow[:, 1:] *= s.scale
+        s.brow = np.array([(10, 12.6, 2.9), (17, 13.6, 3.7), (26, 15.0, 3.8), (35, 16.2, 3.2), (44, 15.4, 2.3), (52, 12.4, 0.8)] if who == 'nam' else
+                          [(12, 14.6, 1.9), (20, 16.6, 2.7), (30, 19.4, 2.6), (40, 21.2, 2.1), (49, 20.4, 1.3), (57, 17.0, 0.4)]) / 1000 * s.size
         s.mouth = h.v[np.unique(h.groups['helper-upper-teeth'])].mean(0)
         s.level = e[2]
         # The lips' foremost line, and the height where they meet.
@@ -277,8 +258,12 @@ class Marks:
         # A spot or two may have found something else.
         ok = np.abs(yz[1] - np.polyval(np.polyfit(x, yz[1], 2, w=1 / (1 + 1e6 * (yz[1] - np.median(yz[1])) ** 2)), x)) < 0.0012
         s._crease = [np.polyfit(x[ok], q[ok], 2) for q in yz]
-        if who == 'nu' and ok.sum() < 6:
+        if ok.sum() < 6:
             raise ValueError(f'lips not found: {np.round(np.array(spots) * 1000, 1).tolist()}')
+
+    def local(s, p):
+        """Millimetres from the point between the eyes, on a head of ordinary size: x to the right, y forwards, z up."""
+        return (p - s.eyes) * 1000 / s.size
 
     def lips(s, x):
         return np.polyval(s._lips, np.abs(x))
@@ -290,70 +275,138 @@ class Marks:
         return [np.polyval(q, np.abs(x)) for q in s._crease]
 
 
+def bearing(q):
+    """Direction of spots seen from the middle of the head, in degrees from the front; q as `Marks.local` gives it."""
+    return np.degrees(np.arctan2(np.abs(q[:, 0]), q[:, 1] + 78))
+
+
+def soft(x, z, cx, cz, rx, rz, turn=0.0):
+    """1 in the middle of an ellipse, 0 well outside it."""
+    a, b = x - cx, z - cz
+    a, b = a * np.cos(turn) + b * np.sin(turn), b * np.cos(turn) - a * np.sin(turn)
+    return np.exp(-(a / rx) ** 2 - (b / rz) ** 2)
+
+
 def paint_skin(m, p, area):
     """Colour (sRGB, 0 to 1) and roughness of skin at rest positions p with the areas of Marks."""
-    t = TONE[m.who]
-    man = m.who == 'nam'
-    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2] - m.level
+    t, man = TONE[m.who], m.who == 'nam'
+    x, y, z = np.abs(p[:, 0]) * 1000 / m.size, p[:, 1], (p[:, 2] - m.level) * 1000 / m.size
+    lip = (m.crease(0)[1] - m.level) * 1000 / m.size
+    front = smoothstep(0.045, 0.085, y)
     c = np.tile(rgb(t['skin']), (len(p), 1))
-    # Blood under the skin: cheeks, nose, ears, chin; paler and yellower on the forehead.
-    red = 0.34 * area[:, 2] ** 1.5 + 0.30 * area[:, 3] + 0.55 * np.clip(area[:, 4], 0, 1)
-    red += 0.18 * np.exp(-((x / 0.022) ** 2 + ((z + 0.112) / 0.016) ** 2)) * (y > 0.1)
-    red = red * (0.75 if man else 0.45)
-    c = mix(c, c * 0.35 + rgb(t['red']) * 0.65, red)
-    c = mix(c, c * (1.02, 1.0, 0.93), smoothstep(0.02, 0.05, z) * (0.7 if man else 0.3))
-    if man:
-        # Tired corner of the eye, a hint of beard.
-        under = np.exp(-(((x - 0.030) / 0.017) ** 2 + ((z + 0.017) / 0.0075) ** 2)) * (y > 0.11)
-        c = mix(c, rgb(t['shade']), under * 0.20)
-        beard = smoothstep(-0.045, -0.062, z) * smoothstep(0.075, 0.105, y) * smoothstep(-0.150, -0.130, z)
-        c = mix(c, c * (0.86, 0.89, 0.93), beard * (0.42 + 0.10 * noise(p, 0.0012, 5)))
-    # No two spots are quite the same; hers is evened out.
-    much = 1 if man else 0.35
-    c = c * (1 + much * (0.022 * noise(p, 0.014, 1) + 0.020 * noise(p, 0.0045, 2) + 0.018 * noise(p, 0.0016, 3)))[:, None]
+    # Blood under the skin: cheeks, nose, ears; paler and yellower on the forehead.
+    red = 0.30 * area[:, 2] ** 1.5 + 0.30 * area[:, 3] + 0.50 * np.clip(area[:, 4], 0, 1)
+    red += (0.16 if man else 0.30) * soft(x, z, 42, -34, 17, 13, -0.3) * front
+    c = mix(c, c * 0.35 + rgb(t['red']) * 0.65, red * (0.80 if man else 0.62))
+    c = mix(c, c * (1.03, 1.0, 0.92), smoothstep(20, 50, z) * front * 0.6)
+    # The large shapes of the face once more in paint, for rooms where light comes from everywhere: sockets, the sides of the nose,
+    # below the cheekbones, temples, under the lip.
+    deep = 0.62 * soft(x, z, 14, 5, 6.5, 8) + 0.30 * soft(x, z, 30, 10.5, 17, 4.0) + (0.34 if man else 0.24) * soft(x, z, 11.5, -16, 3.6, 17, -0.10)
+    deep += (0.50 if man else 0.26) * soft(x, z, 56, -50, 21, 9, 0.62) + 0.22 * soft(x, z, 66, 24, 10, 26) + (0.42 if man else 0.34) * soft(x, z, 0, lip - 15.5, 11, 3.4)
+    deep += (0.22 if man else 0.08) * soft(x, z, 27, lip + 11, 3.0, 13, -0.62) + 0.26 * soft(x, z, 0, lip + 13, 2.6, 6)
+    c = mix(c, c * 0.45 + rgb(t['shade']) * 0.42, np.clip(deep, 0, 1) * front * (0.62 if man else 0.52))
+    lit = 0.50 * soft(x, z, 0, -14, 3.0, 20) + 0.42 * soft(x, z, 49, -23, 13, 6.0, 0.45) + 0.30 * soft(x, z, 0, 34, 22, 14) + 0.40 * soft(x, z, 0, lip - 27, 9, 6)
+    lit += 0.45 * soft(x, (p[:, 2] - m.tip[2]) * 1000 / m.size, 0, 2.5, 4.2, 4.2) * (y > m.tip[1] - 0.010) + 0.25 * soft(x, z, 33, 11.5, 11, 2.0, 0.15)
+    c = mix(c, c * 1.10 + 0.035, np.clip(lit, 0, 1) * front * 0.75)
+    # Nostrils.
+    c = mix(c, rgb(0x4a231b), 0.85 * soft(x, (p[:, 2] - m.tip[2]) * 1000 / m.size, 5.6, -8.4, 2.9, 1.7) ** 1.3 * (y > m.tip[1] - 0.021))
+    # No two spots are quite the same.
+    much = 1.0 if man else 0.45
+    c = c * (1 + much * (0.022 * noise(p, 0.014, 1) + 0.022 * noise(p, 0.0045, 2) + 0.022 * noise(p, 0.0016, 3)))[:, None]
     c = c * (1 + much * 0.020 * noise(p, 0.007, 4)[:, None] * (0.3, -0.5, -0.8))
-    rough = np.full(len(p), 0.52 if man else 0.50)
-    rough -= 0.10 * np.exp(-(x / 0.013) ** 2) * (y > 0.12) * (z > -0.06)              # forehead, bridge of the nose
-    return make_up(m, p, area, c, rough) if not man else shave(m, p, area, c, rough)
-
-
-def shave(m, p, area, c, rough):
-    """His lips, lids and brows."""
-    t = TONE[m.who]
-    x, y = np.abs(p[:, 0]), p[:, 1]
-    for k, edge in ((0, 0.52), (1, 0.50)):
-        a = area[:, k]
-        lim = edge - (edge - 0.14) * smoothstep(0.010, 0.024 if k == 0 else 0.020, x)
-        lip = smoothstep(lim - 0.10, lim + 0.10, a)
-        tone = rgb(t['lip']) * (0.90 if k == 0 else 1.0)
-        tone = np.tile(tone, (len(p), 1)) * (1 + 0.05 * noise(p * (1, 1, 0.25), 0.0011, 6))[:, None]
-        c = mix(c, tone, lip * 0.50)
-        rough = rough + (0.38 - rough) * lip * 0.4
-    # Between the lips.
-    deep, off = m.lips(p[:, 0]) - y, np.abs(p[:, 2] - m.meet(p[:, 0]))
-    near = (1 - smoothstep(0.026, 0.030, x)) * (y > 0.10)
-    c = mix(c, rgb(t['lip']) * 0.74, smoothstep(0.0004, 0.0022, deep) * (1 - smoothstep(0.0038, 0.0065, off)) * near * 0.75)
-    c = mix(c, rgb(0x4a201f), smoothstep(0.0020, 0.0050, deep) * np.clip(2.2 - off / 0.0028, 0, 1) * near)
-    for k, e in m.eye.items():
-        # Lids: shade towards the lashes; a dark line where they grow, longer at the outer corner.
-        i = np.flatnonzero(np.linalg.norm(p - e['c'], axis=1) < 0.034)
-        if len(i):
-            for line, wide, dark in ((e['upper'], 0.0016, 0.75), (e['lower'], 0.0011, 0.32)):
-                _, off, d = along(line, p[i])
-                c[i] = mix(c[i], rgb(0x1c1210), np.exp(-(d / wide) ** 2) * dark)
-            d = np.linalg.norm(p[i] - e['c'], axis=1) - e['r']
-            above = smoothstep(-0.002, 0.006, p[i, 2] - e['c'][2]) * np.exp(-((d - 0.002) / 0.0055) ** 2)
-            c[i] = mix(c[i], c[i] * (0.80, 0.68, 0.64), above * 0.35)
-            tear = e['c'] + np.array([-k * 0.0132, 0.012, -0.0015])
-            c[i] = mix(c[i], rgb(0xc77a70), np.exp(-(np.linalg.norm(p[i] - tear, axis=1) / 0.0026) ** 2) * 0.7)
-        c, rough = paint_brow(m, p, k, c, rough, 0.92)
+    rough = np.full(len(p), 0.52) - 0.10 * np.exp(-(x / 13) ** 2) * (y > 0.12) * (z > -60)
+    if man:
+        c = paint_stubble(m, p, x, z, lip, c)
+    c, rough = paint_lips(m, p, area, c, rough)
+    for k in m.eye:
+        c, rough = paint_lids(m, p, k, c, rough)
+        c, rough = paint_brow(m, p, k, c, rough)
     return np.clip(c, 0, 1), np.clip(rough, 0.2, 0.9)
 
 
-def paint_brow(m, p, k, c, rough, dark):
+def paint_stubble(m, p, x, z, lip, c):
+    """Two days without a razor: chin, jaw and round the mouth, thinner on the cheeks and down the neck."""
+    top = np.interp(bearing(m.local(p)), [0, 7, 13, 18, 26, 38, 52, 64, 74, 80], [lip + 21, lip + 20, lip + 12, lip + 2, lip + 1, lip + 8, lip + 24, lip + 44, -18, -8])
+    full = smoothstep(top + 9, top - 15, z) * smoothstep(-0.012, 0.018, p[:, 1]) * smoothstep(-150, -118, z)
+    # Bare: a stripe beside the lower lip, the lips themselves.
+    full = full * (1 - 0.55 * soft(x, z, 15, lip - 11, 5, 7)) * (1 - 0.35 * soft(x, z, 0, lip + 14, 2.6, 6))
+    dots = smoothstep(-0.3, 0.9, noise(p * (1, 1, 0.5), 0.00036, 5) + 0.35 * noise(p * (1, 1, 0.6), 0.0008, 6))
+    dark = rgb(TONE[m.who]['brow'])
+    c = mix(c, c * (0.66, 0.67, 0.72), full * 0.58)
+    return mix(c, dark, full * dots * 0.24)
+
+
+def paint_lips(m, p, area, c, rough):
+    """Their own colour, deeper towards the middle; a clean edge, a dark line where they meet, and a soft light on the lower one."""
+    t, man = TONE[m.who], m.who == 'nam'
+    x = np.abs(p[:, 0])
+    u = x * 0.0245 / m.mouth_wide
+    back, high = m.crease(p[:, 0])
+    under, off = high - p[:, 2], np.abs(p[:, 2] - high)
+    near = (1 - smoothstep(0.0185, 0.0225, u)) * (p[:, 1] > back - 0.03)
+    lips = np.zeros(len(p))
+    for k, edge in ((0, 0.52), (1, 0.50)):
+        lim = edge - (edge - 0.14) * smoothstep(0.010, 0.024 if k == 0 else 0.020, u)
+        lips = np.maximum(lips, smoothstep(lim - 0.09, lim + 0.09, area[:, k]))
+    tall = np.interp(u, [0, 0.012, 0.022], [1, 0.8, 0.25]) * np.where(under > 0, 1.4, 1)
+    lips = np.maximum(lips, (1 - smoothstep(0.0028 * tall, 0.0050 * tall, off)) * near)
+    tone = rgb(t['lip']) * np.where(under > 0, 1.04, 0.86)[:, None]
+    tone = mix(tone, tone * (0.66, 0.50, 0.52), np.exp(-(off / 0.0030) ** 2) * 0.60)
+    tone = mix(tone, tone * 1.12 + 0.05, np.exp(-((u / 0.011) ** 2 + ((under - 0.0060) / 0.0026) ** 2)) * (0.35 if man else 0.75))
+    tone = tone * (1 + 0.07 * noise(p * (1, 1, 0.22), 0.0010, 6))[:, None]
+    c = mix(c, tone, lips * (0.62 if man else 0.78))
+    rough = rough + ((0.42 if man else 0.32) - rough) * lips
+    c = mix(c, rgb(0x35150f), near * (1 - 0.75 * smoothstep(0.012, 0.0200, u)) * np.exp(-(off / 0.00075) ** 2) * (0.86 if man else 0.62))
+    # A shade at the corners.
+    return mix(c, c * (0.66, 0.56, 0.54), np.exp(-(((u - 0.0232) / 0.0032) ** 2 + ((p[:, 2] - m.crease(m.mouth_wide)[1]) / 0.0030) ** 2)) * (p[:, 1] > 0.08) * (0.65 if man else 0.30)), rough
+
+
+def paint_lids(m, p, k, c, rough):
+    """Round one eye: the fold above it, a dark edge where lashes grow, the wet corner, a little shade below."""
+    e, man = m.eye[k], m.who == 'nam'
+    i = np.flatnonzero(np.linalg.norm(p - e['c'], axis=1) < 0.036 * m.scale)
+    if not len(i):
+        return c, rough
+    # In millimetres of an eye of ordinary size, x outwards.
+    local = lambda q: (q - e['c']) * (k, 1, 1) * 1000 / m.scale
+    a = local(p[i])
+    upper, lower = (drawn_line((lambda q: q[np.argsort(q[:, 0])])(local(e[w]))) for w in ('upper', 'lower'))
+    # On to the inner corner, where no lashes grow.
+    upper = np.r_[drawn_line(np.array([(-13.2, 13.0, -2.5), (-11.6, 12.4, 0.4), upper[0]]), 12)[:-1], upper]
+    corner = upper[-1]
+    (at, _, up), (_, _, down) = along(upper, a), along(lower, a)
+    split = np.interp(a[:, 0], [-14, *upper[::6, 0]], [-2.7, *((upper[::6, 2] + np.interp(upper[::6, 0], [-13.2, *lower[:, 0]], [-2.7, *lower[:, 2]])) / 2)])
+    split = np.where(a[:, 0] > corner[0], corner[2] - 0.6 - 0.25 * (a[:, 0] - corner[0]), split)
+    top = smoothstep(-0.7, 0.7, a[:, 2] - split)
+    out, span = smoothstep(-12, 14, a[:, 0]), (1 - smoothstep(13, 20, a[:, 0])) * smoothstep(-17, -9, a[:, 0])
+    dark = rgb(0x1a100d)
+    q = c[i]
+    # Shade from the lashes up into the socket, deeper outside; a gleam on the lid and the fold above it.
+    q = mix(q, q * (0.72, 0.58, 0.54), (1 - smoothstep(1.5, 9, up)) * span * (0.40 + 0.35 * out) * (1.0 if man else 0.6) * top)
+    q = mix(q, q * 1.10 + 0.03, np.exp(-(((a[:, 0] + 0.5) / 5.0) ** 2 + ((up - 2.3) / 1.0) ** 2)) * (0.35 if man else 0.55) * top)
+    q = mix(q, q * (0.50, 0.38, 0.35), np.exp(-((up - 4.3) / 0.55) ** 2) * smoothstep(-13, -7, a[:, 0]) * (1 - smoothstep(9, 15, a[:, 0])) * (0.75 if man else 0.62) * top)
+    # Below: a soft roll, the shade under it.
+    q = mix(q, q * 1.06 + 0.02, np.exp(-((down - 2.6) / 1.3) ** 2) * (1 - smoothstep(9, 14, np.abs(a[:, 0]))) * 0.45 * (1 - top))
+    q = mix(q, q * (0.80, 0.68, 0.66), np.exp(-((down - 6.4) / 2.2) ** 2) * (1 - smoothstep(7, 14, np.abs(a[:, 0] + 2))) * (0.45 if man else 0.12) * (1 - top))
+    # The edges: hers with a fine liner that runs out a little past the corner.
+    q = mix(q, rgb(0xc98a7c), np.exp(-(down / 0.55) ** 2) * 0.55 * (1 - top))
+    q = mix(q, dark, np.exp(-((down - 0.7) / (0.75 if man else 0.60)) ** 2) * ((0.20 + 0.25 * out) if man else (0.12 + 0.52 * out)) * (1 - top))
+    wide = np.interp(at, [0, 0.12, 0.45, 1], [0.35, 0.7, 1.15, 1.25] if man else [0.50, 1.0, 1.75, 2.10])
+    q = mix(q, dark, np.exp(-(up / wide) ** 2) * np.interp(at, [0, 0.15], [0.35, 0.90 if man else 0.97]))
+    if not man:
+        s = np.clip((a[:, 0] - corner[0] + 3) / 8.0, 0, 1)
+        wing = np.abs(a[:, 2] - corner[2] - 0.2 - 2.4 * s ** 1.3)
+        q = mix(q, dark, (1 - smoothstep(0.55, 1.0, wing / (1.10 * (1 - 0.92 * s)))) * (a[:, 0] > corner[0] - 3) * (a[:, 0] < corner[0] + 5) * 0.9)
+    tear = e['c'] + np.array([-k * 0.0134, 0.0128, -0.0027]) * m.scale
+    c[i] = mix(q, rgb(0xb86a60 if man else 0xd08a80), np.exp(-(np.linalg.norm(p[i] - tear, axis=1) / 0.0024) ** 2) * 0.7)
+    return c, rough
+
+
+def paint_brow(m, p, k, c, rough):
     """Short hairs, up at the inner end and outwards from there."""
+    man = m.who == 'nam'
     q, z = p * (k, 1, 1), p[:, 2] - m.level
-    i = np.flatnonzero((q[:, 0] > 0.004) & (q[:, 1] > 0.09) & (np.abs(z - 0.018 * m.scale) < 0.022 * m.scale))
+    i = np.flatnonzero((q[:, 0] > 0.004) & (q[:, 1] > 0.09) & (np.abs(z - 0.016 * m.size) < 0.018 * m.size))
     if len(i):
         u = np.c_[q[i, 0], z[i]]
         where, off, d = along(m.brow[:, :2], u)
@@ -361,98 +414,17 @@ def paint_brow(m, p, k, c, rough, dark):
         lean = np.radians(np.interp(where, [0, 0.25, 0.6, 1], [70, 42, 16, -18]))
         a, b = u[:, 0] * np.cos(lean) + u[:, 1] * np.sin(lean), -u[:, 0] * np.sin(lean) + u[:, 1] * np.cos(lean)
         hair = 0.5 + 0.5 * noise(np.c_[a / 9, b, b * 0], 0.00042, 7) + 0.25 * noise(np.c_[a / 5, b, b * 0], 0.0009, 8)
-        man = m.who == 'nam'
         full = (1 - smoothstep(0.45, 1.25, d / half)) * smoothstep(0, 0.10, where + 0.02) * (1 - 0.35 * smoothstep(0.75, 1, where))
-        if not man:
-            full = full * (0.35 + 0.65 * smoothstep(0.0, 0.30, where))
-        c[i] = mix(c[i], rgb(TONE[m.who]['brow']), np.clip(full * (0.50 + 0.75 * hair if man else 0.70 + 0.45 * hair), 0, 1) * dark)
+        full = full * (0.62 + 0.38 * smoothstep(0.0, 0.22, where))
+        c[i] = mix(c[i], rgb(TONE[m.who]['brow']), np.clip(full * (0.62 + 0.62 * hair if man else 0.60 + 0.52 * hair), 0, 1) * (0.95 if man else 0.88))
         rough[i] += full * 0.15
     return c, rough
 
 
-def make_up(m, p, area, c, rough):
-    """Hers: smooth skin with blush, large eyes with shadow, liner and lashes, glossy lips. Sizes grow with her eyes (m.scale) and mouth (m.mouth_wide)."""
-    t = TONE[m.who]
-    x, y, z = np.abs(p[:, 0]), p[:, 1], p[:, 2] - m.level
-    face = smoothstep(0.050, 0.080, y)
-    # Blush high on the cheeks and a breath of it over the nose; light on the bridge, the tip, the chin and above the lips.
-    blush = 0.30 * np.exp(-(((x - 0.043) / 0.019) ** 2 + ((z + 0.034 - 0.25 * (x - 0.043)) / 0.013) ** 2)) + 0.12 * np.exp(-((x / 0.024) ** 2 + ((z + 0.030) / 0.010) ** 2))
-    c = mix(c, rgb(0xfb9a9c), blush * face)
-    lit = 0.22 * np.exp(-(x / 0.0045) ** 2) * smoothstep(0.004, -0.008, z) * smoothstep(-0.046, -0.034, z) + 0.55 * np.exp(-((x / 0.0042) ** 2 + ((p[:, 2] - m.tip[2] - 0.003) / 0.0040) ** 2)) * (y > m.tip[1] - 0.008)
-    lit += 0.30 * np.exp(-(((x - 0.050) / 0.015) ** 2 + ((z + 0.019) / 0.006) ** 2)) + 0.25 * np.exp(-((x / 0.010) ** 2 + ((z + 0.105) / 0.007) ** 2))
-    c = mix(c, rgb(0xfff0e2), lit * face * 0.55)
-    # Nostrils: two soft spots.
-    c = mix(c, rgb(0x94503f), 0.80 * np.exp(-(((x - 0.0043) / 0.0021) ** 2 + ((p[:, 2] - m.tip[2] + 0.0072) / 0.0013) ** 2) ** 1.5) * (y > m.tip[1] - 0.020))
-
-    # Lips: a clean edge, deeper towards the middle, wet.
-    wide = m.mouth_wide / 0.0245
-    u = x / wide
-    back, high = m.crease(p[:, 0])
-    under, off = high - p[:, 2], np.abs(p[:, 2] - high)
-    near = (1 - smoothstep(0.0180, 0.0215, u)) * (y > back - 0.03)
-    lips = np.zeros(len(p))
-    for k, edge in ((0, 0.52), (1, 0.50)):
-        lim = edge - (edge - 0.14) * smoothstep(0.010, 0.024 if k == 0 else 0.020, u)
-        lips = np.maximum(lips, smoothstep(lim - 0.07, lim + 0.07, area[:, k]))
-    tall = np.interp(u, [0, 0.012, 0.022], [1, 0.8, 0.25]) * np.where(under > 0, 1.5, 1)
-    lips = np.maximum(lips, (1 - smoothstep(0.0030 * tall, 0.0052 * tall, off)) * near)
-    tone = rgb(t['lip']) * np.where(under > 0, 0.95, 1.06)[:, None]
-    tone = mix(tone, rgb(0x8f1f35), np.exp(-(off / 0.0032) ** 2) * 0.55)
-    tone = mix(tone, rgb(0xee8f92), smoothstep(0.0045, 0.0085, under) * 0.40)
-    c = mix(c, tone * (1 + 0.04 * noise(p * (1, 1, 0.2), 0.0010, 6))[:, None], lips * 0.92)
-    rough = rough + (0.24 - rough) * lips
-    wet = np.exp(-(((u - 0.0052) / 0.0040) ** 2 + ((under - 0.0058) / 0.0011) ** 2)) + 0.55 * np.exp(-(((u - 0.0050) / 0.0022) ** 2 + ((under + 0.0062) / 0.0010) ** 2))
-    c = mix(c, rgb(0xffe4e2), wet * lips * 0.62)
-    # Closed: a fine line where they touch, a little shade below.
-    c = mix(c, rgb(0x4a1420), near * (1 - 0.9 * smoothstep(0.010, 0.0185, u)) * np.exp(-(off / 0.0006) ** 2) * 0.66)
-    c = mix(c, c * (0.88, 0.76, 0.72), np.exp(-((u / 0.012) ** 2 + ((under - 0.0165) / 0.0035) ** 2)) * face * 0.5)
-
-    for k, e in m.eye.items():
-        i = np.flatnonzero(np.linalg.norm(p - e['c'], axis=1) < 0.036 * m.scale)
-        if len(i):
-            # In millimetres of an eye of ordinary size, x outwards.
-            local = lambda q: (q - e['c']) * (k, 1, 1) * 1000 / m.scale
-            a = local(p[i])
-            upper, lower = (drawn_line((lambda q: q[np.argsort(q[:, 0])])(local(e[w]))) for w in ('upper', 'lower'))
-            # On to the inner corner, where no lashes grow.
-            upper = np.r_[drawn_line(np.array([(-13.2, 13.0, -2.5), (-11.6, 12.4, 0.4), upper[0]]), 12)[:-1], upper]
-            corner = upper[-1]
-            (at, _, up), (_, _, down) = along(upper, a), along(lower, a)
-            # What is above the eye, past its corner above the line that is drawn out from there.
-            rise = lambda q: 0.3 + 5.6 * np.clip((q - corner[0] + 5) / 14.5, 0, 1) ** 1.4
-            split = np.interp(a[:, 0], [-14, *upper[::6, 0]], [-2.7, *((upper[::6, 2] + np.interp(upper[::6, 0], [-13.2, *lower[:, 0]], [-2.7, *lower[:, 2]])) / 2)])
-            split = np.where(a[:, 0] > corner[0], corner[2] + rise(a[:, 0]) - 0.8, split)
-            top = smoothstep(-0.7, 0.7, a[:, 2] - split)
-            out, span = smoothstep(-12, 14, a[:, 0]), (1 - smoothstep(14, 22, a[:, 0] - 1)) * smoothstep(-17, -7, a[:, 0])
-            # Shadow: rose, brown towards the lashes, dark outside, a gleam on the middle of the lid; the fold above as a line.
-            c[i] = mix(c[i], rgb(0xb0685f), (1 - smoothstep(3.0, 11, up)) * span * (0.42 + 0.28 * out) * top)
-            c[i] = mix(c[i], rgb(0x5a2b2a), (1 - smoothstep(0.8, 5.0, up)) * span * (0.18 + 0.46 * out ** 2) * top)
-            c[i] = mix(c[i], rgb(0xffdcc6), np.exp(-(((a[:, 0] + 1) / 4.0) ** 2 + ((up - 2.2) / 0.9) ** 2)) * 0.50 * top)
-            c[i] = mix(c[i], rgb(0x6b3a30), np.exp(-((up - 3.9) / 0.42) ** 2) * smoothstep(-12, -6, a[:, 0]) * (1 - smoothstep(8, 13, a[:, 0])) * 0.72 * top)
-            # Below: a soft bright roll and its shadow, lashes drawn one by one.
-            c[i] = mix(c[i], rgb(0xffeadf), np.exp(-((down - 2.8) / 1.3) ** 2) * (1 - smoothstep(9, 14, np.abs(a[:, 0]))) * 0.36 * (1 - top))
-            c[i] = mix(c[i], c[i] * (0.90, 0.78, 0.74), np.exp(-((down - 5.6) / 1.1) ** 2) * (1 - smoothstep(6, 12, np.abs(a[:, 0]))) * 0.40 * (1 - top))
-            c[i] = mix(c[i], rgb(0xa8655a), np.exp(-((down - 0.4) / 1.0) ** 2) * (0.15 + 0.45 * out) * (1 - top))
-            stroke = np.cos(2 * np.pi * (a[:, 0] - 0.35 * down) / 1.45)
-            c[i] = mix(c[i], rgb(0x1c1210), smoothstep(0.45, 0.95, stroke) * (1 - smoothstep(1.2, 2.6, down)) * smoothstep(-5, 3, a[:, 0]) * (a[:, 0] < corner[0]) * 0.75 * (1 - top))
-            c[i] = mix(c[i], rgb(0x170e0d), np.exp(-(up / np.interp(at, [0, 0.12, 0.4, 1], [0.5, 1.0, 2.1, 2.3])) ** 2) * np.interp(at, [0, 0.15], [0.5, 0.97]))
-            c[i] = mix(c[i], rgb(0x2a1714), np.exp(-(down / 0.70) ** 2) * (0.20 + 0.45 * out))
-            # The liner drawn out and up past the corner.
-            t_ = np.clip((a[:, 0] - corner[0] + 5) / 14.5, 0, 1)
-            wing = np.abs(a[:, 2] - corner[2] - rise(a[:, 0]))
-            c[i] = mix(c[i], rgb(0x170e0d), (1 - smoothstep(0.65, 1.0, wing / (1.45 * (1 - 0.92 * t_)))) * (a[:, 0] > corner[0] - 5) * (a[:, 0] < corner[0] + 9.0) * 0.95)
-            tear = e['c'] + np.array([-k * 0.0134, 0.0128, -0.0027]) * m.scale
-            c[i] = mix(c[i], rgb(0xf2b3a6), np.exp(-(np.linalg.norm(p[i] - tear, axis=1) / 0.0030) ** 2) * 0.7)
-        c, rough = paint_brow(m, p, k, c, rough, 0.96)
-    return np.clip(c, 0, 1), np.clip(rough, 0.2, 0.9)
-
-
 def paint_eye(m, side, p):
     """Colour and roughness of the eyeball on one side (1 is +x) at rest positions p."""
-    e = m.eye[side]
-    t = TONE[m.who]
-    man = m.who == 'nam'
-    big = 0.0066 if man else e['r'] * 0.575
+    e, t = m.eye[side], TONE[m.who]
+    big = 0.0062 * m.scale if m.who == 'nam' else 0.0080 * m.scale
     look = np.array([-side * 0.045, 1.0, -0.015])
     look /= np.linalg.norm(look)
     d = (p - e['c']) / np.linalg.norm(p - e['c'], axis=1, keepdims=True)
@@ -460,23 +432,17 @@ def paint_eye(m, side, p):
     r = np.linalg.norm(off, axis=1) * e['r'] / big
     front = d @ look > 0
     a = np.arctan2(off[:, 2], off[:, 0])
-    white = np.tile(rgb(0xece6e0), (len(p), 1))
-    white = mix(white, rgb(0xd9a59a), smoothstep(1.5, 2.6, r) * 0.55)
+    # Not quite white, pink towards the corners.
+    white = mix(np.tile(rgb(0xe4dcd5), (len(p), 1)), rgb(0xcf9186), smoothstep(1.35, 2.5, r) * 0.65)
     ring = 0.5 + 0.5 * noise(np.c_[np.cos(a) * 3, np.sin(a) * 3, r * 0.4], 0.35, 9)
-    iris = mix(np.tile(rgb(t['iris']) * 0.75, (len(p), 1)), rgb(0x8a5a34), np.clip(1 - np.abs(r - 0.55) / 0.35, 0, 1) * (0.25 + 0.45 * ring))
-    if not man:
-        # As if drawn: dark above, glowing below, rays, a wide pupil and a rim.
-        up = off[:, 2] / np.maximum(np.linalg.norm(off, axis=1), 1e-9) * np.clip(r, 0, 1)
-        fine = 0.5 + 0.5 * noise(np.c_[np.cos(a) * 9, np.sin(a) * 9, r * 0.7], 0.35, 10)
-        iris = mix(np.tile(rgb(t['iris']), (len(p), 1)), rgb(0x2a150d), smoothstep(-0.25, 0.85, up) * 0.85)
-        iris = mix(iris, rgb(0xb87440), smoothstep(0.05, -0.80, up) * (0.45 + 0.45 * fine))
-        iris = mix(iris, rgb(0xe2ab6c), np.exp(-((r - 0.60) / 0.10) ** 2) * (0.10 + 0.35 * ring) * smoothstep(0.20, -0.5, up))
-        white = mix(white, rgb(0xeba79c), smoothstep(1.12, 1.45, r) * smoothstep(0.55, 0.95, -side * off[:, 0] / np.maximum(np.linalg.norm(off, axis=1), 1e-9)) * 0.8)
-        iris = iris * (0.86 + 0.28 * fine)[:, None]
-    iris = mix(iris, rgb(0x120b08), smoothstep(0.72, 0.98, r) if man else smoothstep(0.80, 0.97, r) * 0.92)
-    iris = mix(iris, rgb(0x060404), 1 - (smoothstep(0.32, 0.42, r) if man else smoothstep(0.38, 0.47, r)))
-    c = mix(white, iris, (1 - smoothstep(0.92, 1.08, r) if man else 1 - smoothstep(0.95, 1.05, r)) * front)
+    fine = 0.5 + 0.5 * noise(np.c_[np.cos(a) * 9, np.sin(a) * 9, r * 0.7], 0.35, 10)
+    # Dark above, where the lid shades it, glowing below; rays, a dark rim, the pupil.
+    up = off[:, 2] / np.maximum(np.linalg.norm(off, axis=1), 1e-9) * np.clip(r, 0, 1)
+    iris = mix(np.tile(rgb(t['iris']), (len(p), 1)), rgb(t['iris']) * 0.45, smoothstep(-0.25, 0.85, up) * 0.80)
+    iris = mix(iris, rgb(0xa8703f), smoothstep(0.10, -0.80, up) * (0.35 + 0.45 * fine))
+    iris = mix(iris, rgb(0xc78d52), np.exp(-((r - 0.58) / 0.12) ** 2) * (0.10 + 0.35 * ring) * smoothstep(0.30, -0.5, up)) * (0.82 + 0.34 * fine)[:, None]
+    iris = mix(iris, rgb(0x100a08), smoothstep(0.76, 0.98, r) * 0.92)
+    iris = mix(iris, rgb(0x060404), 1 - smoothstep(0.36, 0.45, r))
+    c = mix(white, iris, (1 - smoothstep(0.94, 1.07, r)) * front)
     # The upper lid and its lashes throw a shadow.
-    deep = p[:, 2] - e['c'][2]
-    c = c * (1 - 0.45 * smoothstep(0.0015, 0.0075, deep) if man else 1 - 0.50 * smoothstep(0.0010, 0.0052, deep / m.scale))[:, None]
-    return np.clip(c, 0, 1), np.full(len(p), 0.08)
+    return np.clip(c * (1 - 0.55 * smoothstep(0.0006, 0.0052, (p[:, 2] - e['c'][2]) / m.scale))[:, None], 0, 1), np.full(len(p), 0.08)

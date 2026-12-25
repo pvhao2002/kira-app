@@ -8,7 +8,7 @@ so playing, testing and deploying need none of this. Run it only to change how s
 Linux x86-64, Python 3.13, Node, git. No graphics card needed.
 
 ```bash
-./setup.sh                        # Python packages with Blender, the body, sign fonts, the ten roads: about 2 GB in .tools
+./setup.sh                        # Python packages with Blender, the body, sign fonts, the sixteen roads: about 2 GB in .tools
 source .tools/venv/bin/activate
 ```
 
@@ -16,12 +16,15 @@ source .tools/venv/bin/activate
 
 | Command | Writes | On two cores |
 |---|---|---|
-| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; run `python dancers.py nu` before, she rides in what that made | 1 min each |
-| `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known |
+| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; run `python dancers.py` before, both ride in what that made | 1 min each |
+| `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known; a road of five kilometres takes about twice that |
 | `python street.py <map id> quick` | the same, coarser | about half of that |
 | `python street.py <map id> sky` | only `streets/<map id>.sky.webp` | 10 s |
-| `python street.py kit` | `streets/kit.bin`, `streets/ground.webp` | 1 min |
-| `python cutouts.py` | `streets/cutouts.webp` (leaves, people, crowd barrier) | 5 min |
+| `python street.py kit` | `streets/kit.bin`: furniture, trees, and where to find what in `roadmarks.webp`; run it after changing `CELLS` in `roadmarks.py` | 15 s |
+| `python surface.py [names]` | `streets/asphalt.webp`, `land.webp`, `wear.webp`, `paving-*.webp`: what the ground is made of | 30 s |
+| `python roadmarks.py` | `streets/roadmarks.webp`: painted marks, iron, patches, stains, shadows | 20 s |
+| `python cutouts.py` | `streets/cutouts.webp`: leaves, and what runs along a road for miles (crowd barrier, guard rail, school fence, hedge, wild growth, bridge railing); then `street.py kit` | 5 min |
+| `python crowd.py` | `streets/crowd.webp`, `crowd.relief.webp`: the people beside the road, each from three sides | 13 min |
 | `python garage.py [quick]` | `garage/room.webp`, `garage/dome.webp` | 10 min |
 | `python dancers.py [nam nu]` | `people/<nam or nu>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) | 1–2 min each |
 | `python dancers.py [nam nu] --again` | the same, with the clothes falling anew; needed after changing a body, a pose or `outfit.py` | 5 min each |
@@ -35,22 +38,31 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 |---|---|
 | `shape.py` | the modelling kit: solids from formulas, tubes, lathes, cutting and painting along formulas, simplifying |
 | `scooters.py`, `cars.py`, `palette.py` | the six vehicles and their materials |
-| `people.py` | riders, drivers and bystanders: body, pose, cloth, helmet; the woman wears what `dancers.py` made last, bent into the seat |
+| `people.py` | riders, drivers and bystanders: body, pose, helmet; both riders wear what `dancers.py` made last, bent into the seat |
 | `dancers.py` | the drivers on foot: their 20 joints, how they stand, get ready and dance, and the files |
-| `figures.py` | puts such a person together in full detail, paints cloth, and makes the light model of up to 13,000 triangles |
+| `figures.py` | puts such a person together in full detail and makes the light model of up to 13,000 triangles, for the vehicles with the panels of her suit cut out |
 | `face.py` | two builds and two invented faces, his like a real one, hers half way to a drawing: the free body bent into shape, skin, lips, brows, eyes and make-up painted |
 | `hair.py` | strips of hair combed over the skull or hung along lines, and the picture of strands on them |
-| `outfit.py` | his jacket, shirt, jeans and belt, her short bomber, crop top, denim shorts, high boots and choker: cut, then left to fall in Blender's cloth simulation |
+| `outfit.py` | his shirt with rolled sleeves, load vest, belt with pouches, cargo trousers, knee pads, gloves and laced boots, her racing suit, black top, belt, gloves and boots: cut, then left to fall in Blender's cloth simulation |
+| `paint.py` | what is painted on them: weave, webbing, seams and dirt, the panels, cord and badges of her suit; alpha says what takes the colours of the shop |
 | `bake.py` | takes the picture of the detailed person for the light one: colour, folds, how open each spot is |
 | `facades.py`, `signs.py`, `atlas.py` | house fronts, their shop signs, and the picture taken of them |
 | `landmarks.py` | the buildings people know, as fronts |
 | `relief.py` | cuts fronts out along their roofs and gives them depth |
-| `props.py`, `trees.py`, `cutouts.py` | street furniture, free-standing landmarks, trees, people as flat pictures |
+| `places.py` | the landmarks of the three long roads: university, theme park gate, market, airport, palace, pagoda, towers, bridges, metro stations |
+| `japan.py`, `hanoi.py` | the eating houses and lanterns round Thái Văn Lung; what stands along Trần Duy Hưng and round Hồ Tây: convention centre, ring road, mosaic wall, temple gates, cafés, big wheel, lotus |
+| `wild.py` | rocks, quarry walls and banks |
+| `props.py`, `roadside.py` | street furniture and free-standing landmarks; vehicles at the kerb, traffic lights, road signs, bus stops, flags, the elevated metro, arches over the road |
+| `trees.py`, `cutouts.py` | trees; leaves and long strips as flat pictures |
+| `folk.py`, `crowd.py` | people beside the road: how a body gets its clothes; who they are, what they do, and the pictures taken of them |
+| `surface.py`, `roadmarks.py` | the ground: repeating pictures of asphalt, grass and three pavings, and one picture of all that lies on it; `src/view/roadmarks.ts` decides what lies where |
 | `sky.py` | skies |
-| `plans.py` | the ten streets: light, sky, houses, trees, furniture, where the landmarks stand |
-| `street.py` | puts a street together and works out its light |
+| `plans.py`, `routes.py` | the first ten streets and the six real roads after them: light, sky, houses, trees, furniture, where the landmarks stand |
+| `layout.py` | where everything stands along a road: houses, side streets at the crossings, trees, furniture, people, the metro |
+| `street.py` | photographs the fronts, works out the light and writes the files of a street |
 | `denoise.py` | takes the grain out of that light, with the denoiser inside Blender |
 | `pack.py` | the mesh file format; `src/art/unpack.ts` is the other end |
+| `studio.py`, `fonts.py`, `tools.py` | Blender materials and lights for looking at models; joins the letters of sign fonts for `setup.sh`; where all scripts read and write |
 
 Axes here: x right, y forwards, z up, in metres. The game uses x left, y up, z forwards; `pack.to_game` turns one into the
 other.
@@ -58,6 +70,8 @@ other.
 ## Rules
 
 - Vehicles are our own designs, shops are invented, people are nobody.
-- Outside sources, both only used while building: the MakeHuman base body and rig
+- Outside sources, all only used while building: the course of the roads and the heights of buildings along the last six maps were measured in
+  [Overture Maps](https://overturemaps.org) data of December 2026, roads and buildings © OpenStreetMap contributors
+  ([ODbL](https://opendatacommons.org/licenses/odbl/)); the MakeHuman base body and rig
   ([CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md)) and sign fonts from
   [Fontsource](https://fontsource.org) under the SIL Open Font License.

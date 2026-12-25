@@ -15,7 +15,9 @@ final class Room {
     /** Players dance for five seconds while the street loads; the rest is for slow lines and slow phones. */
     static final long LOAD_LIMIT = 25_000;
     private static final long CLOSE_AFTER = 30_000;
+    /** A race is over at some time even if nobody ever comes home, but not for those who take their time on a long loop. */
     private static final long RACE_LIMIT = 10 * 60_000;
+    private static final long LAP_LIMIT = 4 * 60_000;
     /** Without a connection: out of the race, then out of the room. */
     private static final long RACE_AWAY = 15_000;
     private static final long SEAT_AWAY = 120_000;
@@ -41,8 +43,9 @@ final class Room {
 
     // --- the current race ---
     private int race;
-    /** The map it runs on. */
+    /** The map it runs on, and how many laps of it. */
     private int drawn = Rooms.RANDOM;
+    private int distance;
     private List<Integer> grid = List.of();
     /** Everyone who started, including those who left since. */
     private List<Seat> field = List.of();
@@ -55,7 +58,7 @@ final class Room {
         this.code = code;
         this.open = open;
         this.map = map;
-        this.laps = laps;
+        this.laps = Rooms.laps(map, laps, false);
         this.random = random;
     }
 
@@ -127,7 +130,7 @@ final class Room {
         p.out.send(new Messages.Joined(code, seat.slot, seat.key));
         announce();
         if (!seat.racing) return;
-        if (phase == Phase.LOADING) p.out.send(new Messages.Load(race, drawn, laps, grid));
+        if (phase == Phase.LOADING) p.out.send(new Messages.Load(race, drawn, distance, grid));
         if (phase == Phase.RACING) p.out.send(new Messages.Go(race, startAt));
     }
 
@@ -143,7 +146,7 @@ final class Room {
         if (phase != Phase.LOBBY || seat != host() || !Rooms.validRace(map, laps)) return;
         seat.lastAction = now;
         this.map = map;
-        this.laps = laps;
+        this.laps = Rooms.laps(map, laps, false);
         announce();
     }
 
@@ -179,11 +182,12 @@ final class Room {
         grid = List.copyOf(order);
         race++;
         drawn = map == Rooms.RANDOM ? draw() : map;
+        distance = Rooms.laps(drawn, laps, map == Rooms.RANDOM);
         finished = false;
         phase = Phase.LOADING;
         loadUntil = now + LOAD_LIMIT;
         announce();
-        field.forEach(s -> s.send(new Messages.Load(race, drawn, laps, grid)));
+        field.forEach(s -> s.send(new Messages.Load(race, drawn, distance, grid)));
     }
 
     /** Any map but the one of the race before. */
@@ -202,7 +206,7 @@ final class Room {
     private void go(long now) {
         phase = Phase.RACING;
         startAt = now + Rooms.GO_LEAD;
-        closeAt = startAt + RACE_LIMIT;
+        closeAt = startAt + Math.max(RACE_LIMIT, distance * LAP_LIMIT);
         for (Seat s : field) {
             s.budget = 0.05;
             s.budgetAt = startAt;
@@ -229,7 +233,7 @@ final class Room {
         if (phase != Phase.RACING || !seat.racing || seat.finishMs != null || race != this.race) return;
         long clock = now - startAt;
         boolean onTime = ms <= clock + CLOCK_SLACK && ms >= Math.min(clock - CLOCK_SLACK, seat.gapFrom);
-        if (!onTime || ms < laps * MIN_LAP || seat.progress < laps - 0.1) return;
+        if (!onTime || ms < distance * MIN_LAP || seat.progress < distance - 0.1) return;
         seat.finishMs = ms;
         if (!finished) {
             finished = true;
@@ -245,7 +249,7 @@ final class Room {
                         .thenComparing(s -> -s.progress))
                 .map(s -> new Messages.Row(s.slot, s.name, s.finishMs, s.progress))
                 .toList();
-        present().forEach(s -> s.send(new Messages.Result(race, drawn, laps, rows)));
+        present().forEach(s -> s.send(new Messages.Result(race, drawn, distance, rows)));
         phase = Phase.LOBBY;
         field = List.of();
         all().forEach(s -> {
