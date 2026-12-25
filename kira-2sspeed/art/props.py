@@ -224,6 +224,27 @@ def roof(x0, x1, y0, y1, z, h, col, lift=0.45):
     return [sheet(np.array(g), 0.12, col), piece_box(cx - hx * 0.58, cx + hx * 0.58, cy - 0.12, cy + 0.12, z + h - 0.08, z + h + 0.18, mix(col, 0xd8d0c0, 0.4))]
 
 
+def shrine(x, y, w, d, h):
+    """A temple hall on a stone base: ochre walls, doors of dark wood behind a row of pillars on both long sides, a round window in either end."""
+    WALL, WOOD, LEAF, DARK = 0xd9b86a, 0x5a2a1a, 0x7d3a22, 0x2c1710
+    x0, x1, z = x - w + 0.7, x + w - 0.7, 1.2
+    out = [piece_box(x - w, x + w, y - d / 2 - 1.0, y + d / 2 + 1.0, 0.6, z, STONE), piece_box(x0, x1, y - d / 2, y + d / 2, z, z + h, WALL),
+           piece_box(x0 - 0.03, x1 + 0.03, y - d / 2 - 0.03, y + d / 2 + 0.03, z, z + 0.42, mix(WALL, 0x6b5a34, 0.55))]
+    at = np.linspace(x0 + 0.12, x1 - 0.12, 6)
+    round_ = [(np.cos(a), np.sin(a)) for a in np.arange(12) * np.pi / 6]
+    for s in (-1, 1):
+        front = y + s * d / 2
+        out += [post(q, front + s * 0.62, z, z + h, 0.15, 0.13, WOOD, 6) for q in at]
+        out.append(piece_box(x0, x1, *sorted((front + s * 0.52, front + s * 0.72)), z + h - 0.42, z + h - 0.14, WOOD))
+        for a, b in zip(at, at[1:]):
+            for grow, deep, low, high, tone in ((0.26, 0.05, 0.0, 0.82, WOOD), (0.36, 0.08, 0.06, 0.78, LEAF), (0.46, 0.10, 0.46, 0.72, DARK)):
+                out.append(piece_box(a + grow, b - grow, *sorted((front, front + s * deep)), z + h * low, z + h * high, tone))
+        end = x1 if s > 0 else x0
+        for r, deep, tone in ((0.62, 0.05, LEAF), (0.46, 0.08, DARK)):
+            out.append(slab([(y + r * a, z + h * 0.60 + r * b) for a, b in round_], *sorted((end, end + s * deep)), tone))
+    return out + roof(x - w - 0.6, x + w + 0.6, y - d / 2 - 1.3, y + d / 2 + 1.3, z + h - 0.1, 2.5, TILE, 0.7)
+
+
 def tran_quoc():
     """Chùa Trấn Quốc: eleven-storey red stupa between smaller ones, temple roofs beside it."""
     R, W = 0xb5553a, 0xe9dcc2
@@ -244,9 +265,7 @@ def tran_quoc():
         return res
     out += stupa(0, 0, 2.6, 11, 12.6) + stupa(-6.5, 3.5, 1.3, 4, 4.2) + stupa(-5.5, -4.5, 1.2, 4, 3.8) + stupa(-9.8, -0.5, 1.1, 3, 3.2) + stupa(5.6, 5.0, 1.2, 4, 3.9)
     for x, y, w, d, h in ((12.5, -1.0, 6.5, 5.0, 3.2), (12.5, 7.5, 5.5, 4.0, 2.8), (14.0, -8.8, 5.0, 3.6, 2.8)):
-        out += [piece_box(x - w, x + w, y - d / 2 - 0.4, y + d / 2 + 0.4, 0.6, 1.2, STONE), piece_box(x - w + 0.7, x + w - 0.7, y - d / 2, y + d / 2, 1.2, 1.2 + h, 0xd9b86a)]
-        out += [piece_box(q - 0.14, q + 0.14, y - d / 2 - 0.75, y - d / 2 - 0.47, 1.2, 1.2 + h, 0x6b2f1e) for q in np.linspace(x - w + 0.8, x + w - 0.8, 7)]
-        out += roof(x - w - 0.6, x + w + 0.6, y - d / 2 - 1.3, y + d / 2 + 1.3, 1.1 + h, 2.5, TILE, 0.7)
+        out += shrine(x, y, w, d, h)
     return out
 
 
@@ -311,5 +330,26 @@ def mesh(pieces, rays=48, reach=2.5, ground=0.0):
     mat = mat.astype(np.int64)
     c = np.where(mat == TINT, 0xffffff, mat & 0xffffff)
     flag = np.where(mat == TINT, 255, np.where((mat != TINT) & (mat & GLOW > 0), 128, 0))
-    ao = occlusion(v, n, f, rays, reach, ground)
-    return dict(v=v, f=f, n=n, colour=np.c_[(c >> 16) & 255, (c >> 8) & 255, c & 255, flag].astype(np.uint8), ao=ao)
+    return dict(v=v, f=f, n=n, colour=np.c_[(c >> 16) & 255, (c >> 8) & 255, c & 255, flag].astype(np.uint8), ao=openness(v, n, f, rays, reach, ground))
+
+
+# Spots on a triangle, as shares of its corners: the corners, close to them, on the way to the middle, half way along the edges.
+SPOTS = np.array([s for a, b in ((1.0, 0.0), (0.90, 0.05), (0.60, 0.20), (0.10, 0.45)) for s in ((a, b, b), (b, a, b), (b, b, a))])
+
+
+def openness(v, n, f, rays, reach, ground):
+    """How much of the sky the faces around each corner see, 0..1. Things are put together from solids that stick in each other: the corner of a
+    plate is often inside the post beside it, where it is dark, and would darken the whole plate. So all of a face is looked at, and spots
+    nobody can see do not count."""
+    e = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    area = np.linalg.norm(e, axis=1) / 2
+    q, m = np.einsum('sk,fkc->fsc', SPOTS, v[f]).reshape(-1, 3), np.einsum('sk,fkc->fsc', SPOTS, n[f]).reshape(-1, 3)
+    m /= np.linalg.norm(m, axis=1, keepdims=True) + 1e-12
+    # The faces refer to the points at the front, those of the thing itself.
+    seen = occlusion(np.r_[v, q], np.r_[n, m], f, rays, reach, ground)[len(v):].reshape(len(f), -1)
+    weight = np.where(seen > 0.03, 1.0, 1e-6)[:, :, None] * SPOTS[None] ** 2 * (area[:, None, None] + 1e-9)
+    total, light = np.zeros(len(v)), np.zeros(len(v))
+    for k in range(3):
+        np.add.at(total, f[:, k], weight[:, :, k].sum(1))
+        np.add.at(light, f[:, k], (weight[:, :, k] * seen).sum(1))
+    return light / np.maximum(total, 1e-20)

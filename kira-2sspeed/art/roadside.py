@@ -5,7 +5,6 @@ import mapbox_earcut as earcut
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
 
-from facades import mix
 from shape import *
 from signs import TYPE
 from tools import FONTS
@@ -380,8 +379,8 @@ def frame(text, w=24.0, high=5.9, ground=0x1d6b45, second=None):
 
 
 def arch(text, w, tone=0x0b4ea2):
-    """The finish: a gate across the road with a word on it, chequers below."""
-    h, x = 6.6, w / 2 + 0.55
+    """A gate across the road with a word on it, chequers below. So high that those who wait right behind it see the street and not the gate."""
+    h, x = 9.0, w / 2 + 0.55
     out = [bar(s * x - 0.40, s * x + 0.40, -0.35, 0.35, 0, h, tone, 0.03) for s in (1, -1)]
     out += [bar(-x - 0.4, x + 0.4, -0.30, 0.30, h - 1.9, h, tone, 0.02), bar(-x - 0.4, x + 0.4, -0.32, 0.32, h, h + 0.12, WHITE)]
     n = int(2 * x / 0.5)

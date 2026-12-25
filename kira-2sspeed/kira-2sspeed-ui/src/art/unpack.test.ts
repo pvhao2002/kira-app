@@ -394,6 +394,36 @@ describe('art files', () => {
     }
   });
 
+  // Plates have their corners in the posts beside them, where it is dark: that must not make the whole plate dark.
+  it('lets the light onto its arches and signs, and keeps the arches above what one sees from the grid', () => {
+    for (const { id } of MAPS) {
+      const things = [...open(`streets/${id}.bin`).meshes.values()].filter((m) => /^prop:(gate|plate|bien|cong) /.test(m.name));
+      expect(things.some((m) => m.name === 'prop:gate start'), id).toBe(true);
+      for (const m of things) {
+        const at = (v: number): Vector3 => new Vector3().fromArray(m.position, v * 3);
+        // By colour; of the front and the back the one that is seen better, for most have only one.
+        const seen = new Map<string, [area: number, light: number][]>();
+        for (let i = 0; i < m.index.length; i += 3) {
+          const [a, b, c] = m.index.subarray(i, i + 3);
+          const n = at(b).sub(at(a)).cross(at(c).sub(at(a)));
+          const area = n.length() / 2;
+          if (area === 0 || Math.abs(n.normalize().z) < 0.9) continue;
+          const colour = `${m.data!.subarray(a * 5, a * 5 + 3)}`;
+          if (!seen.has(colour)) seen.set(colour, [[0, 0], [0, 0]]);
+          const side = seen.get(colour)![n.z > 0 ? 1 : 0];
+          side[0] += area;
+          side[1] += (area * (m.data![a * 5 + 4] + m.data![b * 5 + 4] + m.data![c * 5 + 4])) / 765;
+        }
+        const most = Math.max(...[...seen.values()].map(([back, front]) => back[0] + front[0]));
+        for (const [colour, sides] of seen) {
+          if (sides[0][0] + sides[1][0] > most / 2) expect(Math.max(...sides.map(([area, light]) => light / Math.max(area, 1e-9))), `${id} ${m.name} ${colour}`).toBeGreaterThan(0.6);
+        }
+        if (!m.name.startsWith('prop:gate')) continue;
+        for (let v = 0; v < m.nv; v++) if (Math.abs(at(v).x) < 5) expect(at(v).y, `${id} ${m.name}`).toBeGreaterThan(6);
+      }
+    }
+  });
+
   it('knows what lies behind every pavement', () => {
     for (const { id } of MAPS) {
       const { sides, behind, room, lanes, pave } = open<StreetHead>(`streets/${id}.bin`).head;
