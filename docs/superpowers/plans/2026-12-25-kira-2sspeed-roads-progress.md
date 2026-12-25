@@ -1,4 +1,4 @@
-# kira-2sspeed: đường đua thật hơn và ba map mới, sổ tiến độ
+# kira-2sspeed: đường đua thật hơn và sáu map mới, sổ tiến độ
 
 TRẠNG THÁI: ĐANG LÀM
 
@@ -16,6 +16,13 @@ TRẠNG THÁI: ĐANG LÀM
 >
 > 3 map này phải thật chân thật, nếu đang làm mà chuẩn bị hết token thì phải làm sao cho next reset hiểu được và tự động
 > thực hiện khi được reset token
+
+Yêu cầu thêm cùng ngày (nguyên văn):
+
+> Update thêm các map sau:
+> - Đường thái văn lung quận 1 HCM
+> - Đường trần duy hưng HN
+> - Hồ tây HN
 
 Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
 
@@ -48,13 +55,13 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
 
 ## Việc kế tiếp
 
-- Task 6–8: ba map mới. Đã có: định nghĩa ba con đường (xem dưới), công trình trong `art/places.py`, bố trí trong `art/routes.py` (hai bên
-  đường, metro, cổng, tòa nhà). Còn: ghép `routes.ROUTES` vào cuối `plans.PLANS` (đúng thứ tự `ute`, `thu-duc`, `tan-son-nhat`), thêm ba
-  map vào CUỐI `MAPS` (`src/sim/maps.ts`, nhóm mới `city: 'long'`, "Đường dài"), xuất lại `tracks.json`, chạy `street.py <id>`, xem từng
-  đoạn trong game, nâng `Rooms.MAPS` lên 13 kèm test phòng chạy map một chiều, `docs/protocol.md` ghi map 0–12, ảnh chọn map
-  `src/art/maps/<id>.webp`.
-- Test nào chạy qua mọi map thì phải nới cho đường dài và đường hai đầu (độ dài, số giây một vòng, số nhà).
-- Rồi Task 9: chạy hết test, build, test máy chủ, e2e, đo độ nặng 13 map, README, `AGENTS.override.md`, `art/README.md`, ghi nguồn bản đồ
+- Task 6–8: ba map đường dài (10 `ute`, 11 `thu-duc`, 12 `tan-son-nhat`). Đã có trong code: đường trong `src/sim/maps.ts`, luật một chiều ở
+  hai phía, bố trí trong `art/routes.py`, công trình trong `art/places.py`, đá và vách mỏ đá trong `art/wild.py`. Còn: `street.py <id>` cho
+  từng map, xem từng đoạn trong game, sửa, dựng bản đầy đủ, ảnh chọn map `src/art/maps/<id>.webp`.
+- Task 10–12: ba map chủ repo xin thêm, nối vào CUỐI `MAPS`: 13 `thai-van-lung` (Quận 1, nhóm Sài Gòn), 14 `tran-duy-hung` (Hà Nội), 15
+  `ho-tay` (Hà Nội, một vòng quanh hồ, chạy một vòng). Đo đường thật từ dữ liệu bản đồ trước, rồi làm như ba map trên. `Rooms.MAPS` lên 16,
+  `Rooms.LONG` thêm 15, `docs/protocol.md` ghi 0–15.
+- Rồi Task 9: chạy hết test, build, test máy chủ, e2e, đo độ nặng 16 map, README, `AGENTS.override.md`, `art/README.md`, ghi nguồn bản đồ
   (OpenStreetMap, ODbL) vào README và trang cài đặt, tự rà soát, ghi "TRẠNG THÁI: XONG".
 
 ## Cần biết
