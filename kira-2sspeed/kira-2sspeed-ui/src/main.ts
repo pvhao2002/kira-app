@@ -12,6 +12,7 @@ import { MAPS } from './sim/maps';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
 import { h } from './ui/dom';
+import { driverPage } from './ui/drivers';
 import { homePage, namePage } from './ui/menu';
 import { CITIES } from './ui/parts';
 import { resultPage } from './ui/result';
@@ -462,9 +463,14 @@ function start(): void {
     const code = location.hash.startsWith('#/phong/') ? codeFrom(location.hash) : null;
     if (!code || seat?.room === code) return false;
     leaveSeat();
-    forgetLink();
-    meet(`Đang vào phòng ${code}…`);
-    app.enter(code);
+    show(driverPage(app, () => {
+      forgetLink();
+      meet(`Đang vào phòng ${code}…`);
+      app.enter(code);
+    }, () => {
+      forgetLink();
+      home();
+    }));
     return true;
   };
 

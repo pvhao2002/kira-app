@@ -1,17 +1,17 @@
 # Kira 2S Speed
 
 Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 5 phố Sài Gòn và 5 phố Hà Nội, xe tay ga và xe hơi, đua với máy
-hoặc với bạn bè. Gõ tên, chọn Nam hay Nữ là chơi, không cần đăng ký.
+hoặc với bạn bè. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
 
 ![Xuất phát ở phố Nguyễn Huệ](docs/images/xuat-phat.jpg)
 
-| Phòng chờ | Chọn phố | Nhảy trong lúc tải | Shopping |
+| Chọn tay đua | Phòng chờ | Chọn phố | Nhảy trong lúc tải |
 |---|---|---|---|
-| ![Phòng chờ](docs/images/phong-cho.jpg) | ![Chọn phố](docs/images/chon-pho.jpg) | ![Nhảy](docs/images/nhay.jpg) | ![Shopping](docs/images/shopping.jpg) |
+| ![Chọn tay đua](docs/images/tay-dua.jpg) | ![Phòng chờ](docs/images/phong-cho.jpg) | ![Chọn phố](docs/images/chon-pho.jpg) | ![Nhảy](docs/images/nhay.jpg) |
 
-| Bùi Viện ban đêm | Hồ Gươm | Phan Đình Phùng mùa lá rụng |
-|---|---|---|
-| ![Bùi Viện](docs/images/bui-vien.jpg) | ![Hồ Gươm](docs/images/ho-guom.jpg) | ![Phan Đình Phùng](docs/images/phan-dinh-phung.jpg) |
+| Shopping | Bùi Viện ban đêm | Hồ Gươm | Phan Đình Phùng mùa lá rụng |
+|---|---|---|---|
+| ![Shopping](docs/images/shopping.jpg) | ![Bùi Viện](docs/images/bui-vien.jpg) | ![Hồ Gươm](docs/images/ho-guom.jpg) | ![Phan Đình Phùng](docs/images/phan-dinh-phung.jpg) |
 
 ## Đường đua
 
@@ -25,12 +25,25 @@ hoặc với bạn bè. Gõ tên, chọn Nam hay Nữ là chơi, không cần đ
 Xe do game tự thiết kế: tay ga Sen 110, Lốc 155, Hạ Long 160; sedan Thăng Long, limousine Cửu Long, siêu xe mui trần Bão 12.
 Xe chỉ hơn kém nhau vài phần trăm, lái giỏi vẫn thắng.
 
+## Tay đua
+
+| | Tốc độ tối đa | Bám drift | N2O | Hợp với |
+|---|---|---|---|---|
+| **Alex** | 80 | 92 | 76 | Cân bằng, chuyên drift: bám cua hơn, bình N2O đầy nhanh hơn |
+| **Elena** | 92 | 64 | 92 | Tốc độ, chuyên N2O: chạy nhanh hơn trên đường thẳng, mỗi bình N2O cháy lâu hơn |
+
+75 là đúng thông số của xe. Chênh lệch chỉ vài phần trăm; tính trung bình trên mười phố hai người chạy ngang nhau.
+
 ## Vào trận
 
 1. Ở menu chọn **Đua** (hoặc **Shopping** để mua xe, sơn, áo mũ).
-2. Vào phòng chờ. Một mình thì máy ngồi 7 chỗ; bấm **Mời bạn** để gửi link phòng, có người vào là máy nhường chỗ.
-3. Mọi người sẵn sàng thì chủ phòng chọn phố, hoặc để **Ngẫu nhiên**, rồi **Bắt đầu**.
-4. Cả phòng nhảy với nhau khoảng 5 giây trong lúc đường đua tải, xong là ra vạch xuất phát.
+2. Chọn tay đua trong gara: bấm vào thẻ hoặc dùng `←` `→`. Trong phòng chờ bấm vào chân dung ở góc trên để đổi.
+3. Vào phòng chờ. Một mình thì máy ngồi 7 chỗ; bấm **Mời bạn** để gửi link phòng, có người vào là máy nhường chỗ.
+4. Mọi người sẵn sàng thì chủ phòng chọn phố, hoặc để **Ngẫu nhiên**, rồi **Bắt đầu**.
+5. Cả phòng nhảy với nhau khoảng 5 giây trong lúc đường đua tải, xong là ra vạch xuất phát.
+
+Trong trận, chân dung tay đua nằm ở góc trái dưới: viền sáng lên và có lời gọi radio khi drift, ăn đệm tăng tốc hoặc
+chạm tốc độ tối đa.
 
 ## Cách chơi
 
@@ -61,8 +74,9 @@ Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 | Bình | Xả N2O |
 | Phanh | Giữ để chậm lại hoặc lùi |
 
-Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Mục Áo mũ cho xem người mặc thử, mục
-Nam/Nữ cho nhìn gần khuôn mặt, kéo để xoay. Xu, xe và kỷ lục lưu trong trình duyệt, đổi máy hoặc xóa dữ liệu trang là mất.
+Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Mục Áo mũ cho xem người mặc thử (áo của Alex,
+các mảng màu trên bộ đồ đua của Elena), mục Tay đua cho nhìn gần khuôn mặt, kéo để xoay. Xu, xe và kỷ lục lưu trong
+trình duyệt, đổi máy hoặc xóa dữ liệu trang là mất.
 
 ## Chạy trên máy
 

@@ -4,6 +4,7 @@ const browser = await launch();
 const host = await visit(browser, 'desktop', { name: 'Hào' });
 
 await host.locator('.gantry button', { hasText: 'Đua' }).click();
+await host.locator('.drivers .go').click();
 await host.locator('.btn', { hasText: 'Phòng khác' }).click();
 await host.fill('#code', 'ZZZZ');
 await host.locator('.join .btn').click();
@@ -14,8 +15,10 @@ await host.locator('.btn', { hasText: 'Mời bạn' }).click();
 await host.waitForFunction(() => /#\/phong\/[A-Z0-9]{5}$/.test(location.href));
 check((await host.locator('.tag:visible').count()) === 8, 'until somebody comes, the computer drivers stay');
 
-// The link is all a friend needs.
+// The link is all a friend needs: it asks who drives and leads into the room.
 const guest = await visit(browser, 'phone', { name: 'Bảo Trâm' }, host.url());
+await guest.locator('.racer', { hasText: 'Elena' }).click();
+await guest.locator('.drivers .go').click();
 await guest.waitForSelector('.room');
 await host.locator('.tag', { hasText: 'Bảo Trâm' }).waitFor();
 await host.waitForFunction(() => document.querySelectorAll('.tag:not([hidden])').length === 2);

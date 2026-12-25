@@ -1,5 +1,5 @@
 """Vehicles with their drivers -> src/art/vehicles/<name>.hi.bin (next to the camera) and .lo.bin (everyone else).
-The woman wears what `python dancers.py nu` made last."""
+Both wear what `python dancers.py` made last."""
 import sys
 
 import cars
@@ -46,17 +46,14 @@ def build(name):
     fn, two = name.replace('-', '_'), name in people.SEATS
     make = getattr(scooters if two else cars, fn)
     drive = people.rider if two else people.driver
-    shape.DETAIL = 1.0
-    who = {'nam': drive(name, True), 'nu': drive(name, False)}
     for level, detail in (('hi', 1.0), ('lo', 0.32)):
         shape.DETAIL = detail
+        who = {'nam': drive(name, True), 'nu': drive(name, False)}
         body, glass = split(make())
         meshes = {'body': model(body)}
         if glass:
             meshes['glass'] = model(glass)
         for k, ps in who.items():
-            if level == 'lo':
-                ps = [people.thin(p.copy(), max(24, len(p.f) * 0.30 / people.DETAIL_OF())) if len(p.f) > 60 else p for p in ps if p.mat not in ('zip',)]
             meshes[k] = model(ps, body)
         # Drawn once more from above, black, for the shadow on the road.
         meshes['shade'] = model(coarse(body + glass + who['nam'], 1500))

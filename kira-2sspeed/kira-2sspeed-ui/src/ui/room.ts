@@ -1,9 +1,11 @@
 import type { Status } from '../net/online';
 import { RANDOM, type Member, type PartyView } from '../party';
+import { KINDS } from '../shop/catalog';
 import { MAPS } from '../sim/maps';
 import type { Act } from '../art/motion';
 import type { App, Screen } from './app';
 import { h, icon } from './dom';
+import { driverPage, face } from './drivers';
 import { mapPage } from './menu';
 import { coins, topBar } from './parts';
 import { openSign } from './settings';
@@ -112,6 +114,11 @@ export function roomPage(app: App, notice = ''): Screen {
   };
 
   const other = (): void => openRooms(app);
+  const who = app.profile.look[KINDS.indexOf('who')];
+  const swap = h('button', {
+    type: 'button', class: 'avatar', 'data-who': who, 'aria-label': 'Đổi tay đua', title: 'Đổi tay đua',
+    onclick: () => app.show(driverPage(app, () => app.meet(), () => app.meet())),
+  }, face(who));
   const off = [
     online.on('room', () => {
       said = '';
@@ -131,7 +138,7 @@ export function roomPage(app: App, notice = ''): Screen {
   draw();
   return {
     el: h('main', { class: 'page room' },
-      topBar('Phòng chờ', () => app.leaveRoom(), code, coins(app)),
+      topBar('Phòng chờ', () => app.leaveRoom(), code, coins(app), swap),
       stand,
       h('ul', { class: 'tags', 'aria-label': 'Người trong phòng' }, tags.map((t) => t.el)),
       h('div', { class: 'sheet line' }, line,

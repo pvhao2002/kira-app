@@ -3,7 +3,7 @@ import { ITEMS, KINDS, type Look } from '../shop/catalog';
 import { blinkAt, winkAt } from './crew';
 import { PersonUniforms } from './person';
 import { seedOf } from './taste';
-import { VehicleUniforms } from './vehicle';
+import { slot, VehicleUniforms } from './vehicle';
 
 const lookOf = (wear: number, who: number): Look => {
   const look = KINDS.map(() => 0) as Look;
@@ -63,13 +63,51 @@ describe('people of a room', () => {
     }
   });
 
+  it('have light of their own colour behind them: his warm, hers cold, whatever they wear', () => {
+    const light = (who: number, wear: number) => dressed('Hào', wear, who).edge.map((c) => c.toArray());
+    const [[red, , blue]] = light(0, 0);
+    expect(red, 'orange on his left').toBeGreaterThan(4 * blue);
+    for (const [r, , b] of light(1, 0)) expect(b, 'blue and violet on both sides of her').toBeGreaterThan(r);
+    for (const who of [0, 1]) for (let wear = 1; wear < ITEMS.wear.length; wear++) expect(light(who, wear)).toEqual(light(who, 0));
+  });
+
+  it('change that light when he becomes she', () => {
+    const u = dressed('Hào', 0, 0);
+    u.wear(lookOf(0, 1), 'Hào');
+    expect(u.edge.map((c) => c.toArray())).toEqual(dressed('Hào', 0, 1).edge.map((c) => c.toArray()));
+  });
+
   it('put on what they bought', () => {
-    const seen = new Set<string>();
-    ITEMS.wear.forEach((item, i) => {
-      const { jacket } = dressed('Hào', i);
-      expect(jacket.w, item.name).toBe(item.leather ? 1 : 0);
-      seen.add(jacket.toArray().join());
-    });
-    expect(seen.size).toBe(ITEMS.wear.length);
+    for (const who of [0, 1]) {
+      const seen = new Set<string>();
+      ITEMS.wear.forEach((item, i) => {
+        const { jacket } = dressed('Hào', i, who);
+        expect(jacket.w, item.name).toBe(item.leather ? 1 : 0);
+        seen.add(jacket.toArray().join());
+      });
+      expect(seen.size).toBe(ITEMS.wear.length);
+    }
+  });
+
+  it('wear their own colours until then, on foot and on the road: he grey and a white helmet, she crimson and a black one', () => {
+    expect(ITEMS.wear[0]).toMatchObject({ price: 0, color: null });
+    const ride = (who: number) => {
+      const u = new VehicleUniforms();
+      u.wear(lookOf(0, who), 'Hào');
+      return u.base;
+    };
+    const [his, hers] = [0, 1].map((who) => dressed('Hào', 0, who).jacket);
+    expect(hers.x, 'crimson').toBeGreaterThan(8 * Math.max(hers.y, hers.z));
+    expect(his.x, 'grey').toBeGreaterThan(0.6 * his.z);
+    [his, hers].forEach((jacket, who) => expect(ride(who)[slot('jacket')]).toMatchObject({ x: jacket.x, y: jacket.y, z: jacket.z }));
+    expect(ride(0)[slot('helmet')].x, 'white').toBeGreaterThan(0.7);
+    expect(ride(1)[slot('helmet')].x, 'black').toBeLessThan(0.03);
+  });
+
+  it('have trousers of their own only where they wear any: hers belong to the suit', () => {
+    for (const name of ['Hào', 'Tèo', 'Na', 'Mít', 'Ổi']) {
+      const { legs, top } = dressed(name, 0, 1);
+      for (const [what, c] of [['legs', legs], ['top', top]] as const) expect(Math.max(c.x, c.y, c.z), `${name}: black ${what}`).toBeLessThan(0.04);
+    }
   });
 });

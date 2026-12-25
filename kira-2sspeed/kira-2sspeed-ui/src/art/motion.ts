@@ -72,6 +72,25 @@ export function crossFade(to: Float32Array, from: Float32Array, share: number): 
   }
 }
 
+/** Joints in the middle of the body; after them left and right take turns (`JOINTS` in `art/dancers.py`). */
+const MIDDLE = 8;
+
+/** Turns a pose into its mirror image: what the left arm did the right one does. */
+export function mirror(p: Float32Array): void {
+  for (let j = 0; j < p.length; j += SIZE) {
+    p[j + 1] = -p[j + 1];
+    p[j + 2] = -p[j + 2];
+    p[j + 4] = -p[j + 4];
+  }
+  for (let j = MIDDLE * SIZE; j < p.length; j += 2 * SIZE) {
+    for (let k = j; k < j + SIZE; k++) {
+      const left = p[k];
+      p[k] = p[k + SIZE];
+      p[k + SIZE] = left;
+    }
+  }
+}
+
 /** Column-major 4 x 4 matrix of joint `n`, for the graphics card. */
 export function toMatrix(p: Float32Array, n: number, e: number[]): void {
   const j = n * SIZE;

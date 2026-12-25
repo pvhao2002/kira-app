@@ -5,7 +5,7 @@ from scipy.spatial import cKDTree
 
 from face import finer, smoothstep
 from people import put, skin, tris, unit
-from shape import Piece
+from shape import Piece, curve, smax, smin, solid
 
 
 def rings(q):
@@ -140,10 +140,14 @@ class Body:
         s.wrist = h.head('wrist.R')
         s.knee = h.head('lowerleg01.R')[2]
         s.ankle = h.head('foot.R')[2]
-        # Where arms begin, and where trousers, shirt and jacket end: his meet at the belt, hers leave the waist free.
+        # Where arms begin; the upper edge of the belt; how far down the arm sleeves go (his are rolled up, hers end in the gloves); the
+        # upper edge of the boots and the lower one of the trousers: his are tucked in, hers fall over the boots.
         s.side = 0.19 if male else s.shoulder + 0.017
-        s.belt, s.low, s.hem = (s.waist + q for q in ((-0.002, -0.024, -0.105) if male else (0.050, 0.138, 0.120)))
+        s.belt = s.waist + (0.014 if male else 0.034)
+        s.roll, s.boot, s.hem = (0.42, s.ankle + 0.185, s.ankle + 0.155) if male else (0.955, s.ankle + 0.105, s.ankle + 0.070)
         s.r, s.p, s.n, s.q = layer(h, M)
+        # The trunk is only moved, not turned.
+        s.moved = put(M[h.names.index('spine03')], np.zeros(3))
         # Where the legs part.
         s.fork = s.r[(np.abs(s.r[:, 0]) < 0.006) & (s.r[:, 2] < s.waist)][:, 2].min()
         quads = h.groups['body']
@@ -156,16 +160,21 @@ class Body:
             tip = r[i[np.argmax(r[i, 1])]]
             p = even(p, inv.reshape(-1, 4), smoothstep(0.042, 0.022, np.linalg.norm(r - tip, axis=1)), 60)
         s.bare = Piece(p, tris(inv.reshape(-1, 4)))
-        s.trunk = s.bare.f[~is_arm(s, r)[s.bare.f].any(1)]
+        s.bare_r = r
         s.tree = cKDTree(p)
 
     def sleeve(s, r):
-        """How far down the arm a spot is: 0 at the shoulder joint, 1 at the wrist; negative on the trunk."""
+        """How far down the arm a spot is: 0 at the shoulder joint, about 0.5 at the elbow, 1 at the wrist; negative on the trunk."""
         q = np.abs(r[:, 0:1]) * (1, 0, 0) + r * (0, 1, 1)
-        a, b = s.arm, s.wrist
-        t = (q - a) @ (b - a) / ((b - a) @ (b - a))
-        side = np.linalg.norm(q - a - np.clip(t, 0, 1)[:, None] * (b - a), axis=1)
-        return np.where((side < 0.115) & (np.abs(r[:, 0]) > s.shoulder * 0.80), t, np.minimum(t, -0.01))
+        far, along, done = np.full(len(q), np.inf), np.zeros(len(q)), 0.0
+        long = [np.linalg.norm(s.elbow - s.arm), np.linalg.norm(s.wrist - s.elbow)]
+        for a, b, l, lo, hi in ((s.arm, s.elbow, long[0], -9, 1), (s.elbow, s.wrist, long[1], 0, 9)):
+            t = np.clip((q - a) @ (b - a) / l ** 2, lo, hi)
+            d = np.linalg.norm(q - a - np.clip(t, 0, 1)[:, None] * (b - a), axis=1)
+            along, far = np.where(d < far, done + t * l, along), np.minimum(far, d)
+            done += l
+        t = along / sum(long)
+        return np.where((far < 0.105) & (np.abs(r[:, 0]) > s.shoulder * 0.80), t, np.minimum(t, -0.01))
 
     def leg(s, r):
         """Which way a spot lies round its leg: 0 to the front, pi / 2 outwards."""
@@ -173,8 +182,8 @@ class Body:
         x, y = (np.interp(r[:, 2], [foot[2], knee[2], hip[2]], [foot[k], knee[k], hip[k]]) for k in (0, 1))
         return np.arctan2(np.abs(r[:, 0]) - x, r[:, 1] - y)
 
-    def cut(s, inside, name, room):
-        """The part of the layer where inside(r) is positive, with clean edges, `room` metres off the body."""
+    def cut(s, inside, name, room, fine=False):
+        """The part of the layer where inside(r) is positive, with clean edges, `room` metres off the body. fine: with four times the corners."""
         f = inside(s.r)
         q = largest(s.q[(f[s.q] > 0).any(1)], len(f))
         r, p, n = s.r.copy(), s.p.copy(), s.n.copy()
@@ -194,9 +203,11 @@ class Body:
             for new, old in ((r, s.r), (p, s.p), (n, s.n)):
                 new[a] = old[b] + (old[a] - old[b]) * k
         used, inv = np.unique(q, return_inverse=True)
-        r, n = r[used], unit(n[used])
-        return Cloth(p[used] + n * np.reshape(room(r), (-1, 1)), inv.reshape(-1, 4), r, name)
-
+        r, p, n, q = r[used], p[used], n[used], inv.reshape(-1, 4)
+        if fine:
+            q, d = finer(q, np.c_[r, p, n], 1)
+            r, p, n = d[:, :3], d[:, 3:6], d[:, 6:]
+        return Cloth(p + unit(n) * np.reshape(room(r), (-1, 1)), q, r, name)
 
     def off(s, v):
         """How far spots are off the skin (negative: inside the body), and which way is out."""
@@ -251,65 +262,214 @@ def is_arm(b, r):
     return np.abs(r[:, 0]) > b.side + 0.4 * z
 
 
+def on_arm(b, r):
+    """True on sleeves, from the shoulder joint on."""
+    return is_arm(b, r) | (b.sleeve(r) > 0)
+
+
 def opening(b, z):
-    """How far from the middle the front edges of the jacket are at this height."""
-    return (0.026 if b.male else 0.044) + (0.034 if b.male else 0.045) * np.clip((b.neck - z) / 0.45, 0, 1)
+    """How far from the middle the front edges of the top are at this height: a V under the collar, his narrow, hers down to where the
+    zip has been pulled."""
+    low, high, wide = (0.105, 0.080, 0.030) if b.male else (0.170, 0.145, 0.046)
+    return wide * np.clip((z - b.neck + low) / high, 0, 1) ** 0.8
 
 
-SCOOP = 0.080, 0.064                               # half as wide, and as deep, as her neckline is
+def pad(r, x, z, wide, high, power=4):
+    """How far inside a rounded rectangle on the pattern a spot is, in metres. x, z: from its middle."""
+    q = (np.abs(x / wide) ** power + np.abs(z / high) ** power) ** (1 / power)
+    return (1 - q) * min(wide, high)
 
 
-def neckline(b, r):
-    """How far below the upper edge of the shirt a spot is: a round neck for him, a scoop for her."""
-    x, y, z = np.abs(r[:, 0]), r[:, 1], r[:, 2]
-    if b.male:
-        return b.neck - 0.022 - 0.030 * np.clip((y - b.mid) / 0.06, 0, 1) * np.clip(1 - x / 0.09, 0, 1) - z
-    top, (wide, deep) = b.neck - 0.034, SCOOP
-    a, c = x / wide, (z - top) / deep
-    q = np.hypot(a, c)
-    scoop = (q - 1) * q / np.maximum(np.hypot(a / wide, c / deep), 1e-6)
-    return np.where((y > b.mid - 0.06) & (z < top), scoop, top - z)
+def round_edge(d, wide=0.012):
+    """0 at the edge of something padded, 1 a little inside, like the quarter of a circle between."""
+    k = np.clip(d / wide, 0, 1)
+    return np.sqrt(np.clip(1 - (1 - k) ** 2, 0, 1))
 
 
-def shorts_end(b, r):
-    """The height at which her shorts end beside a spot: a little higher outside."""
-    return b.fork - 0.064 + 0.030 * np.clip(np.sin(b.leg(r)), 0, 1)
+# --- what falls: the top and the trousers -------------------------------------------------------------------------------------
 
-
-def boots_end(b, r):
-    """The height at which her boots end beside a spot: over the knee, a little higher in front."""
-    return b.knee + 0.112 + 0.014 * np.cos(b.leg(r))
-
-
-def jacket(b, under):
-    """A bomber, open at the front, with room; the ribs at neck, wrists and hem are knitted on in `ribs`. Hers ends above the waist."""
-    male, hem = b.male, b.hem
+def top(b, under):
+    """His shirt, sleeves rolled above the elbow, or the upper half of her racing suit, sleeves down to the gloves. Both end under the belt.
+    The collar and the rolls are made in `ends`."""
+    male = b.male
 
     def inside(r):
         x, y, z = np.abs(r[:, 0]), r[:, 1], r[:, 2]
-        front = np.where(y > b.mid, x - opening(b, z), 1.0)
-        trunk = np.minimum(np.minimum(z - hem, b.neck - 0.016 - z), front)
-        return np.where(is_arm(b, r), (0.935 - b.sleeve(r)) * 0.45, trunk)
-    c = b.cut(inside, 'jacket', lambda r: (0.020 if male else 0.016) - 0.006 * smoothstep(b.neck - 0.13, b.neck - 0.03, r[:, 2]) - 0.007 * smoothstep(-0.05, 0.4, b.sleeve(r)))
-    r = c.r
-    t = b.sleeve(r)
+        front = np.where((y > b.mid) & (opening(b, z) > 0), x - opening(b, z), 1.0)
+        return np.where(is_arm(b, r), (b.roll - b.sleeve(r)) * 0.45, np.minimum(np.minimum(z - b.belt + 0.034, b.neck - 0.016 - z), front))
+    c = b.cut(inside, 'jacket', lambda r: (0.013 if male else 0.006) + (0.004 if male else -0.001) * smoothstep(0.0, 0.25, b.sleeve(r)) - 0.004 * smoothstep(b.roll - 0.07, b.roll, b.sleeve(r)))
+    r, t = c.r, b.sleeve(c.r)
     trunk = ~is_arm(b, r) & (t < 0)
-    high, low = (b.waist + 0.16, b.waist + 0.05) if male else (b.neck - 0.13, b.neck - 0.21)
-    # Hers falls straight from the chest and stands away from the waist.
-    c.v = b.span(c.v, trunk * smoothstep(high, low, r[:, 2]), 0.020 if male else 0.016, 0.25)
-    pin = smoothstep(b.neck - 0.085, b.neck - 0.045, r[:, 2]) * trunk + 0.45 * smoothstep(0.885, 0.93, t) + 0.5 * smoothstep(hem + 0.05, hem + 0.01, r[:, 2]) * trunk
+    low = r[:, 2] - b.belt
     if not male:
-        # The zip keeps the open edges straight down to the short hem.
-        pin = np.maximum(pin, 0.75 * trunk * (r[:, 1] > b.mid) * smoothstep(0.045, 0.015, np.abs(r[:, 0]) - opening(b, r[:, 2])))
-    grow = np.where(t > 0, 0.45 + (0.55 if male else 0.10) * smoothstep(0.3, 0.55, t), 0.08)
-    c.v = fall(c.v, c.q, under, pin, frames=44, grow=0.11, vary=grow, stiff=3.0, tight=24, gap=0.004, quality=8)
-    c.v = even(c.v, c.q, np.ones(len(r)), 2)
-    # An elbow makes one soft fold, not a crumple that would unfold when the arm moves.
-    c.v = even(c.v, c.q, np.exp(-((t - 0.53) / 0.10) ** 2), 30)
+        # It spans the chest like cloth, not like skin.
+        c.v = b.span(c.v, 0.9 * trunk * smoothstep(b.neck - 0.10, b.neck - 0.16, r[:, 2]), 0.007, 0.62)
+    pin = smoothstep(b.neck - 0.075, b.neck - 0.040, r[:, 2]) * trunk + smoothstep(b.roll - 0.07, b.roll - 0.03, t) + smoothstep(0.020, 0.000, low) * trunk
+    grow = np.where(t > 0, 0.90, np.where(low < 0.16, 0.85, 0.35))
     if not male:
-        c.v = even(c.v, c.q, np.exp(-((r[:, 2] - b.neck + 0.23) / 0.07) ** 2) * (trunk & (r[:, 1] > b.mid)), 14)
-        # Below the armpits sleeve and trunk crumple against each other.
-        c.v = even(c.v, c.q, trunk * smoothstep(0.075, 0.105, np.abs(r[:, 0])) * np.exp(-((r[:, 2] - b.arm[2] + 0.18) / 0.07) ** 2), 40)
+        # Hers is cut to the body, creases at the elbow and above the belt; the open zip keeps its edges where they are.
+        edge = trunk * (r[:, 1] > b.mid) * (r[:, 2] > b.neck - 0.20) * smoothstep(0.034, 0.012, np.abs(r[:, 0]) - opening(b, r[:, 2]))
+        pin = pin + 0.25 * trunk * smoothstep(0.17, 0.10, low) + 0.7 * edge
+        grow = np.where(t > 0, 0.30 + 0.60 * np.exp(-((t - 0.50) / 0.13) ** 2) + 0.35 * np.exp(-((t - 0.88) / 0.07) ** 2), np.where(low < 0.14, 0.75, 0.15))
+    c.v = fall(c.v, c.q, under, np.clip(pin, 0, 1), frames=34, grow=0.085 if male else 0.060, vary=np.clip(grow, 0, 1), stiff=1.6 if male else 1.2, tight=22, gap=0.003)
+    return Cloth(even(c.v, c.q, np.full(len(r), 0.7), 3), c.q, r, 'jacket')
+
+
+# What is on his trousers.
+POCKET = 0.158, 0.078, 0.062                       # cargo pockets: how far below the fork their middle is, half as high, half as wide
+STRAPS = 0.080, 0.232                              # straps round the thigh, below the fork
+
+
+def pocket(b, r):
+    """How far inside a cargo pocket a spot is, and its place on it. They sit on the outer sides of the thighs."""
+    x, z = (b.leg(r) - np.pi / 2 - 0.10) * 0.088, r[:, 2] - b.fork + POCKET[0]
+    return np.where(is_arm(b, r), -1.0, pad(r, x, z, POCKET[2], POCKET[1], 8)), x, z
+
+
+def strap_at(b, r):
+    """Distance from the nearest strap round the thigh."""
+    z = r[:, 2] + 0.10 * np.clip(np.sin(b.leg(r)), -1, 1) * 0.25
+    return np.where(is_arm(b, r), 1.0, np.min([np.abs(z - b.fork + s) for s in STRAPS], 0))
+
+
+def knee_pad(b, r):
+    """How far inside the pad over the knee a spot is, and its place on it."""
+    x, z = b.leg(r) * 0.064, r[:, 2] - b.knee - 0.004
+    return pad(r, x, z, 0.062, 0.090, 5), x, z
+
+
+def trousers(b):
+    """His: cargo trousers, tucked into the boots and full above them; straps round the thighs hold them close.
+    Hers: the lower half of the suit, close to the leg, creased at the knee and above the boots."""
+    male = b.male
+
+    def inside(r):
+        return np.where(is_arm(b, r), -0.01, np.minimum(b.belt - 0.002 - r[:, 2], r[:, 2] - b.hem))
+
+    def room(r):
+        z = r[:, 2]
+        down = np.clip((b.waist - 0.15 - z) / (b.waist - 0.15 - b.boot), 0, 1)
+        full = 0.004 + (0.012 if male else 0.005) * smoothstep(0.0, 0.4, down)
+        if not male:
+            return full + 0.007 * smoothstep(b.boot + 0.045, b.boot, z)
+        return full + 0.010 * np.exp(-((z - b.boot - 0.045) / 0.035) ** 2) - 0.6 * full * smoothstep(b.boot + 0.012, b.boot - 0.010, z)
+    c = b.cut(inside, 'trousers', room)
+    z = c.r[:, 2]
+    low = b.boot if male else b.hem + 0.015
+    pin = smoothstep(b.belt - 0.060, b.belt - 0.025, z) + 0.8 * smoothstep(low + 0.010, low - 0.010, z)
+    grow = 0.45 + 0.55 * np.exp(-((z - b.boot - 0.06) / 0.06) ** 2) + 0.4 * np.exp(-((z - b.knee) / 0.09) ** 2)
+    c.v = fall(c.v, c.q, b.bare, np.clip(pin, 0, 1), frames=34, grow=0.085 if male else 0.055, vary=np.clip(grow, 0, 1), stiff=2.2, tight=26, mass=0.35)
+    c.v = even(c.v, c.q, np.full(len(z), 0.6), 3)
+    if not male:
+        return c
+    # Under straps and pads it lies close.
+    close = np.maximum(smoothstep(0.034, 0.015, strap_at(b, c.r)), smoothstep(-0.010, 0.006, knee_pad(b, c.r)[0]))
+    deep, n = b.off(c.v)
+    c.v = c.v - n * (np.clip(deep - 0.0065, 0, 0.05) * close)[:, None]
+    c.v = even(c.v, c.q, np.full(len(z), 0.5), 2)
+    d = pocket(b, c.r)[0]
+    n = Piece(c.v, tris(c.q)).n
+    c.v = c.v + n * (0.013 * round_edge(d, 0.016))[:, None]
+    return c
+
+
+# --- what is stiff: vest, pads, boots ---------------------------------------------------------------------------------------------
+
+def vest_at(b, r):
+    """How far inside his vest a spot of the trunk is, in metres."""
+    x, y, z = np.abs(r[:, 0]), r[:, 1], r[:, 2] - b.neck
+    arm = np.interp(z, [-0.30, -0.262, -0.228, -0.15, -0.07, 0.0], [0.34, 0.212, 0.172, 0.150, 0.138, 0.132]) - x
+    deep = np.where(y > b.mid, 0.118, 0.062)
+    hole = ((x / 0.068) ** 4 + (np.minimum(z - 0.02, 0) / deep) ** 4) ** 0.25 - 1
+    return np.where(is_arm(b, r) & (z > -0.262), -0.02, np.minimum(np.minimum(arm, hole * 0.066), z + 0.498))
+
+
+PLATE = -0.262, 0.128, 0.128                       # the stiff middle of the vest: its height below the neck, half as wide, half as high
+
+
+def vest(b):
+    """A carrier for plates: a stiff middle in front and behind, straps over the shoulders, sides that go round."""
+    c = b.cut(lambda r: vest_at(b, r), 'vest', lambda r: np.full(len(r), 0.015), True)
+    r = c.r
+    z = r[:, 2] - b.neck
+    c.v = b.span(c.v, 0.95 * smoothstep(-0.05, -0.14, z), 0.018, 0.40)
+    c.v = even(c.v, c.q, np.full(len(r), 0.8), 14)
+    n = Piece(c.v, tris(c.q)).n
+    plate = round_edge(pad(r, r[:, 0], z - PLATE[0] + 0.01 * (r[:, 1] < b.mid), PLATE[1], PLATE[2], 7), 0.014)
+    side = smoothstep(0.02, -0.02, np.abs(r[:, 1] - b.mid) - 0.055)
+    c.v = c.v + n * (round_edge(vest_at(b, r), 0.013) * (0.012 - 0.004 * side) + 0.014 * plate)[:, None]
+    return c
+
+
+def pads(b):
+    """Over his right knee: padding with a hard cap on it."""
+    c = b.cut(lambda r: np.where(is_arm(b, r) | (r[:, 0] < 0) | (np.abs(b.leg(r)) > 1.5), -0.01, knee_pad(b, r)[0]), 'pad', lambda r: np.full(len(r), 0.0095), True)
+    c.v = even(c.v, c.q, np.ones(len(c.v)), 12)
+    d, x, z = knee_pad(b, c.r)
+    n = Piece(c.v, tris(c.q)).n
+    cap = pad(c.r, x, z + 0.004, 0.044, 0.060, 3)
+    c.v = c.v + n * (0.013 * round_edge(d, 0.011) + 0.007 * round_edge(cap, 0.010))[:, None]
+    return c
+
+
+def foot(b, sole):
+    """What of the right boot is around the foot, where the foot rests: a last as wide and as long as the foot, up into the shaft, on a
+    sole that is `sole` metres thicker than that of a trainer."""
+    from scipy.ndimage import gaussian_filter1d
+    from scipy.spatial import ConvexHull
+    h, z0 = b.h, b.h.floor
+    v = h.v[np.unique(h.groups['body'])]
+    v = v[(v[:, 0] > 0) & (v[:, 2] < b.ankle + 0.05)]
+    ground = v[v[:, 2] < z0 + 0.045][:, :2]
+    heel, long = v[:, 1].min(), np.ptp(v[:, 1])
+    # The print of the foot without its corners.
+    line = resample(np.pad(ground[ConvexHull(ground).vertices], ((0, 0), (0, 1))), 96, True)[:, :2]
+    line = gaussian_filter1d(line, 5, axis=0, mode='wrap')
+    out = unit(np.roll(line, -1, 0) - np.roll(line, 1, 0))[:, ::-1] * (1, -1)
+    # The leg where it comes down into the foot, as an oval.
+    leg = v[np.abs(v[:, 2] - b.ankle - 0.022) < 0.012][:, :2]
+    mid, half = (leg.max(0) + leg.min(0)) / 2, (leg.max(0) - leg.min(0)) / 2 + 0.004
+    high = (0.050, 0.058, 0.080, 0.069, 0.056, 0.051, 0.040) if b.male else (0.044, 0.050, 0.064, 0.054, 0.043, 0.038, 0.030)
+    top = curve(*zip((0, 0.30, 0.48, 0.60, 0.76, 0.90, 1.04), high))
+
+    def f(x, y, z):
+        s, low = (y - heel) / long, z - z0
+        room = (0.0095 if b.male else 0.0065) - 0.05 * np.clip(low - 0.012, 0, 0.1) + 0.006 * smoothstep(0.70, 1.0, s) + 0.0030 * smoothstep(0.006, 0.001, low)
+        flat = np.max([(x - px) * nx + (y - py) * ny for (px, py), (nx, ny) in zip(line, out)], 0)
+        last = smax(flat - room, low - top(s), 0.026)
+        shin = (np.sqrt(((x - mid[0]) / half[0]) ** 2 + ((y - mid[1]) / half[1]) ** 2) - 1) * half.min()
+        # The sole rises a little at the tip.
+        under = -0.012 - sole + 0.012 * smoothstep(0.74, 1.06, s) ** 2 - low
+        return smax(smax(smin(last, shin, 0.045), z - b.ankle - 0.024, 0.004), under, 0.007)
+    lo, hi = v.min(0) - 0.030, v.max(0) + 0.035
+    return solid(f, (lo[0], lo[1], z0 - sole - 0.025), (hi[0], hi[1], b.ankle + 0.040), 0.005, 'boot', 5)
+
+
+def boots(b):
+    """The shaft of the right boot: his with a padded edge and soft creases over the ankle, hers slim, it ends under the suit."""
+    c = b.cut(lambda r: np.where(is_arm(b, r) | (r[:, 0] < 0), -0.01, np.minimum(b.boot - r[:, 2], r[:, 2] - b.ankle - 0.008)), 'boots',
+              lambda r: 0.0050 + 0.0035 * smoothstep(b.ankle + 0.008, b.ankle + 0.040, r[:, 2]) + (0.0035 * smoothstep(b.boot - 0.06, b.boot, r[:, 2]) if b.male else 0.0), True)
+    z = c.r[:, 2]
+    c.v = even(c.v, c.q, np.ones(len(z)), 6)
+    if not b.male:
+        return c
+    bow = z + 0.010 * np.sin(b.leg(c.r) + 0.8)
+    crease = np.exp(-((z - b.ankle - 0.055) / 0.030) ** 2) * np.sin(bow * 2 * np.pi / 0.026)
+    c.v = c.v + Piece(c.v, tris(c.q)).n * (0.0014 * crease + 0.0040 * np.exp(-((z - b.boot + 0.012) / 0.010) ** 2) - 0.006 * smoothstep(0.006, 0.0, b.boot - z))[:, None]
+    return c
+
+
+def undershirt(b):
+    """What shows in the open collar: a round neck, hers just below the collarbones."""
+    high, low = (-0.020, 0.135) if b.male else (-0.050, 0.200)
+
+    def inside(r):
+        x, z = np.abs(r[:, 0]), r[:, 2] - b.neck
+        neck = high - 0.022 * np.clip(1 - (x / 0.055) ** 2, 0, 1) - z
+        return np.where(r[:, 1] > b.mid, np.minimum(np.minimum(opening(b, r[:, 2]) + 0.024 - x, z + low), neck), -0.01)
+    c = b.cut(inside, 'shirt', lambda r: 0 * r[:, 0])
+    deep, n = b.off(c.v)
+    c.v = c.v + n * (0.002 - deep)[:, None]
     return c
 
 
@@ -319,6 +479,7 @@ def band(path, down, out, high, thick, lean=0.0, closed=True, rows=5):
     n = len(path)
     t = np.linspace(0, 1, rows)
     face = [(q, thick * (0.35 + 0.65 * np.sin(np.pi * min(1, 0.15 + q * 0.85)) ** 0.5)) for q in t] + [(1.0, 0.0)] + [(q, -0.001) for q in (0.55, 0.0)]
+    high = np.reshape(high, (-1, 1)) if np.ndim(high) else high
     g = np.stack([path + down * (high * q) - out * (lean * q ** 1.5) + out * h for q, h in face], 1)
     m = len(face)
     i, k = np.meshgrid(np.arange(n if closed else n - 1), np.arange(m - 1), indexing='ij')
@@ -350,8 +511,8 @@ def outward(q, v):
     return q if (n * (v - v.mean(0))).sum() > 0 else q[:, ::-1]
 
 
-def ribs(b, c):
-    """The knitted ends of a jacket that has fallen: collar, two cuffs, hem. The edge of the jacket goes under them."""
+def ends(b, c):
+    """The collar and, on him, the right sleeve's roll of a top that has fallen. The edges of the top go under them."""
     male = b.male
 
     def under(edge, middle, axis):
@@ -360,44 +521,38 @@ def ribs(b, c):
         o = unit(o - axis * (o @ axis)[:, None])
         c.v = c.v - o[i] * (0.004 * smoothstep(0.016, 0.002, d))[:, None]
     out = {}
-    spots = [b.M[b.h.names.index(k)] for k in ('neck01', 'neck02')]
-    axis = lambda M, p: M[:3, :3] @ p + M[:3, 3]
-    neck = axis(spots[0], b.h.head('neck01'))
-    up = unit(axis(spots[1], b.h.head('neck03')) - neck)
-    top, hem = b.neck - 0.016, c.r[b.sleeve(c.r) < 0][:, 2].min()
+    at = lambda bone, k: put(b.M[b.h.names.index(bone)], b.h.head(k))
+    neck = at('neck01', 'neck01')
+    up = unit(at('neck02', 'neck03') - neck)
     for ring in rings(c.q):
         r, p = c.r[ring], c.v[ring]
-        t = b.sleeve(r)
-        if (t > 0.8).mean() > 0.8:
-            side = 'L' if p[:, 0].mean() < 0 else 'R'
-            a, w = (axis(b.M[b.h.names.index(f'{k}.{side}')], b.h.head(f'{k}.{side}')) for k in ('lowerarm01', 'wrist'))
-            path = resample(p, 28, True)
+        if (b.sleeve(r) > b.roll - 0.1).mean() > 0.8:
+            if p[:, 0].mean() < 0 or not male:
+                continue
+            a, w = at('upperarm01.R', 'upperarm01.R'), at('lowerarm01.R', 'lowerarm01.R')
             d = unit(w - a)
+            path = resample(p, 30, True)
             under(resample(p, 200, True), a, d)
             o = path - a
             o = unit(o - d * (o @ d)[:, None])
-            v, q, k = band(path - d * 0.013, np.tile(d, (len(path), 1)), o, 0.055, 0.0075, 0.012)
-            out[f'cuff.{side}'] = Cloth(v, outward(q, v), k, 'rib')
+            v, q, k = band(path - d * 0.036, np.tile(d, (len(path), 1)), o, 0.050, 0.0085, 0.001)
+            out['cuff.R'] = Cloth(v, outward(q, v), k, 'cuff')
             continue
-        # One long ring: neckline, front edge, hem, front edge.
-        for name, on in (('collar', np.abs(r[:, 2] - top) < 0.0025), ('hem', np.abs(r[:, 2] - hem) < 0.0025)):
-            k = np.flatnonzero(on)
-            start = np.flatnonzero(on & ~np.roll(on, 1))
-            # The longest run of corners on that line.
-            runs = [(int(np.argmax(~np.roll(on, -a))) or len(on), a) for a in start]
-            m, a = max(runs)
-            path = resample(np.roll(p, -a, 0)[:m], 44 if name == 'hem' else 34, False)
-            fine = resample(np.roll(p, -a, 0)[:m], 600, False)
-            under(fine, neck if name == 'collar' else fine.mean(0), up if name == 'collar' else np.array((0, 0, 1.0)))
-            if name == 'collar':
-                o = path - neck
-                o = unit(o - up * (o @ up)[:, None])
-                v, q, k = band(path - up * 0.004, np.tile(unit(up + (0, 0.10, 0)), (len(path), 1)), o, 0.036 if male else 0.032, 0.006, 0.006, False)
-            else:
-                mid = path.mean(0)
-                o = unit((path - mid) * (1, 1, 0))
-                v, q, k = band(path + (0, 0, 0.012), np.tile((0, 0, -1.0), (len(path), 1)), o, 0.056 if male else 0.050, 0.0065, 0.012, False)
-            out[name] = Cloth(v, outward(q, v), k, 'rib')
+        on = np.abs(r[:, 2] - b.neck + 0.016) < 0.0025
+        if on.sum() < 20:
+            continue
+        # The longest run of corners on that line.
+        start = np.flatnonzero(on & ~np.roll(on, 1))
+        m, a = max((int(np.argmax(~np.roll(on, -a))) or len(on), a) for a in start)
+        path = resample(np.roll(p, -a, 0)[:m], 38, False)
+        under(resample(np.roll(p, -a, 0)[:m], 600, False), neck, up)
+        o = path - neck
+        o = unit(o - up * (o @ up)[:, None])
+        # It stands, open in front, and leans away from the neck.
+        t = np.abs(np.linspace(-1, 1, len(path)))
+        # Its lower edge is out of sight under the top.
+        v, q, k = band(path - up * 0.010 - o * 0.0050, np.tile(unit(up + (0, 0.06, 0)), (len(path), 1)), o, (0.050 if male else 0.044) * np.interp(t, [0, 0.8, 1], [1, 1, 0.80]), 0.0045, -0.010, False)
+        out['collar'] = Cloth(v, outward(q, v), k, 'collar')
     return out
 
 
@@ -415,10 +570,23 @@ def girth(v, f, mid, ways, up, heights):
     return np.array(out, float)
 
 
+def onto(on, start, way):
+    """Where rays first meet a surface (or start plus half a metre), and the way out of it there."""
+    from embreex import rtcore_scene as rtcs
+    from embreex.mesh_construction import TriangleMesh
+    scene = rtcs.EmbreeScene()
+    TriangleMesh(scene, on.v[on.f].astype(np.float32))
+    way = np.broadcast_to(unit(np.asarray(way, float)), start.shape)
+    h = scene.run(start.astype(np.float32), way.astype(np.float32), output=True)
+    ok = h['primID'] >= 0
+    w = np.c_[1 - h['u'] - h['v'], h['u'], h['v']]
+    n = np.where(ok[:, None], (on.n[on.f[h['primID']]] * w[..., None]).sum(1), -way)
+    return start + way * np.where(ok, h['tfar'], 0.5)[:, None], unit(n), ok
+
+
 def belt(b, t):
-    """A belt over the waistband, and its buckle. Hers follows the hips, narrower at its upper edge."""
-    # Along the upper edge of the trousers, wherever that has settled.
-    n = 56
+    """A wide belt over the waistband, as slanted as the hips under it."""
+    n = 60
     edge = max(rings(t.q), key=lambda k: t.r[k, 2].mean())
     mid = t.v[edge].mean(0)
     a = np.linspace(0, 2 * np.pi, n, endpoint=False)
@@ -428,128 +596,141 @@ def belt(b, t):
     top = np.interp(a, way[k], t.v[edge][k, 2], period=2 * np.pi)
     for _ in range(6):
         top = (np.roll(top, 1) + 2 * top + np.roll(top, -1)) / 4
-    out = girth(t.v, tris(t.q), mid * (1, 1, 0), d, np.array((0, 0, 1.0)), [top + dz for dz in (0.002, -0.004, -0.014, -0.022, -0.030)])
-    # Hers lies on the skin above the trousers.
-    reach = out[::2].max(0) if b.male else girth(b.bare.v, b.trunk, mid * (1, 1, 0), d, np.array((0, 0, 1.0)), [top + 0.004, top - 0.004]).max(0) + 0.0005
-    flare = 0 * reach if b.male else np.maximum(out[2:].max(0) - reach, 0)
-    for _ in range(0 if b.male else 6):
-        flare = (np.roll(flare, 1) + 2 * flare + np.roll(flare, -1)) / 4
-    path = np.c_[mid[:2] + d[:, :2] * (reach + 0.0025)[:, None], top + 0.005]
+    down = np.array((0.002, -0.004, -0.014, -0.022, -0.030, -0.040))
+    reach = girth(t.v, tris(t.q), mid * (1, 1, 0), d, np.array((0, 0, 1.0)), [top + dz for dz in down])
+    lean = np.clip((reach[-1] - reach[1]) / (down[1] - down[-1]), 0, 0.45)
+    path = np.c_[(reach + np.outer(down - 0.006, lean)).max(0) + 0.0035, top + 0.006, lean]
     for _ in range(4):
         path = (np.roll(path, 1, 0) + 2 * path + np.roll(path, -1, 0)) / 4
-    v, q, r = band(path, np.tile((0, 0, -1.0), (n, 1)) if b.male else unit(d * flare[:, None] - (0, 0, 0.036)), d, 0.036, 0.0035)
-    front = path[0] + (0, 0.0045 + flare[0] * 0.6, -0.018)
-    from trimesh.creation import box
-    bar = lambda w, h: box(extents=(w, 0.004, h))
-    ring = [Piece(bar(w, h).vertices + front + (x, 0, z), bar(w, h).faces, None, 'alloy', 5) for w, h, x, z in ((0.046, 0.005, 0, 0.019), (0.046, 0.005, 0, -0.019), (0.005, 0.042, -0.021, 0), (0.005, 0.042, 0.021, 0), (0.026, 0.0035, 0.008, 0))]
-    return Cloth(v, outward(q, v), r, 'belt'), ring
+    way = d * path[:, 2:] - (0, 0, 1.0)
+    v, q, r = band(np.c_[mid[:2] + d[:, :2] * path[:, :1], path[:, 1]], unit(way), unit(d + (0, 0, 1.0) * path[:, 2:]), 0.044, 0.0045)
+    return Cloth(v, outward(q, v), r, 'belt')
 
 
-def shirt(b):
-    """The top under the jacket: a T-shirt for him; for her a short one that fits closely, and lies over the chest like cloth, not like skin."""
-    def inside(r):
-        z = r[:, 2]
-        return np.where(is_arm(b, r), (0.30 - b.sleeve(r)) * 0.45 if b.male else -0.01, np.minimum(z - b.low, neckline(b, r)))
-    c = b.cut(inside, 'shirt', lambda r: np.full(len(r), 0.007 if b.male else 0.003))
-    z = c.r[:, 2]
-    if b.male:
-        pin = smoothstep(b.neck - 0.10, b.neck - 0.05, z) + 0.9 * smoothstep(b.waist + 0.012, b.waist - 0.012, z)
-        c.v = fall(c.v, c.q, b.bare, np.clip(pin, 0, 1), frames=22, grow=0.03, stiff=1.5, tight=18)
-        c.v = even(c.v, c.q, np.exp(-((z - b.neck + 0.23) / 0.06) ** 2) * (c.r[:, 1] > b.mid), 10)
-    else:
-        c.v = b.span(c.v, 0.9 * smoothstep(b.neck - 0.11, b.neck - 0.17, z), 0.0035, 0.45)
-        c.v = even(c.v, c.q, smoothstep(b.neck - 0.08, b.neck - 0.14, z), 12)
-    return c
+def box(size, middle, out, up, name='gear', edge=0.005, n=9):
+    """A box with round edges: size across, upwards and outwards; middle: of its back. Returns corners, triangles and each corner's place on it."""
+    a = np.linspace(-1, 1, n)
+    u, v = (q.ravel() for q in np.meshgrid(a, a, indexing='ij'))
+    i, j = (q.ravel() for q in np.meshgrid(np.arange(n - 1), np.arange(n - 1), indexing='ij'))
+    k = i * n + j
+    quad = np.stack([k, k + n, k + n + 1, k + 1], 1)
+    # Five sides: what lies against the body is left open.
+    P, F = [], []
+    for ax, sign in ((2, 1), (0, 1), (0, -1), (1, 1), (1, -1)):
+        p = np.zeros((n * n, 3))
+        p[:, ax], p[:, (ax + 1) % 3], p[:, (ax + 2) % 3] = sign, u, v
+        F.append((quad if sign > 0 else quad[:, ::-1]) + n * n * len(P))
+        P.append(p)
+    p, f = np.concatenate(P), np.concatenate(F)
+    half = np.array(size, float) / 2
+    q = p * half
+    inner = np.clip(q, -half + edge, half - edge)
+    q = inner + unit(q - inner + 1e-12) * edge * (np.abs(q - inner).max(1) > 1e-9)[:, None]
+    q[:, 2] += half[2]
+    _, first, same = np.unique(np.round(q / 1e-6), axis=0, return_index=True, return_inverse=True)
+    q, f = q[first], same.ravel()[tris(f)]
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    out = unit(np.asarray(out, float))
+    up = unit(np.asarray(up, float) - out * (np.asarray(up, float) @ out))
+    w = np.asarray(middle, float) + q @ np.stack([np.cross(up, out), up, out])
+    g = np.cross(w[f[:, 1]] - w[f[:, 0]], w[f[:, 2]] - w[f[:, 0]])
+    if (g * (w[f].mean(1) - (np.asarray(middle) + out * half[2]))).sum() < 0:
+        f = f[:, ::-1]
+    return Solid(w, f, q, name, np.array(size, float))
 
 
-def trousers(b):
-    """His jeans."""
-    def inside(r):
-        z = r[:, 2]
-        return np.where(is_arm(b, r), -0.01, np.minimum(b.belt - z, z - b.ankle - 0.004))
+class Solid:
+    """Triangles with a place of their own on the pattern."""
 
-    def room(r):
-        down = np.clip((b.waist - 0.17 - r[:, 2]) / (b.waist - 0.17 - b.ankle), 0, 1)
-        return 0.004 + 0.013 * smoothstep(0.0, 0.5, down) + 0.004 * smoothstep(0.6, 1, down)
-    c = b.cut(inside, 'trousers', room)
-    z = c.r[:, 2]
-    pin = smoothstep(b.belt - 0.068, b.belt - 0.028, z) + 0.25 * smoothstep(b.ankle + 0.03, b.ankle + 0.012, z)
-    grow = 0.35 + 0.65 * smoothstep(b.knee - 0.05, b.ankle + 0.05, z) + 0.3 * np.exp(-((z - b.knee) / 0.07) ** 2)
-    c.v = fall(c.v, c.q, b.bare, np.clip(pin, 0, 1), frames=40, grow=0.085, vary=np.clip(grow, 0, 1), stiff=2.5, tight=26, mass=0.35)
-    c.v = even(c.v, c.q, 0.4 + 0.6 * np.exp(-((z - b.knee) / 0.05) ** 2), 4)
-    return c
+    def __init__(s, v, f, r, name, size=None):
+        s.v, s.f, s.r, s.name, s.size = v, f, r, name, size
 
 
-def shorts(b):
-    """Hers: high at the waist, close at the hips, standing off a little at the thighs."""
-    def inside(r):
-        z = r[:, 2]
-        return np.where(is_arm(b, r), -0.01, np.minimum(b.belt - z, z - shorts_end(b, r)))
-    c = b.cut(inside, 'trousers', lambda r: 0.004 + 0.008 * smoothstep(b.waist - 0.10, b.fork - 0.03, r[:, 2]))
-    z = c.r[:, 2]
-    pin = smoothstep(b.belt - 0.068, b.belt - 0.028, z) + 0.35 * smoothstep(0.030, 0.008, z - shorts_end(b, c.r))
-    c.v = fall(c.v, c.q, b.bare, np.clip(pin, 0, 1), frames=26, grow=0.045, vary=smoothstep(b.waist - 0.06, b.fork, z), stiff=4.0, tight=30, mass=0.35)
-    c.v = even(c.v, c.q, np.full(len(z), 0.6), 5)
-    return c
+def lean_on(on, start, way, wide, high):
+    """Where something flat, so wide and high, comes to rest on a surface: its middle and the way out."""
+    way = unit(np.asarray(way, float))
+    side = unit(np.cross((0, 0, 1.0), way))
+    x, z = (q.ravel() for q in np.meshgrid(np.linspace(-0.5, 0.5, 7), np.linspace(-0.5, 0.5, 7)))
+    p, n, ok = onto(on, np.asarray(start, float) + np.outer(x * wide, side) + np.outer(z * high, (0, 0, 1.0)), way)
+    p, n = p[ok], unit(n[ok].mean(0))
+    # A plane through the middle that nothing sticks out of by much.
+    m = p.mean(0)
+    return m + n * np.percentile((p - m) @ n, 70), n
 
 
-def boots(b):
-    """Close-fitting leather from the ankle to above the knee, with a few soft creases over the ankle and behind the knee. The right one."""
-    def inside(r):
-        return np.where(is_arm(b, r) | (r[:, 0] < 0), -0.01, np.minimum(boots_end(b, r) - r[:, 2], r[:, 2] - b.ankle - 0.004))
-    c = b.cut(inside, 'boots', lambda r: 0.004 + 0.003 * smoothstep(b.knee + 0.05, b.knee + 0.10, r[:, 2]) + 0.006 * smoothstep(b.ankle + 0.10, b.ankle + 0.03, r[:, 2]))
-    r = c.r
-    z, back = r[:, 2], 0.5 - 0.5 * np.cos(b.leg(r))
-    bow = z + 0.010 * np.sin(b.leg(r) + 0.8)
-    crease = np.exp(-((z - b.ankle - 0.070) / 0.040) ** 2) * np.sin(bow * 2 * np.pi / 0.026) + 0.7 * back * np.exp(-((z - b.knee) / 0.035) ** 2) * np.sin(bow * 2 * np.pi / 0.021)
-    c.v = even(c.v, c.q, np.ones(len(z)), 6)
-    c.v = c.v + Piece(c.v, tris(c.q)).n * (0.0013 * crease)[:, None]
-    return c
+# --- all of it ------------------------------------------------------------------------------------------------------------------------
 
-
-CHOKER = 0.62                                      # where on her neck it sits, 0 at the bottom
-
-
-def choker(b):
-    """A narrow band round the neck, lower in front."""
-    at = lambda k: put(b.M[b.h.names.index(k)], b.h.head(k))
-    a, c = at('neck01'), at('neck03')
-    up = unit(unit(c - a) + (0, 0.30, 0))
-    mid = a + (c - a) * CHOKER
-    side = unit(np.cross((0, 1.0, 0), up))
-    k = np.linspace(np.pi, 3 * np.pi, 34, endpoint=False)
-    d = side * np.sin(k)[:, None] + np.cross(up, side) * np.cos(k)[:, None]
-    out = girth(b.bare.v, b.bare.f, mid, d, up, (0.006, 0.0, -0.006))
-    for _ in range(3):
-        out = np.maximum(out, (np.roll(out, 1, 1) + 2 * out + np.roll(out, -1, 1)) / 4)
-    path, low = (mid + d * (out[i] + 0.0022 + 0.0020 * np.clip(np.cos(k), 0, 1) ** 6)[:, None] + up * h for i, h in ((0, 0.006), (2, -0.006)))
-    # Few corners from the start: simplified, a ring this thin would sink into the neck here and there.
-    v, f, r = band(path, unit(low - path), d, 0.012, 0.0024, rows=2)
-    n = len(f) // len(k)
-    f = f.reshape(len(k), n, 4)[:, :2].reshape(-1, 4)
-    return Cloth(v, outward(f, v), r, 'choker')
+def under(b, t):
+    """What the top falls on: the body with the trousers on."""
+    f = tris(t.q)
+    return Piece(np.concatenate([b.bare.v, t.v + Piece(t.v, f).n * 0.001]), np.concatenate([b.bare.f, f + len(b.bare.v)]))
 
 
 def dress(b):
-    """Everything, from the skin outwards. The jacket falls over what is worn below it."""
-    s, t = shirt(b), trousers(b) if b.male else shorts(b)
-    under = [b.bare.copy()] + [Piece(q.v + q.n * 0.002, q.f, None, 'x') for q in (s.piece('x'), t.piece('x'))]
-    n = np.cumsum([0] + [len(q.v) for q in under])
-    all_ = Piece(np.concatenate([q.v for q in under]), np.concatenate([q.f + k for q, k in zip(under, n)]))
-    return dict(shirt=s, trousers=t, jacket=jacket(b, all_), **({} if b.male else dict(boots=boots(b))))
+    """What takes long: the clothes that fall."""
+    t = trousers(b)
+    return dict(trousers=t, jacket=top(b, under(b, t)))
+
+
+def gear(b, c):
+    """What is put on over the clothes of `dress`: name -> Cloth or Solid. `.R` in a name: the same on the other side."""
+    out = {'belt': belt(b, c['trousers']), 'boot.R': boots(b), 'shirt': undershirt(b), **ends(b, c['jacket'])}
+    ring, moved, n = Ring(out['belt'].v), b.moved, b.neck
+    for k in ('jacket', 'trousers'):
+        # A sleeve may hang beside the belt.
+        c[k].v = np.where(on_arm(b, c[k].r)[:, None], c[k].v, ring.tuck(c[k].v))
+    # The glove's cuff goes over the seam between hand and arm, on her over the end of the sleeve.
+    at = lambda k: put(b.M[b.h.names.index(k)], b.h.head(k))
+    a, w = at('lowerarm01.R'), at('wrist.R')
+    d = unit(w - a)
+    e1 = unit(np.cross(d, (0, 1.0, 0)))
+    k = np.linspace(0, 2 * np.pi, 18, endpoint=False)
+    o = np.outer(np.cos(k), e1) + np.outer(np.sin(k), np.cross(d, e1))
+    on, long, high = b.bare, np.linalg.norm(w - a), 0.034 if b.male else 0.044
+    arm = on.f[(b.sleeve(b.bare_r)[on.f] > 0.6).all(1)]
+    if not b.male:
+        # It has to clear both sleeves: they did not fall alike.
+        f, n0, n1 = tris(c['jacket'].q), len(on.v), len(c['jacket'].v)
+        far = f[(b.sleeve(c['jacket'].r)[f] > 0.6).all(1)]
+        on, arm = Piece(np.concatenate([on.v, c['jacket'].v, c['jacket'].v * (-1, 1, 1)]), np.concatenate([on.f, f + n0, f + n0 + n1])), np.concatenate([arm, far + n0, far + n0 + n1])
+    far = girth(on.v, arm, a, o, d, [long * q for q in np.linspace(0.972 - high / long / 2, 0.985, 4)])
+    path = a + d * (long * 0.972 - high / 2) + o * (far.max(0) + 0.002)[:, None]
+    v, q, r = band(path, np.tile(d, (len(k), 1)), o, high, 0.0035, rows=3)
+    out['wrist.R'] = Cloth(v, outward(q, v), r, 'wrist')
+    solids = {}
+
+    def put_on(name, on, start, way, size, edge=0.006, sink=0.002):
+        p, o = lean_on(on, start, way, size[0] * 0.9, size[1] * 0.9)
+        solids[name] = box(size, p - o * sink, o, (0, 0, 1.0), name, edge)
+    front, back = (0, -1.0, 0), (0, 1.0, 0)
+    spot = lambda x, z, y=0.6: np.array((x, y, n + z)) + moved
+    belt_ = Piece(out['belt'].v, tris(out['belt'].q))
+    round_ = lambda deg: (lambda s, c_: ((ring.mid[0] + s * 0.6, ring.mid[1] + c_ * 0.6, out['belt'].v[:, 2].mean() - 0.012), (-s, -c_, 0)))(np.sin(np.radians(deg)), np.cos(np.radians(deg)))
+    if b.male:
+        out['pad.R'], out['vest'] = pads(b), vest(b)
+        on = Piece(out['vest'].v, tris(out['vest'].q))
+        put_on('pouch', on, spot(0, -0.345), front, (0.076, 0.128, 0.032))
+        put_on('pouch.R', on, spot(0.084, -0.345), front, (0.076, 0.128, 0.032))
+        put_on('radio', on, spot(0.082, -0.190), front, (0.046, 0.098, 0.028))
+        put_on('pack', on, spot(0, -0.285, -0.6), back, (0.200, 0.230, 0.034), 0.012)
+        put_on('bag.R', belt_, *round_(122), (0.092, 0.120, 0.040), 0.008)
+    put_on('buckle', belt_, *round_(0), (0.062, 0.046, 0.011) if b.male else (0.078, 0.040, 0.009), 0.003, 0.001)
+    return {**out, **solids}
 
 
 class Ring:
-    """A belt seen from above: how far out and how high it is in every direction, and how much further out its lower edge is."""
+    """A belt seen from above: how far out and how high it is in every direction."""
 
-    def __init__(s, v, flare):
+    def __init__(s, v):
         s.mid = v[:, :2].mean(0)
         a, far = s.polar(v)
         s.way = np.linspace(-np.pi, np.pi, 73)
         near = np.abs((a[None] - s.way[:, None] + np.pi) % (2 * np.pi) - np.pi) < 0.07
-        s.far, s.top = np.array([far[k].max() for k in near]), np.array([v[k, 2].max() for k in near])
-        s.flare = np.array([far[k].max() - far[k & (v[:, 2] > t - 0.012)].max() for k, t in zip(near, s.top)]) * flare
-        s.end = 0.037 if flare else 0.024
+        s.top = np.array([v[k, 2].max() for k in near])
+        high = s.above(v)
+        # How far out it is at its upper edge, and how much further at the lower one.
+        s.far = np.array([far[k & (high > -0.006)].max() for k in near])
+        s.wider = np.array([far[k].max() for k in near]) - s.far
 
     def polar(s, v):
         q = v[:, :2] - s.mid
@@ -563,16 +744,7 @@ class Ring:
         """Draws in what would hang over the belt, so that it ends behind it; further up and down it is free again."""
         a, far = s.polar(v)
         up = s.above(v)
-        most = np.interp(a, s.way, s.far) - np.interp(a, s.way, s.flare) * np.clip(1 + up / 0.030, 0, 1) - 0.0055 + 1.2 * np.clip(np.maximum(up - 0.003, -up - s.end), 0, None)
+        most = np.interp(a, s.way, s.far) + np.interp(a, s.way, s.wider) * np.clip(-up / 0.040, 0, 1) - 0.0065 + 1.2 * np.clip(np.maximum(up - 0.003, -up - 0.036), 0, None)
         out = v.copy()
         out[:, :2] = s.mid + (v[:, :2] - s.mid) * np.minimum(1, most / np.maximum(far, 1e-6))[:, None]
         return out
-
-
-def trim(b, c):
-    """What is added to the clothes of `dress` once they have fallen: name -> Cloth, and pieces of metal."""
-    strap, buckle = belt(b, c['trousers'])
-    for k in ('shirt', 'trousers'):
-        c[k].v = Ring(strap.v, not b.male).tuck(c[k].v)
-    more = {} if b.male else dict(choker=choker(b))
-    return dict(ribs(b, c['jacket']), belt=strap, **more), buckle

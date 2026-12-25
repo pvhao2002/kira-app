@@ -30,8 +30,12 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
   or remove. A new map also raises `Rooms.MAPS` and needs its files (`art/plans.py`, `art/street.py`).
 - After changing the road of a map in `sim/maps.ts`, run `art/tracks.ts` and `art/street.py <id>` again: houses, light and
   road belong together. `src/art/unpack.test.ts` checks that every file is there and whole.
-- The way through the game is the owner's: menu (Đua | Shopping) → room, wait until all are ready → a street or a random one →
-  dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the server draws it online.
+- The way through the game is the owner's: menu (Đua | Shopping) → driver, Alex or Elena → room, wait until all are ready → a
+  street or a random one → dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the
+  server draws it online. Who comes by a link chooses a driver first, too.
+- Alex and Elena are `look.who` 0 and 1: portrait, model, name in the shop and stats are always one person (`shop/drivers.ts`).
+  Stats are what the bars show, 75 is the vehicle as it is; they reach the car only through `specOf`, never `sim/car.ts`, and
+  computer drivers have none. `src/shop/drivers.test.ts` drives both over every street: neither may be the better one.
 - All eight start side by side on one line (`gridSpot`). Vehicles differ by a few percent only. After touching physics, a
   map or a vehicle, `npm test` must still show the test driver lapping every map and drifting being worth it on the two
   hardest ones.
@@ -47,8 +51,10 @@ Hanoi, scooters and cars, a shop, computer drivers and online rooms for up to 8.
 - Vehicles are our own designs. No badge, name, mascot or shape that stands for a real make, in the game or in its texts.
   Shop signs are invented (`art/signs.py`). No real shop, no real person: photos may suggest a haircut or a jacket, never a face.
 - Nothing downloaded goes into the game: no models, photos, textures, fonts from a CDN, music, cookies or analytics. The
-  only outside source is the MakeHuman base body (CC0), used while building. The look of the interface is Vietnamese road
-  furniture (guide signs, plates, kilometre stones, traffic light).
+  only outside source is the MakeHuman base body (CC0), used while building. One exception, asked for by the owner: the
+  portraits in `src/art/drivers/`, cut out of pictures the owner sent. The look of the interface is Vietnamese road furniture
+  (guide signs, plates, kilometre stones, traffic light), but for the driver page and the driver's frame in the race: dark
+  garage, neon (owner's wish).
 - Nothing from ZingSpeed but the mechanics and the key bindings: no names, art, maps, music or logos.
 - Coins, vehicles and records live in the browser (`localStorage`, key `kira-2sspeed:v2`) and can be edited there; that
   was accepted. Nothing of value may depend on them.

@@ -44,6 +44,12 @@ class Surface:
         return tri, share, best
 
 
+def together(surfaces):
+    """Several surfaces as one: rays that only ask whether something is in the way need not ask each of them."""
+    at = np.cumsum([0] + [len(s.v) for s in surfaces])
+    return Surface('all', np.concatenate([s.v for s in surfaces]), np.concatenate([s.f + k for s, k in zip(surfaces, at)]), None, None, np.concatenate([s.n for s in surfaces]))
+
+
 class Light:
     """A light model of one or more surfaces. uv in pixels of the picture; `like`: the piece whose place in the picture it shares."""
 
@@ -271,7 +277,8 @@ def picture(lights, surfaces, others=(), size=1024, rays=72, seed=4):
         if L.of:
             f.append(L.f + sum(len(q.v) for q in lights[:lights.index(L)] if q.of))
     hull = Surface('light', v, np.concatenate(f), v, None)
-    light = np.maximum(openness(at[0], unit(at[1]), [*surfaces, *others], rays, seed), 0.85 * openness(at[2] + unit(at[3]) * 0.001, unit(at[3]), [hull, *others], rays // 2, seed))
+    thin, solid = [s for s in others if hasattr(s, 'thin')], [s for s in others if not hasattr(s, 'thin')]
+    light = np.maximum(openness(at[0], unit(at[1]), [together([*surfaces, *solid]), *thin], rays, seed), 0.85 * openness(at[2] + unit(at[3]) * 0.001, unit(at[3]), [hull, *thin], rays // 2, seed))
     ao = np.zeros((size, size), np.float32)
     ao[ys, xs] = light
     ao = spread(ao[..., None], use)[..., 0]

@@ -2,6 +2,7 @@ import type { Racer } from '../sim/race';
 import type { Track } from '../sim/track';
 import { Minimap } from '../view/minimap';
 import { h, icon, raceTime } from './dom';
+import { DriverFrame } from './driver';
 import { Wheel } from './wheel';
 
 export interface Rider {
@@ -24,6 +25,7 @@ export class Hud {
   readonly el: HTMLElement;
   readonly map: Minimap;
   readonly wheel: Wheel;
+  readonly driver: DriverFrame;
   private readonly rank = h('b');
   private readonly rows: { el: HTMLElement; name: Text }[];
   private readonly names = new Map<number, Rider>();
@@ -51,10 +53,11 @@ export class Hud {
   private noteUntil = 0;
   private readonly shownOrder: number[] = [];
 
-  constructor(riders: readonly Rider[], private readonly laps: number, track: Track, wheels: 2 | 4, onPause: () => void) {
+  constructor(riders: readonly Rider[], private readonly laps: number, track: Track, wheels: 2 | 4, who: number, onPause: () => void) {
     for (const r of riders) this.names.set(r.slot, r);
     this.map = new Minimap(track);
     this.wheel = new Wheel(wheels);
+    this.driver = new DriverFrame(who);
     this.rows = riders.map(() => {
       const name = document.createTextNode('');
       const el = h('li', {}, name);
@@ -71,7 +74,7 @@ export class Hud {
       ),
       h('div', { class: 'clock' }, h('p', { class: 'lap' }, 'Vòng ', this.lap, `/${laps}`), h('p', { class: 'time' }, this.time)),
       this.map.canvas,
-      this.wheel.el,
+      this.driver.el, this.wheel.el,
       h('button', { class: 'pause', type: 'button', 'aria-label': 'Tạm dừng', onclick: onPause }, icon('pause')),
       h('div', { class: 'dash' },
         h('p', { class: 'speed' }, this.speed, h('small', {}, 'km/h')),

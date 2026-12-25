@@ -13,7 +13,7 @@ const TABS: Record<Kind, { name: string; act: Act }> = {
   flame: { name: 'Lửa', act: 'flame' },
   glow: { name: 'Gầm', act: 'glow' },
   wear: { name: 'Áo mũ', act: 'rest' },
-  who: { name: 'Nam/Nữ', act: 'rest' },
+  who: { name: 'Tay đua', act: 'rest' },
 };
 
 /** Bars show the differences between cars, not absolute numbers: the slowest car still fills a third. */

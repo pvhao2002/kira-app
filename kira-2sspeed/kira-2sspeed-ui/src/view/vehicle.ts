@@ -3,7 +3,7 @@ import type { VehicleArt, Who } from '../art/load';
 import type { Raw } from '../art/unpack';
 import { CARS, ITEMS, KINDS, type ColorItem, type Look, type ModelId } from '../shop/catalog';
 import { AIR, linear, type Air } from './air';
-import { tasteOf } from './taste';
+import { OWN, tasteOf } from './taste';
 
 /** Materials in the order of `art/palette.py`: colour, roughness, metal, clear coat, glow. */
 const PALETTE: [name: string, color: number, rough: number, metal: number, coat: number, glow: number][] = [
@@ -19,7 +19,7 @@ const PALETTE: [name: string, color: number, rough: number, metal: number, coat:
   ['inside', 0x0c0c0e, 0.95, 0, 0, 0], ['window', 0x0b0e12, 0.03, 0, 1, 0], ['rib', 0x808080, 0.95, 0, 0, 0],
   ['tips', 0x14100e, 0.66, 0, 0.04, 0],
 ];
-const slot = (name: string): number => PALETTE.findIndex((p) => p[0] === name);
+export const slot = (name: string): number => PALETTE.findIndex((p) => p[0] === name);
 const PAINT = slot('paint');
 const JACKET = slot('jacket');
 const RIB = slot('rib');
@@ -75,6 +75,12 @@ export const carOf = (look: Look) => CARS[look[0]] ?? CARS[0];
 export const wornBy = (look: Look, kind: Exclude<(typeof KINDS)[number], 'car'>): ColorItem => item(ITEMS[kind], look[KINDS.indexOf(kind)]);
 export const paintOf = (look: Look): number => wornBy(look, 'paint').color ?? carOf(look).color;
 export const riderOf = (look: Look): Who => (look[KINDS.indexOf('who')] === 1 ? 'nu' : 'nam');
+/** Jacket and helmet: what was bought, or the driver's own. */
+export function dressOf(look: Look): { color: number; helmet: number; leather: boolean } {
+  const own = OWN[riderOf(look)];
+  const { color, helmet = own.helmet, leather = false } = wornBy(look, 'wear');
+  return { color: color ?? own.color, helmet, leather };
+}
 
 /** Geometry of one or more parts of a vehicle file in a single buffer. */
 function join(raws: Raw[]): BufferGeometry {
@@ -143,11 +149,11 @@ export class VehicleUniforms {
     // White and very light paints are solid colours, the rest is metallic.
     const light = (((paint >> 16) & 255) + ((paint >> 8) & 255) + (paint & 255)) / 765;
     this.kind[PAINT].x = light > 0.8 ? 0.02 : 0.42;
-    const wear = wornBy(look, 'wear');
-    set(JACKET, wear.color ?? 0x59616b);
-    set(RIB, wear.color ?? 0x59616b, 0.4);
-    set(HELMET, wear.helmet ?? 0xe9ebee);
-    this.base[JACKET].w = wear.leather ? 0.42 : 0.8;
+    const { color, helmet, leather } = dressOf(look);
+    set(JACKET, color);
+    set(RIB, color, 0.4);
+    set(HELMET, helmet);
+    this.base[JACKET].w = leather ? 0.42 : 0.8;
     // The rest as on foot.
     const who = riderOf(look);
     const { hair, tips, legs } = tasteOf(name, who);

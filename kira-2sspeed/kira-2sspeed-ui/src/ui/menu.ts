@@ -5,6 +5,7 @@ import { RANDOM } from '../party';
 import { MAPS } from '../sim/maps';
 import type { App, Screen } from './app';
 import { h, icon, type Icon } from './dom';
+import { driverPage, preload } from './drivers';
 import { choices, coins, iphoneHint, stepper, stones, topBar } from './parts';
 import { garagePage } from './shop';
 
@@ -23,7 +24,7 @@ export function namePage(app: App, next: () => void): Screen {
   const help = h('p', { id: 'name-help', class: 'help' }, first ? 'Gõ tên là chơi, khỏi đăng ký. Xe và xu lưu trong trình duyệt này.' : 'Bạn bè sẽ thấy tên này trên biển số.');
   const stand = h('div', { class: 'stand' });
   const look = [...app.profile.look] as Look;
-  const who = choices('Người lái', listOf('who').map((w, value) => ({ value, label: w.name })), look[WHO], (value) => {
+  const who = choices('Tay đua', listOf('who').map((w, value) => ({ value, label: w.name })), look[WHO], (value) => {
     look[WHO] = value;
     show();
   });
@@ -51,7 +52,7 @@ export function namePage(app: App, next: () => void): Screen {
         h('label', { for: 'name' }, 'Tên trên biển số'),
         h('div', { class: 'plate big' }, h('small', {}, 'KIRA 2S'), input),
         help,
-        h('div', { class: 'who' }, h('h2', {}, 'Người lái'), who),
+        h('div', { class: 'who' }, h('h2', {}, 'Tay đua'), who),
         h('button', { class: 'btn go' }, first ? 'Lên xe' : 'Đổi tên'),
         first ? iphoneHint() : null,
       )),
@@ -66,19 +67,20 @@ export function namePage(app: App, next: () => void): Screen {
 
 /** Two ways on: to a race or to the shop. */
 export function homePage(app: App): Screen {
-  const race = (): void => app.meet();
+  const race = (): void => app.show(driverPage(app, () => app.meet(), () => app.home()));
   const shop = (): void => app.show(garagePage(app));
   const lane = (arrow: Icon, title: string, note: string, go: () => void): HTMLButtonElement =>
     h('button', { type: 'button', onclick: go }, icon(arrow), h('span', {}, title, h('small', {}, note)));
   const first = lane('up', 'Đua', 'Với bạn hoặc với máy', race);
   const stand = h('div', { class: 'stand' });
+  preload();
   const keys: Record<string, () => void> = { ArrowUp: race, ArrowRight: shop, ArrowDown: () => app.settings() };
   return {
     el: h('main', { class: 'page home' },
       h('header', { class: 'top' }, logo(), coins(app),
         h('button', { type: 'button', class: 'btn gear', 'aria-label': 'Cài đặt', title: 'Cài đặt', onclick: () => app.settings() }, icon('gear'))),
       stand,
-      h('button', { type: 'button', class: 'plate', title: 'Đổi tên, đổi người lái', onclick: () => app.show(namePage(app, () => app.home())) },
+      h('button', { type: 'button', class: 'plate', title: 'Đổi tên, đổi tay đua', onclick: () => app.show(namePage(app, () => app.home())) },
         h('small', {}, 'KIRA 2S'), h('span', {}, app.profile.name)),
       h('nav', { class: 'sign gantry', 'aria-label': 'Chọn lối đi' }, first, lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
     ),

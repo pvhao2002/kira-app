@@ -1,10 +1,10 @@
 import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, Vector3, type Texture, type WebGLRenderer } from 'three';
 import type { PeopleArt, Who } from '../art/load';
-import { crossFade, Motion, toMatrix, type Act, type PeopleHead } from '../art/motion';
+import { crossFade, mirror, Motion, toMatrix, type Act, type PeopleHead } from '../art/motion';
 import type { Raw } from '../art/unpack';
 import type { Look } from '../shop/catalog';
 import { texture, type Air } from './air';
-import { personMaterial, PersonUniforms } from './person';
+import { KIND, personMaterial, PersonUniforms } from './person';
 import { blot, ShadowPicture } from './shadow';
 import { riderOf, shadowMaterial } from './vehicle';
 
@@ -65,14 +65,15 @@ const pos = new Vector3();
 const size = new Vector3();
 const NONE = new Matrix4().makeScale(0, 0, 0);
 
-function figure(raw: Raw): BufferGeometry {
+/** The shape of a person for the graphics card. `part`: what a corner is made of, how open it is to light, and how far it turns with a closing eye. */
+export function figure(raw: Raw): BufferGeometry {
   const { nv, cols, data } = raw;
   const part = new Uint8Array(nv * 4);
   const joint = new Uint8Array(nv * 4);
   const share = new Uint8Array(nv * 4);
   for (let i = 0; i < nv; i++) {
     const d = data!.subarray(i * cols, (i + 1) * cols);
-    part.set([d[0], d[1]], i * 4);
+    part.set([d[0], d[1], d[0] === KIND.SKIN || d[0] === KIND.LASH ? d[1] : 0], i * 4);
     joint.set(d.subarray(2, 5), i * 4);
     share.set(d.subarray(5, 8), i * 4);
   }
@@ -131,8 +132,7 @@ export class Crew {
       if (unit.look !== look) {
         unit.look = look;
         unit.u.wear(member.look, member.name);
-        // Every other one dances the mirror image.
-        unit.group.scale.set(i % 2 ? -unit.u.tall : unit.u.tall, unit.u.tall, unit.u.tall);
+        unit.group.scale.setScalar(unit.u.tall);
       }
       const [x, z] = turn === null ? PLACES[i] : [0, 0];
       this.put(unit, x, z, turn ?? AHEAD - x * 0.10);
@@ -193,6 +193,8 @@ export class Crew {
         motion.sample(unit.before, at(unit.before), unit.old);
         crossFade(unit.pose, unit.old, 1 - since * since * (3 - 2 * since));
       }
+      // Every other one moves the mirror image. Not the figure: there is writing on her suit.
+      if (i % 2) mirror(unit.pose);
       for (let n = 0; n < motion.joints; n++) toMatrix(unit.pose, n, unit.u.parts[n].elements);
       const blink = blinkAt(this.time, i);
       unit.u.shut.set(Math.max(blink, winkAt(unit.who, unit.act, this.time - unit.changed)), blink);

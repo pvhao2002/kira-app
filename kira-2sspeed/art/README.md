@@ -16,7 +16,7 @@ source .tools/venv/bin/activate
 
 | Command | Writes | On two cores |
 |---|---|---|
-| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; run `python dancers.py nu` before, she rides in what that made | 1 min each |
+| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; run `python dancers.py` before, both ride in what that made | 1 min each |
 | `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known |
 | `python street.py <map id> quick` | the same, coarser | about half of that |
 | `python street.py <map id> sky` | only `streets/<map id>.sky.webp` | 10 s |
@@ -35,12 +35,13 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 |---|---|
 | `shape.py` | the modelling kit: solids from formulas, tubes, lathes, cutting and painting along formulas, simplifying |
 | `scooters.py`, `cars.py`, `palette.py` | the six vehicles and their materials |
-| `people.py` | riders, drivers and bystanders: body, pose, cloth, helmet; the woman wears what `dancers.py` made last, bent into the seat |
+| `people.py` | riders, drivers and bystanders: body, pose, helmet; both riders wear what `dancers.py` made last, bent into the seat |
 | `dancers.py` | the drivers on foot: their 20 joints, how they stand, get ready and dance, and the files |
-| `figures.py` | puts such a person together in full detail, paints cloth, and makes the light model of up to 13,000 triangles |
+| `figures.py` | puts such a person together in full detail and makes the light model of up to 13,000 triangles, for the vehicles with the panels of her suit cut out |
 | `face.py` | two builds and two invented faces, his like a real one, hers half way to a drawing: the free body bent into shape, skin, lips, brows, eyes and make-up painted |
 | `hair.py` | strips of hair combed over the skull or hung along lines, and the picture of strands on them |
-| `outfit.py` | his jacket, shirt, jeans and belt, her short bomber, crop top, denim shorts, high boots and choker: cut, then left to fall in Blender's cloth simulation |
+| `outfit.py` | his shirt with rolled sleeves, load vest, belt with pouches, cargo trousers, knee pads, gloves and laced boots, her racing suit, black top, belt, gloves and boots: cut, then left to fall in Blender's cloth simulation |
+| `paint.py` | what is painted on them: weave, webbing, seams and dirt, the panels, cord and badges of her suit; alpha says what takes the colours of the shop |
 | `bake.py` | takes the picture of the detailed person for the light one: colour, folds, how open each spot is |
 | `facades.py`, `signs.py`, `atlas.py` | house fronts, their shop signs, and the picture taken of them |
 | `landmarks.py` | the buildings people know, as fronts |

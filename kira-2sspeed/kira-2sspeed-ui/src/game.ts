@@ -4,7 +4,8 @@ import { Loop } from './loop';
 import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
 import type { Online, ResultRow, RoomView } from './net/online';
 import { RemoteCar } from './net/remote';
-import { CARS, type Look } from './shop/catalog';
+import { KINDS, type Look } from './shop/catalog';
+import { specOf } from './shop/drivers';
 import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
 import { trackOf } from './sim/maps';
@@ -134,12 +135,11 @@ export class Game {
     this.scene.add(this.street.group, this.effects.group, this.fleet.group, this.tags.mesh);
     camera.add(this.lines.mesh);
 
-    const spec = (look: Look) => (CARS[look[0]] ?? CARS[0]).spec;
     this.field = entrants.map((entrant, i): Contender => {
       const { s, d } = gridSpot(i);
       const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8) : null;
       const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
-      const placed = new Car(this.track, spec(entrant.look));
+      const placed = new Car(this.track, specOf(entrant.look));
       const { two } = FRAMES[carOf(entrant.look).model];
       if (two) placed.girth = 0.6;
       placed.place(s, d);
@@ -164,7 +164,7 @@ export class Game {
 
     this.hud = new Hud(
       this.field.map(({ entrant, color }) => ({ slot: entrant.slot, name: entrant.name, color, own: entrant.kind === 'own' })),
-      setup.laps, this.track, carOf(this.own.entrant.look).wheels, () => hooks.pause(),
+      setup.laps, this.track, carOf(this.own.entrant.look).wheels, this.own.entrant.look[KINDS.indexOf('who')], () => hooks.pause(),
     );
     if (setup.net) this.listen(setup.net.online, setup.net.race);
   }
@@ -443,6 +443,7 @@ export class Game {
     const { finishMs } = this.own.racer;
     if (finishMs !== null) {
       if (this.rollOut === 0) {
+        hud.driver.rest();
         sound.play('finish');
         const rank = race.rank(this.own.entrant.slot);
         hud.say(rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`, ROLL_OUT_MS);
@@ -454,6 +455,7 @@ export class Game {
       }
       return;
     }
+    hud.driver.update(dt, car.drifting, (e & EV.PAD) !== 0, car.speed / car.spec.vMax);
 
     const lap = Math.floor(car.progress);
     if (lap > this.lap) {
