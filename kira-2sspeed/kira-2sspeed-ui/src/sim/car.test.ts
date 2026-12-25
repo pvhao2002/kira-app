@@ -260,6 +260,51 @@ describe('progress', () => {
   });
 });
 
+describe('a road with two ends', () => {
+  const way = buildTrack(def({ open: true, widths: [[0, 24]], path: '400 L60@80 500 R60@80 600' }));
+
+  it('is driven once: 0 at the start line, 1 at the finish', () => {
+    const car = new Car(way, base);
+    car.place(-5, 2);
+    expect(car.progress).toBeCloseTo(-5 / way.span, 6);
+    expect(car.s).toBeCloseTo(way.start - 5, 3);
+    const driver = new Driver(way, false);
+    let t = 0;
+    for (; t < 120 && car.progress < 1; t += DT) car.step(DT, driver.drive(DT, car), 5000 + t * 1000);
+    expect(car.progress).toBeGreaterThanOrEqual(1);
+    expect(car.s).toBeCloseTo(way.start + way.span, -1);
+    expect(t).toBeLessThan(60);
+  });
+
+  it('ends in a wall on both sides, and the way back stays open', () => {
+    const car = new Car(way, base);
+    car.place(-5, 2);
+    run(car, 20, keys({ brake: true }));
+    expect(car.s).toBeGreaterThan(1);
+    expect(car.s).toBeLessThan(5);
+    expect(car.speed).toBe(0);
+    expect(car.progress).toBeCloseTo((car.s - way.start) / way.span, 3);
+    run(car, 4, keys({ gas: true }));
+    expect(car.s).toBeGreaterThan(way.start);
+
+    const far = new Car(way, base);
+    far.place(way.span + 60, 0);
+    run(far, 12, keys({ gas: true, nitro: true }));
+    expect(far.s).toBeLessThan(way.length - 1);
+    expect(far.s).toBeGreaterThan(way.length - 6);
+    expect(Math.abs(far.speed)).toBeLessThan(3);
+    expect(far.progress).toBeCloseTo((far.s - way.start) / way.span, 3);
+  });
+
+  it('R puts the car back where it was', () => {
+    const car = new Car(way, base);
+    car.place(300, 5);
+    run(car, 1, keys({ reset: true }));
+    expect(car.s).toBeCloseTo(way.start + 300, 0);
+    expect(car.progress).toBeCloseTo(300 / way.span, 3);
+  });
+});
+
 describe('a scooter', () => {
   it('may brush along the wall where a car would scrape it', () => {
     const reach = (girth?: number): number => {

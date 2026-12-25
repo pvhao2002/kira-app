@@ -1,6 +1,6 @@
 import { type Car, type Input, noInput } from './car';
 import { clamp, wrapAngle } from './math';
-import type { Track } from './track';
+import { sample, type Track } from './track';
 
 /**
  * A stand-in for a person in tests: it only has on/off keys, looks up ten times a second and its hands follow 120 ms
@@ -30,8 +30,7 @@ export class Driver {
   }
 
   private at(s: number): number {
-    const { n, ds } = this.track;
-    return ((Math.round(s / ds) % n) + n) % n;
+    return sample(this.track, Math.round(s / this.track.ds));
   }
 
   /** Turns "how much wheel" into key taps: held longer the more is wanted. */

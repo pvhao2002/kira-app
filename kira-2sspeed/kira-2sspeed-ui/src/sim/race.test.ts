@@ -116,6 +116,34 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
   });
 });
 
+describe('computer drivers on a road with two ends', () => {
+  const track = buildTrack({ ...MAPS[0], id: 'thu', open: true, widths: [[0, 26]], pads: [], path: '400 L60@80 500 R60@80 600' });
+
+  it('finish it once and stand still before its end', () => {
+    const bots = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+      const b = new Bot(track, 0.8, i + 1);
+      const g = gridSpot(i);
+      b.place(g.s, g.d);
+      expect(b.progress).toBeCloseTo(g.s / track.span, 6);
+      return b;
+    });
+    for (let ms = 0; ms < 70_000; ms += DT * 1000) {
+      Bot.spread(bots, DT);
+      for (const b of bots) {
+        b.step(DT, ms, 0.5);
+        if (b.progress >= 1) b.cruise = true;
+        if (Math.abs(b.d) > track.hw[Math.floor(b.s / track.ds)] - 1) throw new Error(`bot left the road at ${b.s}`);
+      }
+    }
+    for (const b of bots) {
+      expect(b.progress).toBeGreaterThan(1);
+      expect(b.s).toBeLessThan(track.length - 3);
+      expect(b.speed).toBeLessThan(0.1);
+      expect(b.progress).toBeCloseTo((b.s - track.start) / track.span, 3);
+    }
+  });
+});
+
 describe('computer drivers on the grid', () => {
   it('pull away nose first: nobody slides sideways from a standstill', () => {
     const track = buildTrack(MAPS[0]);

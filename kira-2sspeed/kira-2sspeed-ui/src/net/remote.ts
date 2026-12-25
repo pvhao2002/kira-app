@@ -1,6 +1,6 @@
 import type { Pose } from '../sim/car';
 import { clamp, damp, wrapAngle } from '../sim/math';
-import { locate, type Spot, type Track } from '../sim/track';
+import { locate, metres, progressAt, type Spot, type Track } from '../sim/track';
 import { FLAG, type CarState } from './frames';
 
 /** Longest stretch of silence that is filled with a guess. */
@@ -38,7 +38,7 @@ export class RemoteCar implements Pose {
   private readonly rate = { ax: 0, az: 0, y: 0, yaw: 0 };
   /** What is still to be corrected of an earlier guess. */
   private readonly off = { x: 0, y: 0, z: 0, yaw: 0 };
-  private readonly spot: Spot = { i: 0, s: 0, d: 0, y: 0, slope: 0 };
+  private readonly spot: Spot = { i: 0, s: 0, d: 0, y: 0, slope: 0, over: 0 };
 
   constructor(private readonly track: Track) {}
 
@@ -58,11 +58,10 @@ export class RemoteCar implements Pose {
     this.findRoad();
   }
 
-  /** The road may be anywhere after a jump, so look along the whole lap once. */
+  /** The road may be anywhere after a jump: the reported distance says where to look. */
   private findRoad(): void {
     const t = this.track;
-    const near = clamp(this.p.progress - Math.floor(this.p.progress), 0, 1);
-    this.spot.i = Math.floor(near * t.n) % t.n;
+    this.spot.i = Math.floor(metres(t, t.start + this.p.progress * t.span) / t.ds) % t.n;
   }
 
   receive(s: Readonly<CarState>, raceMs: number): void {
@@ -147,7 +146,6 @@ export class RemoteCar implements Pose {
     this.vy = this.airborne ? rate.y : spot.slope * this.speed;
     this.y = this.airborne ? Math.max(spot.y, p.y + rate.y * age + off.y) : spot.y;
     // The reported distance, brought up to where the car stands now.
-    const ahead = spot.s / track.length - (p.progress - Math.floor(p.progress));
-    this.progress = p.progress + ahead - Math.round(ahead);
+    this.progress = progressAt(track, spot.s, p.progress);
   }
 }
