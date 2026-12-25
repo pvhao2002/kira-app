@@ -6,7 +6,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from face import finer, mix, moves, noise, region, rgb, smoothstep
-from hair import bearing, grown
+from hair import grown
 from outfit import Body, even, fall, is_arm, largest, rings
 from people import Human, pose, put, relax, rot, skin, take, tris, unit
 from shape import Piece, blob, box, curve, lathe, smax, smin, solid, tube

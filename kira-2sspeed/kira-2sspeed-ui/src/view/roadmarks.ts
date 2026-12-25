@@ -76,6 +76,9 @@ const swing = (b: Bend): number => (Math.abs(b.turn) > Math.PI ? 44 : 8);
 
 const nearestStart = (t: Track, s: number): number => (t.open ? s - t.start : s > t.length / 2 ? s - t.length : s);
 
+/** Metres to the finish line of a road that ends. The one of a loop is its start line. */
+const toFinish = (t: Track, s: number): number => (t.open ? Math.abs(s - t.start - t.span) : Infinity);
+
 /** Metres between two places, the short way. */
 const apart = (t: Track, a: number, b: number): number => {
   const q = Math.abs(metres(t, a) - metres(t, b));
@@ -87,7 +90,7 @@ export function crossingsOf(t: Track, map: MapDef): number[] {
   const out: number[] = [];
   const bends = bendsOf(t);
   const fits = (s: number, room: number): boolean => {
-    if (t.open && (s < 30 || s > t.length - 30)) return false;
+    if ((t.open && (s < 30 || s > t.length - 30)) || toFinish(t, s) < 20) return false;
     const off = nearestStart(t, s);
     if (off > -26 && off < 40) return false;
     if (['bare', 'fast'].includes(paintOf(map, metres(t, s) / t.length))) return false;
@@ -131,10 +134,10 @@ export function roadMarks(t: Track, map: MapDef, seed: number): Mark[] {
     const most = Math.min(hwAt(s - 5), hwAt(s), hwAt(s + 5)) - half - 0.2;
     return clamp(d, -most, most);
   };
-  /** Paint keeps clear of the start and of the boost pads. */
+  /** Paint keeps clear of the start, the finish and the boost pads. */
   const clear = (s: number, d: number, half: number, long: number): boolean => {
     const off = nearestStart(t, metres(t, s));
-    return (off < -16 - long || off > 13 + long) && !t.pads.some((p) => apart(t, p.s, s) < p.hl + long + 2 && Math.abs(d - p.d) < p.hw + half + 0.2);
+    return (off < -16 - long || off > 13 + long) && toFinish(t, s) > 5 + long && !t.pads.some((p) => apart(t, p.s, s) < p.hl + long + 2 && Math.abs(d - p.d) < p.hw + half + 0.2);
   };
   /** Whether the road is straight at s, or all the way from s to `to`. */
   const steady = (s: number, to = s): boolean => {

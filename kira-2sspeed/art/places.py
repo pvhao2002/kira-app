@@ -8,7 +8,6 @@ from facades import *
 from landmarks import Big
 from roadside import CONCRETE, GLASS, GLOW, bar, letters, plate, rod_, slab_y, station, train, up
 from shape import bend, sheet, slab, tube
-from signs import SHOPS
 
 BLUE, WHITE, CREAM = 0x1d5fa8, 0xeef0ee, 0xefe6cf
 

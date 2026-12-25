@@ -427,7 +427,7 @@ export function water(air: Air): ShaderMaterial {
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         // Waves lean to and fro: seen from afar water mirrors less than a pane does, and more of what is higher up.
         float flat_ = max(dot(n, v), 0.0);
-        float f = 0.03 + 0.97 * pow(1.0 - sqrt(flat_ * flat_ + 0.028), 5.0);
+        float f = 0.03 + 0.97 * pow(max(1.0 - sqrt(flat_ * flat_ + 0.028), 0.0), 5.0);
         vec3 r = reflect(-v, n);
         r.y = abs(r.y) + 0.01 + 0.26 * smoothstep(0.0, 160.0, dist);
         r = normalize(r);

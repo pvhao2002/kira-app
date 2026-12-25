@@ -58,6 +58,15 @@ for (let i = 1; i <= 12; i++) await touch('touchMove', [x, y - i * 20]);
 await touch('touchEnd');
 await page.waitForTimeout(400);
 check(await read(() => document.querySelector('.stones').scrollLeft > 60), 'a swipe moves the streets');
+// Held sideways with the browser's bar still there, a phone is as low as this.
+const whole = () => read(() => [...document.querySelectorAll('.stone')].filter((b) => !b.hidden).every((b) => b.offsetTop >= 0));
+const upright = await whole();
+await page.setViewportSize({ width: 720, height: 333 });
+await page.locator('.choices button', { hasText: 'Đường dài' }).tap();
+check(upright && (await whole()), 'every stone is seen up to its top');
+check(await read(() => [...document.querySelectorAll('.stone:not([hidden]):not(.lot) .name')].every((e) => e.getClientRects()[0].height < 36)), 'a road from here to there has two lines, no more');
+await page.setViewportSize({ width: 360, height: 640 });
+await page.locator('.choices button', { hasText: 'Sài Gòn' }).tap();
 await page.getByRole('radio', { name: /km Nguyễn Huệ/ }).tap();
 await page.locator('.options > .btn').tap();
 await racing(page);

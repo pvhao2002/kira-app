@@ -76,6 +76,12 @@ const ROW = [RANDOM, ...SHOWN];
 /** From the start to the finish, or once round. */
 export const lengthOf = (map: number): string => `${(trackOf(map).span / 1000).toFixed(1).replace('.', ',')} km`;
 
+/** A road from one place to another has a line for each of them. */
+function linesOf(name: string): Child[] {
+  const [from, to] = name.split(' – ');
+  return to ? [`${from} –`, h('br'), to] : [from];
+}
+
 /** Pick a street from a row of kilometre stones, one group at a time. The first stone leaves it to chance (`RANDOM`). */
 export function stones(selected: number, best: Record<string, number>, change: (map: number) => void): Stones {
   let map = selected;
@@ -87,7 +93,7 @@ export function stones(selected: number, best: Record<string, number>, change: (
     h('span', { class: 'photo' }, [1, 5, 3, 9].map(picture)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} đường`));
   const list = MAPS.map((def, i) => stone(i, lengthOf(i),
     h('span', { class: 'photo' }, picture(i), shape(outline(i), '0 0 100 100', 'lapline')),
-    h('span', { class: 'name' }, def.name),
+    h('span', { class: 'name' }, linesOf(def.name)),
     h('span', { class: 'level', role: 'img', 'aria-label': `Độ khó: ${LEVELS[def.level]}`, title: LEVELS[def.level] },
       Array.from({ length: 5 }, (_, k) => icon('chevron', k < def.level ? 'icon on' : 'icon'))),
     best[def.id] ? h('span', { class: 'best' }, `Kỷ lục ${raceTime(best[def.id])}`) : null,

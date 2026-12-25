@@ -24,6 +24,13 @@ describe('the row of kilometre stones', () => {
     expect(seen.at(-1)).toBe('thai-van-lung');
   });
 
+  it('gives each end of a road across the city a line of its own', () => {
+    const { el } = stones(RANDOM, {}, () => {});
+    const linesOf = (id: string): string[] => [...el.querySelectorAll('.stone:not(.lot) .name')[at(id)].childNodes].map((n) => n.textContent || n.nodeName);
+    expect(linesOf('tan-son-nhat')).toEqual(['Tân Sơn Nhất –', 'BR', 'Quận 7']);
+    expect(linesOf('ho-guom')).toEqual(['Hồ Gươm']);
+  });
+
   it('comes round through the one that leaves it to chance', () => {
     const seen: number[] = [];
     const row = stones(at('tan-son-nhat'), {}, (map) => seen.push(map));

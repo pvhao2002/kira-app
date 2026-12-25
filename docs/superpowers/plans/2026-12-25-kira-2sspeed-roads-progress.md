@@ -72,6 +72,9 @@ Còn Task 9, theo thứ tự:
   đường dài; Lê Lợi và Thái Văn Lung bớt xe máy đậu.
 - [x] `npm run build`, `mvn -q -o verify -Djava.version=21`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs`: đều đạt. Hai lỗi tìm ra khi rà
   soát đã sửa kèm test: vạch làn nhấp nháy chỗ đường rộng đúng 22 m; trận nhiều vòng trên map dài bị máy chủ cắt sau 10 phút.
+- [ ] Dựng lại đủ cả 16 phố (`python street.py kit`, rồi `python street.py <id>` từng phố): cổng xuất phát và nhiều công trình bị
+  tối đen vì độ sáng chỉ đo ở góc khối; `props.openness` giờ đo trên cả mặt, cổng cao 9 m để không che tầm nhìn ở vạch xuất phát.
+  Test `lets the light onto its arches and signs` trong `src/art/unpack.test.ts` báo phố nào chưa dựng lại.
 - [ ] Ảnh trong README (`docs/images`), tự rà soát cả nhánh, ghi "TRẠNG THÁI: XONG".
 
 ## Cần biết

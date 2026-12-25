@@ -56,6 +56,11 @@ describe.each([...MAPS, straight].map((m) => [m.id, m] as const))('what lies on 
     }
   });
 
+  it('paints nothing over the chequers at the end of a road that ends', () => {
+    if (!t.open) return;
+    for (const m of marks) if (PAINT.has(m.cell)) expect(Math.abs(m.s - t.start - t.span) - m.l / 2, `${m.cell} at ${m.s.toFixed(0)} m`).toBeGreaterThan(3);
+  });
+
   it('has a stop line before every crossing and arrows that point where the road goes', () => {
     const stripes = marks.filter((m) => m.cell === 'bar' && Math.abs(Math.sin(m.turn)) < 0.1);
     expect(stripes.length).toBeGreaterThan(20);

@@ -7,7 +7,6 @@ from places import curtain, hall, shrunk, steps
 from roadside import CONCRETE, GLOW, bar, rod_, slab_y, up
 from shape import Piece, lathe, slab, tube
 from facades import Front, mix
-from signs import SHOPS
 
 
 # --- fronts: photographed, put up at their true size

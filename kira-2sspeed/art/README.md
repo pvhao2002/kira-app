@@ -62,6 +62,7 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `street.py` | photographs the fronts, works out the light and writes the files of a street |
 | `denoise.py` | takes the grain out of that light, with the denoiser inside Blender |
 | `pack.py` | the mesh file format; `src/art/unpack.ts` is the other end |
+| `studio.py`, `fonts.py`, `tools.py` | Blender materials and lights for looking at models; joins the letters of sign fonts for `setup.sh`; where all scripts read and write |
 
 Axes here: x right, y forwards, z up, in metres. The game uses x left, y up, z forwards; `pack.to_game` turns one into the
 other.
