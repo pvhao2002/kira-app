@@ -83,8 +83,8 @@ Không còn việc nào. Task 9 đã làm, theo thứ tự:
 
 ## Cần biết
 
-- Lịch tự chạy lại sau khi reset token CHƯA đặt được: chế độ auto chặn lệnh tạo lịch, chủ repo phải duyệt. Việc ở đây đã xong nên
-  không cần lịch nữa; chỉ cần nếu có việc dài khác.
+- Lịch "Làm tiếp kira-2sspeed khi có lại token" (chủ repo đã duyệt) gửi tin vào phiên đã làm việc này mỗi giờ một lần. Nó đang TẮT vì không còn
+  việc dở. Nhận việc dài mới cho game này thì viết sổ tiến độ có dòng "TRẠNG THÁI: ĐANG LÀM" rồi bật lịch; xong việc thì tắt lịch.
 
 ## Quyết định tự đưa ra, và sai thì tốn gì
 
