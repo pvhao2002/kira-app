@@ -28,7 +28,7 @@ check(await choose.isDisabled(), 'the host waits for the guest');
 await guest.locator('.room .btn', { hasText: 'Sẵn sàng' }).click();
 await host.waitForFunction(() => !document.querySelector('.room .btn.go').disabled);
 await choose.click();
-await host.locator('.stone', { hasText: 'Nguyễn Huệ' }).click();
+await host.getByRole('radio', { name: /km Nguyễn Huệ/ }).click();
 await host.locator('.stepper button').first().click();
 await guest.locator('.line .help', { hasText: 'Nguyễn Huệ, 1 vòng' }).waitFor();
 check(true, 'the choice of the host reaches the guest');

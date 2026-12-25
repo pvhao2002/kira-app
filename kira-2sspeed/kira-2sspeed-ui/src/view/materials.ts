@@ -191,6 +191,8 @@ const SLABS: Record<Paving, [number, number, number, number]> = { da: [0.6, 0.3,
 /** How the lines on a stretch of road are told to the shader: hundreds in `way.w`; the rest is metres to the nearest crossing, 50 at most. */
 export const PAINTED = { bare: 0, two: 100, one: 200, fast: 200 };
 export const FAR_FROM_CROSSING = 50;
+/** Where both ways are on one road: from half this width on, each has two lanes, and three. A road that is exactly so wide would flicker. */
+export const LANES = [7.4, 10.9] as const;
 
 /** Road, kerbs, pavement and land: small pictures repeated, wear and painted lines worked out on the spot, light from the baked picture. */
 export function ground(air: Air, made: Surfaces, look: { tint: number; night: boolean; litter: boolean; fine: boolean; paving: Paving }): ShaderMaterial {
@@ -236,7 +238,7 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
           g = dot(t, vec3(2.82)); // stones: 1 on average
           float style = floor(vWay.w / 100.0 + 0.001), cross = vWay.w - style * 100.0;
           // Lanes, by the same rule as lanesOn in roadmarks.ts: their width, and where this spot is counted in lanes.
-          float n = hw < 7.5 ? 1.0 : hw < 11.0 ? 2.0 : 3.0, lw = hw / n, u = a / lw;
+          float n = hw < ${LANES[0]} ? 1.0 : hw < ${LANES[1]} ? 2.0 : 3.0, lw = hw / n, u = a / lw;
           if (style > 1.5) { n = max(2.0, floor((hw - 0.55) / 1.8 + 0.5)); lw = 2.0 * (hw - 0.55) / n; u = (d + hw - 0.55) / lw; }
           float line = floor(u + 0.5), off = (u - line) * lw, mid = abs(fract(u) - 0.5) * lw;
           // Laid strip by strip and mended piece by piece: every stretch has its own grey, with a joint between them.

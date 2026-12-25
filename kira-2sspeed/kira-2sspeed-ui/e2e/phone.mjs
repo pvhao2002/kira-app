@@ -58,7 +58,7 @@ for (let i = 1; i <= 12; i++) await touch('touchMove', [x, y - i * 20]);
 await touch('touchEnd');
 await page.waitForTimeout(400);
 check(await read(() => document.querySelector('.stones').scrollLeft > 60), 'a swipe moves the streets');
-await page.locator('.stone', { hasText: 'Nguyễn Huệ' }).tap();
+await page.getByRole('radio', { name: /km Nguyễn Huệ/ }).tap();
 await page.locator('.options > .btn').tap();
 await racing(page);
 

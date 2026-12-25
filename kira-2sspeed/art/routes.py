@@ -144,7 +144,7 @@ ROUTES = {
             campus=[lambda: F.colonial(17, 432, 2, None, 0xe3bd6a, night=True), lambda: F.colonial(14, 433, 3, None, 0xdcb25a, night=True)]),
         faces=[lambda: P.flats(night=True), lambda: P.slender(night=True, lit=0.26, dim=0.6), lambda: P.flats(246, 0xb9c4cc, 0x46606e, True)], towers=0,
         trees=[('dau', 0.6), ('me', 0.4)], woods=[('dau', 0.6), ('me', 0.4)], gap=17, paving='gach', pave=6.0, tint=0x77716a, lamps='pole',
-        props=dict(parked=1.7, planter=0.9, stools=0.5, umbrella=0.2, bench=0.2, cabinet=0.25, cart=0.35), people=1.3, cars=0.35, flags=0.15,
+        props=dict(parked=0.8, planter=0.9, stools=0.5, umbrella=0.2, bench=0.2, cabinet=0.25, cart=0.35), people=1.3, cars=0.35, flags=0.15,
         left=[(0, 19, 'houses')], right=[(0, 15.3, 'houses'), (15.3, 16.9, 'campus'), (16.9, 19, 'houses')],
         parts=[(0, 1.5, dict(name='Thái Văn Lung', strings='chochin')), (1.5, 3.5, dict(name='Nguyễn Siêu')), (3.5, 11.3, dict(name='Ngô Văn Năm', strings='chochin', gap=26)), (11.3, 13.5, dict(name='Lê Thánh Tôn')),
                (13.5, 15.4, dict(name='Chu Mạnh Trinh')), (15.4, 17.5, dict(name='Lý Tự Trọng')), (17.5, 19, dict(name='Thái Văn Lung', strings='chochin'))],

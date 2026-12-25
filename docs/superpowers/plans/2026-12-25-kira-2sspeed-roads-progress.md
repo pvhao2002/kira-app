@@ -66,9 +66,12 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
 
 Còn Task 9, theo thứ tự:
 
-- [ ] Xem lại ba map cũ có nước (4 Bến Bạch Đằng, 5 Hồ Gươm, 8 Thanh Niên): shader mặt nước đã đổi cho mọi map.
-- [ ] Đo độ nặng 16 map (lệnh vẽ, tam giác ở vạch xuất phát và trung vị cả trận); quá mức trong `AGENTS.override.md` thì giảm.
-- [ ] `npm run build`, `mvn -q -o verify -Djava.version=21`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs` (đã sửa cho 16 đường, chưa chạy).
+- [x] Xem lại ba map cũ có nước (4 Bến Bạch Đằng, 5 Hồ Gươm, 8 Thanh Niên): shader mặt nước đã đổi cho mọi map.
+- [x] Đo độ nặng 16 map: vạch xuất phát nhiều nhất 123 lệnh vẽ và 421 nghìn tam giác, trung vị cả trận nhiều nhất 83 lệnh và 283
+  nghìn, phần code của game 0,2 ms mỗi khung. Để đạt mức: `src/view/pieces.ts` gộp hai chiều của đại lộ và cắt khúc dài hơn trên
+  đường dài; Lê Lợi và Thái Văn Lung bớt xe máy đậu.
+- [x] `npm run build`, `mvn -q -o verify -Djava.version=21`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs`: đều đạt. Hai lỗi tìm ra khi rà
+  soát đã sửa kèm test: vạch làn nhấp nháy chỗ đường rộng đúng 22 m; trận nhiều vòng trên map dài bị máy chủ cắt sau 10 phút.
 - [ ] Ảnh trong README (`docs/images`), tự rà soát cả nhánh, ghi "TRẠNG THÁI: XONG".
 
 ## Cần biết

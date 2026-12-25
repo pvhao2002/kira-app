@@ -687,6 +687,21 @@ class RoomsTest {
     }
 
     @Test
+    void manyLapsOfALongLoopGetTheTimeTheyNeed() {
+        Client[] all = group(2);
+        rooms.choose(all[0].player, 10, 5);
+        rooms.start(all[0].player);
+        for (Client c : all) rooms.loaded(c.player, c.wire.last(Load.class).race());
+        pass(Rooms.GO_LEAD);
+        // Two and a quarter minutes a lap: nobody in a hurry, over five kilometres each time round.
+        drive(all, 11 * 60_000, 0.445, 0.4);
+        assertNull(all[0].wire.last(Result.class), "cut off on the last lap");
+        drive(all, 20_000, 0.445, 0.4);
+        finish(all[0]);
+        assertEquals(all[0].slot(), all[1].wire.last(Fin.class).slot());
+    }
+
+    @Test
     void thereIsALimitOnRooms() {
         for (int i = 0; i < Rooms.MAX_ROOMS; i++) rooms.create(new Client("R" + i).player, 0, 1);
         Client c = new Client("C");

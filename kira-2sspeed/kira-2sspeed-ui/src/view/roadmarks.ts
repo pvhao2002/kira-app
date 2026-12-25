@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 import type { Cells, StreetHead } from '../art/load';
 import { clamp, lerp, rng } from '../sim/math';
 import { locate, metres, sample, type MapDef, type Paint, type Spot, type Track } from '../sim/track';
+import { LANES } from './materials';
 import { footing, inLane, KERB, kindAt, PAVED } from './pavement';
 
 /** Something flat on the road or the pavement: one cell of the picture `art/roadmarks.py` draws. */
@@ -48,7 +49,7 @@ export function lanesOn(paint: Paint, hw: number): number[] {
     const w = (2 * (hw - 0.55)) / n;
     return Array.from({ length: n }, (_, i) => -(hw - 0.55) + (i + 0.5) * w);
   }
-  const n = hw < 7.5 ? 1 : hw < 11 ? 2 : 3;
+  const n = hw < LANES[0] ? 1 : hw < LANES[1] ? 2 : 3;
   return Array.from({ length: 2 * n }, (_, i) => ((i - n + 0.5) * hw) / n);
 }
 

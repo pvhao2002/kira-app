@@ -32,6 +32,17 @@ describe.each([...MAPS, straight].map((m) => [m.id, m] as const))('what lies on 
     }
   });
 
+  // Where a road is as wide as the number of lanes changes, the graphics card cannot make up its mind: the lines flicker.
+  it('is never on the edge between two numbers of lanes for more than a moment', () => {
+    const shaky: number[] = [];
+    for (let i = 0; i < t.n; i++) {
+      if (Math.abs(t.hw[i] - t.hw[sample(t, i + 4)]) > 0.004) continue;
+      const paint = paintOf(map, (i * t.ds) / t.length);
+      if (lanesOn(paint, t.hw[i] - 0.02).length !== lanesOn(paint, t.hw[i] + 0.02).length) shaky.push(Math.round(i * t.ds));
+    }
+    expect(shaky).toEqual([]);
+  });
+
   it('is the same on every machine', () => {
     expect(roadMarks(t, map, 7)).toEqual(marks);
     expect(roadMarks(t, map, 8)).not.toEqual(marks);

@@ -66,7 +66,7 @@ PLANS = {
         dome=dict(zenith=0x3a7bd2, horizon=0xd6e4ee, glow=0xffffff, cover=0.46, shade=0xb0bac6, seed=15),
         fronts=[M(24, 41, 7, S(7)), C(15, 42, 3, S(6)), M(17, 43, 5)] + tubes(12, 44, 0.55, floors=(3, 7)),
         towers=18, trees=[('me', 1.0)], gap=15, paving='terrazzo', pave=7.0, tint=0x98938a, lamps='lamp_modern', left=[(0, 1, 'houses')], right=[(0, 1, 'houses')],
-        marks=[('ben_thanh', 'corner', 0, 13, 150)], props=dict(parked=1.4, umbrella=0.8, cart=0.9, stools=0.8, cabinet=0.3), people=1.1),
+        marks=[('ben_thanh', 'corner', 0, 13, 150)], props=dict(parked=1.2, umbrella=0.8, cart=0.9, stools=0.8, cabinet=0.3), people=1.1),
     'bui-vien': dict(
         night=True,
         light=dict(sun=sun(160, 50), sunCol=[0.0, 0.0, 0.0], sky=[0.055, 0.060, 0.11], fog=0x1c1430, fogK=0.0040, exposure=1.15),

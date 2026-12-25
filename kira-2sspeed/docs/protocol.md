@@ -53,6 +53,7 @@ ways, 20 per second → the first `fin` gives the others 30 s → `result` → `
 
 A finish is ignored when it is faster than 15 s per lap, more than 3 s away from the server clock, or when the states
 sent so far do not add up to the distance. A dropped racer has 15 s to come back; the seat itself is kept for 2 minutes.
+A race that nobody finishes is over after 10 minutes, or after 4 minutes for every lap if that is longer.
 
 ## Binary frames (little-endian)
 

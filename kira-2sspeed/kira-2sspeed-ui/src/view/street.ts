@@ -1,17 +1,17 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material, type Texture, type Vector2, type Vector3 as V3, type Vector4 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { StreetArt } from '../art/load';
 import type { Raw } from '../art/unpack';
 import { clamp, lerp, rng } from '../sim/math';
-import { metres, type MapDef, type Track } from '../sim/track';
+import type { MapDef, Track } from '../sim/track';
 import { air, linear, texture, type Air } from './air';
 import { crowdMaterial, gather, onlookers } from './crowd';
 import { farLand, roadStrips, waters } from './land';
 import { cutouts, ground, heaven, houses, roadmarks, solids, water } from './materials';
 import { floorAt, LAND } from './pavement';
+import { cutRoad } from './pieces';
 import { layMarks, roadMarks, underfoot } from './roadmarks';
 
-/** Metres of road per piece of the world. Pieces far away are not drawn. */
-const PIECE = 60;
 /** Road marks and people are drawn for so many pieces at once, marks only as far as they can be told apart. */
 const TOGETHER = 4;
 const MARKS_SEEN = 190;
@@ -116,12 +116,10 @@ const CARD: Raw = {
 };
 
 interface Piece {
-  /** Middle, metres along the road. */
-  at: number;
   near: Mesh[];
   far: Mesh[];
+  /** The ground comes first and tells how far away all of it is. */
   always: Mesh[];
-  shown: boolean;
 }
 
 /** Puts a street together from its files. `detail` 2, 1 or 0; `sharp` is the anisotropy the graphics card offers. */
@@ -164,9 +162,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   track.pads.forEach((p, i) => (mGround.uniforms.uPads.value as Vector4[])[i]?.set(p.s, p.d, p.hw, p.hl));
 
   const group = new Group();
-  const count = Math.max(1, Math.round(track.length / PIECE));
-  const size = track.length / count;
-  const pieceOf = (s: number): number => Math.min(count - 1, Math.floor(metres(track, s) / size));
+  const { count, host, pieceOf } = cutRoad(track);
   const make = () => Array.from({ length: count }, () => ({ house: new Batch(3, true), solid: new Batch(4, false), cut: new Batch(4, true), near: new Batch(4, true), far: new Batch(4, true), nearSolid: new Batch(4, false), farSolid: new Batch(4, false) }));
   const batches = make();
   const random = rng(5);
@@ -309,8 +305,9 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   };
   const bed = roadStrips(track, map, head, count);
   batches.forEach((b, i) => {
-    const piece: Piece = { at: (i + 0.5) * size, near: [], far: [], always: [], shown: true };
-    mesh(bed[i], mGround, piece.always);
+    if (host[i] !== i) return; // drawn with the other side of the avenue
+    const piece: Piece = { near: [], far: [], always: [] };
+    mesh(joined(bed.filter((_, j) => host[j] === i)), mGround, piece.always);
     mesh(b.house.build(), mHouse, piece.always);
     mesh(b.solid.build(), mSolid, piece.always);
     mesh(b.cut.build(), mCut, piece.always);
@@ -416,6 +413,13 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
 const SEED = 7;
 /** Weak machines do without these: they are many, half see-through and hardly missed. */
 const FINE_DIRT = new Set(['sand', 'seal', 'crackle', 'oil', 'seam', 'leaves', 'dry']);
+
+function joined(parts: BufferGeometry[]): BufferGeometry {
+  if (parts.length === 1) return parts[0];
+  const g = mergeGeometries(parts);
+  g.computeBoundingSphere();
+  return g;
+}
 
 function screen(): BufferGeometry {
   const g = new BufferGeometry();

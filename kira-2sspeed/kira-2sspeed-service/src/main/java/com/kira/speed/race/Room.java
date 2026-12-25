@@ -15,7 +15,9 @@ final class Room {
     /** Players dance for five seconds while the street loads; the rest is for slow lines and slow phones. */
     static final long LOAD_LIMIT = 25_000;
     private static final long CLOSE_AFTER = 30_000;
+    /** A race is over at some time even if nobody ever comes home, but not for those who take their time on a long loop. */
     private static final long RACE_LIMIT = 10 * 60_000;
+    private static final long LAP_LIMIT = 4 * 60_000;
     /** Without a connection: out of the race, then out of the room. */
     private static final long RACE_AWAY = 15_000;
     private static final long SEAT_AWAY = 120_000;
@@ -204,7 +206,7 @@ final class Room {
     private void go(long now) {
         phase = Phase.RACING;
         startAt = now + Rooms.GO_LEAD;
-        closeAt = startAt + RACE_LIMIT;
+        closeAt = startAt + Math.max(RACE_LIMIT, distance * LAP_LIMIT);
         for (Seat s : field) {
             s.budget = 0.05;
             s.budgetAt = startAt;
