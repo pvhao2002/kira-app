@@ -1,4 +1,4 @@
-import { CustomBlending, DoubleSide, FrontSide, OneFactor, ShaderMaterial, Vector4, ZeroFactor, type Texture } from 'three';
+import { CustomBlending, DoubleSide, FrontSide, OneFactor, ShaderMaterial, Vector2, Vector4, ZeroFactor, type Texture } from 'three';
 import { AIR, linear, type Air } from './air';
 
 /** Houses and landmarks: their picture, lit by how much sun and sky reaches each spot. */
@@ -140,7 +140,7 @@ const LINES = 4;
 export function ground(air: Air, tile: Texture, look: { tint: number; night: boolean; litter: boolean; fine: boolean }): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
-      ...air, tile: { value: tile }, uTint: { value: linear(look.tint) }, uTime: { value: 0 }, uPave: { value: 7 },
+      ...air, tile: { value: tile }, uTint: { value: linear(look.tint) }, uTime: { value: 0 }, uPave: { value: 7 }, uEnds: { value: new Vector2() },
       uPads: { value: Array.from({ length: LINES }, () => new Vector4(-1e4, 0, 0, 0)) }, uCross: { value: Array.from({ length: LINES }, () => -1e4) },
     },
     defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.litter ? { LITTER: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}) },
@@ -155,7 +155,7 @@ export function ground(air: Air, tile: Texture, look: { tint: number; night: boo
       }`,
     fragmentShader: /* glsl */ `
       ${AIR}
-      uniform sampler2D tile; uniform vec3 uTint; uniform float uTime, uPave; uniform vec4 uPads[${LINES}]; uniform float uCross[${LINES}];
+      uniform sampler2D tile; uniform vec3 uTint; uniform float uTime, uPave; uniform vec2 uEnds; uniform vec4 uPads[${LINES}]; uniform float uCross[${LINES}];
       // road: metres along, metres to the right, half width, what it is (0 road, 1 kerb stone, 2 pavement, 3 land behind)
       varying vec4 vRoad; varying vec3 vP, vN; varying vec4 vWay; // way: direction, sharpness of the bend, unused
       float band(float x, float w, float e) { return 1.0 - smoothstep(w - e, w + e, abs(x)); }
@@ -203,15 +203,19 @@ export function ground(air: Air, tile: Texture, look: { tint: number; night: boo
             white = max(white * (1.0 - in_), in_ * step(abs(d), hw - 0.9) * smoothstep(e.y, -e.y, abs(mod(d, 1.1) - 0.55) - 0.24));
             yellow *= 1.0 - in_; lane *= 1.0 - in_;
           }
-          float lap = s > uRoad.x * 0.5 ? s - uRoad.x : s;
+          // Metres beyond the start line; behind the line of a loop the lap before ends.
+          float lap = s - uEnds.x;
+          lap = lap > uRoad.x * 0.5 ? lap - uRoad.x : lap;
+          float home = s - uEnds.y;
+          home = abs(home) < abs(lap) ? home : lap;
           float grid = band(lap + 3.1, 0.10, e.x) * step(abs(mod(d + 1.35, 2.7) - 1.35), 1.0) * step(abs(d), 10.8);
           float near0 = step(abs(lap), 9.0);
           white = max(max(white, lane) * (1.0 - near0 * step(abs(d), hw - 1.0)), grid);
           yellow *= 1.0 - near0;
           vec3 paint = mix(c, vec3(0.62, 0.62, 0.59), white * worn * 0.92);
           c = mix(paint, vec3(0.62, 0.40, 0.045), yellow * worn * 0.92);
-          float check = band(lap - 0.6, 0.8, e.x);
-          vec2 q = vec2(floor(lap / 0.4), floor(d / 0.4));
+          float check = band(home - 0.6, 0.8, e.x);
+          vec2 q = vec2(floor(home / 0.4), floor(d / 0.4));
           c = mix(c, mod(q.x + q.y, 2.0) < 0.5 ? vec3(0.66) : vec3(0.025), check * 0.95);
           // Red and white kerbs round the bends.
           float kerb = smoothstep(0.010, 0.013, vWay.z) * smoothstep(hw - 0.62 - e.y, hw - 0.62 + e.y, abs(d));

@@ -1,7 +1,7 @@
 import type { Status } from '../net/online';
 import { RANDOM, type Member, type PartyView } from '../party';
 import { KINDS } from '../shop/catalog';
-import { MAPS } from '../sim/maps';
+import { courseText, MAPS } from '../sim/maps';
 import type { Act } from '../art/motion';
 import type { App, Screen } from './app';
 import { h, icon } from './dom';
@@ -48,7 +48,7 @@ const list = (members: Member[]): string => {
 };
 
 /** What the race will be on, in words. */
-const course = (v: PartyView): string => `${v.map === RANDOM ? 'Phố ngẫu nhiên' : MAPS[v.map].name}, ${v.laps} vòng`;
+const course = (v: PartyView): string => (v.map === RANDOM ? `Đường ngẫu nhiên, ${v.laps} vòng` : `${MAPS[v.map].name}, ${courseText(MAPS[v.map], v.laps)}`);
 
 /** Everybody stands in the workshop with their name above their head, until all are ready. */
 export function roomPage(app: App, notice = ''): Screen {

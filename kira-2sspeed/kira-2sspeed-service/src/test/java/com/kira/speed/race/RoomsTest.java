@@ -300,6 +300,18 @@ class RoomsTest {
     }
 
     @Test
+    void aRoadWithTwoEndsIsDrivenOnceAndALongLoopLeftToChanceToo() {
+        assertEquals(3, Rooms.laps(0, 3, false));
+        assertEquals(3, Rooms.laps(0, 3, true));
+        assertEquals(3, Rooms.laps(10, 3, false), "the host asked for three times UTE");
+        assertEquals(1, Rooms.laps(10, 3, true));
+        for (int map : new int[]{11, 12}) {
+            assertEquals(1, Rooms.laps(map, 3, false));
+            assertEquals(1, Rooms.laps(map, 3, true));
+        }
+    }
+
+    @Test
     void onlyTheHostStartsTheRace() {
         Client[] all = group(3);
         for (Client c : all) rooms.ready(c.player, true);

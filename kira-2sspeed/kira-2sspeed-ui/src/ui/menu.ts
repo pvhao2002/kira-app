@@ -6,7 +6,7 @@ import { MAPS } from '../sim/maps';
 import type { App, Screen } from './app';
 import { h, icon, type Icon } from './dom';
 import { driverPage, preload } from './drivers';
-import { choices, coins, iphoneHint, stepper, stones, topBar } from './parts';
+import { choices, coins, iphoneHint, lengthOf, stepper, stones, topBar } from './parts';
 import { garagePage } from './shop';
 
 /** Place of the driver in a look. */
@@ -111,7 +111,9 @@ export function mapPage(app: App): Screen {
     const { settled, waiting } = app.party();
     about.textContent = settled ? (map === RANDOM ? 'Lên xe mới biết chạy phố nào' : MAPS[map].note) : `Đợi ${waiting.map((m) => m.name).join(', ')} sẵn sàng`;
   };
-  const drawLaps = (): void => lapBox.replaceChildren(stepper('Số vòng', 'vòng', laps, 1, 5, (n) => app.choose(map, (laps = n))));
+  const drawLaps = (): void => lapBox.replaceChildren(map !== RANDOM && MAPS[map].open
+    ? h('p', { class: 'course' }, `Một chặng, ${lengthOf(map)}`)
+    : stepper('Số vòng', 'vòng', laps, 1, 5, (n) => app.choose(map, (laps = n))));
   const row = stones(map, app.profile.best, (next) => {
     map = next;
     laps = map === RANDOM ? 2 : MAPS[map].laps;

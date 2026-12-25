@@ -70,6 +70,9 @@ const photoOf = (map: number): string | undefined => PHOTOS[`../art/maps/${MAPS[
 
 export const CITIES: Record<City, string> = { sg: 'Sài Gòn', hn: 'Hà Nội' };
 
+/** From the start to the finish, or once round. */
+export const lengthOf = (map: number): string => `${(trackOf(map).span / 1000).toFixed(1).replace('.', ',')} km`;
+
 /** Pick a street from a row of kilometre stones, one city at a time. The first stone leaves it to chance (`RANDOM`). */
 export function stones(selected: number, best: Record<string, number>, change: (map: number) => void): Stones {
   let map = selected;
@@ -79,7 +82,7 @@ export function stones(selected: number, best: Record<string, number>, change: (
     h('button', { type: 'button', class: i === RANDOM ? 'stone lot' : 'stone', role: 'radio', onclick: () => pick(i) }, h('span', { class: 'cap' }, cap), rest);
   const lot = stone(RANDOM, '?',
     h('span', { class: 'photo' }, [1, 5, 3, 9].map(picture)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} phố`));
-  const list = MAPS.map((def, i) => stone(i, `${(trackOf(i).length / 1000).toFixed(1).replace('.', ',')} km`,
+  const list = MAPS.map((def, i) => stone(i, lengthOf(i),
     h('span', { class: 'photo' }, picture(i), shape(outline(i), '0 0 100 100', 'lapline')),
     h('span', { class: 'name' }, def.name),
     h('span', { class: 'level', role: 'img', 'aria-label': `Độ khó: ${LEVELS[def.level]}`, title: LEVELS[def.level] },

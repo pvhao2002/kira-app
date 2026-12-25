@@ -4,7 +4,7 @@ import { Car, noInput } from './car';
 import { Driver } from './driver.testkit';
 import { MAPS } from './maps';
 import { wrapAngle } from './math';
-import { gridSpot, Race, type Racer } from './race';
+import { gridSpot, homeward, Race, type Racer } from './race';
 import { buildTrack } from './track';
 
 const DT = 1 / 120;
@@ -113,6 +113,41 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
       }
     }
     expect(overlaps / samples).toBeLessThan(0.01);
+  });
+});
+
+describe('after the finish', () => {
+  const spec = { vMax: 46, accel: 1, handling: 1, drift: 1, nitro: 1 };
+  const roll = (track: ReturnType<typeof buildTrack>, place: number, seconds: number): Car => {
+    const car = new Car(track, spec);
+    car.place(track.open ? track.span : 0, 3);
+    car.speed = 48;
+    const keys = noInput();
+    for (let t = 0; t < seconds; t += DT) {
+      homeward(car, track, place, keys);
+      car.step(DT, keys, 90_000 + t * 1000);
+    }
+    return car;
+  };
+
+  it('the car rolls on along a loop at an easy pace', () => {
+    const track = buildTrack(MAPS[0]);
+    const car = roll(track, 0, 12);
+    expect(car.speed).toBeGreaterThan(15);
+    expect(car.speed).toBeLessThan(26);
+    expect(Math.abs(car.d)).toBeLessThan(3);
+  });
+
+  it('it stops before the end of a road that has one, each at a place of its own', () => {
+    const track = buildTrack({ ...MAPS[0], id: 'thu', open: true, pads: [], widths: [[0, 26]], path: '400 L60@80 500 R60@80 600' });
+    const cars = [0, 3, 7].map((place) => roll(track, place, 25));
+    for (const car of cars) {
+      expect(Math.abs(car.speed)).toBeLessThan(1);
+      expect(car.s).toBeLessThan(track.length - 6);
+      expect(car.s).toBeGreaterThan(track.length - 90);
+    }
+    expect(cars[0].s - cars[1].s).toBeGreaterThan(8);
+    expect(cars[1].s - cars[2].s).toBeGreaterThan(8);
   });
 });
 

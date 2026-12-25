@@ -25,9 +25,16 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
 2. Thiết kế `docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` (ba tuyến thật: hướng, góc cua, bên trái và bên phải
    có gì) và kế hoạch `docs/superpowers/plans/2026-12-25-kira-2sspeed-roads.md` (9 việc).
 
+3. Task 1: đường có hai đầu trong `src/sim` (`MapDef.open`, `Track.start/span`, `sample`, `metres`, `progressAt`). Mười map cũ
+   giữ nguyên từng số.
+4. Task 2: đường một chiều trong trận và trong phòng: `lapsOn`, `courseText`, `homeward`, HUD "Còn 4,8 km", bản đồ nhỏ có vạch
+   xuất phát và đích, `Rooms.laps`. Luật nằm ở cả hai phía: map 11, 12 chạy một lần; map 10 bốc thăm trúng thì chạy một vòng.
+
 ## Việc kế tiếp
 
-- Task 1 của kế hoạch: đường có hai đầu trong `src/sim` (test trước).
+- Task 3 của kế hoạch: mặt đường, vạch sơn, vỉa hè (shader `ground` trong `view/materials.ts`, `view/marks.ts`, `art/marks.py`).
+- Rồi Task 4 (người), Task 5 (đồ đạc ven đường, `street.py` cho đường dài, dựng lại mười phố), Task 6–8 (ba map), Task 9 (kiểm tra).
+- Khi thêm map thứ 11–13: nâng `Rooms.MAPS` lên 13, thêm test phòng chạy map một chiều, thêm nhóm "Đường dài" vào màn chọn map.
 
 ## Cần biết
 

@@ -1,3 +1,4 @@
+import { clamp } from '../sim/math';
 import type { Racer } from '../sim/race';
 import type { Track } from '../sim/track';
 import { Minimap } from '../view/minimap';
@@ -42,7 +43,7 @@ export class Hud {
   private readonly close = h('p', { class: 'close-in', hidden: true });
 
   private shownRank = 0;
-  private shownLap = 1;
+  private shownLap = 0;
   private shownTenths = -1;
   private shownSpeed = -1;
   private shownBars = -1;
@@ -52,9 +53,12 @@ export class Hud {
   private shownClose = -1;
   private noteUntil = 0;
   private readonly shownOrder: number[] = [];
+  /** Hundreds of metres from start to finish of an open road; 0 for a loop. */
+  private readonly way: number;
 
   constructor(riders: readonly Rider[], private readonly laps: number, track: Track, wheels: 2 | 4, who: number, onPause: () => void) {
     for (const r of riders) this.names.set(r.slot, r);
+    this.way = track.open ? track.span / 100 : 0;
     this.map = new Minimap(track);
     this.wheel = new Wheel(wheels);
     this.driver = new DriverFrame(who);
@@ -72,7 +76,8 @@ export class Hud {
         h('p', { class: 'rank' }, this.rank, `/${riders.length}`),
         this.list,
       ),
-      h('div', { class: 'clock' }, h('p', { class: 'lap' }, 'Vòng ', this.lap, `/${laps}`), h('p', { class: 'time' }, this.time)),
+      h('div', { class: 'clock' },
+        h('p', { class: 'lap' }, track.open ? ['Còn ', this.lap, ' km'] : ['Vòng ', this.lap, `/${laps}`]), h('p', { class: 'time' }, this.time)),
       this.map.canvas,
       this.driver.el, this.wheel.el,
       h('button', { class: 'pause', type: 'button', 'aria-label': 'Tạm dừng', onclick: onPause }, icon('pause')),
@@ -121,8 +126,11 @@ export class Hud {
   }
 
   update(raceMs: number, progress: number, speed: number, gauge: number, bottles: number, cue: boolean, closeMs: number): void {
-    const lap = Math.min(this.laps, Math.max(1, Math.floor(progress) + 1));
-    if (lap !== this.shownLap) this.lap.data = String((this.shownLap = lap));
+    const lap = this.way ? Math.ceil(clamp(1 - progress, 0, 1) * this.way) : clamp(Math.floor(progress) + 1, 1, this.laps);
+    if (lap !== this.shownLap) {
+      this.shownLap = lap;
+      this.lap.data = this.way ? (lap / 10).toFixed(1).replace('.', ',') : String(lap);
+    }
     const tenths = Math.max(0, Math.floor(raceMs / 100));
     if (tenths !== this.shownTenths) {
       this.shownTenths = tenths;

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 
@@ -23,6 +24,10 @@ public final class Rooms {
     static final int MAX_ROOMS = 200;
     static final long GO_LEAD = 4_500;
     private static final int MAX_LAPS = 5;
+    /** Maps with a start and a finish of their own, driven once. */
+    private static final Set<Integer> ONE_WAY = Set.of(11, 12);
+    /** Loops as long as a whole race. */
+    private static final Set<Integer> LONG = Set.of(10);
     /** No I, O, 0 or 1: codes are read out loud. */
     private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -38,6 +43,11 @@ public final class Rooms {
 
     static boolean validRace(int map, int laps) {
         return (map == RANDOM || map >= 0 && map < MAPS) && laps >= 1 && laps <= MAX_LAPS;
+    }
+
+    /** What a race on a map comes to when {@code laps} were asked for. The client has the same rule: {@code lapsOn}. */
+    static int laps(int map, int laps, boolean drawn) {
+        return ONE_WAY.contains(map) || drawn && LONG.contains(map) ? 1 : laps;
     }
 
     public int size() {

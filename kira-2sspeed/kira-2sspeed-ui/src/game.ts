@@ -9,9 +9,9 @@ import { specOf } from './shop/drivers';
 import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
 import { trackOf } from './sim/maps';
-import { clamp, smoothstep, wrapAngle } from './sim/math';
-import { gridSpot, Race, type Racer } from './sim/race';
-import type { Track } from './sim/track';
+import { clamp, smoothstep } from './sim/math';
+import { gridSpot, homeward, Race, type Racer } from './sim/race';
+import { sample, type Track } from './sim/track';
 import type { StreetArt } from './art/load';
 import type { Sound } from './sound';
 import { Hud } from './ui/hud';
@@ -69,6 +69,8 @@ const INTRO_MS = 4200;
 /** Solo: how long the car rolls on before the result. */
 const ROLL_OUT_MS = 2400;
 const SEND_MS = 50;
+/** Metres before the end of a road that has one. */
+const LAST_STRETCH = 500;
 
 /** One race, from building the map to the result. */
 export class Game {
@@ -267,7 +269,7 @@ export class Game {
     this.raceMs = this.startAt === null ? this.raceMs + dt * 1000 : this.now - left * 1000;
     const { car, own } = this;
     const finished = own.racer.finishMs !== null;
-    if (finished) this.driveHome();
+    if (finished) homeward(car, this.track, this.ownIndex, this.controls);
     else this.obey();
     car.step(dt, this.controls, this.raceMs);
     this.bumpT -= dt;
@@ -279,7 +281,7 @@ export class Game {
   private finish(dt: number): void {
     const { car, setup } = this;
     // Between two steps, where exactly was the line?
-    const perStep = Math.max(1e-9, (car.speed * dt) / this.track.length);
+    const perStep = Math.max(1e-9, (car.speed * dt) / this.track.span);
     const ms = Math.round(this.raceMs - clamp((car.progress - setup.laps) / perStep, 0, 1) * dt * 1000);
     this.own.racer.finishMs = ms;
     if (!setup.net) return;
@@ -297,18 +299,6 @@ export class Game {
     c.reset = input.reset;
     // Thumbs are busy steering, so the throttle holds itself. It comes on with the green light, which earns the start boost.
     c.gas = input.gas || (car.autoMini && this.raceMs >= 0 && !input.brake);
-  }
-
-  /** Along the middle of the road at walking pace, for a racing car. */
-  private driveHome(): void {
-    const { car, track, controls } = this;
-    const i = (car.i + Math.round(14 / track.ds)) % track.n;
-    const off = wrapAngle(Math.atan2(track.x[i] - car.x, track.z[i] - car.z) - car.yaw);
-    controls.left = off > 0.04;
-    controls.right = off < -0.04;
-    controls.gas = car.speed < 20;
-    controls.brake = car.speed > 24;
-    controls.drift = controls.nitro = controls.reset = false;
   }
 
   /** Cars push each other apart. Everyone works this out for their own car only. */
@@ -393,7 +383,7 @@ export class Game {
     // Everyone but remote cars knows where on the lap it is.
     const at = b as Pose & { s?: number; d?: number; i?: number };
     const s = at.s ?? 0;
-    const i = at.i ?? Math.floor(s / track.ds) % track.n;
+    const i = at.i ?? sample(track, Math.floor(s / track.ds));
     spot.s = s;
     spot.d = at.d ?? 0;
     spot.tx = track.tx[i];
@@ -457,11 +447,14 @@ export class Game {
     }
     hud.driver.update(dt, car.drifting, (e & EV.PAD) !== 0, car.speed / car.spec.vMax);
 
-    const lap = Math.floor(car.progress);
+    // A road with two ends has no laps: there the last stretch is announced.
+    const { open, span } = this.track;
+    const lap = open ? Number(car.progress * span > span - LAST_STRETCH) : Math.floor(car.progress);
     if (lap > this.lap) {
       this.lap = lap;
       sound.play('lap');
-      if (lap === setup.laps - 1) hud.say('Vòng cuối');
+      if (open) hud.say(`${LAST_STRETCH} m cuối`);
+      else if (lap === setup.laps - 1) hud.say('Vòng cuối');
     }
     const forward = Math.cos(car.dir - Math.atan2(this.track.tx[car.i], this.track.tz[car.i])) * car.speed;
     this.lost = forward < -4 ? this.lost + dt : 0;

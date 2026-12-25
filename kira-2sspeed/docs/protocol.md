@@ -9,6 +9,10 @@ into the shop catalog: `[car, paint, smoke, flame, glow, wear, who]`, each 0–6
 (0–9; adding a map means raising `Rooms.MAPS`), or −1 in `create`, `choose` and `room` when the host leaves it to chance:
 the service draws one when the race loads, never the same twice in a row.
 
+A map with a start and a finish of its own is driven once, whatever `laps` was asked for, and so is a loop as long as a
+whole race when it was drawn: `laps` in `load` and `result` is what counts. The rule stands on both sides, `Rooms.laps`
+and `lapsOn` in `src/sim/maps.ts`.
+
 ## Client → server
 
 | `t` | Fields | Effect |
@@ -64,7 +68,7 @@ State, client → server, 36 bytes:
 | 8, 12, 16 | f32 | x, y, z |
 | 20, 24 | f32 | velocity x, z in m/s |
 | 28 | f32 | yaw, radians |
-| 32 | f32 | progress in laps |
+| 32 | f32 | progress in laps; on a road with two ends 0 is its start line and 1 its finish |
 
 Snapshot, server → client: `u8` kind = 2, `u8` number of cars, `u16` 0, then for each car the same 36 bytes with the
 slot in place of the kind. It holds only cars that sent something since the last one.

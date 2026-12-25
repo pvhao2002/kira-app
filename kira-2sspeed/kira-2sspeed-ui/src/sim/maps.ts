@@ -88,6 +88,15 @@ export const MAPS: MapDef[] = [
   },
 ];
 
+/**
+ * Laps of a race on `map` when `laps` were asked for. A road with two ends is driven once, and so is a loop that is long
+ * enough for a whole race when it was drawn by lot. The service has the same rule (`Rooms.laps`).
+ */
+export const lapsOn = (map: MapDef, laps: number, drawn = false): number => (map.open || (drawn && map.laps === 1) ? 1 : laps);
+
+/** The distance in words. */
+export const courseText = (map: MapDef, laps: number): string => (map.open ? 'một chặng' : `${laps} vòng`);
+
 const built: Track[] = [];
 
 /** The road of a map, worked out once. */

@@ -8,7 +8,7 @@ import type { Look } from './shop/catalog';
 import { award, loadProfile, reward, saveProfile, STORE_KEY } from './shop/profile';
 import { drawMap, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
-import { MAPS } from './sim/maps';
+import { lapsOn, MAPS } from './sim/maps';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
 import { h } from './ui/dom';
@@ -208,7 +208,9 @@ function start(): void {
       const { alone, members, map, laps } = view();
       if (!alone) return online.start();
       const entrants = members.map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
-      race({ map: map === RANDOM ? drawMap(Math.random, lastMap) : map, laps, skill, entrants });
+      const drawn = map === RANDOM;
+      const on = drawn ? drawMap(Math.random, lastMap) : map;
+      race({ map: on, laps: lapsOn(MAPS[on], laps, drawn), skill, entrants });
     },
     settings: () => settings(),
     help: () => help(),

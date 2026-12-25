@@ -84,4 +84,16 @@ describe('a remote car', () => {
     expect(car.progress).toBeGreaterThan(1);
     expect(car.progress).toBeLessThan(1.01);
   });
+
+  it('knows it on a road with two ends, too, also behind the start and beyond the finish', () => {
+    const way = buildTrack({ ...MAPS[0], id: 'thu', open: true, pads: [], widths: [[0, 24]], path: '400 L60@80 500 R60@80 600' });
+    for (const progress of [-5 / way.span, 0.4, 1 + 60 / way.span]) {
+      const car = new RemoteCar(way);
+      const at = way.start + progress * way.span;
+      const i = Math.round(at / way.ds);
+      car.receive({ ...truth(0), progress, x: way.x[i], z: way.z[i], vx: way.tx[i] * 40, vz: way.tz[i] * 40 }, 0);
+      car.step(1 / 60, 100);
+      expect(car.progress).toBeCloseTo((i * way.ds + 4 - way.start) / way.span, 2);
+    }
+  });
 });

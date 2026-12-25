@@ -693,6 +693,15 @@ button:disabled {
   box-shadow: none;
 }
 
+/* Where a loop asks for its laps. */
+.options .course {
+  display: grid;
+  align-content: center;
+  min-height: 48px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .options > .btn {
   min-width: 9em;
   min-height: 60px;

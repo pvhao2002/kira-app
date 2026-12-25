@@ -1,8 +1,8 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, Vector4, type Material, type Texture, type Vector3 as V3 } from 'three';
+import { BufferAttribute, BufferGeometry, Group, Mesh, Vector4, type Material, type Texture, type Vector2, type Vector3 as V3 } from 'three';
 import type { StreetArt } from '../art/load';
 import type { Raw } from '../art/unpack';
 import { clamp, lerp, rng } from '../sim/math';
-import type { Track } from '../sim/track';
+import { metres, sample, type Track } from '../sim/track';
 import { air, linear, texture, type Air } from './air';
 import { cutouts, ground, heaven, houses, solids, water } from './materials';
 
@@ -102,7 +102,7 @@ const CARD: Raw = {
 };
 
 interface Piece {
-  /** Middle, metres along the lap. */
+  /** Middle, metres along the road. */
   at: number;
   near: Mesh[];
   far: Mesh[];
@@ -131,7 +131,8 @@ export function buildStreet(art: StreetArt, track: Track, detail: number, sharp:
   else a.uHigh.value.copy(a.uFog.value);
   a.uGlow.value.fromArray(day.sunCol).multiplyScalar(0.22 * (1 - clamp(day.sun[1], 0, 1)));
   a.uHaze.value.set(day.fogK, day.exposure);
-  a.uRoad.value.set(track.length, head.rows, head.reach, head.lightTop);
+  // The end of an open road is not its beginning, where the picture would start again.
+  a.uRoad.value.set(track.length + (track.open ? 0.01 : 0), head.rows, head.reach, head.lightTop);
   a.uLight.value = tex(art.light, { data: true, sharp: Math.min(sharp, detail > 0 ? 8 : 2) });
   a.uDome.value = tex(art.dome, { data: true, repeat: true });
   a.uWalls.value = tex(art.walls, { data: true, repeat: true });
@@ -145,13 +146,14 @@ export function buildStreet(art: StreetArt, track: Track, detail: number, sharp:
   const mCut = keep(cutouts(a, cut, night, smooth));
   const mGround = keep(ground(a, tile, { tint: head.tint, night, litter: head.litter, fine: detail > 0 }));
   mGround.uniforms.uPave.value = head.pave;
+  (mGround.uniforms.uEnds.value as Vector2).set(track.start, track.open ? track.start + track.span : track.start);
   track.pads.forEach((p, i) => (mGround.uniforms.uPads.value as Vector4[])[i]?.set(p.s, p.d, p.hw, p.hl));
   (mGround.uniforms.uCross.value as number[]).splice(0, 4, ...crossings(track));
 
   const group = new Group();
   const count = Math.max(1, Math.round(track.length / PIECE));
   const size = track.length / count;
-  const pieceOf = (s: number): number => Math.min(count - 1, Math.floor((((s % track.length) + track.length) % track.length) / size));
+  const pieceOf = (s: number): number => Math.min(count - 1, Math.floor(metres(track, s) / size));
   const make = () => Array.from({ length: count }, () => ({ house: new Batch(3, true), solid: new Batch(4, false), cut: new Batch(4, true), near: new Batch(4, true), far: new Batch(4, true), nearSolid: new Batch(4, false), farSolid: new Batch(4, false) }));
   const batches = make();
   const random = rng(5);
@@ -336,7 +338,7 @@ export function buildStreet(art: StreetArt, track: Track, detail: number, sharp:
   let mWater: ReturnType<typeof water> | null = null;
   if (wet) {
     mWater = keep(water(a, kinds.includes('river') ? 0x57482f : head.id === 'ho-guom' ? 0x2c4a30 : 0x35473f));
-    mesh(flat(track, 1800, WATER_Y), mWater, rest);
+    mesh(flat(track, 1500, WATER_Y), mWater, rest);
   } else {
     mesh(land(track), mGround, rest);
   }
@@ -387,15 +389,17 @@ function crossings(track: Track): number[] {
 
 /** Road, kerb stones and pavements, one strip per piece, over exactly the samples of the track. */
 function roadStrips(track: Track, head: StreetArt['pack']['head'], count: number): BufferGeometry[] {
-  const { n, ds } = track;
+  const { ds } = track;
+  /** Steps from one sample to the next. The last one of a loop leads back to its first. */
+  const steps = track.open ? track.n - 1 : track.n;
   const kindAt = (side: number, i: number): string => {
-    const f = (i % n) / n;
+    const f = Math.min(i / steps, 0.99999);
     return (side < 0 ? head.sides.left : head.sides.right).find(([p, q]) => f >= p && f < q)?.[2] ?? 'houses';
   };
   const out: BufferGeometry[] = [];
   for (let c = 0; c < count; c++) {
-    const from = Math.round((c * n) / count);
-    const to = Math.round(((c + 1) * n) / count);
+    const from = Math.round((c * steps) / count);
+    const to = Math.round(((c + 1) * steps) / count);
     const rows = to - from + 1;
     // For each side: distance, height, kind. The middle is shared.
     const P: number[] = [];
@@ -405,10 +409,10 @@ function roadStrips(track: Track, head: StreetArt['pack']['head'], count: number
     let cols = 0;
     for (let r = 0; r < rows; r++) {
       const j = from + r;
-      const i = j % n;
+      const i = sample(track, j);
       const hw = track.hw[i];
       const s = j * ds;
-      const bend = Math.max(Math.abs(track.k[i]), Math.abs(track.k[(i + 3) % n]), Math.abs(track.k[(i + n - 3) % n]));
+      const bend = Math.max(Math.abs(track.k[i]), Math.abs(track.k[sample(track, i + 3)]), Math.abs(track.k[sample(track, i - 3)]));
       const push = (d: number, y: number, kind: number, up: number, out_: number): void => {
         const side = Math.sign(d);
         P.push(track.x[i] - track.tz[i] * d, track.y[i] + y, track.z[i] + track.tx[i] * d);
@@ -461,17 +465,16 @@ function roadStrips(track: Track, head: StreetArt['pack']['head'], count: number
   return out;
 }
 
-const middle = (track: Track): [number, number] => {
-  let [x, z] = [0, 0];
+/** A level square that reaches at least `beyond` metres past every bend of the road. */
+function flat(track: Track, beyond: number, y: number): BufferGeometry {
+  let [x0, x1, z0, z1] = [Infinity, -Infinity, Infinity, -Infinity];
   for (let i = 0; i < track.n; i++) {
-    x += track.x[i] / track.n;
-    z += track.z[i] / track.n;
+    x0 = Math.min(x0, track.x[i]);
+    x1 = Math.max(x1, track.x[i]);
+    z0 = Math.min(z0, track.z[i]);
+    z1 = Math.max(z1, track.z[i]);
   }
-  return [x, z];
-};
-
-function flat(track: Track, half: number, y: number): BufferGeometry {
-  const [x, z] = middle(track);
+  const [x, z, half] = [(x0 + x1) / 2, (z0 + z1) / 2, Math.max(x1 - x0, z1 - z0) / 2 + beyond];
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array([x - half, y, z - half, x + half, y, z - half, x + half, y, z + half, x - half, y, z + half]), 3));
   g.setIndex([0, 2, 1, 0, 3, 2]);
@@ -481,7 +484,7 @@ function flat(track: Track, half: number, y: number): BufferGeometry {
 
 /** Everything the houses hide: one plane just below the road, drawn as land. */
 function land(track: Track): BufferGeometry {
-  const g = flat(track, 900, -0.07);
+  const g = flat(track, 700, -0.07);
   g.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]), 4));
   g.setAttribute('road', new BufferAttribute(new Float32Array([0, 400, 10, 3, 400, 400, 10, 3, 400, 800, 10, 3, 0, 800, 10, 3]), 4));
   g.setAttribute('way', new BufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]), 4));
