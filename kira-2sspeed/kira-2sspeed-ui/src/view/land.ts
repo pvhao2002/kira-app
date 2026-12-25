@@ -4,7 +4,7 @@ import { clamp, lerp } from '../sim/math';
 import { metres, sample, type MapDef, type Track } from '../sim/track';
 import { linear } from './air';
 import { FAR_FROM_CROSSING, PAINTED } from './materials';
-import { BEHIND, footing, inLane, KERB, LAND } from './pavement';
+import { BEHIND, footing, inLane, KERB, kindAt, LAND } from './pavement';
 import { crossingsOf, paintOf } from './roadmarks';
 
 /** What lies on the ground: road, kerbs, pavements, the land behind them, and water. */
@@ -17,9 +17,12 @@ const FAR_LOW = -1.45;
 const BANK = 2.2;
 /** What the ground of a kind may be made of besides pavement and land: asphalt, like the side streets. */
 const ASPHALT = 4;
+/** Ground without a pavement: dust and stones beside the road, and what grows farther off. */
+const DUSTY = 3.12;
+const GROWN = 3.72;
 
 const sideAt = (head: StreetHead, side: number, share: number): { kind: string; behind: StreetHead['behind'][string] } => {
-  const kind = (side < 0 ? head.sides.left : head.sides.right).find(([p, q]) => share >= p && share < q)?.[2] ?? 'houses';
+  const kind = kindAt(head, side, share);
   return { kind, behind: head.behind[kind] };
 };
 
@@ -59,7 +62,8 @@ export function roadStrips(track: Track, map: MapDef, head: StreetHead, count: n
       const s = j * ds;
       const bend = Math.max(Math.abs(track.k[i]), Math.abs(track.k[sample(track, i + 3)]), Math.abs(track.k[sample(track, i - 3)]));
       const cross = crossings.reduce((near, q) => Math.min(near, Math.abs(q - s), track.open ? Infinity : track.length - Math.abs(q - s)), FAR_FROM_CROSSING);
-      const lines = PAINTED[paintOf(map, metres(track, s) / track.length)] + Math.min(cross, FAR_FROM_CROSSING);
+      const paint = paintOf(map, metres(track, s) / track.length);
+      const lines = PAINTED[paint] + Math.min(cross, FAR_FROM_CROSSING);
       const push = (d: number, y: number, kind: number, up: number, out_: number, z: number): void => {
         const side = Math.sign(d);
         P.push(track.x[i] - track.tz[i] * d, y0 + y, track.z[i] + track.tx[i] * d);
@@ -76,9 +80,10 @@ export function roadStrips(track: Track, map: MapDef, head: StreetHead, count: n
         const top = footing(head, side, metres(track, s));
         // On the inside of a bend the land may not reach past its own centre.
         const most = Math.max(end, Math.min(roomAt(head, side, i / steps), track.k[i] * side < 0 ? 0.92 / Math.abs(track.k[i]) : Infinity));
+        const stone = b.verge && paint === 'bare' ? DUSTY : 1;
         const rows_: [number, number, number, number, number, number][] = [
-          [edge, 0, 0, 1, 0, bend], [edge, 0, 1, 0, -1, lane], [edge, top, 1, 0, -1, lane], [edge, top, 1, 1, 0, lane], [edge + 0.22, top, 1, 1, 0, lane], [edge + 0.22, top, 2, 1, 0, lane],
-          [end, top, 2, 1, 0, lane],
+          [edge, 0, 0, 1, 0, bend], [edge, 0, stone, 0, -1, lane], [edge, top, stone, 0, -1, lane], [edge, top, stone, 1, 0, lane], [edge + 0.22, top, stone, 1, 0, lane],
+          [edge + 0.22, top, b.verge ? DUSTY : 2, 1, 0, lane], [end, top, b.verge ? GROWN : 2, 1, 0, lane],
         ];
         let d = end;
         let y = LAND;

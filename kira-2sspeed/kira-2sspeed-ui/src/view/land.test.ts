@@ -49,6 +49,22 @@ describe('the ground', () => {
     expect(new Set(of(18).map((c) => `${c.kind.toFixed(1)} ${c.street}`))).toEqual(new Set(['3.0 2', '3.5 0']));
   });
 
+  it('leaves the ground as it grew where a plan wants no pavement, and kerb stones too where the road has no lines', () => {
+    const wild = { ...head, sides: { left: [[0, 1, 'forest']], right: [[0, 1, 'houses']] }, behind: { ...head.behind, forest: { ...head.behind.park, verge: 1 } } } as StreetHead;
+    const beside = (lines: MapDef['lines']) => {
+      const map = { ...def, lines };
+      return roadStrips(buildTrack(map), map, wild, 1).flatMap(corners).filter((c) => Math.abs(c.d) > c.hw + 0.4 && Math.abs(c.d) < c.hw + 7.6);
+    };
+    const kinds = (list: Corner[], side: number) => new Set(list.filter((c) => c.d * side > 0 && c.kind > 0).map((c) => Math.floor(c.kind)));
+    expect(kinds(beside([[0, 'fast']]), -1)).toEqual(new Set([1, 3]));
+    expect(kinds(beside([[0, 'bare']]), -1)).toEqual(new Set([3]));
+    expect(kinds(beside([[0, 'bare']]), 1)).toEqual(new Set([1, 2, 3]));
+    // The farther from the wheels, the more grows there.
+    const grown = beside([[0, 'fast']]).filter((c) => c.d < 0 && c.kind >= 3).sort((p, q) => q.d - p.d);
+    expect(grown[0].kind).toBeLessThan(3.3);
+    expect(grown.at(-1)!.kind).toBeGreaterThan(3.6);
+  });
+
   it('ends where another part of the road is nearer', () => {
     expect(Math.min(...all.filter((c) => c.s < 200).map((c) => c.d))).toBeCloseTo(-60, 0);
     expect(Math.max(...all.filter((c) => c.s < 150).map((c) => c.d))).toBeCloseTo(10 + 7.5 + 34, 0);

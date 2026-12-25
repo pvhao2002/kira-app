@@ -53,14 +53,19 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
    ánh sáng và ghi file. Phía game: `src/view/land.ts` (đất và nước hai bên, đường nhánh), `src/view/pavement.ts` (cao độ vỉa hè),
    `src/view/street.ts`. Kiểu vạch mới `fast`: đường cao tốc và cầu lớn, không có vạch qua đường nên cũng không có đèn và phố nhánh.
 
+8. Task 6–8: ba map đường dài 10 `ute`, 11 `thu-duc`, 12 `tan-son-nhat` đã dựng bản đầy đủ (2,17 / 1,48 / 0,88 MB) và đã xem hết chiều dài
+   trong game. Bố trí ở `art/routes.py`, công trình ở `art/places.py`, đá và vách mỏ ở `art/wild.py`, lan can cầu là dải `parapet` trong
+   `art/cutouts.py`, nhà hai bờ kênh là `quays`. Phố 4 (Bến Bạch Đằng) dựng lại để cầu có lan can.
+
 ## Việc kế tiếp
 
-- Task 6–8: ba map đường dài (10 `ute`, 11 `thu-duc`, 12 `tan-son-nhat`). Đã có trong code: đường trong `src/sim/maps.ts`, luật một chiều ở
-  hai phía, bố trí trong `art/routes.py`, công trình trong `art/places.py`, đá và vách mỏ đá trong `art/wild.py`. Còn: `street.py <id>` cho
-  từng map, xem từng đoạn trong game, sửa, dựng bản đầy đủ, ảnh chọn map `src/art/maps/<id>.webp`.
-- Task 10–12: ba map chủ repo xin thêm, nối vào CUỐI `MAPS`: 13 `thai-van-lung` (Quận 1, nhóm Sài Gòn), 14 `tran-duy-hung` (Hà Nội), 15
-  `ho-tay` (Hà Nội, một vòng quanh hồ, chạy một vòng). Đo đường thật từ dữ liệu bản đồ trước, rồi làm như ba map trên. `Rooms.MAPS` lên 16,
-  `Rooms.LONG` thêm 15, `docs/protocol.md` ghi 0–15.
+- Task 10–12: ba map chủ repo xin thêm, đã nối vào CUỐI `MAPS`: 13 `thai-van-lung` (Quận 1, nhóm Sài Gòn), 14 `tran-duy-hung` (Hà Nội), 15
+  `ho-tay` (Hà Nội, một vòng quanh hồ, chạy một vòng). Đường, luật, test ở hai phía đã xong. CHƯA có file phố, nên `src/art/unpack.test.ts`
+  còn 5 test đỏ và `src/view/roadmarks.test.ts` còn 1 (Trần Duy Hưng chưa có mũi tên rẽ). Mặt tiền quán Nhật, đèn lồng, sân khấu kịch:
+  `art/japan.py`. Trung tâm hội nghị, vành đai 3, cầu vượt, Phủ Tây Hồ, chợ hoa, vòng quay, cầu Nhật Tân, nhà nổi, sen: `art/hanoi.py`.
+  Bố trí Thái Văn Lung đã viết trong `art/routes.py`; còn phải viết `tran-duy-hung` và `ho-tay`, rồi `street.py <id>` cho từng map, xem từng
+  đoạn trong game, sửa, dựng bản đầy đủ.
+- Ảnh chọn map `src/art/maps/<id>.webp` cho cả sáu map mới.
 - Rồi Task 9: chạy hết test, build, test máy chủ, e2e, đo độ nặng 16 map, README, `AGENTS.override.md`, `art/README.md`, ghi nguồn bản đồ
   (OpenStreetMap, ODbL) vào README và trang cài đặt, tự rà soát, ghi "TRẠNG THÁI: XONG".
 

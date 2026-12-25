@@ -114,9 +114,9 @@ export interface StreetHead {
   /**
    * What lies behind the pavement, by its kind in `sides`. land: up to three stretches one behind the other, [metres, what]: 2 paved, 3 bare to 3.9
    * grown, 4 asphalt; for water, how far it reaches. slope: 1 where the land stays below a road that climbs. wet: 1 for water of the colour `tone`,
-   * shore: metres of rocky bank down to it, 0 for a wall.
+   * shore: metres of rocky bank down to it, 0 for a wall. verge: 1 where there is no pavement: dust and grass begin beside the road.
    */
-  behind: Record<string, { land: [number, number][]; slope: number; wet: number; shore: number; tone: number }>;
+  behind: Record<string, { land: [number, number][]; slope: number; wet: number; shore: number; tone: number; verge?: number }>;
   /** Left and right, at even distances from the beginning to the end: how far from the middle there is room until another part of the road is nearer. */
   room: [number[], number[]];
   /** Side streets: -1 left or 1 right, from and to so many metres along the road. */

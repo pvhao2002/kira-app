@@ -1,6 +1,7 @@
 import { clamp, lerp } from './math';
 
-export type City = 'sg' | 'hn';
+/** Where a map stands in the picker; `long`: a whole way across the city. */
+export type City = 'sg' | 'hn' | 'long';
 
 /**
  * How a road is painted: `two` ways with a yellow line between them, `one` way with white lanes only, `fast` the same where

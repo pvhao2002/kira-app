@@ -10,6 +10,10 @@ const OPEN = 0.02;
 export const BEHIND = 0.5;
 export const LAND = 0.12;
 
+/** What lies beside the road at a share of its way; side: 1 on the right, -1 on the left. */
+export const kindAt = (head: Pick<StreetHead, 'sides'>, side: number, share: number): string =>
+  (side < 0 ? head.sides.left : head.sides.right).find(([from, to]) => share >= from && share < to)?.[2] ?? 'houses';
+
 /** Whether a side street comes in there; side: 1 on the right, -1 on the left. */
 export const inLane = (head: Pick<StreetHead, 'lanes'>, side: number, s: number): boolean => head.lanes.some(([at, from, to]) => at === side && s > from && s < to);
 

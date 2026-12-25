@@ -2,9 +2,11 @@
 middle of the seventh. What is left and right of the road, and in which order, follows the real ways; see
 docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md. plans.py explains the entries."""
 import facades as F
+import japan
 import places as P
 from plans import sun, tubes
 from roadside import frame, station
+from signs import NHAT
 
 # Trades one finds along such roads; no firm's name.
 TRADES = [
@@ -54,8 +56,8 @@ ROUTES = {
               (24.6, 27.2, 'quarry'), (27.2, 28.4, 'forest'), (28.4, 30.62, 'quarry'), (30.62, 34, 'forest'), (34, 36, 'campus'), (36, 42.4, 'houses'), (42.4, 44.8, 'works'), (44.8, 47, 'park')],
         right=[(0, 1.0, 'park'), (1.0, 2.96, 'park'), (2.96, 5.6, 'houses'), (5.6, 6.355, 'works'), (6.355, 6.45, 'river'), (6.45, 6.80, 'works'), (6.80, 7.1, 'yard'), (7.1, 9.6, 'forest'), (9.6, 15, 'campus'),
                (15, 25.3, 'forest'), (25.3, 27.8, 'quarry'), (27.8, 29.2, 'forest'), (29.2, 30.75, 'quarry'), (30.75, 34.4, 'forest'), (34.4, 35.95, 'yard'), (35.95, 43.2, 'houses'), (43.2, 47, 'campus')],
-        parts=[(0, 2.96, dict(props=CALM, people=1.0, banners=True)), (2.96, 5.1, dict(name='Võ Văn Ngân', people=0.9)), (5.1, 9, dict(name='Võ Nguyên Giáp', fence='guard', cars=0.05)),
-               (6.78, 7.12, dict(trees=[('cau', 1.0)], gap=7, people=0.9)), (9, 15, dict(name='Đại lộ Đại học', props=CALM, banners=True, cars=0.35)), (15, 34.4, dict(props=dict(bench=0.4), people=0.35, cars=0.05, gap=15)),
+        parts=[(0, 2.96, dict(props=CALM, people=1.0, banners=True)), (2.96, 5.1, dict(name='Võ Văn Ngân', people=0.9)), (5.1, 9, dict(name='Võ Nguyên Giáp', fence='guard', cars=0.05, props={})),
+               (6.78, 7.12, dict(trees=[('cau', 1.0)], gap=7, people=0.9)), (9, 15, dict(name='Đại lộ Đại học', props=CALM, banners=True, cars=0.35)), (15, 34.4, dict(props={}, fence='guard', lamps='pole', people=0.35, cars=0.05, gap=15)),
                (24, 25.8, dict(name='Nguyễn Du')), (34.4, 36, dict(name='Trần Đại Nghĩa', people=0.9, cars=0.45)), (36, 38, dict(name='Quốc lộ 1', houses='roadside', fence='guard', gap=22)),
                (38, 42.4, dict(name='Lê Văn Chí', houses='student', people=1.1, cars=0.35)), (43.2, 47, dict(props=CALM))],
         metro=[(6.03, 9.0, -1, 10.5, [('ga cong nghe cao', 6.53), ('ga dai hoc quoc gia', 7.35)], 0, 260)],
@@ -68,19 +70,20 @@ ROUTES = {
             'cong dai hoc quoc gia': lambda: P.sign_wall('ĐẠI HỌC QUỐC GIA TP. HỒ CHÍ MINH'), 'cong truoc': lambda: P.gate_over_road(SCHOOL, 21.0), 'bien cong sau': lambda: P.gate_over_road(SCHOOL[:1], 21.0),
             'cau vuot': lambda: P.overpass(28.0), 'bien suoi tien': sign('SUỐI TIÊN\nBIÊN HÒA', 27.0, 'KHU CÔNG NGHỆ CAO\nLỐI RA 200 M'), 'bien lang dai hoc': sign('BIÊN HÒA\nĐỒNG NAI', 26.0, 'LÀNG ĐẠI HỌC\nHỒ ĐÁ'),
         },
+        kinds=dict(river=dict(land=[(170, 3.0)], thicket=22)),
         skyline=[(5.2, 6.3, 1, 4, (44, 70), (70, 120), 0), (11.0, 14.0, 1, 4, (38, 52), (55, 90), 1), (34.4, 36, 1, 5, (40, 54), (75, 130), 1), (37, 42, -1, 6, (44, 78), (50, 110), 0)]),
     # From chợ Thủ Đức to the highway, along the metro, over two bridges, past the tallest tower and up the walking street.
     'thu-duc': dict(
         legs=True,
-        light=dict(sun=sun(2, 13), sunCol=[3.6, 2.35, 1.30], sky=[0.62, 0.62, 0.76], fog=0xf2c79a, fogK=0.0015, exposure=0.92),
-        dome=dict(zenith=0x5a86c4, horizon=0xf8cf9c, glow=0xffb060, cover=0.45, cloud=0xffe6c8, shade=0xa092a2, seed=83, bank=dict(colour=0x565c50, towers=70, seed=4, clear=0.35)),
+        light=dict(sun=sun(2, 15), sunCol=[3.6, 2.50, 1.50], sky=[0.60, 0.66, 0.84], fog=0xe6cfb4, fogK=0.0011, exposure=0.92),
+        dome=dict(zenith=0x3f77c2, horizon=0xf1d9b6, glow=0xffb768, cover=0.45, cloud=0xffeed8, shade=0x9a9cae, seed=83, bank=dict(colour=0x565c50, towers=70, seed=4, clear=0.35)),
         **streets(
             houses=tubes(9, 411, 0.5), campus=[lambda: P.school(26, 4, 301), lambda: P.workshop_block(22, 303)],
             works=[lambda: P.factory(34, 311), lambda: P.factory(28, 312, 1, 0xc2542c, 'C5')],
             offices=[lambda: P.riverside(331, 20, 8), lambda: P.riverside(332, 16, 6)] + tubes(4, 412, 0.25, floors=(4, 7)),
             centre=[lambda: F.cafes(21.7, 5, 9), lambda: F.modern(18, 21, 7), lambda: F.colonial(17, 8, 4, None, 0xf0e9da, green=0x5a6d72)] + tubes(4, 413, 0.3, floors=(4, 7))),
         faces=[P.flats, P.slender, lambda: P.flats(244, 0xdfe4e6, 0x5a7f94)], towers=0,
-        trees=[('me', 0.5), ('dau', 0.5)], woods=[('dau', 0.4), ('phuong', 0.3), ('xa-cu', 0.3)], shore=[('phuong', 0.5), ('cau', 0.5)],
+        trees=[('me', 0.5), ('dau', 0.5)], woods=[('dau', 0.4), ('phuong', 0.3), ('xa-cu', 0.3)], shore=[('phuong', 0.35), ('cau', 0.35), ('me', 0.3)], quays=[(19.6, 21.4)],
         gap=13, paving='terrazzo', water='strips', pave=7.0, tint=0x98938a, lamps='lamp_modern', props=BUSY, people=0.8, cars=0.3, flags=0.2,
         left=[(0, 7.0, 'houses'), (7.0, 10.3, 'campus'), (10.3, 11.7, 'houses'), (11.7, 13.6, 'works'), (13.6, 14.75, 'river'), (14.75, 16.08, 'avenue'), (16.08, 16.95, 'river'), (16.95, 19.4, 'park'), (19.4, 20.1, 'houses'),
               (20.1, 20.9, 'river'), (20.9, 25.4, 'houses'), (25.4, 34.6, 'river'), (34.6, 37, 'houses')],
@@ -103,14 +106,14 @@ ROUTES = {
     # From the airport through the old centre and over three canals to the starlight bridge, while the lamps go on.
     'tan-son-nhat': dict(
         legs=True, night=True,
-        light=dict(sun=sun(185, 5), sunCol=[0.0, 0.0, 0.0], sky=[0.25, 0.23, 0.33], fog=0x5c5070, fogK=0.0021, exposure=1.12),
-        dome=dict(zenith=0x1b2f63, horizon=0xc27a62, glow=0xff9a58, cover=0.50, cloud=0xc98a80, shade=0x34365c, seed=95, bank=dict(colour=0x23283a, towers=80, seed=6, clear=0.3)),
+        light=dict(sun=sun(185, 5), sunCol=[0.0, 0.0, 0.0], sky=[0.25, 0.23, 0.33], fog=0x5f5a72, fogK=0.0019, exposure=1.12),
+        dome=dict(zenith=0x1c3866, horizon=0xc99a7c, glow=0xffa55c, cover=0.46, cloud=0xc9988a, shade=0x3a4260, seed=95, bank=dict(colour=0x23283a, towers=80, seed=6, clear=0.3)),
         **streets(
             houses=tubes(8, 421, 0.4, night=True), offices=[lambda: P.riverside(331, 20, 8, True), lambda: P.riverside(332, 16, 6, True)] + tubes(4, 422, 0.25, night=True, floors=(4, 7)),
             old=[lambda: F.colonial(16, 424, 3, None, 0xe9cf8c, night=True), lambda: F.villa(15, 425, True)] + tubes(3, 426, 0.6, night=True),
             crescent=[lambda: P.crescent_row(30, 234, True), lambda: P.crescent_row(24, 235, True)]),
         faces=[lambda: P.flats(night=True), lambda: P.slender(night=True), lambda: P.flats(245, 0xdfe4e6, 0x5a7f94, True)], towers=0,
-        trees=[('me', 0.4), ('dau', 0.6)], woods=[('dau', 0.5), ('phuong', 0.2), ('xa-cu', 0.3)], shore=[('phuong', 0.5), ('cau', 0.5)],
+        trees=[('me', 0.4), ('dau', 0.6)], woods=[('dau', 0.5), ('phuong', 0.2), ('xa-cu', 0.3)], shore=[('phuong', 0.2), ('cau', 0.4), ('me', 0.4)], quays=[(10.4, 12.5), (16.4, 19.7), (24.0, 26.4)],
         gap=13, paving='terrazzo', water='strips', pave=7.0, tint=0x8a8580, lamps='lamp_modern', props=BUSY, people=0.9, cars=0.3, flags=0.2,
         left=[(0, 1.6, 'yard'), (1.6, 3.4, 'houses'), (3.4, 8.7, 'park'), (8.7, 10.80, 'houses'), (10.80, 12.09, 'river'), (12.09, 16.80, 'houses'), (16.80, 19.28, 'river'), (19.28, 24.45, 'houses'), (24.45, 25.96, 'river'),
               (25.96, 31.84, 'avenue'), (31.84, 33.4, 'river'), (33.4, 38, 'houses')],
@@ -129,4 +132,21 @@ ROUTES = {
         },
         skyline=[(1.8, 2.9, -1, 3, (40, 70), (45, 90), 2), (9.2, 10.7, 1, 4, (50, 90), (40, 90), 1), (12.3, 14.9, -1, 6, (60, 120), (45, 110), 1), (20, 24, 1, 5, (50, 90), (40, 90), 0), (26.0, 29.6, -1, 10, (70, 120), (34, 100), 0), (26.0, 29.6, 1, 8, (60, 110), (36, 110), 2),
                  (30.3, 31.7, -1, 6, (60, 110), (36, 90), 0), (30.9, 31.7, 1, 3, (60, 110), (40, 90), 2), (34, 37.5, -1, 6, (60, 95), (45, 100), 0)]),
+    # The block of the Japanese quarter after dark: lanterns, paper doors, old trees, towers behind the low houses.
+    'thai-van-lung': dict(
+        legs=True, night=True,
+        light=dict(sun=sun(160, 40), sunCol=[0.0, 0.0, 0.0], sky=[0.13, 0.14, 0.23], fog=0x2c2e48, fogK=0.0034, exposure=1.12),
+        dome=dict(zenith=0x0c1734, horizon=0x4d4a6c, glow=0xc88060, cover=0.42, cloud=0x5e5876, shade=0x1a2138, seed=131),
+        **streets(
+            houses=[(lambda w=w, n=n, i=i: japan.quan(w, n, 440 + i, NHAT[i])) for i, (w, n) in enumerate(
+                ((4.4, 5), (5.2, 4), (4.0, 6), (5.6, 5), (4.8, 4), (6.2, 5), (4.4, 3), (5.0, 6), (4.6, 5), (5.4, 4), (4.2, 4), (5.8, 6)))] + tubes(5, 431, 0.45, night=True, floors=(4, 7)),
+            campus=[lambda: F.colonial(17, 432, 2, None, 0xe3bd6a, night=True), lambda: F.colonial(14, 433, 3, None, 0xdcb25a, night=True)]),
+        faces=[lambda: P.flats(night=True), lambda: P.slender(night=True), lambda: P.flats(246, 0xb9c4cc, 0x46606e, True)], towers=0,
+        trees=[('dau', 0.6), ('me', 0.4)], woods=[('dau', 0.6), ('me', 0.4)], gap=17, paving='gach', pave=6.0, tint=0x77716a, lamps='pole',
+        props=dict(parked=1.7, planter=0.9, stools=0.5, umbrella=0.2, bench=0.2, cabinet=0.25, cart=0.35), people=1.3, cars=0.35, flags=0.15,
+        left=[(0, 19, 'houses')], right=[(0, 15.3, 'houses'), (15.3, 16.9, 'campus'), (16.9, 19, 'houses')],
+        parts=[(0, 1.5, dict(name='Thái Văn Lung', strings='chochin')), (1.5, 3.5, dict(name='Nguyễn Siêu')), (3.5, 11.3, dict(name='Ngô Văn Năm', strings='chochin', gap=26)), (11.3, 13.5, dict(name='Lê Thánh Tôn')),
+               (13.5, 15.4, dict(name='Chu Mạnh Trinh')), (15.4, 17.5, dict(name='Lý Tự Trọng')), (17.5, 19, dict(name='Thái Văn Lung', strings='chochin'))],
+        marks=[('stage', 'right', 0.30, 7)], own={'chochin': japan.chochin},
+        skyline=[(1.2, 3.4, 1, 6, (70, 137), (30, 90), 1), (3.6, 10.5, 1, 5, (60, 120), (36, 90), 0), (15.2, 17, 1, 5, (60, 110), (60, 110), 1), (0.4, 2.8, -1, 3, (50, 80), (40, 90), 2)]),
 }

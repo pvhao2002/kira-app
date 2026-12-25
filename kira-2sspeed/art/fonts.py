@@ -1,4 +1,4 @@
-"""Joins the Latin and Vietnamese parts of web fonts into files Pillow can use. Usage: python fonts.py <folder with npm packages>"""
+"""Joins the Latin and Vietnamese (or Japanese) parts of web fonts into files Pillow can use. Usage: python fonts.py <folder with npm packages>"""
 import sys
 import tempfile
 from pathlib import Path
@@ -9,7 +9,7 @@ from fontTools.ttLib import TTFont
 from tools import FONTS
 
 FACES = {'be-vietnam-pro': (700, 900), 'bungee': (400,), 'lobster': (400,), 'anton': (400,), 'pacifico': (400,), 'oswald': (600,), 'playfair-display': (700,),
-         'baloo-2': (700,), 'patrick-hand': (400,), 'barlow-condensed': (700,), 'dancing-script': (700,)}
+         'baloo-2': (700,), 'patrick-hand': (400,), 'barlow-condensed': (700,), 'dancing-script': (700,), 'dela-gothic-one': (400,), 'yuji-boku': (400,)}
 
 if __name__ == '__main__':
     if len(sys.argv) == 1:
@@ -21,7 +21,7 @@ if __name__ == '__main__':
         for name, weights in FACES.items():
             for w in weights:
                 parts = []
-                for sub in ('latin', 'latin-ext', 'vietnamese'):
+                for sub in ('latin', 'latin-ext', 'vietnamese', 'japanese'):
                     p = source / name / 'files' / f'{name}-{sub}-{w}-normal.woff2'
                     if p.exists():
                         t = TTFont(p)

@@ -5,7 +5,7 @@ import { Driver } from './driver.testkit';
 import { MAPS } from './maps';
 import { wrapAngle } from './math';
 import { gridSpot, homeward, Race, type Racer } from './race';
-import { buildTrack } from './track';
+import { buildTrack, sample } from './track';
 
 const DT = 1 / 120;
 const racer = (slot: number, progress: number, finishMs: number | null = null): Racer => ({ slot, progress, finishMs });
@@ -23,7 +23,7 @@ describe('grid', () => {
   it('fits on every road, clear of the walls', () => {
     for (const map of MAPS) {
       const t = buildTrack(map);
-      const hw = t.hw[(t.n + Math.round(row[0].s / t.ds)) % t.n];
+      const hw = t.hw[sample(t, Math.round((t.start + row[0].s) / t.ds))];
       for (const p of row) expect(Math.abs(p.d), map.id).toBeLessThan(hw - 1.4);
     }
   });
@@ -70,7 +70,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
     const bot = new Bot(track, skill, seed);
     bot.place(-20, 3);
     let ms = 0;
-    for (; ms < 240_000 && bot.progress < 2; ms += DT * 1000) {
+    for (; ms < 240_000 && bot.progress < map.laps; ms += DT * 1000) {
       bot.step(DT, ms, bot.progress);
       if (Math.abs(bot.d) > track.hw[Math.floor(bot.s / track.ds) % track.n] - 1) throw new Error(`bot left the road at ${bot.s}`);
       if (!Number.isFinite(bot.x + bot.y + bot.z + bot.yaw)) throw new Error('bot is nowhere');
@@ -84,7 +84,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
     car.place(-20, 0);
     const driver = new Driver(track, map.level >= 3);
     let ms = 0;
-    for (; ms < 240_000 && car.progress < 2; ms += DT * 1000) car.step(DT, driver.drive(DT, car), ms);
+    for (; ms < 240_000 && car.progress < map.laps; ms += DT * 1000) car.step(DT, driver.drive(DT, car), ms);
     expect(times[0]).toBeGreaterThan(times[1] * 1.02);
     expect(times[1]).toBeGreaterThan(times[2] * 1.02);
     // The same person in the free car: always beats the easy ones, and is in the fight with the hard ones.

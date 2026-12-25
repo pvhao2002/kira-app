@@ -104,13 +104,14 @@ def letters(text, high, mat, at=(0, 0, 0), face='sans', width=None, spread=0.0):
 
 
 def plate(text, w, h, at, ground=0x1d4f9c, ink=WHITE, rim=WHITE, face='sans', lines=1.0):
-    """A sign with a rim. `text` may have several lines."""
+    """A sign with a rim. `text` may have several lines. Big ones are read from far away: their layers lie further apart, or one hides the other."""
     x, y, z = at
-    out = [bar(x - w / 2, x + w / 2, y - 0.03, y, z - h / 2, z + h / 2, rim), bar(x - w / 2 + 0.05, x + w / 2 - 0.05, y, y + 0.008, z - h / 2 + 0.05, z + h / 2 - 0.05, ground)]
+    lift = 0.008 * max(1.0, h / 0.5)
+    out = [bar(x - w / 2, x + w / 2, y - 0.03, y, z - h / 2, z + h / 2, rim), bar(x - w / 2 + 0.05, x + w / 2 - 0.05, y, y + lift, z - h / 2 + 0.05, z + h / 2 - 0.05, ground)]
     rows = text.split('\n')
     each = (h - 0.12) / len(rows)
     for i, t in enumerate(rows):
-        out += letters(t, each * 0.52 * lines, ink, (x, y + 0.016, z + h / 2 - 0.06 - each * (i + 0.5)), face, w - 0.3)
+        out += letters(t, each * 0.52 * lines, ink, (x, y + 2 * lift, z + h / 2 - 0.06 - each * (i + 0.5)), face, w - 0.3)
     return out
 
 

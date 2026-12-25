@@ -13,12 +13,12 @@ from signs import SHOPS
 BLUE, WHITE, CREAM = 0x1d5fa8, 0xeef0ee, 0xefe6cf
 
 
-def hall(s, x0, x1, z0, z1, y, wide=3.0):
+def hall(s, x0, x1, z0, z1, y, wide=3.0, share=0.7):
     """What one sees through a dark opening; in the evening, rooms with their lamps on."""
     n = max(1, round((x1 - x0) / wide))
     for i in range(n):
         a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
-        lit = s.night and s.r.random() < 0.7
+        lit = s.night and s.r.random() < share
         s.quad((a, y, z0), (b, y, z0), (b, y, z1), (a, y, z1), 'lamp' if lit else 'glass', s.pick(0xffce8a, 0xffdfae, 0xf6e6c4) if lit else mix(0x26343c, 0x141c22, s.r.random()))
 
 
@@ -465,7 +465,7 @@ def terminal():
     s.dirt = 0.08
     s.block(0, 150, 0, 15.0, 0, 0xdfe3e4)
     curtain(s, 1, 149, 6.8, 15.0, 0.05, 0x35708c, wide=2.5, high=4.1)
-    hall(s, 1, 149, 0.2, 5.4, 0.05, 7.4)
+    hall(s, 1, 149, 0.2, 5.4, 0.05, 7.4, 1.0)
     for x in np.arange(1, 150, 7.4):
         s.box(x - 0.45, x + 0.45, 0, 7.6, 0, 5.4, 'plaster', 0xe6e8e6)
     s.box(0, 150, 0, 8.4, 5.4, 6.6, 'plaster', 0xeef0ee, low=True)      # the upper road
@@ -773,7 +773,7 @@ def cau_ba_son():
     for x0, x1, a, b, m in ((-9.2, 9.2, -1.7, -0.3, 0xc9ccca), (-9.4, -9.0, -0.4, 0.8, C), (9.0, 9.4, -0.4, 0.8, C), (-7.6, 7.6, -0.32, -0.22, 0x55595c)):
         out.append(slab_x([(y, deck(y) + a) for y in ys] + [(y, deck(y) + b) for y in ys[::-1]], x0, x1, m))
     out += [up([(-8, 1.5), (deck(y) - 1.6, 1.3)], CONCRETE, (x, y, 0), 10) for y in (18, 40, 236, 266, 290) for x in (-5.5, 5.5)]
-    top = bend((0, 98, 70), (3.4, 96.5, 66), (8.6, 88, 44), (11.4, 78, 18), (11.0, 74, 4), (9.6, 72, -8), n=6)
+    top = bend((0, 98, 70), (3.4, 96.5, 66), (8.6, 88, 44), (11.4, 78, 18), (11.0, 74, 4), (9.6, 72, -8), n=16)
     r = np.interp(np.linspace(0, 1, len(top)), [0, 0.3, 1], [1.5, 1.5, 2.4])
     out += [tube(top * np.array([s, 1, 1]), r, C, 0, 8) for s in (1, -1)]
     leg = lambda z: np.array([np.interp(z, top[::-1, 2], top[::-1, k]) for k in range(3)])

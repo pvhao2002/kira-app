@@ -22,6 +22,7 @@ import roadmarks
 import roadside
 import sky
 import trees
+import wild
 from denoise import denoise
 from facades import rgb
 from layout import Road, Street, bundled, spin
@@ -32,7 +33,7 @@ from tools import CACHE, HERE, OUT, TRACKS
 STREETS = OUT / 'streets'
 PLANS = {**plans.PLANS, **routes.ROUTES}      # in the order of MAPS
 # Landmarks that stand alone, made for one street or another.
-FREE = {f.__name__: f for f in (props.turtle_tower, props.the_huc, props.tran_quoc, props.water_tower, props.pylon, props.but_tower)}
+FREE = {f.__name__: f for f in (props.turtle_tower, props.the_huc, props.tran_quoc, props.water_tower, props.pylon, props.but_tower)} | wild.WILD
 # Seen from far away and at 150 km/h.
 LARGER = {'turtle_tower': 1.6, 'tran_quoc': 1.45}
 
@@ -47,6 +48,8 @@ def thing(name, st):
         return roadside.arch({'gate start': 'XUẤT PHÁT', 'gate finish': 'VỀ ĐÍCH'}[name], 2 * float(r.width(q)), st.plan.get('gate', 0x0b4ea2))
     if name.startswith('plate '):
         return roadside.nameplate(name[6:])
+    if name in st.cliffs:
+        return wild.cliffs(*st.cliffs[name])
     if name.startswith('viaduct '):
         return roadside.viaduct(float(name[8:]))
     return (FREE.get(name) or props.KIT[name])()
@@ -579,7 +582,7 @@ def build(name, quick=False):
         return [round(float(q), 2) for q in g]
     kinds = sorted(used)
     sides = {k: [[round(a / road.L, 5), round(b / road.L, 5), kind] for a, b, kind in st.sides[i]] for k, i in (('left', -1), ('right', 1))}
-    behind = {k: {q: st.kinds[k][q] for q in ('land', 'slope', 'wet', 'shore', 'tone')} for k in {'houses', *(q[2] for v in sides.values() for q in v)}}
+    behind = {k: {q: st.kinds[k][q] for q in ('land', 'slope', 'wet', 'shore', 'tone', 'verge')} for k in {'houses', *(q[2] for v in sides.values() for q in v)}}
     wet = any(k['wet'] for k in behind.values())
     data = pack(
         meshes, tables=dict(frontLight=np.round(front_light * 255).ravel(), treeLight=np.round(np.c_[ta, tb] * 255).ravel(), propLight=np.round(np.c_[pa, pb] * 255).ravel()),

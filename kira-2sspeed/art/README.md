@@ -8,7 +8,7 @@ so playing, testing and deploying need none of this. Run it only to change how s
 Linux x86-64, Python 3.13, Node, git. No graphics card needed.
 
 ```bash
-./setup.sh                        # Python packages with Blender, the body, sign fonts, the ten roads: about 2 GB in .tools
+./setup.sh                        # Python packages with Blender, the body, sign fonts, the thirteen roads: about 2 GB in .tools
 source .tools/venv/bin/activate
 ```
 
@@ -17,13 +17,14 @@ source .tools/venv/bin/activate
 | Command | Writes | On two cores |
 |---|---|---|
 | `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; run `python dancers.py` before, both ride in what that made | 1 min each |
-| `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known |
+| `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known; a road of five kilometres takes about twice that |
 | `python street.py <map id> quick` | the same, coarser | about half of that |
 | `python street.py <map id> sky` | only `streets/<map id>.sky.webp` | 10 s |
 | `python street.py kit` | `streets/kit.bin`: furniture, trees, and where to find what in `roadmarks.webp`; run it after changing `CELLS` in `roadmarks.py` | 15 s |
 | `python surface.py [names]` | `streets/asphalt.webp`, `land.webp`, `wear.webp`, `paving-*.webp`: what the ground is made of | 30 s |
 | `python roadmarks.py` | `streets/roadmarks.webp`: painted marks, iron, patches, stains, shadows | 20 s |
-| `python cutouts.py` | `streets/cutouts.webp` (leaves, people, crowd barrier) | 5 min |
+| `python cutouts.py` | `streets/cutouts.webp`: leaves, and what runs along a road for miles (crowd barrier, guard rail, school fence, hedge, wild growth); then `street.py kit` | 5 min |
+| `python crowd.py` | `streets/crowd.webp`, `crowd.relief.webp`: the people beside the road, each from three sides | 13 min |
 | `python garage.py [quick]` | `garage/room.webp`, `garage/dome.webp` | 10 min |
 | `python dancers.py [nam nu]` | `people/<nam or nu>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) | 1–2 min each |
 | `python dancers.py [nam nu] --again` | the same, with the clothes falling anew; needed after changing a body, a pose or `outfit.py` | 5 min each |
@@ -48,11 +49,15 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `facades.py`, `signs.py`, `atlas.py` | house fronts, their shop signs, and the picture taken of them |
 | `landmarks.py` | the buildings people know, as fronts |
 | `relief.py` | cuts fronts out along their roofs and gives them depth |
-| `props.py`, `trees.py`, `cutouts.py` | street furniture, free-standing landmarks, trees, people as flat pictures |
+| `places.py` | the landmarks of the three long roads: university, theme park gate, market, airport, palace, pagoda, towers, bridges, metro stations |
+| `props.py`, `roadside.py` | street furniture and free-standing landmarks; vehicles at the kerb, traffic lights, road signs, bus stops, flags, the elevated metro, arches over the road |
+| `trees.py`, `cutouts.py` | trees; leaves and long strips as flat pictures |
+| `folk.py`, `crowd.py` | people beside the road: how a body gets its clothes; who they are, what they do, and the pictures taken of them |
 | `surface.py`, `roadmarks.py` | the ground: repeating pictures of asphalt, grass and three pavings, and one picture of all that lies on it; `src/view/roadmarks.ts` decides what lies where |
 | `sky.py` | skies |
-| `plans.py` | the ten streets: light, sky, houses, trees, furniture, where the landmarks stand |
-| `street.py` | puts a street together and works out its light |
+| `plans.py`, `routes.py` | the ten streets and the three long roads: light, sky, houses, trees, furniture, where the landmarks stand |
+| `layout.py` | where everything stands along a road: houses, side streets at the crossings, trees, furniture, people, the metro |
+| `street.py` | photographs the fronts, works out the light and writes the files of a street |
 | `denoise.py` | takes the grain out of that light, with the denoiser inside Blender |
 | `pack.py` | the mesh file format; `src/art/unpack.ts` is the other end |
 

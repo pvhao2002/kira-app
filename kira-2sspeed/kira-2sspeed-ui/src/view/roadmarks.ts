@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry } from 'three';
 import type { Cells, StreetHead } from '../art/load';
 import { clamp, lerp, rng } from '../sim/math';
 import { locate, metres, sample, type MapDef, type Paint, type Spot, type Track } from '../sim/track';
-import { footing, inLane, KERB, PAVED } from './pavement';
+import { footing, inLane, KERB, kindAt, PAVED } from './pavement';
 
 /** Something flat on the road or the pavement: one cell of the picture `art/roadmarks.py` draws. */
 export interface Mark {
@@ -260,13 +260,14 @@ export function underfoot(t: Track, head: StreetHead, tables: { propLight?: Arra
   const add = (cell: string, s: number, d: number, w: number, l: number, turn: number, strength: number, tint = WHITE): void => {
     if (!t.open || (s - l > 0 && s + l < t.length)) out.push({ cell, s: metres(t, s), d, w, l, turn, tint, strength });
   };
-  const paved = (i: number, d: number, half: number): boolean => Math.abs(d) - half > t.hw[i] + KERB && Math.abs(d) + half < t.hw[i] + head.pave + 0.4;
+  const paved = (i: number, s: number, d: number, half: number): boolean =>
+    Math.abs(d) - half > t.hw[i] + KERB && Math.abs(d) + half < t.hw[i] + head.pave + 0.4 && !head.behind[kindAt(head, d, s / t.length)]?.verge;
 
   const wells: { s: number; d: number }[] = [];
   for (const [kind, , x, , z, , , , s, back] of head.trees) {
     if (back || !ROOTED(kind)) continue;
     const at = place(x, z, s);
-    if (!paved(at.i, at.d, 0.68)) continue;
+    if (!paved(at.i, at.s, at.d, 0.68)) continue;
     add('well', at.s, at.d, 1.32, 1.32, 0, 1);
     wells.push(at);
     // Leaves gather around it and in the gutter.
@@ -274,11 +275,10 @@ export function underfoot(t: Track, head: StreetHead, tables: { propLight?: Arra
   }
   // Covers over drains and meters in front of the houses.
   for (const side of [-1, 1]) {
-    const kinds = side < 0 ? head.sides.left : head.sides.right;
     for (let s = between(3, 12); s < t.length - 3; s += between(6, 17)) {
       if (inLane(head, side, s)) continue;
       const i = sample(t, Math.round(s / t.ds));
-      if ((kinds.find(([p, q]) => s / t.length >= p && s / t.length < q)?.[2] ?? 'houses') !== 'houses') continue;
+      if (kindAt(head, side, s / t.length) !== 'houses') continue;
       const d = side * (t.hw[i] + between(1.1, head.pave - 0.45));
       if (wells.some((q) => Math.abs(q.s - s) < 1.3 && Math.abs(q.d - d) < 1.3)) continue;
       add('lid', s, d, 0.72, 0.72, 0, 1);

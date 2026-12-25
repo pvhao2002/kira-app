@@ -17,7 +17,7 @@ import java.util.random.RandomGenerator;
  */
 public final class Rooms {
     /** Number of maps in the client's {@code src/sim/maps.ts}. */
-    static final int MAPS = 10;
+    static final int MAPS = 16;
     /** Instead of a map: one of them is drawn when the race loads. */
     static final int RANDOM = -1;
     static final int SEATS = 8;
@@ -27,7 +27,7 @@ public final class Rooms {
     /** Maps with a start and a finish of their own, driven once. */
     private static final Set<Integer> ONE_WAY = Set.of(11, 12);
     /** Loops as long as a whole race. */
-    private static final Set<Integer> LONG = Set.of(10);
+    private static final Set<Integer> LONG = Set.of(10, 15);
     /** No I, O, 0 or 1: codes are read out loud. */
     private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 

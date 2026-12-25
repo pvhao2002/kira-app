@@ -68,7 +68,7 @@ export interface Stones {
 const PHOTOS = import.meta.glob<string>('../art/maps/*.webp', { eager: true, query: '?url', import: 'default' });
 const photoOf = (map: number): string | undefined => PHOTOS[`../art/maps/${MAPS[map].id}.webp`];
 
-export const CITIES: Record<City, string> = { sg: 'Sài Gòn', hn: 'Hà Nội' };
+export const CITIES: Record<City, string> = { sg: 'Sài Gòn', hn: 'Hà Nội', long: 'Đường dài' };
 
 /** From the start to the finish, or once round. */
 export const lengthOf = (map: number): string => `${(trackOf(map).span / 1000).toFixed(1).replace('.', ',')} km`;
@@ -81,7 +81,7 @@ export function stones(selected: number, best: Record<string, number>, change: (
   const stone = (i: number, cap: string, ...rest: Child[]): HTMLButtonElement =>
     h('button', { type: 'button', class: i === RANDOM ? 'stone lot' : 'stone', role: 'radio', onclick: () => pick(i) }, h('span', { class: 'cap' }, cap), rest);
   const lot = stone(RANDOM, '?',
-    h('span', { class: 'photo' }, [1, 5, 3, 9].map(picture)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} phố`));
+    h('span', { class: 'photo' }, [1, 5, 3, 9].map(picture)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} đường`));
   const list = MAPS.map((def, i) => stone(i, lengthOf(i),
     h('span', { class: 'photo' }, picture(i), shape(outline(i), '0 0 100 100', 'lapline')),
     h('span', { class: 'name' }, def.name),
@@ -90,7 +90,7 @@ export function stones(selected: number, best: Record<string, number>, change: (
     best[def.id] ? h('span', { class: 'best' }, `Kỷ lục ${raceTime(best[def.id])}`) : null,
   ));
   const row = h('div', { class: 'stones', role: 'radiogroup', 'aria-label': 'Đường đua' }, lot, list);
-  const cities = choices('Thành phố', (Object.keys(CITIES) as City[]).map((value) => ({ value, label: CITIES[value] })), city, (next) => {
+  const cities = choices('Nhóm đường', (Object.keys(CITIES) as City[]).map((value) => ({ value, label: CITIES[value] })), city, (next) => {
     city = next;
     show();
     row.scrollTo({ left: 0 });

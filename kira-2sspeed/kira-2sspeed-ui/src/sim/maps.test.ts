@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { courseText, lapsOn, MAPS } from './maps';
 import type { MapDef } from './track';
 
+it('has the long roads where the service expects them', () => {
+  // `Rooms.ONE_WAY` and `Rooms.LONG` know them by number.
+  const which = (is: (m: MapDef) => boolean): number[] => [...MAPS.keys()].filter((i) => is(MAPS[i]));
+  expect(which((m) => m.open === true)).toEqual([11, 12]);
+  expect(which((m) => m.laps === 1)).toEqual([10, 11, 12, 15]);
+  expect(which((m) => m.city === 'long')).toEqual([10, 11, 12]);
+  expect(MAPS).toHaveLength(16);
+});
+
+it('has the streets that came last at the end, where old rooms and saves do not look for them', () => {
+  expect(MAPS.slice(13).map((m) => [m.id, m.city])).toEqual([['thai-van-lung', 'sg'], ['tran-duy-hung', 'hn'], ['ho-tay', 'hn']]);
+});
+
 const loop: MapDef = { ...MAPS[0], id: 'vong', laps: 2 };
 const long: MapDef = { ...MAPS[0], id: 'vong-dai', laps: 1 };
 const way: MapDef = { ...MAPS[0], id: 'mot-chieu', laps: 1, open: true };

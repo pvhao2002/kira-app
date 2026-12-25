@@ -8,13 +8,23 @@ const spot = (): Spot => ({ i: 0, s: 0, d: 0, y: 0, slope: 0, over: 0 });
 describe.each(MAPS.map((m) => [m.id, m] as const))('map %s', (_, def) => {
   const t = buildTrack(def);
 
-  it('is a closed loop of a sensible length', () => {
+  it(def.open ? 'leads across the city' : 'is a closed loop', () => {
     const last = t.n - 1;
-    expect(Math.hypot(t.x[0] - t.x[last], t.z[0] - t.z[last])).toBeLessThan(1.5 * t.ds);
+    const gap = Math.hypot(t.x[0] - t.x[last], t.z[0] - t.z[last]);
+    expect(t.open).toBe(def.open === true);
+    if (t.open) {
+      expect(gap).toBeGreaterThan(1000);
+      return;
+    }
+    expect(gap).toBeLessThan(1.5 * t.ds);
     const turn = Math.acos(Math.min(1, t.tx[0] * t.tx[last] + t.tz[0] * t.tz[last]));
     expect(deg(turn)).toBeLessThan(3);
-    expect(t.length).toBeGreaterThan(1100);
-    expect(t.length).toBeLessThan(2500);
+  });
+
+  it('is a whole race long: in one lap, or in two or three', () => {
+    const [least, most] = def.laps === 1 ? [4800, 5600] : [1100, 2500];
+    expect(t.length).toBeGreaterThan(least);
+    expect(t.length).toBeLessThan(most);
   });
 
   it('has no corner tighter than the road can hold', () => {
@@ -26,23 +36,24 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('map %s', (_, def) => {
 
   it('never runs through itself', () => {
     const apart = Math.ceil(60 / t.ds);
+    const crossed: string[] = [];
     for (let i = 0; i < t.n; i += 2) {
       for (let j = i + apart; j < t.n; j += 2) {
-        if (t.n - (j - i) < apart) continue;
+        if (!t.open && t.n - (j - i) < apart) continue;
         const plan = Math.hypot(t.x[i] - t.x[j], t.z[i] - t.z[j]);
-        const clear = plan >= t.hw[i] + t.hw[j] + 3 || Math.abs(t.y[i] - t.y[j]) >= 7;
-        expect(clear, `samples ${i} and ${j}, ${plan.toFixed(1)} m apart`).toBe(true);
+        if (plan < t.hw[i] + t.hw[j] + 3 && Math.abs(t.y[i] - t.y[j]) < 7) crossed.push(`samples ${i} and ${j}, ${plan.toFixed(1)} m apart`);
       }
     }
+    expect(crossed).toEqual([]);
   });
 
   it('is wide where eight vehicles stand abreast', () => {
-    for (let s = -20; s <= 40; s += t.ds) expect(t.hw[(Math.round(s / t.ds) + t.n) % t.n], `at ${s} m`).toBeGreaterThanOrEqual(10.2);
+    for (let s = -20; s <= 40; s += t.ds) expect(t.hw[sample(t, Math.round((t.start + s) / t.ds))], `at ${s} m`).toBeGreaterThanOrEqual(10.2);
   });
 
   it('is never steeper than 20 %', () => {
     for (let i = 0; i < t.n; i++) {
-      const j = (i + 1) % t.n;
+      const j = sample(t, i + 1);
       expect(Math.abs(t.y[j] - t.y[i]) / t.ds, `sample ${i}`).toBeLessThanOrEqual(0.2);
     }
   });
@@ -50,8 +61,8 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('map %s', (_, def) => {
   it('keeps its boost pads on the road', () => {
     expect(t.pads.length).toBeGreaterThan(0);
     for (const p of t.pads) {
-      expect(p.s).toBeGreaterThanOrEqual(0);
-      expect(p.s).toBeLessThan(t.length);
+      expect(p.s).toBeGreaterThanOrEqual(t.start);
+      expect(p.s).toBeLessThan(t.start + t.span);
       expect(Math.abs(p.d) + p.hw).toBeLessThan(t.hw[Math.round(p.s / t.ds) % t.n]);
     }
   });
@@ -60,7 +71,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('map %s', (_, def) => {
     const out = spot();
     for (let i = 0; i < t.n; i += 7) {
       for (const d of [-6, 0, 6]) {
-        locate(t, t.x[i] - t.tz[i] * d, t.z[i] + t.tx[i] * d, (i + 3) % t.n, out);
+        locate(t, t.x[i] - t.tz[i] * d, t.z[i] + t.tx[i] * d, sample(t, i + 3), out);
         const ds = Math.abs(out.s - i * t.ds);
         expect(Math.min(ds, t.length - ds), `sample ${i}, side ${d}`).toBeLessThan(0.3);
         expect(out.d).toBeCloseTo(d, 0);

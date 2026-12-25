@@ -358,7 +358,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
     let walls = 0;
     let bottles = 0;
     let ms = 0;
-    for (; ms < 150_000 && car.progress < 1; ms += DT * 1000) {
+    for (; ms < 200_000 && car.progress < 1; ms += DT * 1000) {
       car.step(DT, driver.drive(DT, car), 5000 + ms);
       if (car.events & EV.WALL) walls++;
       if (car.events & EV.BOTTLE) bottles++;

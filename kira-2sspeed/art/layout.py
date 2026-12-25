@@ -20,27 +20,29 @@ STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      
 # What may lie behind the pavement. In a plan, `kinds` changes single entries of this table.
 #   fronts  which set of the plan's houses stands there, `back` metres behind the pavement
 #   edge    what runs along the end of the pavement: a strip of cutouts.py, or `balustrade`
-#   deep    trees behind it: from and to so many metres behind the pavement, how many on 100 m
+#   verge   1: no pavement, but dust and grass beside the road; `near`: what grows there begins so many metres from the road
+#   deep    trees behind it: from and to so many metres, how many on 100 m
+#   shrubs, rocks, thicket      on 100 m: bushes under the trees, rocks, crowns in a row that close the view at the far end of the land
 #   street, busy    how many of the usual street trees; how much of the usual furniture and people
 # and for the game, how the ground behind the pavement is drawn:
 #   land    up to three stretches one behind the other, (metres, what): 2 paved, 3.0 bare to 3.9 grown, 4 asphalt
 #   slope   1: where the road climbs, the land stays below and a bank leads down to it (else it climbs, too, as houses need it)
-#   wet, shore      water, `land` metres wide, and how many metres of rocky bank lead down to it (0: a quay wall)
+#   wet, shore      water, `land` metres wide, and how many metres of rocky bank lead down to it (0: a quay wall); `cliff`: metres of rock round it
 #   tone            its colour
-PLAIN = dict(fronts=None, back=0.0, edge=None, deep=None, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, tone=0)
+PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, tone=0)
 KINDS = {k: {**PLAIN, **v} for k, v in {
     'houses': dict(fronts='houses'),
     'wall': dict(fronts='wall'),
     'lake': dict(edge='balustrade', wet=1, land=[(420, 3.0)], tone=0x35473f),
     'river': dict(edge='balustrade', wet=1, land=[(420, 3.0)], tone=0x57482f),
-    'quarry': dict(edge='guard', wet=1, land=[(140, 3.0)], shore=5, street=0.25, busy=0.1, tone=0x1f8f8a),
-    'park': dict(edge='hedge', deep=(3, 58, 15), land=[(90, 3.9)], slope=1, busy=0.55),
-    'campus': dict(fronts='campus', back=17.0, edge='railing', deep=(3, 12, 6), land=[(60, 3.85)], slope=1, busy=0.6),
+    'quarry': dict(verge=1, rocks=30, wet=1, land=[(140, 3.0)], shore=5, cliff=6.5, street=0.3, busy=0.1, tone=0x1f8f8a),
+    'park': dict(edge='hedge', thicket=9, deep=(3, 58, 15), land=[(90, 3.9)], slope=1, busy=0.55),
+    'campus': dict(fronts='campus', back=17.0, edge='railing', thicket=9, deep=(3, 12, 6), land=[(60, 3.85)], slope=1, busy=0.6),
     'works': dict(fronts='works', back=14.0, edge='railing', deep=(3, 9, 4), land=[(10, 3.8), (50, 2)], slope=1, busy=0.15),
-    'forest': dict(edge='wild', deep=(2.5, 62, 27), land=[(90, 3.7)], slope=1, street=0.5, busy=0.12),
-    'verge': dict(deep=(26, 80, 9), land=[(90, 3.85)], slope=1, street=0.0, busy=0.06),
-    'avenue': dict(edge='hedge', deep=(27, 80, 10), land=[(5, 3.9), (13, 4), (75, 3.85)], slope=1, street=0.6, busy=0.1),
-    'yard': dict(land=[(70, 2)], slope=1, busy=1.2),
+    'forest': dict(verge=1, near=3.0, edge='wild', shrubs=26, rocks=3, thicket=12, deep=(1.0, 60, 42), land=[(90, 3.7)], slope=1, street=0.5, busy=0.12),
+    'verge': dict(verge=1, thicket=9, deep=(26, 80, 9), land=[(90, 3.85)], slope=1, street=0.0, busy=0.06),
+    'avenue': dict(verge=1, edge='hedge', thicket=9, deep=(27, 80, 10), land=[(5, 3.9), (13, 4), (75, 3.85)], slope=1, street=0.6, busy=0.1),
+    'yard': dict(thicket=9, land=[(70, 2)], slope=1, busy=1.2),
 }.items()}
 
 CARS = dict(car=(2.35, 0.95), hatch=(2.0, 0.9), suv=(2.4, 1.0), taxi=(2.4, 1.0), van=(2.95, 1.05), truck=(2.8, 1.0), bus=(4.7, 1.35))      # half length and width
@@ -141,6 +143,10 @@ class Road:
         far = s.gap(np.arange(s.n) * s.ds, ignore) > span
         return d[far].min() if far.any() else 1e9
 
+    def nearest(s, p):
+        """Metres along the road to the place next to p."""
+        return float(np.argmin(np.hypot(s.p[:, 0] - p[0], s.p[:, 1] - p[1])) * s.ds)
+
     def rooms(s, every=10.0):
         """For the left and the right, every so many metres: how far from the middle the land may reach before another part of the road is nearer to it."""
         m = max(2, int(round(s.L / every)))
@@ -177,6 +183,7 @@ class Street:
         s.blocked = []      # (centre, axis along the front, half width, metres in front, metres behind)
         s.views = []        # (centre, axis along the front, half width, metres in front, bend from, bend to, its outer side, which mark)
         s.taken = {}        # what stands on the pavements: (side, tenth metre) -> (along, across, half length, half width)
+        s.cliffs = {}       # walls of rock, by name: path relative to where they are put, away from the water, height, seed
         s.lines = []        # the metro: (side, from, to, nearest and farthest from the middle)
         # A plan tells places as shares of the road, or in pieces of its path.
         s.place = road.leg if plan.get('legs') else lambda x: x * road.L
@@ -491,6 +498,32 @@ class Street:
             # The last ones stand across its end.
             s.row(c[:2] + away * 36 - t * 11, t, -away, 21, q, c[2], sizes, 7.0)
 
+    def place_quays(s, sizes):
+        """Where a canal runs in under the road: a street along each bank, a row of houses that looks at the water, trees before it."""
+        r, rng = s.r, s.rng
+        for side in (-1, 1):
+            wet = [(s.place(a), s.place(b)) for a, b in s.plan.get('quays', [])]
+            for q0, q1 in wet:
+                # The banks: where the water of this side begins and ends.
+                q = np.arange(q0, q1, 0.5)
+                there = q[[bool(s.ground(side, k)['wet']) for k in q]]
+                if not len(there):
+                    continue
+                for at, way in ((there[0], -1), (there[-1], 1)):
+                    if s.ground(side, at + way * 10)['fronts'] != 'houses':
+                        continue
+                    t = r.dir(at)
+                    away = side * np.array([t[1], -t[0]])
+                    c = r.at(at, side * (r.width(at) + s.pave))[:2] + t * way * 10.0
+                    long = s.row(c + away * 15.0, away, -way * t, 88, at + way * 10, 0.0, sizes, 7.0)
+                    # Where the road bends away the row is short: there trees stand close together, or one sees the backs of the houses.
+                    for d in [*np.arange(12.0, 15 + long, 13.0), *np.arange(18 + long, 106, 5.0)]:
+                        thick = d > 15 + long
+                        p = c + away * (d + rng.uniform(-2, 2)) - way * t * (rng.uniform(-2, 6) if thick else 7.4)
+                        if s.free_at(p, 1) and r.near(*p, at, 60) > s.pave + 2:
+                            s.trees.append(dict(kind=s.species(s.look('trees', at) or [('me', 1.0)]), v=int(rng.integers(2)), p=np.array([*p, 0.0]), a=rng.uniform(0, 6.28),
+                                                k=rng.uniform(0.95, 1.3) if thick else rng.uniform(0.7, 0.95), s=float(at), tint=s.autumn(), far=2))
+
     # --- trees
     def species(s, options):
         names, w = zip(*options)
@@ -549,10 +582,10 @@ class Street:
                 lo, hi, many = deep
                 # The closer the thicker: far ones hide behind them.
                 off = lo + (hi - lo) * rng.random() ** 1.6
-                d = r.width(q) + s.pave + off
+                d = r.width(q) + (s.ground(side, q)['near'] or s.pave) + off
                 p = r.at(q, side * d)
                 line = any(sd == side and a <= q < b and d0 - 2 < d < d1 + 2 for sd, a, b, d0, d1 in s.lines)
-                if d < s.reach(side, q) - 2 and not line and s.free_at(p, 2) and (screen is None or kind not in ('houses', 'wall') or r.near(*p[:2], q, 60) > 14) \
+                if d < s.reach(side, q) - 2 and not line and s.free_at(p, 2) and (d > r.width(q) + s.pave + 1 or s.claim(q, side * d, 0.6, 0.6)) and (screen is None or kind not in ('houses', 'wall') or r.near(*p[:2], q, 60) > 14) \
                         and not any(l[0] == side and l[1] - 4 < q < l[2] + 4 for l in s.lanes):
                     p[2] = s.level(side, q, d)
                     houses = kind in ('houses', 'wall')
@@ -568,6 +601,83 @@ class Street:
                     p = c + np.array([*(t * rng.uniform(16, 40) + x * (off + rng.uniform(-2, 2))), 0])
                     if s.free_at(p, 2) and min(r.near(*p[:2], where, -1), 99) > s.pave + 1:
                         s.trees.append(dict(kind=s.species([('xa-cu', 0.5), ('dau', 0.5)]), v=int(rng.integers(2)), p=p, a=rng.uniform(0, 6.28), k=rng.uniform(0.9, 1.3), s=min(where, r.L - 1), tint=None, far=2))
+
+    def bank(s, side, q, d):
+        """Height of the ground d metres from the middle; at a quarry that is rock that leads down to the water."""
+        g, y = s.ground(side, q), float(s.r.high(q))
+        if not g['wet']:
+            return s.level(side, q, d)
+        up = max(0.0, y) if g['verge'] else 0.0
+        return y - (1.75 + up) * np.clip((d - s.r.width(q) - s.pave - 0.5) / max(g['shore'] + 1.3 * up, 0.1), 0, 1)
+
+    def place_wild(s):
+        """Bushes under the trees, rocks, and crowns that close the view where the land ends."""
+        r, rng = s.r, s.rng
+        clear = lambda side, q, d, p, m: d < s.reach(side, q) - 1.5 and s.free_at(p, m) and not any(sd == side and a <= q < b and d0 - 2 < d < d1 + 2 for sd, a, b, d0, d1 in s.lines)
+        for side in (-1, 1):
+            for what in ('shrubs', 'rocks', 'thicket'):
+                q = 3.0
+                while q < r.L - 3:
+                    g = s.ground(side, q)
+                    if not g[what]:
+                        q += 5
+                        continue
+                    edge = r.width(q)
+                    if what == 'thicket':
+                        # At the far end of the land; beyond the end of the water.
+                        d = min(s.reach(side, q) - 13 * g['wet'], edge + s.pave + sum(w for w, _ in g['land'])) + (rng.uniform(4, 11) if g['wet'] else -rng.uniform(2, 9))
+                        near = edge + s.pave + 16
+                    else:
+                        near = edge + (s.pave + 0.4 if g['wet'] else g['near'] or s.pave)
+                        d = near + (rng.uniform(0, g['shore'] + 1.5) if g['wet'] else 0.5 + 13 * rng.random() ** 1.5)
+                    p = r.at(q, side * d)
+                    if d >= near and clear(side, q, d, p, 4 if what == 'thicket' else 1) and (d > edge + s.pave + 1.5 or s.claim(q, side * d, 0.9, 0.9)):
+                        p[2] = -1.4 if what == 'thicket' and g['wet'] else s.bank(side, q, d)
+                        if what == 'rocks':
+                            k = float(np.clip(0.3 + rng.gamma(1.7, 0.33), 0.35, 2.4))
+                            s.props.append(dict(kind=f'da {int(rng.integers(1, 4))}', p=p + (0, 0, 0.10 * k), a=rng.uniform(0, 6.28), k=k, tint=0xffffff, s=q))
+                        else:
+                            far = what == 'thicket'
+                            s.trees.append(dict(kind='rung' if far else 'bui', v=int(rng.integers(2)), p=p, a=rng.uniform(0, 6.28), k=rng.uniform(0.75, 1.3) if far else rng.uniform(1.1, 2.5), s=q, tint=None, far=2 if far or d > near + 7 else 0))
+                    q += 100 / g[what] * rng.uniform(0.55, 1.45)
+
+    def place_cliffs(s):
+        """The walls of a quarry: from the road out along the edge of the water, round it and back, with trees on top."""
+        r, rng = s.r, s.rng
+        for side in (-1, 1):
+            for q0, q1, kind in s.sides[side]:
+                g = s.kinds[kind]
+                if not g['cliff']:
+                    continue
+                near = lambda q: float(r.width(q)) + s.pave + 0.3
+                # As far as the game draws the water.
+                inside = lambda q: 0.92 / abs(r.bend(q)) if r.bend(q) * side > 0 else 1e9
+                far = lambda q: max(near(q), min(near(q) + g['land'][0][0], s.reach(side, q), inside(q)))
+                q0, q1 = q0 + 1, q1 - 1
+                line = [r.at(q0, side * d) for d in np.arange(near(q0) + 5, far(q0), 4.0)] + [r.at(q, side * far(q)) for q in np.arange(q0, q1, 4.0)] \
+                    + [r.at(q1, side * d) for d in np.arange(near(q1) + 5, far(q1), 4.0)[::-1]]
+                line = np.array(line)[:, :2]
+                run = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+                u = np.linspace(0, run[-1], max(8, int(run[-1] / 2.6)))
+                path = np.c_[np.interp(u, run, line[:, 0]), np.interp(u, run, line[:, 1])]
+                for _ in range(3):      # round corners
+                    path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
+                t = np.gradient(path, axis=0)
+                t /= np.hypot(*t.T)[:, None] + 1e-9
+                away = side * np.c_[t[:, 1], -t[:, 0]]
+                waves = sum(np.sin(u / long + rng.uniform(0, 6.28)) for long in (7.0, 13.0, 29.0)) / 3
+                high = g['cliff'] * (1 + 0.45 * waves) * np.clip(np.minimum(u, u[-1] - u) / 34, 0.14, 1)
+                c = path.mean(0)
+                name = f'vach da {len(s.cliffs) + 1}'
+                s.cliffs[name] = (path - c, away, high, int(rng.integers(1 << 30)))
+                s.free.append(dict(name=name, p=np.array([*c, 0.0]), a=0.0, s=(q0 + q1) / 2))
+                for i in range(3, len(u) - 3, 2):
+                    if high[i] < 2 or rng.random() < 0.25:
+                        continue
+                    o = rng.uniform(6, 12)
+                    p = np.array([*(path[i] + away[i] * o), np.interp(o, [3.6, 9, 17], [high[i], high[i] * 1.03, -0.7]) - 0.4])
+                    name = s.species([('rung', 0.55), ('xa-cu', 0.25), ('dau', 0.2)])
+                    s.trees.append(dict(kind=name, v=int(rng.integers(2)), p=p, a=rng.uniform(0, 6.28), k=rng.uniform(0.55, 0.85), s=float(np.clip(r.nearest(p[:2]), 1, r.L - 1)), tint=None, far=2))
 
     # --- furniture
     def add(s, kind, q, d, face=None, k=1.0, tint=None, h=0.0, turn=0.0):
@@ -627,15 +737,16 @@ class Street:
                         s.props.append(dict(kind='barrier', p=r.at(where, 0.0) + np.array([*(x * side * (o + (2.0 if side < 0 else 0))), 0]), a=turn_to(t), k=1.0, tint=0xb3261e, s=float(where)))
 
     def place_borders(s):
-        """What runs along the end of the pavement: a railing at the water, a fence round a campus, a hedge, a wild edge."""
+        """What runs along the end of the pavement: a railing at the water and on bridges, a fence round a campus, a hedge, a wild edge."""
         r = s.r
         for side in (-1, 1):
             q = 0.0
             while q < r.L - 2:
-                edge = s.ground(side, q)['edge']
+                g = s.ground(side, q)
+                edge = 'parapet' if g['wet'] and r.high(q) > 1.0 else g['edge']
                 long = 2.4 if edge == 'balustrade' or not edge else STRIP[edge][1]
-                if edge and r.high(q) < 5 and s.kind(side, q) == s.kind(side, q + long):
-                    p, n, e = s.step(side, s.pave + 0.1, long, q)
+                if edge and (edge == 'parapet' or r.high(q) < 5) and s.kind(side, q) == s.kind(side, q + long):
+                    p, n, e = s.step(side, g['near'] or s.pave + 0.1, long, q)
                     if s.free_at(p, 0) and s.free_at(n, 0):
                         a, _ = s.beside(p, n)
                         if edge == 'balustrade':
@@ -901,21 +1012,39 @@ class Street:
 
     def strings(s):
         """Lanterns or bulbs hung across the road. Returns the wires that carry them, as `cables` does."""
-        kind = s.plan.get('strings')
         r, wires = s.r, []
-        if not kind:
-            return wires
-        for q in np.arange(16, r.L - 8, 13 if kind == 'lanterns' else 10):
+        q = 16.0
+        while q < r.L - 8:
+            kind = s.look('strings', q)
+            if not kind:
+                q += 10
+                continue
             w = r.width(q) + s.pave - 0.4
             a, b = r.at(q, -w, 6.4), r.at(q + s.rng.uniform(-2, 2), w, 6.4)
             for near, points, thick in ((True, 13, 0.012), (False, 5, 0.025)):
                 t = np.linspace(0, 1, points)[:, None]
                 wires.append((near, q, a + (b - a) * t - np.array([0, 0, 1.0]) * 4 * t * (1 - t) * 1.1, thick))
-            m = 6 if kind == 'lanterns' else 0
+            m = 0 if kind == 'bulbs' else 6
             for j in range(m):
                 u = (j + 0.5) / m
                 c = a + (b - a) * u - np.array([0, 0, 1.0]) * 4 * u * (1 - u) * 1.1
-                s.props.append(dict(kind='lantern', p=c, a=0.0, k=float(s.rng.uniform(0.9, 1.35)), tint=int(s.rng.choice([0xd8261c, 0xe8a21c, 0xd8261c, 0xe0562a, 0xc93a6a, 0x3f8f6a])), s=q))
+                k = float(s.rng.uniform(0.9, 1.35))
+                if kind == 'chochin':      # red ones of paper, all alike
+                    s.props.append(dict(kind=kind, p=c - np.array([0, 0, 0.52]), a=0.0, k=1.0, tint=0xffffff, s=q))
+                else:
+                    s.props.append(dict(kind='lantern', p=c, a=0.0, k=k, tint=int(s.rng.choice([0xd8261c, 0xe8a21c, 0xd8261c, 0xe0562a, 0xc93a6a, 0x3f8f6a])), s=q))
+            q += 10 if kind == 'bulbs' else 13
+        for side, q0, q1 in s.lanes:
+            q = (q0 + q1) / 2
+            if s.look('strings', q) == 'chochin':      # an alley full of them
+                t, c = r.dir(q), r.at(q, side * (r.width(q) + s.pave))
+                away, half = side * np.array([t[1], -t[0], 0]), np.array([*t, 0]) * ((q1 - q0) / 2 - 0.3)
+                for d in (3.5, 10, 16.5, 23, 29.5):
+                    m = c + away * d + np.array([0, 0, 4.7])
+                    ends = np.linspace(0, 1, 5)[:, None]
+                    wires += [(near, q, m - half + 2 * half * ends - np.array([0, 0, 0.8]) * 4 * ends * (1 - ends), thick) for near, thick in ((True, 0.012), (False, 0.025))]
+                    for u in (0.15, 0.38, 0.62, 0.85):
+                        s.props.append(dict(kind='chochin', p=m - half + 2 * half * u - np.array([0, 0, 0.8 * 4 * u * (1 - u) + 0.52]), a=0.0, k=1.0, tint=0xffffff, s=q))
         return wires
 
     def fill(s, sizes):
@@ -927,11 +1056,14 @@ class Street:
         s.place_houses(sizes)
         s.close_squares(sizes)
         s.close_lanes(sizes)
+        s.place_quays(sizes)
         s.place_signals()
         s.place_lamps()
         s.place_cars()
         s.place_trees()
         s.place_woods()
+        s.place_cliffs()
+        s.place_wild()
         s.place_barriers()
         s.place_furniture()
         s.place_borders()

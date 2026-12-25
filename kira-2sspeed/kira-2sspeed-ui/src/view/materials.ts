@@ -348,12 +348,15 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
         vec3 r = reflect(-v, n);
         r.y = max(r.y, 0.01);
         vec3 at = vec3(s, d, 0.05);
+        r = normalize(r);
+        // Behind the houses there are none to mirror.
+        bool between = a < hw + uPave;
         #ifdef NIGHT
           float f = gloss(up) * wet * mix(0.55, 1.1, smoothstep(0.35, 0.65, w.r));
-          c = c * (1.0 - f * 0.5) + street(normalize(r), at, vWay.xy, hw + uPave, 2.2 + 0.6 * g) * f;
+          c = c * (1.0 - f * 0.5) + (between ? street(r, at, vWay.xy, hw + uPave, 2.2 + 0.6 * g) : dome(r, 3.5)) * f;
         #else
           float f = 0.20 * pow(1.0 - up, 5.0) * (0.35 + 0.65 * wet);
-          c = c * (1.0 - f) + street(normalize(r), at, vWay.xy, hw + uPave, 3.5) * f;
+          c = c * (1.0 - f) + (between ? street(r, at, vWay.xy, hw + uPave, 3.5) : dome(r, 3.5)) * f;
           // The low sun glints on worn asphalt.
           float lit_ = clamp((dot(l, vec3(0.333)) - dot(uSky, vec3(0.30))) / max(dot(uSunCol, vec3(0.333)) * max(uSun.y, 0.05), 0.01), 0.0, 1.0);
           c += uSunCol * pow(max(dot(n, normalize(uSun + v)), 0.0), 70.0) * 0.15 * wet * lit_ * (0.35 + 0.65 * g);
@@ -420,9 +423,11 @@ export function water(air: Air): ShaderMaterial {
                + wave(p + g_(p), vec2(5.1, 3.7), 3.6, 0.0032) + wave(p, vec2(-4.3, 6.1), 4.1, 0.0028);
         g *= exp(-dist * 0.006) * 1.6;
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-        float f = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        // Waves lean to and fro: seen from afar water mirrors less than a pane does, and more of what is higher up.
+        float flat_ = max(dot(n, v), 0.0);
+        float f = 0.03 + 0.97 * pow(1.0 - sqrt(flat_ * flat_ + 0.028), 5.0);
         vec3 r = reflect(-v, n);
-        r.y = abs(r.y) + 0.01;
+        r.y = abs(r.y) + 0.01 + 0.26 * smoothstep(0.0, 160.0, dist);
         r = normalize(r);
         // The far bank stands in the water before the sky does.
         vec3 sky = dome(r, 1.5);

@@ -82,7 +82,7 @@ describe('what a driver does to a vehicle', () => {
   });
 
   it.each([['drifts', true], ['does not drift', false]])('is fair: for a player who %s neither is more than 1 % ahead', (_, drifts) => {
-    /** Seconds for two laps of every street, from eight places on the grid each: one run alone is mostly luck. */
+    /** Seconds for a race on every street, from eight places on the grid each: one run alone is mostly luck. */
     const tour = (look: Look): number => {
       let seconds = 0;
       for (let map = 0; map < MAPS.length; map++) {
@@ -92,8 +92,9 @@ describe('what a driver does to a vehicle', () => {
           car.place(-8 - start * 5, (start % 3 - 1) * 2);
           const driver = new Driver(track, drifts);
           let t = 0;
-          for (; t < 200 && car.progress < 2; t += DT) car.step(DT, driver.drive(DT, car), 5000 + t * 1000);
-          expect(car.progress).toBeGreaterThanOrEqual(2);
+          const { laps } = MAPS[map];
+          for (; t < 200 && car.progress < laps; t += DT) car.step(DT, driver.drive(DT, car), 5000 + t * 1000);
+          expect(car.progress).toBeGreaterThanOrEqual(laps);
           seconds += t;
         }
       }

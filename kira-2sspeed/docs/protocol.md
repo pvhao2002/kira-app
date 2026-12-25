@@ -6,7 +6,7 @@ together.
 
 Seats (`slot`) are 0–7 and stay the same while a player is in the room. Times are milliseconds. `look` is seven indexes
 into the shop catalog: `[car, paint, smoke, flame, glow, wear, who]`, each 0–63. `map` is an index into `src/sim/maps.ts`
-(0–9; adding a map means raising `Rooms.MAPS`), or −1 in `create`, `choose` and `room` when the host leaves it to chance:
+(0–15; adding a map means raising `Rooms.MAPS`), or −1 in `create`, `choose` and `room` when the host leaves it to chance:
 the service draws one when the race loads, never the same twice in a row.
 
 A map with a start and a finish of its own is driven once, whatever `laps` was asked for, and so is a loop as long as a

@@ -1,5 +1,6 @@
 """One picture of everything cut out by its alpha: leaf clusters on the left; on the right, one above the other, what runs along a road for
-miles: the crowd barrier, the guard rail, the railing round a campus, a hedge, wild growth. Those but the first repeat without a seam."""
+miles: the crowd barrier, the guard rail, the railing round a campus, a hedge, wild growth, the edge of a bridge. Those but the first repeat
+without a seam."""
 import bpy
 import numpy as np
 
@@ -9,7 +10,8 @@ from props import STEEL, fence
 from shape import *
 
 # name, lower and upper edge in the picture, metres long and high, 1 if it has leaves. A street names them as -1, -2, ... in its list `cards`: append only.
-STRIPS = [('barrier', 0.0, 0.12, 2.2, 1.12, 0), ('guard', 0.135, 0.215, 4.0, 0.86, 0), ('railing', 0.23, 0.455, 4.0, 2.30, 0), ('hedge', 0.47, 0.625, 4.0, 1.35, 1), ('wild', 0.64, 1.0, 4.0, 2.9, 1)]
+STRIPS = [('barrier', 0.0, 0.12, 2.2, 1.12, 0), ('guard', 0.135, 0.215, 4.0, 0.86, 0), ('railing', 0.23, 0.455, 4.0, 2.30, 0), ('hedge', 0.47, 0.625, 4.0, 1.35, 1), ('wild', 0.64, 0.895, 4.0, 2.9, 1),
+          ('parapet', 0.91, 1.0, 4.0, 1.28, 0)]
 
 
 def table():
@@ -39,6 +41,13 @@ def railing():
     for x in np.arange(0.26, 3.8, 0.125):
         out += [tube(np.array([(x, 0, 0.62), (x, 0, 2.06)]), 0.0125, iron, 0, 6), lathe([(2.04, 0.022), (2.14, 0.0)], iron, 0, 6, 'z', (x, 0, 0))]
     return out
+
+
+def parapet():
+    """The edge of a bridge: a concrete kerb, steel posts two metres apart, four rails."""
+    out = [bar(-0.1, 4.1, -0.14, 0.12, 0, 0.36, 0xbdb9ac), bar(-0.1, 4.1, -0.17, 0.15, 0.36, 0.42, 0xd8d4c8)]
+    out += [bar(-0.1, 4.1, -0.035, 0.035, z, z + 0.06, 0xcfd6d8) for z in (0.58, 0.78, 0.98)] + [bar(-0.1, 4.1, -0.05, 0.05, 1.17, 1.25, 0xdfe4e5)]
+    return out + [bar(x - 0.07, x + 0.07, -0.09, 0.07, 0.42, 1.21, 0x93a2a8) for x in (0.0, 2.0, 4.0)]
 
 
 def leaves_of(points, along, size, width, tones, rng):
@@ -165,7 +174,7 @@ def picture(size=1024):
             q, c = {'hedge': hedge, 'wild': wild}[name](rng)
             px = photographed(q, c, long, high, (size, y1 - y0), True)
         else:
-            ps = tidy({'barrier': fence, 'guard': guard, 'railing': railing}[name]())
+            ps = tidy({'barrier': fence, 'guard': guard, 'railing': railing, 'parapet': parapet}[name]())
             q = [(*p.v[f], p.v[f[2]]) for p in ps for f in p.f]
             c = [0xa9afb2 if p.mat == STEEL else p.mat for p in ps for _ in p.f]
             px = photographed(q, c, long, high, (size, y1 - y0), False)
