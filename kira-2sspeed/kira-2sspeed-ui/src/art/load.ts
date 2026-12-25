@@ -89,6 +89,12 @@ export const loadPerson = (who: Who, shrink: number): Promise<PeopleArt> =>
     return { pack, colour, relief };
   });
 
+/** Granite slabs, terrazzo tiles, concrete bricks. */
+export type Paving = 'da' | 'terrazzo' | 'gach';
+
+/** Where the pictures of road marks are: cell → u0, v0, u1, v1 and the metres across and along the road it was drawn for. */
+export type Cells = Record<string, [number, number, number, number, number, number]>;
+
 export interface StreetHead {
   id: string;
   night: boolean;
@@ -116,34 +122,48 @@ export interface StreetHead {
   cards: number[][];
   free: [string, number, number, number, number, number][];
   marks: number[];
+  /** What the pavement is laid with. */
+  paving?: Paving;
+}
+
+/** Furniture and trees that every street shares, and where to find what in the picture of the road marks. */
+export interface KitHead {
+  marks: Cells;
 }
 
 export interface StreetArt {
   pack: Pack<StreetHead>;
-  kit: Pack<object>;
+  kit: Pack<KitHead>;
   fronts: ImageBitmap;
   marks: ImageBitmap | null;
   light: ImageBitmap;
   dome: ImageBitmap;
   walls: ImageBitmap;
   cutouts: ImageBitmap;
-  ground: ImageBitmap;
+  asphalt: ImageBitmap;
+  land: ImageBitmap;
+  wear: ImageBitmap;
+  paving: ImageBitmap;
+  roadmarks: ImageBitmap;
 }
 
-/** About 1.9 MB the first time. Shared files stay in memory; a street is let go when the next one is built. */
+/** About 2.1 MB the first time. Shared files stay in memory; a street is let go when the next one is built. */
 export async function loadStreet(id: string, detail: number, progress: Progress = () => {}): Promise<StreetArt> {
   let bytes = 0;
   const seen = (n: number): void => {
     bytes += n;
-    progress(Math.min(0.98, bytes / 1_900_000));
+    progress(Math.min(0.98, bytes / 2_100_000));
   };
   const s = `streets/${id}`;
   const small = detail === 0 ? 1 : 0;
-  const [pack, kit, fronts, marks, light, dome, walls, cutouts, ground] = await Promise.all([
-    read<StreetHead>(`${s}.bin`, seen), once('kit', () => read<object>('streets/kit.bin', seen)), picture(`${s}.fronts.webp`, seen, small),
+  /** One of the pictures that all streets share. */
+  const shared = (name: string, shrink = 0): Promise<ImageBitmap> => once(`${name}${shrink}`, () => picture(`streets/${name}.webp`, seen, shrink));
+  const own = read<StreetHead>(`${s}.bin`, seen);
+  const [pack, kit, fronts, marks, light, dome, walls, cutouts, asphalt, land, wear, paving, roadmarks] = await Promise.all([
+    own, once('kit', () => read<KitHead>('streets/kit.bin', seen)), picture(`${s}.fronts.webp`, seen, small),
     has(`${s}.marks.webp`) ? picture(`${s}.marks.webp`, seen, small) : null, picture(`${s}.light.webp`, seen), picture(`${s}.sky.webp`, seen, small), picture(`${s}.walls.webp`, seen),
-    once(`cutouts${small}`, () => picture('streets/cutouts.webp', seen, small)), once('ground', () => picture('streets/ground.webp', seen)),
+    shared('cutouts', small), shared('asphalt'), shared('land'), shared('wear'), own.then((p) => shared(`paving-${p.head.paving ?? 'da'}`)), shared('roadmarks', small),
   ]);
   progress(1);
-  return { pack, kit, fronts, marks, light, dome, walls, cutouts, ground };
+  return { pack, kit, fronts, marks, light, dome, walls, cutouts, asphalt, land, wear, paving, roadmarks };
 }

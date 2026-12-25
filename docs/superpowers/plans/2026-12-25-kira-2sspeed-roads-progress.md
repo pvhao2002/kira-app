@@ -30,10 +30,16 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
 4. Task 2: đường một chiều trong trận và trong phòng: `lapsOn`, `courseText`, `homeward`, HUD "Còn 4,8 km", bản đồ nhỏ có vạch
    xuất phát và đích, `Rooms.laps`. Luật nằm ở cả hai phía: map 11, 12 chạy một lần; map 10 bốc thăm trúng thì chạy một vòng.
 
+5. Task 3: mặt đường, vạch sơn, vỉa hè. Ảnh do `art/surface.py` và `art/roadmarks.py` vẽ; `src/view/roadmarks.ts` xếp vạch qua
+   đường, mũi tên, nắp cống, miếng vá, vết phanh, bóng người, bồn cây; shader `ground` và `roadmarks` trong `view/materials.ts`.
+   Kiểu vạch của từng đoạn: `MapDef.lines` (`two`, `one`, `bare`). Gạch vỉa hè của từng phố: `head.paving`, sẽ ghi vào khi dựng
+   lại phố ở Task 5 (đá: Nguyễn Huệ, Đồng Khởi, Bạch Đằng, Hồ Gươm, Tràng Tiền; terrazzo: Bến Thành, Bùi Viện, ba map mới;
+   gạch: Phố cổ, Thanh Niên, Phan Đình Phùng). Độ nặng tăng 4 lệnh vẽ, khoảng 8.000 tam giác.
+
 ## Việc kế tiếp
 
-- Task 3 của kế hoạch: mặt đường, vạch sơn, vỉa hè (shader `ground` trong `view/materials.ts`, `view/marks.ts`, `art/marks.py`).
-- Rồi Task 4 (người), Task 5 (đồ đạc ven đường, `street.py` cho đường dài, dựng lại mười phố), Task 6–8 (ba map), Task 9 (kiểm tra).
+- Task 4 của kế hoạch: người hai bên đường (`art/crowd.py`, `streets/crowd.webp`).
+- Rồi Task 5 (đồ đạc ven đường, `street.py` cho đường dài, dựng lại mười phố), Task 6–8 (ba map), Task 9 (kiểm tra).
 - Khi thêm map thứ 11–13: nâng `Rooms.MAPS` lên 13, thêm test phòng chạy map một chiều, thêm nhóm "Đường dài" vào màn chọn map.
 
 ## Cần biết

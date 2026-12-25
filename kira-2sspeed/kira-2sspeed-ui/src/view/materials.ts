@@ -1,4 +1,5 @@
 import { CustomBlending, DoubleSide, FrontSide, OneFactor, ShaderMaterial, Vector2, Vector4, ZeroFactor, type Texture } from 'three';
+import type { Paving } from '../art/load';
 import { AIR, linear, type Air } from './air';
 
 /** Houses and landmarks: their picture, lit by how much sun and sky reaches each spot. */
@@ -134,14 +135,69 @@ export function cutouts(air: Air, map: Texture, night: boolean, smooth: boolean)
   return m;
 }
 
-const LINES = 4;
+const PADS = 4;
 
-/** Road and pavement: small pictures repeated, painted lines worked out on the spot, light from the baked picture. */
-export function ground(air: Air, tile: Texture, look: { tint: number; night: boolean; litter: boolean; fine: boolean }): ShaderMaterial {
+/** Shared by everything that lies flat on the ground: the baked light there, with what the vehicles add and take away. */
+const FALLEN = /* glsl */ `
+/** road: metres along and to the right; dx, dy: how it changes from pixel to pixel. lamp: how bright the headlights are there. */
+vec3 fallen(vec2 road, vec2 dx, vec2 dy, vec3 p, out float lamp) {
+  // The picture of the light is cut into rows, so its scale has to be told.
+  vec2 k = vec2(uRoad.y / uRoad.x, -0.5 / uRoad.z / uRoad.y);
+  vec3 l = textureGrad(uLight, lightAt(road), dx * k, dy * k).rgb;
+  l = l * l * uRoad.w;
+  // The land behind everything is not in the picture.
+  if (abs(road.y) > 100.0) l = uSky * 0.6 + uSunCol * 0.3;
+  #ifdef NIGHT
+    vec3 shade = l * 0.55;
+  #else
+    vec3 shade = min(l, uSky * 0.80);
+  #endif
+  lamp = 0.0;
+  vec2 mu = (p.xz - uMaskAt.xy) * uMaskAt.z;
+  if (max(abs(mu.x), abs(mu.y)) < 0.5) {
+    vec2 uv = mu + 0.5;
+    #ifdef FINE
+      float o = 0.0011;
+      vec4 m = (textureLod(uMask, uv + vec2(o, o * 0.4), 0.0) + textureLod(uMask, uv + vec2(-o * 0.4, o), 0.0) + textureLod(uMask, uv + vec2(-o, -o * 0.4), 0.0) + textureLod(uMask, uv + vec2(o * 0.4, -o), 0.0)) * 0.25;
+    #else
+      vec4 m = textureLod(uMask, uv, 0.0);
+    #endif
+    l = mix(l, shade, m.r) * (1.0 - 0.78 * m.g);
+    lamp = m.b;
+  }
+  return l;
+}
+/** Headlights on something that is c in the light l. */
+vec3 lit(vec3 c, vec3 l, float lamp) {
+  return c + vec3(1.0, 0.93, 0.80) * lamp * (vec3(0.05) + c / max(dot(l, vec3(0.333)), 0.05)) * 0.9;
+}
+/** At night the road is a dull mirror. r: which way is reflected; f: how much. */
+float gloss(float up) { return 0.05 + 0.75 * pow(1.0 - up, 4.0); }
+`;
+
+/** Repeating pictures of what the ground is made of. */
+export interface Surfaces {
+  asphalt: Texture;
+  paving: Texture;
+  land: Texture;
+  /** Smooth noise: broad blotches, middling ones, streaks along the road. */
+  wear: Texture;
+}
+
+/** Metres of a slab across and along the pavement, how much every other row is shifted, whether some are red. Bricks have no numbers here. */
+const SLABS: Record<Paving, [number, number, number, number]> = { da: [0.6, 0.3, 0.5, 0], terrazzo: [0.4, 0.4, 0, 1], gach: [0, 0, 0, 0] };
+
+/** How the lines on a stretch of road are told to the shader: hundreds in `way.w`; the rest is metres to the nearest crossing, 50 at most. */
+export const PAINTED = { bare: 0, two: 100, one: 200 };
+export const FAR_FROM_CROSSING = 50;
+
+/** Road, kerbs, pavement and land: small pictures repeated, wear and painted lines worked out on the spot, light from the baked picture. */
+export function ground(air: Air, made: Surfaces, look: { tint: number; night: boolean; litter: boolean; fine: boolean; paving: Paving }): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
-      ...air, tile: { value: tile }, uTint: { value: linear(look.tint) }, uTime: { value: 0 }, uPave: { value: 7 }, uEnds: { value: new Vector2() },
-      uPads: { value: Array.from({ length: LINES }, () => new Vector4(-1e4, 0, 0, 0)) }, uCross: { value: Array.from({ length: LINES }, () => -1e4) },
+      ...air, asphalt: { value: made.asphalt }, paving: { value: made.paving }, land: { value: made.land }, wear: { value: made.wear }, uSlab: { value: new Vector4(...SLABS[look.paving]) },
+      uTint: { value: linear(look.tint).divideScalar(0.28) }, uTime: { value: 0 }, uPave: { value: 7 }, uEnds: { value: new Vector2() },
+      uPads: { value: Array.from({ length: PADS }, () => new Vector4(-1e4, 0, 0, 0)) },
     },
     defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.litter ? { LITTER: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}) },
     vertexShader: /* glsl */ `
@@ -155,97 +211,114 @@ export function ground(air: Air, tile: Texture, look: { tint: number; night: boo
       }`,
     fragmentShader: /* glsl */ `
       ${AIR}
-      uniform sampler2D tile; uniform vec3 uTint; uniform float uTime, uPave; uniform vec2 uEnds; uniform vec4 uPads[${LINES}]; uniform float uCross[${LINES}];
-      // road: metres along, metres to the right, half width, what it is (0 road, 1 kerb stone, 2 pavement, 3 land behind)
-      varying vec4 vRoad; varying vec3 vP, vN; varying vec4 vWay; // way: direction, sharpness of the bend, unused
+      ${FALLEN}
+      uniform sampler2D asphalt, paving, land, wear; uniform vec3 uTint; uniform float uTime, uPave; uniform vec2 uEnds; uniform vec4 uSlab, uPads[${PADS}];
+      // road: metres along, metres to the right, half width, what it is (0 road, 1 kerb stone, 2 pavement, 3 to 3.9 bare to grown land behind)
+      varying vec4 vRoad; varying vec3 vP, vN; varying vec4 vWay; // way: direction, sharpness of the bend, lines and crossings
       float band(float x, float w, float e) { return 1.0 - smoothstep(w - e, w + e, abs(x)); }
+      /** A thin joint at every so many metres, gone before it could flicker. */
+      float joint(float x, float every, float w, float e) { return band(mod(x, every) - every * 0.5, w, e) / (1.0 + e * 30.0); }
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
-        float s = vRoad.x, d = vRoad.y, hw = vRoad.z, kind = vRoad.w;
-        vec2 e = fwidth(vRoad.xy) * 0.75 + 0.004;
-        vec3 t = texture2D(tile, vRoad.yx / 4.8).rgb;
-        vec3 far = texture2D(tile, vRoad.xy / 37.0).rgb;
-        // Light first: its picture is cut into rows, so its scale has to be told.
-        vec2 gx = vec2(dFdx(vRoad.x) * uRoad.y / uRoad.x, -dFdx(vRoad.y) * 0.5 / uRoad.z / uRoad.y), gy = vec2(dFdy(vRoad.x) * uRoad.y / uRoad.x, -dFdy(vRoad.y) * 0.5 / uRoad.z / uRoad.y);
-        vec3 l = textureGrad(uLight, lightAt(vRoad.xy), gx, gy).rgb;
-        l = l * l * uRoad.w;
-        // The land behind everything is not in the picture.
-        if (abs(d) > 100.0) l = uSky * 0.6 + uSunCol * 0.3;
-        #ifdef NIGHT
-          vec3 shade = l * 0.55;
-        #else
-          vec3 shade = min(l, uSky * 0.80);
-        #endif
-        vec4 m = vec4(0.0);
-        vec2 mu = (vP.xz - uMaskAt.xy) * uMaskAt.z;
-        if (max(abs(mu.x), abs(mu.y)) < 0.5) {
-          vec2 uvm = mu + 0.5;
-          #ifdef FINE
-            float o = 0.0011;
-            m = (texture2D(uMask, uvm + vec2(o, o * 0.4)) + texture2D(uMask, uvm + vec2(-o * 0.4, o)) + texture2D(uMask, uvm + vec2(-o, -o * 0.4)) + texture2D(uMask, uvm + vec2(o * 0.4, -o))) * 0.25;
-          #else
-            m = texture2D(uMask, uvm);
-          #endif
-          l = mix(l, shade, m.r) * (1.0 - 0.78 * m.g);
-        }
+        float s = vRoad.x, d = vRoad.y, hw = vRoad.z, kind = vRoad.w, a = abs(d);
+        vec2 dx = dFdx(vRoad.xy), dy = dFdy(vRoad.xy);
+        vec2 e = (abs(dx) + abs(dy)) * 0.75 + 0.004;
+        vec3 w = texture2D(wear, vRoad.yx / 37.0).rgb;
+        float lamp;
+        vec3 l = fallen(vRoad.xy, dx, dy, vP, lamp);
 
-        vec3 c; float wet = 0.0; vec3 shine = vec3(0.0);
+        vec3 c; float wet = 0.0, g = 1.0; vec3 shine = vec3(0.0);
         if (kind < 0.5) {
-          float a = mix(0.070, 0.165, t.r) * mix(0.82, 1.18, far.b) * (1.0 - 0.10 * band(abs(d) - hw * 0.32, 1.1, 0.8));
-          c = vec3(a, a * 0.985, a * 0.96);
-          // Paint: yellow middle line, white lanes and edges, zebra crossings, the start.
-          float worn = smoothstep(0.18, 0.62, t.r * 0.55 + far.r * 0.6);
-          float white = band(abs(d) - (hw - 0.55), 0.075, e.y);
-          float lane = band(abs(d) - hw * 0.5, 0.075, e.y) * smoothstep(0.0, e.x, 3.0 - mod(s, 7.5)) * step(7.5, hw);
-          float yellow = band(abs(d) - 0.13, 0.055, e.y);
-          for (int i = 0; i < ${LINES}; i++) {
-            float z = s - uCross[i];
-            float in_ = band(z, 1.9, e.x);
-            white = max(white * (1.0 - in_), in_ * step(abs(d), hw - 0.9) * smoothstep(e.y, -e.y, abs(mod(d, 1.1) - 0.55) - 0.24));
-            yellow *= 1.0 - in_; lane *= 1.0 - in_;
-          }
+          vec3 t = textureGrad(asphalt, vRoad.yx / 3.3, dx.yx / 3.3, dy.yx / 3.3).rgb;
+          t = mix(vec3(0.118), t, 0.82);
+          g = dot(t, vec3(2.82)); // stones: 1 on average
+          float style = floor(vWay.w / 100.0 + 0.001), cross = vWay.w - style * 100.0;
+          // Lanes, by the same rule as lanesOn in roadmarks.ts: their width, and where this spot is counted in lanes.
+          float n = hw < 7.5 ? 1.0 : hw < 11.0 ? 2.0 : 3.0, lw = hw / n, u = a / lw;
+          if (style > 1.5) { n = max(2.0, floor((hw - 0.55) / 1.8 + 0.5)); lw = 2.0 * (hw - 0.55) / n; u = (d + hw - 0.55) / lw; }
+          float line = floor(u + 0.5), off = (u - line) * lw, mid = abs(fract(u) - 0.5) * lw;
+          // Laid strip by strip and mended piece by piece: every stretch has its own grey, with a joint between them.
+          float strip = floor(u) + step(d, 0.0) * 7.0, at = s / 83.0 + strip * 0.37;
+          c = t * (0.84 + 0.24 * hash(vec2(strip, floor(at)))) * (0.78 + 0.44 * w.r) * (0.88 + 0.24 * w.b);
+          c *= 1.0 - 0.45 * (band(off - 0.24, 0.012, e.y) / (1.0 + e.y * 20.0) + band((fract(at) - 0.5) * 83.0, 0.014, e.x) / (1.0 + e.x * 20.0));
+          // Tyres polish two tracks a lane, engines drip between them.
+          c *= 1.0 + 0.11 * band(mid - 0.80, 0.24, 0.24) - 0.17 * band(mid, 0.22, 0.34) * smoothstep(0.25, 0.65, w.g);
+          // Dust drifts to the sides, where nobody drives.
+          float dust = smoothstep(hw - 1.9, hw + 0.2, a) * (0.25 + 0.65 * w.g);
+          c = mix(c, vec3(0.190, 0.165, 0.128) * (0.62 + 0.38 * g), dust * 0.55);
+
+          // Paint: yellow middle line or white lanes, white edges, all of it ending before a crossing.
+          float worn = clamp(1.22 - 0.40 * max(g - 1.05, 0.0) - 1.9 * max(w.g - 0.54, 0.0) - 0.5 * max(w.b - 0.6, 0.0), 0.0, 1.0);
+          float run = smoothstep(3.4 - e.x, 3.4 + e.x, cross) * step(0.5, style);
+          float white = band(a - (hw - 0.55), 0.07, e.y) * run;
+          float lane = band(off, 0.065, e.y) * step(0.5, line) * step(line, n - 0.5) * smoothstep(0.0, e.x, 3.0 - mod(s, 7.5)) * run;
+          float yellow = band(a - 0.13, 0.055, e.y) * run;
+          if (style > 1.5) { yellow = white * step(d, 0.0); white *= step(0.0, d); }
           // Metres beyond the start line; behind the line of a loop the lap before ends.
           float lap = s - uEnds.x;
           lap = lap > uRoad.x * 0.5 ? lap - uRoad.x : lap;
           float home = s - uEnds.y;
           home = abs(home) < abs(lap) ? home : lap;
-          float grid = band(lap + 3.1, 0.10, e.x) * step(abs(mod(d + 1.35, 2.7) - 1.35), 1.0) * step(abs(d), 10.8);
+          float grid = band(lap + 3.1, 0.10, e.x) * step(abs(mod(d + 1.35, 2.7) - 1.35), 1.0) * step(a, 10.8);
           float near0 = step(abs(lap), 9.0);
-          white = max(max(white, lane) * (1.0 - near0 * step(abs(d), hw - 1.0)), grid);
+          white = max(max(white, lane) * (1.0 - near0 * step(a, hw - 1.0)), grid);
           yellow *= 1.0 - near0;
-          vec3 paint = mix(c, vec3(0.62, 0.62, 0.59), white * worn * 0.92);
-          c = mix(paint, vec3(0.62, 0.40, 0.045), yellow * worn * 0.92);
+          c = mix(c, vec3(0.58, 0.58, 0.555) * (0.86 + 0.14 * g), white * worn * 0.94);
+          c = mix(c, vec3(0.56, 0.35, 0.045) * (0.86 + 0.14 * g), yellow * worn * 0.94);
           float check = band(home - 0.6, 0.8, e.x);
           vec2 q = vec2(floor(home / 0.4), floor(d / 0.4));
-          c = mix(c, mod(q.x + q.y, 2.0) < 0.5 ? vec3(0.66) : vec3(0.025), check * 0.95);
-          // Red and white kerbs round the bends.
-          float kerb = smoothstep(0.010, 0.013, vWay.z) * smoothstep(hw - 0.62 - e.y, hw - 0.62 + e.y, abs(d));
-          c = mix(c, mod(floor(s / 0.9), 2.0) < 0.5 ? vec3(0.52, 0.045, 0.035) : vec3(0.62, 0.61, 0.58), kerb * (0.75 + 0.25 * t.r));
-          for (int i = 0; i < ${LINES}; i++) {
+          c = mix(c, mod(q.x + q.y, 2.0) < 0.5 ? vec3(0.62) : vec3(0.025), check * 0.95);
+          // Red and white along the kerbs of the bends, black from tyres.
+          float kerb = smoothstep(0.010, 0.013, vWay.z) * band(a - (hw - 0.30), 0.32, e.y);
+          c = mix(c, (mod(floor(s / 0.9), 2.0) < 0.5 ? vec3(0.42, 0.040, 0.030) : vec3(0.52, 0.51, 0.48)) * (0.80 + 0.20 * g) * (0.65 + 0.7 * w.g), kerb * (0.55 + 0.45 * worn));
+          // The gutter: concrete, darker towards the kerb.
+          vec3 trough = vec3(0.225, 0.215, 0.195) * (0.80 + 0.20 * g) * (0.70 + 0.60 * w.g) * (1.0 - 0.6 * joint(s, 2.0, 0.010, e.x));
+          c = mix(c, trough, smoothstep(hw + 0.02 - e.y, hw + 0.02 + e.y, a)) * (1.0 - 0.45 * smoothstep(hw + 0.16, hw + 0.42, a));
+          for (int i = 0; i < ${PADS}; i++) {
             vec4 p = uPads[i];
-            vec2 u = vec2(s - p.x, d - p.y) / p.wz;
-            if (max(abs(u.x), abs(u.y)) < 1.0) {
-              float k = fract(u.x * 1.5 - abs(u.y) * 0.75 - uTime * 1.6);
+            vec2 v = vec2(s - p.x, d - p.y) / p.wz;
+            if (max(abs(v.x), abs(v.y)) < 1.0) {
+              float k = fract(v.x * 1.5 - abs(v.y) * 0.75 - uTime * 1.6);
               float on = smoothstep(0.0, 0.08, k) * smoothstep(0.55, 0.45, k);
-              float rim = smoothstep(0.90, 0.95, max(abs(u.x), abs(u.y)));
+              float rim = smoothstep(0.90, 0.95, max(abs(v.x), abs(v.y)));
               c = mix(c, vec3(0.02, 0.05, 0.09), 0.75);
-              shine += vec3(0.05, 0.75, 1.5) * max(on, rim) * (0.8 + 0.4 * smoothstep(1.0, 0.0, abs(u.x)));
+              shine += vec3(0.05, 0.75, 1.5) * max(on, rim) * (0.8 + 0.4 * smoothstep(1.0, 0.0, abs(v.x)));
             }
           }
           wet = 1.0;
         } else if (kind < 1.5) {
-          c = vec3(0.40, 0.39, 0.37) * mix(0.75, 1.1, t.g);
+          c = vec3(0.330, 0.320, 0.295) * (0.72 + 0.50 * w.g) * (1.0 - 0.75 * joint(s, 1.0, 0.007, e.x)) * (vN.y > 0.5 ? 1.0 : 0.74);
+        } else if (kind < 2.5) {
+          vec3 t = textureGrad(paving, vRoad.yx / 2.4, dx.yx / 2.4, dy.yx / 2.4).rgb;
+          float close = exp(-max(e.x, e.y) * 5.0); // single slabs can be told apart
+          if (uSlab.x > 0.0) {
+            float row = floor(s / uSlab.y);
+            vec2 id = vec2(floor(d / uSlab.x + uSlab.z * (1.0 - mod(row, 2.0))), row);
+            float red = max(step(mod(id.x, 5.0), 0.5), step(mod(id.y, 5.0), 0.5));
+            t *= (1.0 + 0.26 * (hash(id) - 0.5) * close) * mix(vec3(1.0), vec3(1.32, 0.56, 0.42), uSlab.w * mix(0.36, red, close));
+          }
+          float b = a - hw - 0.64; // metres from the kerb stone
+          c = t * uTint * (0.76 + 0.48 * w.r) * (0.88 + 0.24 * w.g) * (1.0 - 0.24 * smoothstep(0.30 + e.y, 0.30 - e.y, b)) * (1.0 - 0.30 * smoothstep(uPave - 1.4, uPave + 0.3, a - hw));
+          // Ribbed yellow slabs that lead the blind.
+          float rib = mix(0.5, 0.5 + 0.5 * cos((b - 1.62) * 83.8), close * close);
+          c = mix(c, vec3(0.46, 0.30, 0.050) * (0.70 + 0.45 * rib) * (0.66 + 0.68 * w.g) * (1.0 - 0.5 * joint(s, 0.3, 0.004, e.x)), band(b - 1.62, 0.15, e.y) * step(5.5, uPave) * 0.92);
         } else {
-          c = uTint * 0.74 * mix(0.45, 1.45, t.g) * mix(0.80, 1.20, far.b);
-          if (kind > 2.5) c = uTint * 0.55 * mix(0.8, 1.15, far.b);
+          float green = (kind - 3.0) / 0.9;
+          c = uTint * 0.154 * (0.8 + 0.4 * w.r);
+          if (green > 0.02) {
+            vec3 t = textureGrad(land, vRoad.xy / 4.0, dx / 4.0, dy / 4.0).rgb;
+            float grown = smoothstep(0.40, 0.62, green + (w.g - 0.5) * 0.9 + (w.r - 0.5) * 0.6);
+            c = mix(vec3(0.150, 0.116, 0.080) * (0.70 + 0.60 * w.g), t * (0.74 + 0.52 * w.r), grown);
+          }
         }
         #ifdef LITTER
-          vec2 g = vRoad.xy / 0.34;
-          vec2 id = floor(g);
-          float h = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
-          vec2 o2 = fract(g) - 0.5 - (vec2(fract(h * 17.0), fract(h * 31.0)) - 0.5) * 0.5;
+          vec2 cell = vRoad.xy / 0.34;
+          vec2 id = floor(cell);
+          float h = hash(id);
+          vec2 o2 = fract(cell) - 0.5 - (vec2(fract(h * 17.0), fract(h * 31.0)) - 0.5) * 0.5;
           float turn = h * 40.0;
           o2 = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * o2;
-          float lie = smoothstep(0.35, 1.0, abs(d) / hw) * 0.42 + 0.03;
+          float lie = smoothstep(0.35, 1.0, a / hw) * 0.42 + 0.03;
           float leaf = step(1.0 - lie, fract(h * 7.0)) * smoothstep(0.05, 0.0, length(o2 * vec2(1.0, 2.1)) - 0.16);
           c = mix(c, mix(vec3(0.50, 0.27, 0.03), vec3(0.34, 0.12, 0.02), fract(h * 3.0)), leaf * exp(-e.x * 12.0));
         #endif
@@ -253,24 +326,59 @@ export function ground(air: Air, tile: Texture, look: { tint: number; night: boo
 
         #ifdef FINE
         vec3 v = normalize(cameraPosition - vP);
-        vec3 n = normalize(vN + vec3(t.r - 0.5, 0.0, t.b - 0.5) * 0.05 * wet);
+        vec3 n = normalize(vN + vec3(g - 1.0, 0.0, w.g - 0.5) * 0.012 * wet);
         float up = max(dot(n, v), 0.0);
         vec3 r = reflect(-v, n);
         r.y = max(r.y, 0.01);
         vec3 at = vec3(s, d, 0.05);
         #ifdef NIGHT
-          float f = (0.05 + 0.75 * pow(1.0 - up, 4.0)) * wet * mix(0.55, 1.1, smoothstep(0.35, 0.65, far.b));
-          c = c * (1.0 - f * 0.5) + street(normalize(r), at, vWay.xy, hw + uPave, 2.2 + 1.5 * t.r) * f;
+          float f = gloss(up) * wet * mix(0.55, 1.1, smoothstep(0.35, 0.65, w.r));
+          c = c * (1.0 - f * 0.5) + street(normalize(r), at, vWay.xy, hw + uPave, 2.2 + 0.6 * g) * f;
         #else
-          float f = 0.24 * pow(1.0 - up, 5.0) * mix(1.0, 0.6, t.r) * (0.35 + 0.65 * wet);
+          float f = 0.20 * pow(1.0 - up, 5.0) * (0.35 + 0.65 * wet);
           c = c * (1.0 - f) + street(normalize(r), at, vWay.xy, hw + uPave, 3.5) * f;
           // The low sun glints on worn asphalt.
-          float lit = clamp((dot(l, vec3(0.333)) - dot(uSky, vec3(0.30))) / max(dot(uSunCol, vec3(0.333)) * max(uSun.y, 0.05), 0.01), 0.0, 1.0);
-          c += uSunCol * pow(max(dot(n, normalize(uSun + v)), 0.0), 70.0) * 0.16 * wet * lit * (0.5 + t.r);
+          float lit_ = clamp((dot(l, vec3(0.333)) - dot(uSky, vec3(0.30))) / max(dot(uSunCol, vec3(0.333)) * max(uSun.y, 0.05), 0.01), 0.0, 1.0);
+          c += uSunCol * pow(max(dot(n, normalize(uSun + v)), 0.0), 70.0) * 0.15 * wet * lit_ * (0.35 + 0.65 * g);
         #endif
         #endif
-        c += vec3(1.0, 0.93, 0.80) * m.b * (vec3(0.05) + c / max(dot(l, vec3(0.333)), 0.05)) * 0.9;
-        gl_FragColor = film(haze(c + shine, vP));
+        gl_FragColor = film(haze(lit(c, l, lamp) + shine, vP));
+      }`,
+  });
+}
+
+/** What lies on road and pavement, drawn over them: painted marks, iron, patches, stains, leaves, soft shadows. */
+export function roadmarks(air: Air, map: Texture, look: { night: boolean; fine: boolean }): ShaderMaterial {
+  return new ShaderMaterial({
+    uniforms: { ...air, map: { value: map } },
+    defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}) },
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    vertexShader: /* glsl */ `
+      attribute vec2 road; attribute vec4 paint;
+      varying vec2 vUv, vRoad; varying vec3 vP; varying vec4 vPaint;
+      void main() {
+        vUv = uv; vRoad = road; vPaint = vec4(paint.rgb * paint.rgb, paint.a);
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vP = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */ `
+      ${AIR}
+      ${FALLEN}
+      uniform sampler2D map;
+      varying vec2 vUv, vRoad; varying vec3 vP; varying vec4 vPaint;
+      void main() {
+        vec4 t = texture2D(map, vUv);
+        float lamp;
+        vec3 l = fallen(vRoad, dFdx(vRoad), dFdy(vRoad), vP, lamp);
+        vec3 c = lit(t.rgb * vPaint.rgb * l, l, lamp);
+        vec3 v = cameraPosition - vP;
+        float far = length(v), a = t.a * vPaint.a * (1.0 - smoothstep(130.0, 185.0, far));
+        #if defined(NIGHT) && defined(FINE)
+          // Under the wet film of the road: what it mirrors stays visible.
+          a *= 1.0 - 0.7 * gloss(max(v.y / far, 0.0));
+        #endif
+        gl_FragColor = vec4(film(haze(c, vP)).rgb, a);
       }`,
   });
 }

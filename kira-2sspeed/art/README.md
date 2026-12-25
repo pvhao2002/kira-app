@@ -20,7 +20,9 @@ source .tools/venv/bin/activate
 | `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known |
 | `python street.py <map id> quick` | the same, coarser | about half of that |
 | `python street.py <map id> sky` | only `streets/<map id>.sky.webp` | 10 s |
-| `python street.py kit` | `streets/kit.bin`, `streets/ground.webp` | 1 min |
+| `python street.py kit` | `streets/kit.bin`: furniture, trees, and where to find what in `roadmarks.webp`; run it after changing `CELLS` in `roadmarks.py` | 15 s |
+| `python surface.py [names]` | `streets/asphalt.webp`, `land.webp`, `wear.webp`, `paving-*.webp`: what the ground is made of | 30 s |
+| `python roadmarks.py` | `streets/roadmarks.webp`: painted marks, iron, patches, stains, shadows | 20 s |
 | `python cutouts.py` | `streets/cutouts.webp` (leaves, people, crowd barrier) | 5 min |
 | `python garage.py [quick]` | `garage/room.webp`, `garage/dome.webp` | 10 min |
 | `python dancers.py [nam nu]` | `people/<nam or nu>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) | 1–2 min each |
@@ -47,6 +49,7 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `landmarks.py` | the buildings people know, as fronts |
 | `relief.py` | cuts fronts out along their roofs and gives them depth |
 | `props.py`, `trees.py`, `cutouts.py` | street furniture, free-standing landmarks, trees, people as flat pictures |
+| `surface.py`, `roadmarks.py` | the ground: repeating pictures of asphalt, grass and three pavings, and one picture of all that lies on it; `src/view/roadmarks.ts` decides what lies where |
 | `sky.py` | skies |
 | `plans.py` | the ten streets: light, sky, houses, trees, furniture, where the landmarks stand |
 | `street.py` | puts a street together and works out its light |

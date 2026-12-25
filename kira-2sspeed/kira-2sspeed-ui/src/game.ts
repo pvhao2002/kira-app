@@ -8,7 +8,7 @@ import { KINDS, type Look } from './shop/catalog';
 import { specOf } from './shop/drivers';
 import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
-import { trackOf } from './sim/maps';
+import { MAPS, trackOf } from './sim/maps';
 import { clamp, smoothstep } from './sim/math';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
 import { sample, type Track } from './sim/track';
@@ -129,7 +129,7 @@ export class Game {
     const { detail, spot, camera } = stage;
     this.track = trackOf(setup.map);
     const { light, night } = setup.art.street.pack.head;
-    this.street = buildStreet(setup.art.street, this.track, detail, stage.sharp, stage.smooth);
+    this.street = buildStreet(setup.art.street, MAPS[setup.map], this.track, detail, stage.sharp, stage.smooth);
     this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
     this.effects = new Effects(entrants.length, detail, stage);
     this.fleet = new Fleet(entrants, setup.art.garage, detail, this.street.air, night, spot, this.effects);

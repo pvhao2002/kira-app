@@ -16,6 +16,7 @@ import landmarks
 import plans
 import props
 import relief
+import roadmarks
 import sky
 import trees
 from denoise import denoise
@@ -1028,35 +1029,6 @@ def prop_mesh(m):
     return dict(v=to_game(m['v']), f=m['f'], n=to_game(m['n']), data=np.c_[c, np.round(m['ao'] * 255)])
 
 
-def ground_tile(size=1024):
-    """Repeating picture of 4.8 x 4.8 m: asphalt in red, paving slabs of 40 cm in green, broad blotches in blue."""
-    rng = np.random.default_rng(9)
-    f = np.fft.fftfreq(size) * size
-    r = np.hypot(*np.meshgrid(f, f)) + 1e-6
-
-    def field(low, high, power=1.0):
-        a = np.fft.fft2(rng.normal(0, 1, (size, size))) * np.exp(-(r / high) ** 2) * (1 - np.exp(-(r / low) ** 2)) / r ** power
-        a = np.real(np.fft.ifft2(a))
-        return (a - a.mean()) / a.std()
-    grit, fine, blot, broad = field(90, 260, 0.0), field(30, 400, 0.6), field(2, 14, 0.8), field(1, 5, 0.6)
-    crack = np.abs(field(3, 22, 1.0) + 0.15 * fine)
-    crack = np.clip(1 - crack / 0.020, 0, 1) * (blot > 0.5)
-    asphalt = 0.50 + 0.085 * grit + 0.035 * fine + 0.030 * blot + 0.16 * (grit > 1.9) - 0.30 * crack
-    n = 12
-    u = (np.arange(size) + 0.5) / size * n
-    X, Y = np.meshgrid(u, u)
-    gx, gy = np.abs(X - np.round(X)), np.abs(Y - np.round(Y))
-    groove = np.clip(1 - np.minimum(gx, gy) / 0.022, 0, 1)
-    cell = rng.normal(0, 1, (n, n))[(Y.astype(int) % n), (X.astype(int) % n)]
-    # Each slab carries four raised bars, the way city paving often does.
-    fx, fy = X % 1, Y % 1
-    bars = np.where((X.astype(int) + Y.astype(int)) % 2 == 0, fx, fy)
-    rib = 0.5 + 0.5 * np.cos(bars * 2 * np.pi * 4)
-    slab = 0.58 + 0.055 * cell + 0.030 * fine + 0.045 * blot + 0.035 * (rib - 0.5) + 0.04 * grit * 0.5 - 0.30 * groove
-    im = np.stack([asphalt, slab, 0.5 + 0.17 * broad + 0.06 * blot], -1)
-    return np.round(np.clip(im, 0, 1) * 255).astype(np.uint8)
-
-
 def build_kit():
     """Furniture and trees that every street shares."""
     meshes = {}
@@ -1076,11 +1048,10 @@ def build_kit():
                     w = t['wood']
                     low_ = np.clip(w['v'][:, 2] / 0.8, 0, 1) * 0.45 + 0.55
                     meshes[f'wood:{tag}'] = dict(v=to_game(w['v']), f=w['f'], n=to_game(w['n']), data=np.c_[np.round(w['colour']), np.zeros(len(w['v'])), np.round(low_ * 235)])
-    d = pack(meshes)
+    d = pack(meshes, marks=roadmarks.table())
     STREETS.mkdir(parents=True, exist_ok=True)
     (STREETS / 'kit.bin').write_bytes(d)
-    size = save(ground_tile(), STREETS / 'ground.webp', 82)
-    print('kit', len(d) // 1024, 'KB, ground', size // 1024, 'KB')
+    print('kit', len(d) // 1024, 'KB')
 
 
 if __name__ == '__main__':

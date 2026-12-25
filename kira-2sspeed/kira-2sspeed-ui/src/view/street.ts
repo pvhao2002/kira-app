@@ -2,12 +2,16 @@ import { BufferAttribute, BufferGeometry, Group, Mesh, Vector4, type Material, t
 import type { StreetArt } from '../art/load';
 import type { Raw } from '../art/unpack';
 import { clamp, lerp, rng } from '../sim/math';
-import { metres, sample, type Track } from '../sim/track';
+import { metres, sample, type MapDef, type Track } from '../sim/track';
 import { air, linear, texture, type Air } from './air';
-import { cutouts, ground, heaven, houses, solids, water } from './materials';
+import { cutouts, FAR_FROM_CROSSING, ground, heaven, houses, PAINTED, roadmarks, solids, water } from './materials';
+import { crossingsOf, layMarks, paintOf, roadMarks, underfoot } from './roadmarks';
 
 /** Metres of road per piece of the world. Pieces far away are not drawn. */
 const PIECE = 60;
+/** Road marks are drawn for so many pieces at once, and as far as they can be told apart. */
+const MARKED = 4;
+const MARKS_SEEN = 190;
 /** Trees and intricate furniture closer than this are shown in full, by detail. */
 const NEAR = [0, 45, 80];
 const TINTED = 255;
@@ -111,7 +115,7 @@ interface Piece {
 }
 
 /** Puts a street together from its files. `detail` 2, 1 or 0; `sharp` is the anisotropy the graphics card offers. */
-export function buildStreet(art: StreetArt, track: Track, detail: number, sharp: number, smooth: boolean): Street {
+export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: number, sharp: number, smooth: boolean): Street {
   const { head, meshes, tables } = art.pack;
   const { night, light: day } = head;
   const kit = art.kit.meshes;
@@ -139,16 +143,16 @@ export function buildStreet(art: StreetArt, track: Track, detail: number, sharp:
   const fronts = tex(art.fronts, { sharp: Math.min(sharp, detail > 0 ? 4 : 1) });
   // Seen along the road, a fence is squeezed sideways only.
   const cut = tex(art.cutouts, { sharp: Math.min(sharp, detail > 0 ? 4 : 1) });
-  const tile = tex(art.ground, { data: true, repeat: true, sharp: Math.min(sharp, detail > 0 ? 8 : 2) });
+  const tiled = { repeat: true, sharp: Math.min(sharp, detail > 0 ? 8 : 2) };
+  const surfaces = { asphalt: tex(art.asphalt, tiled), paving: tex(art.paving, tiled), land: tex(art.land, tiled), wear: tex(art.wear, { data: true, repeat: true }) };
 
   const mHouse = keep(houses(a, fronts, night));
   const mSolid = keep(solids(a, night));
   const mCut = keep(cutouts(a, cut, night, smooth));
-  const mGround = keep(ground(a, tile, { tint: head.tint, night, litter: head.litter, fine: detail > 0 }));
+  const mGround = keep(ground(a, surfaces, { tint: head.tint, night, litter: head.litter, fine: detail > 0, paving: head.paving ?? 'da' }));
   mGround.uniforms.uPave.value = head.pave;
   (mGround.uniforms.uEnds.value as Vector2).set(track.start, track.open ? track.start + track.span : track.start);
   track.pads.forEach((p, i) => (mGround.uniforms.uPads.value as Vector4[])[i]?.set(p.s, p.d, p.hw, p.hl));
-  (mGround.uniforms.uCross.value as number[]).splice(0, 4, ...crossings(track));
 
   const group = new Group();
   const count = Math.max(1, Math.round(track.length / PIECE));
@@ -286,7 +290,7 @@ export function buildStreet(art: StreetArt, track: Track, detail: number, sharp:
     into.push(it);
     group.add(it);
   };
-  const strips = roadStrips(track, head, count);
+  const strips = roadStrips(track, map, head, count);
   batches.forEach((b, i) => {
     const piece: Piece = { at: (i + 0.5) * size, near: [], far: [], always: [], shown: true };
     mesh(strips[i], mGround, piece.always);
@@ -301,6 +305,21 @@ export function buildStreet(art: StreetArt, track: Track, detail: number, sharp:
     }
     pieces.push(piece);
   });
+
+  // Everything that lies on the ground, in long stretches: there is little of it and it is flat.
+  const mMarks = keep(roadmarks(a, tex(art.roadmarks, { sharp: Math.min(sharp, detail > 0 ? 8 : 2) }), { night, fine: detail > 0 }));
+  const lying = [...roadMarks(track, map, SEED), ...underfoot(track, head, tables, SEED)].filter((m) => detail > 0 || !FINE_DIRT.has(m.cell));
+  const stretches: { mesh: Mesh; x: number; z: number; r: number }[] = [];
+  for (let from = 0; from < count; from += MARKED) {
+    const here = lying.filter((m) => Math.floor(pieceOf(m.s) / MARKED) * MARKED === from);
+    if (!here.length) continue;
+    const it = new Mesh(keep(layMarks(track, here, art.kit.head.marks)), mMarks);
+    it.matrixAutoUpdate = false;
+    it.renderOrder = -1; // before anything else that can be seen through
+    group.add(it);
+    const { center, radius } = it.geometry.boundingSphere!;
+    stretches.push({ mesh: it, x: center.x, z: center.z, r: radius });
+  }
 
   // What stands alone: landmarks, towers, water, land and sky.
   const rest: Mesh[] = [];
@@ -365,6 +384,7 @@ export function buildStreet(art: StreetArt, track: Track, detail: number, sharp:
         for (const m of p.near) m.visible = on && close;
         for (const m of p.far) m.visible = on && !close;
       }
+      for (const q of stretches) q.mesh.visible = Math.hypot(q.x - eye.x, q.z - eye.z) < q.r + MARKS_SEEN;
     },
     dispose() {
       for (const thing of own) thing.dispose();
@@ -376,20 +396,15 @@ export function buildStreet(art: StreetArt, track: Track, detail: number, sharp:
 /** These stand on the pavement, a kerb higher than the road; the barrier stands on the road's edge. */
 const KERBED = new Set(['bench', 'planter', 'bin', 'cabinet', 'pole', 'stools', 'umbrella', 'cart', 'lamp_modern', 'lamp_classic', 'parked_sen', 'parked_loc', 'parked_ha_long', 'balustrade']);
 
-/** Zebra crossings a few metres before the sharpest bends. */
-function crossings(track: Track): number[] {
-  const out: number[] = [];
-  for (let i = 10; i < track.n - 20 && out.length < 4; i++) {
-    const s = i * track.ds;
-    if (Math.abs(track.k[i]) < 1 / 200 && Math.abs(track.k[i + 6]) > 1 / 90 && (!out.length || s - out[out.length - 1] > 160) && s > 40) out.push(s - 6);
-  }
-  while (out.length < 4) out.push(-1e4);
-  return out;
-}
+/** Same road, same marks, on every machine. */
+const SEED = 7;
+/** Weak machines do without these: they are many, half see-through and hardly missed. */
+const FINE_DIRT = new Set(['sand', 'seal', 'crackle', 'oil', 'seam', 'leaves', 'dry']);
 
 /** Road, kerb stones and pavements, one strip per piece, over exactly the samples of the track. */
-function roadStrips(track: Track, head: StreetArt['pack']['head'], count: number): BufferGeometry[] {
+function roadStrips(track: Track, map: MapDef, head: StreetArt['pack']['head'], count: number): BufferGeometry[] {
   const { ds } = track;
+  const crossings = crossingsOf(track, map);
   /** Steps from one sample to the next. The last one of a loop leads back to its first. */
   const steps = track.open ? track.n - 1 : track.n;
   const kindAt = (side: number, i: number): string => {
@@ -413,12 +428,14 @@ function roadStrips(track: Track, head: StreetArt['pack']['head'], count: number
       const hw = track.hw[i];
       const s = j * ds;
       const bend = Math.max(Math.abs(track.k[i]), Math.abs(track.k[sample(track, i + 3)]), Math.abs(track.k[sample(track, i - 3)]));
+      const cross = crossings.reduce((near, q) => Math.min(near, Math.abs(q - s), track.open ? Infinity : track.length - Math.abs(q - s)), FAR_FROM_CROSSING);
+      const lines = PAINTED[paintOf(map, metres(track, s) / track.length)] + Math.min(cross, FAR_FROM_CROSSING);
       const push = (d: number, y: number, kind: number, up: number, out_: number): void => {
         const side = Math.sign(d);
         P.push(track.x[i] - track.tz[i] * d, track.y[i] + y, track.z[i] + track.tx[i] * d);
         N.push(-track.tz[i] * side * out_, up, track.tx[i] * side * out_, 0);
         R.push(s, d, hw, kind);
-        W.push(track.tx[i], track.tz[i], bend, 0);
+        W.push(track.tx[i], track.tz[i], bend, lines);
       };
       const edge = hw + 0.42;
       const end = hw + head.pave;
@@ -487,7 +504,7 @@ function land(track: Track): BufferGeometry {
   const g = flat(track, 700, -0.07);
   g.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]), 4));
   g.setAttribute('road', new BufferAttribute(new Float32Array([0, 400, 10, 3, 400, 400, 10, 3, 400, 800, 10, 3, 0, 800, 10, 3]), 4));
-  g.setAttribute('way', new BufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0]), 4));
+  g.setAttribute('way', new BufferAttribute(new Float32Array([0, 1, 0, 50, 0, 1, 0, 50, 0, 1, 0, 50, 0, 1, 0, 50]), 4));
   return g;
 }
 

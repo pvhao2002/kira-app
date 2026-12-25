@@ -2,6 +2,9 @@ import { clamp, lerp } from './math';
 
 export type City = 'sg' | 'hn';
 
+/** How a road is painted: `two` ways with a yellow line between them, `one` way with white lanes only, `bare` without lines. */
+export type Paint = 'two' | 'one' | 'bare';
+
 export interface MapDef {
   id: string;
   city: City;
@@ -23,6 +26,8 @@ export interface MapDef {
   heights: [at: number, y: number][];
   /** Boost pads: [fraction of the road, metres right of the centre line]. */
   pads: [at: number, side: number][];
+  /** What is painted on the road from a fraction of it onwards; all of it is `two` when nothing is said. */
+  lines?: [from: number, Paint][];
 }
 
 export interface Pad {
