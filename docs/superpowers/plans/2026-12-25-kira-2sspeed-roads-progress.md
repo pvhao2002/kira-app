@@ -22,13 +22,12 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
 ## Đã xong
 
 1. Alex, Elena, màn chọn tay đua, khung chân dung trong trận: commit `f3b10ec`, đã push.
+2. Thiết kế `docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` (ba tuyến thật: hướng, góc cua, bên trái và bên phải
+   có gì) và kế hoạch `docs/superpowers/plans/2026-12-25-kira-2sspeed-roads.md` (9 việc).
 
 ## Việc kế tiếp
 
-- Đo ba tuyến thật bằng dữ liệu bản đồ mở (Overture Maps trên S3, `overturemaps-us-west-2`, phần đường là của
-  © OpenStreetMap contributors, ODbL).
-- Viết thiết kế `docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` và kế hoạch
-  `docs/superpowers/plans/2026-12-25-kira-2sspeed-roads.md`, rồi làm theo.
+- Task 1 của kế hoạch: đường có hai đầu trong `src/sim` (test trước).
 
 ## Cần biết
 
