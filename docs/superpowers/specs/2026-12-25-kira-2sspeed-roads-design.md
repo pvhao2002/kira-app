@@ -95,6 +95,22 @@ Light: 10 clear morning, 11 late afternoon towards the sun, 12 early evening, la
 Landmarks are drawn by code from footprints, heights and general knowledge; no photo could be opened from here. **Ruling:** simplified;
 place names yes, shop names and logos no. Costs if wrong: corrections by the owner, building by building.
 
+### Three more, asked for on the same day
+
+> Update thêm các map sau: Đường thái văn lung quận 1 HCM · Đường trần duy hưng HN · Hồ tây HN
+
+They come last in `MAPS` (13, 14, 15), stand in the groups Sài Gòn and Hà Nội, and are loops. Roads and buildings were measured in the same map
+data as the three routes.
+
+| Map | Road in the game | What makes the place |
+|---|---|---|
+| 13 `thai-van-lung`, night, 2 laps of 1.4 km, scale 1.36 | Thái Văn Lung – Nguyễn Siêu – Ngô Văn Năm – Lê Thánh Tôn – Chu Mạnh Trinh – Lý Tự Trọng, against the clock | The Japanese quarter: narrow eating houses with paper doors, short curtains, red lanterns and boards written downwards; old dầu trees and a tangle of cables; the low white theatre; the yellow hospital behind its fence on Lý Tự Trọng; towers behind the low houses |
+| 14 `tran-duy-hung`, bright morning, 2 laps of 2.4 km, scale 0.6 | Both carriageways, 36 m apart, joined by a U-turn at either end | Wide avenue with a green middle; flyover over Đường Láng and the river Tô Lịch; the flyover of Nguyễn Chánh – Hoàng Minh Giám and the third ring road overhead; the convention centre with its wave roof beyond the south-west end; pairs of towers, a hypermarket |
+| 15 `ho-tay`, sunset, 1 lap of 4.9 km, scale 0.3 | Trích Sài – Nguyễn Đình Thi – Thanh Niên – Nghi Tàm – Từ Hoa – Quảng An – Quảng Khánh – Quảng Bá – Nhật Chiêu – Vệ Hồ, against the clock, the lake always on the left | Cafés with open terraces; Quán Thánh gate; the dam between two lakes with Trấn Quốc and the swan boats; the ceramic mosaic on the dyke; pavilions standing in the water; the flower market; Phủ Tây Hồ on the point; lotus ponds; the big wheel; Nhật Tân bridge with its five pylons in the haze |
+
+The U-turns of map 14 are a simplification: the real avenue ends in two large junctions. Japanese signs carry everyday words (sushi, udon, tea …),
+no names of real houses; the mosaic is a pattern of our own in the manner of the real wall.
+
 ## Rules of one-way roads
 
 - `MapDef.open: true`; a path without `*`. `Track` gets `open`, `start` and `span`: metres from its first sample to the start line and

@@ -8,7 +8,7 @@ so playing, testing and deploying need none of this. Run it only to change how s
 Linux x86-64, Python 3.13, Node, git. No graphics card needed.
 
 ```bash
-./setup.sh                        # Python packages with Blender, the body, sign fonts, the thirteen roads: about 2 GB in .tools
+./setup.sh                        # Python packages with Blender, the body, sign fonts, the sixteen roads: about 2 GB in .tools
 source .tools/venv/bin/activate
 ```
 
@@ -23,7 +23,7 @@ source .tools/venv/bin/activate
 | `python street.py kit` | `streets/kit.bin`: furniture, trees, and where to find what in `roadmarks.webp`; run it after changing `CELLS` in `roadmarks.py` | 15 s |
 | `python surface.py [names]` | `streets/asphalt.webp`, `land.webp`, `wear.webp`, `paving-*.webp`: what the ground is made of | 30 s |
 | `python roadmarks.py` | `streets/roadmarks.webp`: painted marks, iron, patches, stains, shadows | 20 s |
-| `python cutouts.py` | `streets/cutouts.webp`: leaves, and what runs along a road for miles (crowd barrier, guard rail, school fence, hedge, wild growth); then `street.py kit` | 5 min |
+| `python cutouts.py` | `streets/cutouts.webp`: leaves, and what runs along a road for miles (crowd barrier, guard rail, school fence, hedge, wild growth, bridge railing); then `street.py kit` | 5 min |
 | `python crowd.py` | `streets/crowd.webp`, `crowd.relief.webp`: the people beside the road, each from three sides | 13 min |
 | `python garage.py [quick]` | `garage/room.webp`, `garage/dome.webp` | 10 min |
 | `python dancers.py [nam nu]` | `people/<nam or nu>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) | 1–2 min each |
@@ -50,12 +50,14 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `landmarks.py` | the buildings people know, as fronts |
 | `relief.py` | cuts fronts out along their roofs and gives them depth |
 | `places.py` | the landmarks of the three long roads: university, theme park gate, market, airport, palace, pagoda, towers, bridges, metro stations |
+| `japan.py`, `hanoi.py` | the eating houses and lanterns round Thái Văn Lung; what stands along Trần Duy Hưng and round Hồ Tây: convention centre, ring road, mosaic wall, temple gates, cafés, big wheel, lotus |
+| `wild.py` | rocks, quarry walls and banks |
 | `props.py`, `roadside.py` | street furniture and free-standing landmarks; vehicles at the kerb, traffic lights, road signs, bus stops, flags, the elevated metro, arches over the road |
 | `trees.py`, `cutouts.py` | trees; leaves and long strips as flat pictures |
 | `folk.py`, `crowd.py` | people beside the road: how a body gets its clothes; who they are, what they do, and the pictures taken of them |
 | `surface.py`, `roadmarks.py` | the ground: repeating pictures of asphalt, grass and three pavings, and one picture of all that lies on it; `src/view/roadmarks.ts` decides what lies where |
 | `sky.py` | skies |
-| `plans.py`, `routes.py` | the ten streets and the three long roads: light, sky, houses, trees, furniture, where the landmarks stand |
+| `plans.py`, `routes.py` | the first ten streets and the six real roads after them: light, sky, houses, trees, furniture, where the landmarks stand |
 | `layout.py` | where everything stands along a road: houses, side streets at the crossings, trees, furniture, people, the metro |
 | `street.py` | photographs the fronts, works out the light and writes the files of a street |
 | `denoise.py` | takes the grain out of that light, with the denoiser inside Blender |
@@ -67,6 +69,8 @@ other.
 ## Rules
 
 - Vehicles are our own designs, shops are invented, people are nobody.
-- Outside sources, both only used while building: the MakeHuman base body and rig
+- Outside sources, all only used while building: the course of the roads and the heights of buildings along the last six maps were measured in
+  [Overture Maps](https://overturemaps.org) data of December 2026, roads and buildings © OpenStreetMap contributors
+  ([ODbL](https://opendatacommons.org/licenses/odbl/)); the MakeHuman base body and rig
   ([CC0](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md)) and sign fonts from
   [Fontsource](https://fontsource.org) under the SIL Open Font License.

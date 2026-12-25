@@ -2,6 +2,7 @@
 middle of the seventh. What is left and right of the road, and in which order, follows the real ways; see
 docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md. plans.py explains the entries."""
 import facades as F
+import hanoi as H
 import japan
 import places as P
 from plans import sun, tubes
@@ -136,12 +137,12 @@ ROUTES = {
     'thai-van-lung': dict(
         legs=True, night=True,
         light=dict(sun=sun(160, 40), sunCol=[0.0, 0.0, 0.0], sky=[0.13, 0.14, 0.23], fog=0x2c2e48, fogK=0.0034, exposure=1.12),
-        dome=dict(zenith=0x0c1734, horizon=0x4d4a6c, glow=0xc88060, cover=0.42, cloud=0x5e5876, shade=0x1a2138, seed=131),
+        dome=dict(zenith=0x0c1734, horizon=0x434868, glow=0x9a6c5c, cover=0.42, cloud=0x545678, shade=0x1a2138, seed=131),
         **streets(
             houses=[(lambda w=w, n=n, i=i: japan.quan(w, n, 440 + i, NHAT[i])) for i, (w, n) in enumerate(
                 ((4.4, 5), (5.2, 4), (4.0, 6), (5.6, 5), (4.8, 4), (6.2, 5), (4.4, 3), (5.0, 6), (4.6, 5), (5.4, 4), (4.2, 4), (5.8, 6)))] + tubes(5, 431, 0.45, night=True, floors=(4, 7)),
             campus=[lambda: F.colonial(17, 432, 2, None, 0xe3bd6a, night=True), lambda: F.colonial(14, 433, 3, None, 0xdcb25a, night=True)]),
-        faces=[lambda: P.flats(night=True), lambda: P.slender(night=True), lambda: P.flats(246, 0xb9c4cc, 0x46606e, True)], towers=0,
+        faces=[lambda: P.flats(night=True), lambda: P.slender(night=True, lit=0.26, dim=0.6), lambda: P.flats(246, 0xb9c4cc, 0x46606e, True)], towers=0,
         trees=[('dau', 0.6), ('me', 0.4)], woods=[('dau', 0.6), ('me', 0.4)], gap=17, paving='gach', pave=6.0, tint=0x77716a, lamps='pole',
         props=dict(parked=1.7, planter=0.9, stools=0.5, umbrella=0.2, bench=0.2, cabinet=0.25, cart=0.35), people=1.3, cars=0.35, flags=0.15,
         left=[(0, 19, 'houses')], right=[(0, 15.3, 'houses'), (15.3, 16.9, 'campus'), (16.9, 19, 'houses')],
@@ -149,4 +150,58 @@ ROUTES = {
                (13.5, 15.4, dict(name='Chu Mạnh Trinh')), (15.4, 17.5, dict(name='Lý Tự Trọng')), (17.5, 19, dict(name='Thái Văn Lung', strings='chochin'))],
         marks=[('stage', 'right', 0.30, 7)], own={'chochin': japan.chochin},
         skyline=[(1.2, 3.4, 1, 6, (70, 137), (30, 90), 1), (3.6, 10.5, 1, 5, (60, 120), (36, 90), 0), (15.2, 17, 1, 5, (60, 110), (60, 110), 1), (0.4, 2.8, -1, 3, (50, 80), (40, 90), 2)]),
+    # A wide avenue in the west of Hanoi on a bright morning: up one side and back down the other, over the river twice, the ring road high above.
+    'tran-duy-hung': dict(
+        legs=True,
+        light=dict(sun=sun(48, 34), sunCol=[3.5, 2.95, 2.2], sky=[0.66, 0.76, 0.92], fog=0xd3dce2, fogK=0.0015, exposure=0.90),
+        dome=dict(zenith=0x5b95d4, horizon=0xdde8ee, glow=0xfff0cc, cover=0.45, shade=0xb2b8c2, seed=141, bank=dict(colour=0x6c7674, towers=80, seed=9, clear=0.3)),
+        **streets(
+            houses=tubes(9, 441, 0.4, floors=(4, 7), lo=4.0, hi=5.6), campus=[lambda: P.school(26, 4, 304), lambda: P.school(22, 5, 305)],
+            offices=[lambda: P.riverside(333, 20, 8), lambda: F.modern(18, 334, 6), lambda: F.modern(22, 335, 8)] + tubes(5, 442, 0.25, floors=(5, 8))),
+        faces=[P.flats, P.slender, lambda: P.flats(247, 0xdfe4e6, 0x5a7f94)], towers=0,
+        trees=[('sau', 0.6), ('me', 0.4)], woods=[('xa-cu', 0.5), ('sau', 0.5)], gap=12, paving='terrazzo', water='strips', pave=6.0, tint=0x98938a, lamps='lamp_modern',
+        props=dict(parked=1.2, planter=0.5, stools=0.5, umbrella=0.4, cart=0.3, cabinet=0.3, bench=0.2), people=0.8, cars=0.35, flags=0.3,
+        kinds=dict(
+            middle=dict(verge=1, edge='hedge', land=[(40, 3.9)], busy=0.0), island=dict(verge=1, land=[(30, 3.9)], street=0.0, busy=0.0),
+            flyover=dict(fronts='houses', back=15.0, below=1, edge='parapet', land=[(90, 4)], slope=1, street=0.0, busy=0.0), gap=dict(edge='parapet', land=[(40, 4)], slope=1, street=0.0, busy=0.0),
+            lawn=dict(edge='hedge', deep=(4, 60, 30), land=[(90, 3.9)], slope=1, street=0.8, busy=0.5), trees=dict(edge='hedge', deep=(3, 70, 38), shrubs=12, thicket=14, land=[(110, 3.9)], slope=1, street=1.2, busy=0.6)),
+        left=[(0, 2.353, 'middle'), (2.353, 2.970, 'gap'), (2.970, 3.6, 'middle'), (3.6, 5.4, 'island'), (5.4, 6.032, 'middle'), (6.032, 6.649, 'gap'), (6.649, 11.6, 'middle'), (11.6, 13.4, 'island'), (13.4, 17, 'middle')],
+        right=[(0, 2.03, 'houses'), (2.03, 2.29, 'campus'), (2.29, 2.353, 'houses'), (2.353, 2.683, 'flyover'), (2.683, 2.747, 'river'), (2.747, 2.970, 'flyover'), (2.970, 6.032, 'trees'), (6.032, 6.255, 'flyover'), (6.255, 6.319, 'river'),
+               (6.319, 6.649, 'flyover'), (6.649, 10.4, 'houses'), (10.4, 13.8, 'lawn'), (13.8, 17, 'houses')],
+        parts=[(0, 1.0, dict(name='Trần Duy Hưng', houses='offices', banners=True)), (1.0, 2.3, dict(name='Trần Duy Hưng')), (2.3, 3.0, dict(name='Đường Láng')), (3.0, 6.0, dict(name='Nguyễn Chí Thanh', props=CALM, people=0.6)),
+               (6.0, 6.7, dict(name='Đường Láng')), (6.7, 8.4, dict(name='Trần Duy Hưng')), (8.4, 10.4, dict(name='Trần Duy Hưng', houses='offices')), (10.4, 13.8, dict(name='Đại lộ Thăng Long', props=CALM, people=0.6)),
+               (13.8, 17, dict(name='Trần Duy Hưng', houses='offices', banners=True))],
+        marks=[('hoi_nghi', 'corner', 1, 55, 2000), ('sieu_thi', 'right', 8.78, 11)], free=[('dao hoa', 'centre', 0), ('dao hoa', 'centre', 1)],
+        gantries=[('vanh dai', 14.25, 530, 17), ('cau vuot', 0.38, 100), ('bien lang', 2.12), ('bien vanh dai', 8.2)],
+        own={'dao hoa': H.dao_hoa, 'vanh dai': H.vanh_dai, 'cau vuot': H.cau_vuot, 'bien lang': sign('NGUYỄN CHÍ THANH\nKIM MÃ', 23.0, 'ĐƯỜNG LÁNG\nCẦU GIẤY'), 'bien vanh dai': sign('ĐẠI LỘ THĂNG LONG\nHÒA LẠC', 23.0, 'VÀNH ĐAI 3\nNỘI BÀI')},
+        skyline=[(0.05, 0.8, 1, 4, (142, 165), (45, 90), 1), (14.6, 16.9, 1, 2, (110, 150), (45, 90), 0), (0.95, 2.3, 1, 5, (60, 110), (45, 110), 0), (2.4, 2.95, 1, 3, (70, 110), (60, 120), 2), (3.0, 5.9, 1, 8, (60, 120), (75, 160), 0),
+                 (6.45, 7.0, 1, 2, (92, 93), (45, 75), 1), (7.05, 10.3, 1, 8, (60, 125), (45, 120), 2), (10.6, 13.6, 1, 8, (80, 140), (150, 230), 0)]),
+    # Round the great lake of Hanoi against the clock, the sun low over the water: cafés, the old dam and its pagoda, the dyke with its mosaic, the temple on the point.
+    'ho-tay': dict(
+        legs=True,
+        light=dict(sun=sun(107, 9), sunCol=[3.4, 1.80, 0.95], sky=[0.60, 0.53, 0.66], fog=0xefab86, fogK=0.0013, exposure=0.96),
+        dome=dict(zenith=0x53619a, horizon=0xf7a978, glow=0xff8f50, cover=0.5, cloud=0xffcfa8, shade=0x86708c, seed=152, bank=dict(colour=0x5a5248, towers=60, seed=11, clear=0.4)),
+        **streets(
+            houses=[(lambda w=w, n=n, i=i: H.ca_phe(w, n, 460 + i, H.LAKE[i])) for i, (w, n) in enumerate(((7.0, 4), (6.0, 3), (8.0, 4), (5.4, 3), (6.4, 4), (7.4, 5)))] + tubes(6, 451, 0.5, floors=(3, 6)) + [lambda: F.villa(15, 101)],
+            offices=[lambda: P.riverside(336, 24, 8), lambda: F.modern(18, 338, 6), lambda: H.ca_phe(8.0, 5, 470, H.LAKE[5])] + tubes(4, 452, 0.3, floors=(4, 7)),
+            campus=[lambda: F.colonial(17, 453, 2, None, 0xe4bf62), lambda: F.colonial(14, 454, 2, None, 0xe9cf8c, mansard=True)], wall=[(lambda k=k: H.gom_su(k)) for k in range(4)]),
+        faces=[P.flats, P.slender, lambda: P.flats(248, 0xd9c9b4, 0x8a6a50)], towers=0,
+        trees=[('phuong', 0.35), ('sau', 0.35), ('xa-cu', 0.3)], woods=[('xa-cu', 0.5), ('sau', 0.3), ('phuong', 0.2)], shore=[('phuong', 0.45), ('lieu', 0.45), ('cau', 0.1)],
+        gap=13, paving='gach', water='all', pave=6.0, tint=0x8f8a80, lamps='lamp_classic', props=dict(bench=1.0, parked=0.8, cart=0.5, umbrella=0.5, stools=0.4, planter=0.4), people=0.9, cars=0.25, flags=0.15,
+        kinds=dict(
+            houses=dict(land=[(34, 3.0), (240, 3.85)]), park=dict(land=[(260, 3.9)]), campus=dict(land=[(260, 3.85)]),
+            dyke=dict(fronts='wall', deep=(6, 40, 14), thicket=9, land=[(260, 3.8)], busy=0.5), pond=dict(edge='balustrade', wet=1, land=[(420, 3.0)], tone=0x3a4f3a)),
+        left=[(0, 57, 'lake')],
+        right=[(0, 6.9, 'houses'), (6.9, 8.3, 'campus'), (8.3, 10.0, 'houses'), (10.0, 13.0, 'lake'), (13.0, 14.1, 'houses'), (14.1, 16.0, 'dyke'), (16.0, 22.2, 'houses'), (22.2, 25.9, 'pond'), (25.9, 31.0, 'houses'), (31.0, 36.0, 'park'),
+               (36.0, 38.0, 'houses'), (38.0, 42.0, 'park'), (42.0, 57, 'houses')],
+        parts=[(0, 4.0, dict(name='Trích Sài')), (4.0, 9.0, dict(name='Nguyễn Đình Thi')), (9.0, 13.4, dict(name='Thanh Niên', trees=[('phuong', 0.6), ('sau', 0.4)], gap=10)), (13.4, 16.0, dict(name='Nghi Tàm')),
+               (16.0, 20.0, dict(name='Từ Hoa', houses='offices')), (20.0, 25.9, dict(name='Quảng An')), (25.9, 30.0, dict(name='Quảng Khánh')), (30.0, 37.5, dict(name='Quảng Bá')), (37.5, 43.5, dict(name='Nhật Chiêu')),
+               (43.5, 51.5, dict(name='Vệ Hồ')), (51.5, 57, dict(name='Trích Sài'))],
+        marks=[('quan_thanh', 'corner', 1, 9), ('phu_tay_ho', 'right', 20.70, 5), ('cho_hoa', 'right', 18.35, 6)],
+        free=[('tran_quoc', 'in', 12.35, 44), ('vong quay', 'right', 39.5, 34, 0, 28), ('cau nhat tan', 'right', 34.6, 470, 12, 0)]
+        + [('nha noi', 'in', x, 47, 0) for x in (14.42, 14.60, 14.78, 14.96)] + [('sen', 'off', 22.28 + 0.165 * i, 7 + 9.0 * (i * 3 % 5), 37 * i) for i in range(22)] + [('sen', 'off', 24.0 + 0.4 * i, 26 + 11.0 * (i * 2 % 3), 53 * i) for i in range(5)] + [('sen', 'in', 20.1 + 0.09 * i, 7 + 9 * (i % 2), 50 * i) for i in range(9)]
+        + [('swan', 'in', 11.0 + 0.17 * i, 9 + 5 * (i * 7 % 5)) for i in range(6)] + [('swan', 'off', 10.3 + 0.35 * i, 14 + 9 * (i * 3 % 4)) for i in range(7)] + [('swan', 'in', 38.2 + 0.3 * i, 12 + 8 * (i * 3 % 4)) for i in range(6)],
+        giants=[('toa-65', 1, 5.0, 240, 12)], gantries=[],
+        own={'vong quay': H.vong_quay, 'nha noi': H.nha_noi, 'cau nhat tan': H.nhat_tan, 'sen': H.sen},
+        skyline=[(0.2, 4, 1, 4, (50, 90), (60, 130), 0), (13.2, 14.2, 1, 2, (45, 70), (50, 90), 2), (16.0, 19.6, 1, 5, (45, 75), (40, 90), 2), (30, 37, 1, 5, (60, 100), (110, 200), 0), (42.5, 56.8, 1, 15, (55, 115), (55, 140), 0)]),
 }

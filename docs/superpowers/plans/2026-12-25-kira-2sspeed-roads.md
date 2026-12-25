@@ -116,8 +116,16 @@ well; `street.py` with `open`, rows of the light picture by plan, larger land an
 For each: path from the table in the spec, looked at beside the real shape; landmarks; sides; people; `street.py <id>`; drive it; compare with
 the table row by row; budgets; `npm test` (test driver, both drivers); commit.
 
+### Tasks 10–12: The maps `thai-van-lung`, `tran-duy-hung`, `ho-tay`
+
+**Files:** Modify `src/sim/maps.ts`, `src/view/roadmarks.ts` (a U-turn gets its crossing before it swings out), `art/routes.py`, `art/layout.py`,
+`art/signs.py`, `art/fonts.py`, service `Rooms.MAPS = 16`, `Rooms.LONG`; create `art/japan.py`, `art/hanoi.py`, `src/art/streets/<id>.*`,
+`src/art/maps/<id>.webp`
+
+As Tasks 6–8, with the table "Three more" in the spec. They are done before Task 9, which then covers sixteen maps.
+
 ### Task 9: Checks and papers
 
-- [ ] `npm test && npm run build`, `mvn -q verify`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs`, budgets on 13 maps.
+- [ ] `npm test && npm run build`, `mvn -q verify`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs`, budgets on 16 maps.
 - [ ] `AGENTS.override.md`, `README.md` with pictures, `art/README.md`, `docs/protocol.md`, credit for the map data.
 - [ ] Self-review of the whole branch (no subagents: say so); progress log to "TRẠNG THÁI: XONG"; commit, push.

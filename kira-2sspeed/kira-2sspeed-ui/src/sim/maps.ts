@@ -144,6 +144,9 @@ export const MAPS: MapDef[] = [
   },
 ];
 
+/** The maps in the order the picker shows them, one group after the other: their numbers only tell when they were made. */
+export const SHOWN: readonly number[] = (['sg', 'hn', 'long'] as const).flatMap((city) => MAPS.flatMap((m, i) => (m.city === city ? [i] : [])));
+
 /**
  * Laps of a race on `map` when `laps` were asked for. A road with two ends is driven once, and so is a loop that is long
  * enough for a whole race when it was drawn by lot. The service has the same rule (`Rooms.laps`).

@@ -70,6 +70,9 @@ export function bendsOf(t: Track): Bend[] {
   return out;
 }
 
+/** How far from a bend its crossing may stand: a U-turn swings out to the other side first, and the crossing waits before that. */
+const swing = (b: Bend): number => (Math.abs(b.turn) > Math.PI ? 44 : 8);
+
 const nearestStart = (t: Track, s: number): number => (t.open ? s - t.start : s > t.length / 2 ? s - t.length : s);
 
 /** Metres between two places, the short way. */
@@ -91,7 +94,17 @@ export function crossingsOf(t: Track, map: MapDef): number[] {
     for (let q = -4; q <= 4; q += 2) if (Math.abs(t.k[sample(t, Math.round((s + q) / t.ds))]) > 1 / 80) return false;
     return out.every((o) => apart(t, o, s) > room);
   };
-  for (const b of bends) if (Math.abs(b.turn) > 0.6) for (const s of [b.from - 8, b.to + 8]) if (fits(s, 42)) out.push(metres(t, s));
+  for (const b of bends) {
+    if (Math.abs(b.turn) < 0.6) continue;
+    for (const way of [-1, 1]) {
+      for (let off = 8; off <= swing(b); off += 4) {
+        const s = way < 0 ? b.from - off : b.to + off;
+        if (!fits(s, 42)) continue;
+        out.push(metres(t, s));
+        break;
+      }
+    }
+  }
   for (let s = 0; s < t.length; s += 10) if (fits(s, 170) && bends.every((b) => apart(t, b.from, s) > 60 && apart(t, b.to, s) > 60)) out.push(s);
   return out.sort((a, b) => a - b);
 }
@@ -172,7 +185,7 @@ export function roadMarks(t: Track, map: MapDef, seed: number): Mark[] {
       across(paint, 'bar', stop, ...((style === 'one' ? [-hw + 0.65, hw - 0.65] : way > 0 ? [0.3, hw - 0.65] : [-hw + 0.65, -0.3]) as [number, number]), 0.40);
       const lanes = lanesOn(style, hw).filter((d) => style === 'one' || d * way > 0);
       /** The bend behind this crossing, as those see it who drive this way. */
-      const next = bends.find((b) => apart(t, way > 0 ? b.from : b.to, c) < 14 && Math.abs(b.turn) > 0.6 && apart(t, (b.from + b.to) / 2, c + way * 14) < apart(t, (b.from + b.to) / 2, c - way * 14));
+      const next = bends.find((b) => apart(t, way > 0 ? b.from : b.to, c) < swing(b) + 6 && Math.abs(b.turn) > 0.6 && apart(t, (b.from + b.to) / 2, c + way * 14) < apart(t, (b.from + b.to) / 2, c - way * 14));
       const left = next ? next.turn * way > 0 : false;
       const inner = lanes.reduce((a, d) => ((left ? d * way < a * way : d * way > a * way) ? d : a), lanes[0]);
       for (const back of [12.5, 41]) {

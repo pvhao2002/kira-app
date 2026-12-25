@@ -1,7 +1,7 @@
 {
   "name": "Kira 2S Speed",
   "short_name": "Kira 2S",
-  "description": "Đua xe 3D ở 5 phố Sài Gòn và 5 phố Hà Nội, chơi với bạn bè. Gõ tên là chơi.",
+  "description": "Đua xe 3D trên 16 đường đua Sài Gòn và Hà Nội, chơi với bạn bè. Gõ tên là chơi.",
   "lang": "vi",
   "start_url": "./",
   "scope": "./",

@@ -32,7 +32,7 @@ def quan(w, n, seed, shop=None):
     wall = s.pick(0xe6dcc6, 0x4a4541, 0xcfc4ae, 0x6b5d50, *WALLS[:3])
     h0, top = r.uniform(3.9, 4.3), 2.65
     # Paper doors with the light behind them, a lattice of thin laths.
-    s.quad((0.15, -0.30, 0), (w - 0.15, -0.30, 0), (w - 0.15, -0.30, top), (0.15, -0.30, top), 'lamp', s.pick(0xffcf8c, 0xffdca8, 0xf7c27a))
+    s.quad((0.15, -0.30, 0), (w - 0.15, -0.30, 0), (w - 0.15, -0.30, top), (0.15, -0.30, top), 'lamp', s.pick(0xd99a54, 0xe2ad6c, 0xcf8f48))
     door = r.uniform(0.35, w - 1.75)
     low = s.pick(0.0, 0.75)
     for x in np.arange(0.2, w - 0.2, 0.115):
@@ -128,7 +128,7 @@ def stage(seed=260):
 
 def chochin():
     """A red paper lantern on a string over the street; it is drawn from its middle."""
-    return [lathe([(-0.27, 0.0), (-0.27, 0.12), (-0.22, 0.20), (-0.10, 0.255), (0.06, 0.26), (0.18, 0.215), (0.25, 0.13), (0.25, 0.0)], 1 << 24 | 0xd62a1a, 0, 10, 'z', (0, 0, 0)),
+    return [lathe([(-0.27, 0.0), (-0.27, 0.12), (-0.22, 0.20), (-0.10, 0.255), (0.06, 0.26), (0.18, 0.215), (0.25, 0.13), (0.25, 0.0)], 1 << 24 | 0xa8140a, 0, 10, 'z', (0, 0, 0)),
             lathe([(0.25, 0.0), (0.25, 0.14), (0.31, 0.13), (0.31, 0.0)], 0x1a1412, 0, 8, 'z', (0, 0, 0)), lathe([(-0.33, 0.0), (-0.33, 0.12), (-0.27, 0.13), (-0.27, 0.0)], 0x1a1412, 0, 8, 'z', (0, 0, 0)),
             tube(np.array([(0, 0, 0.30), (0, 0, 0.52)]), 0.012, 0x1a1412, 0, 5)]
 

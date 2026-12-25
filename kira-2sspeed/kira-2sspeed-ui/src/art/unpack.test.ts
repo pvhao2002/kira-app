@@ -381,8 +381,11 @@ describe('art files', () => {
         let off = Infinity;
         for (let i = 0; i < track.n; i++) off = Math.min(off, Math.hypot(x - track.x[i], z - track.z[i]) - track.hw[i]);
         expect(off, `${map.id}: a house on the road at ${s} m`).toBeGreaterThan(2);
-        expect(off, `${map.id}: a house nowhere near the road at ${s} m`).toBeLessThan(130);
-        if (off < head.pave + 3) lined++;
+        // The farthest ones, 149 m away, end the rows that stand in line with the convention centre, itself 130 m wide.
+        expect(off, `${map.id}: a house nowhere near the road at ${s} m`).toBeLessThan(150);
+        // Beside a flyover they stand back, on the ground below it.
+        const below = [...head.sides.left, ...head.sides.right].some(([from, to, side]) => side === 'flyover' && s / track.length >= from && s / track.length < to);
+        if (off < head.pave + (below ? 18 : 3)) lined++;
       }
       // The rest lines the side streets and closes the squares around landmarks.
       expect(lined / head.fronts.length, map.id).toBeGreaterThan(0.6);

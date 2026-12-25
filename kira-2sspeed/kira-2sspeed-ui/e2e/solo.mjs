@@ -90,9 +90,12 @@ await page.locator('.drivers .go').click();
 await page.waitForFunction(() => window.kira.garage.crew?.units.length === 8);
 await page.waitForFunction(() => document.querySelectorAll('.tag.ready').length === 8, null, { timeout: 10_000 });
 await page.keyboard.press('F5');
-check((await page.locator('.stone:visible').count()) === 6, 'F5 goes on: five streets in Saigon, or any');
+check((await page.locator('.stone:visible').count()) === 7, 'F5 goes on: six streets in Saigon, or any');
+await page.locator('.streets button', { hasText: 'Đường dài' }).click();
+check((await page.locator('.stone:visible').count()) === 4, 'three roads across the city, or any');
 await page.locator('.streets button', { hasText: 'Hà Nội' }).click();
-check((await page.locator('.stone:visible').count()) === 6, 'five in Hanoi, or any');
+check((await page.locator('.stone:visible').count()) === 8, 'seven streets in Hanoi, or any');
+check(await read(() => [...document.querySelectorAll('.stone:not(.lot) .photo')].every((p) => p.querySelector('img'))), 'each with its picture');
 check((await page.locator('.stone.lot').getAttribute('aria-checked')) === 'true', 'left to chance unless somebody chooses');
 await page.locator('.stone', { hasText: 'Hồ Gươm' }).click();
 
@@ -158,16 +161,34 @@ await page.keyboard.up('ArrowUp');
 
 // The rest of the race, without drawing.
 const before = await read(() => window.kira.app.profile.coins);
-await autopilot(page);
-await read(() => {
-  const { game } = window.kira;
-  let now = performance.now();
-  for (let i = 0; i < 60 * 300 && !game.done; i++) game.loop.frame((now += 1000 / 60));
-});
-await page.waitForSelector('.result');
+const finish = async () => {
+  await autopilot(page);
+  await read(() => {
+    const { game } = window.kira;
+    let now = performance.now();
+    for (let i = 0; i < 60 * 300 && !game.done; i++) game.loop.frame((now += 1000 / 60));
+  });
+  await page.waitForSelector('.result');
+};
+await finish();
 check((await page.locator('.board tbody tr').count()) === 8, 'the result lists all eight');
 check((await read(() => window.kira.app.profile.coins)) > before, 'the race pays');
 await page.locator('.btn', { hasText: 'Về phòng' }).click();
 check((await page.locator('.tag:visible').count()) === 8, 'the way back leads to the same room');
+
+// A road with two ends: from the airport to District 7, once.
+await page.waitForFunction(() => document.querySelectorAll('.tag.ready').length === 8, null, { timeout: 20_000 });
+await page.keyboard.press('F5');
+await page.locator('.streets button', { hasText: 'Đường dài' }).click();
+await page.locator('.stone', { hasText: 'Quận 7' }).click();
+await page.locator('.options > .btn').click();
+await racing(page);
+const left = await page.locator('.hud .lap').innerText();
+check(/^Còn 5,[0-9] km$/i.test(left.replace(/\s+/g, ' ')), `it tells how far the finish is (${left})`);
+await read(() => (window.kira.stage.renderer.render = () => {}));
+await finish();
+const { place, took } = await read(() => ({ place: document.querySelectorAll('.board tbody tr').length, took: window.kira.game?.raceMs ?? 0 }));
+check(place === 8, `and there all eight come in (${Math.round(took / 1000)} s)`);
+await page.locator('.btn', { hasText: 'Về phòng' }).click();
 check(page.problems.length === 0, `no errors in the console ${page.problems.join(' | ')}`);
 await browser.close();

@@ -17,8 +17,8 @@ SEATED = {'sitting', 'sitting lady'}
 CROWD = {'ao dai': 0.35, 'office man': 0.7, 'vendor': 0.6, 'fan': 0.8, 'flag girl': 0.8, 'sign': 0.35, 'tourist': 0.5, 'grandfather': 0.5, 'marshal': 0.2, 'office woman': 0.6}
 STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      # number in `cards`, metres long
 
-# What may lie behind the pavement. In a plan, `kinds` changes single entries of this table.
-#   fronts  which set of the plan's houses stands there, `back` metres behind the pavement
+# What may lie behind the pavement. In a plan, `kinds` changes single entries of this table or adds kinds of its own.
+#   fronts  which set of the plan's houses stands there, `back` metres behind the pavement; `below` 1: also beside a flyover, on the land under it
 #   edge    what runs along the end of the pavement: a strip of cutouts.py, or `balustrade`
 #   verge   1: no pavement, but dust and grass beside the road; `near`: what grows there begins so many metres from the road
 #   deep    trees behind it: from and to so many metres, how many on 100 m
@@ -29,7 +29,7 @@ STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      
 #   slope   1: where the road climbs, the land stays below and a bank leads down to it (else it climbs, too, as houses need it)
 #   wet, shore      water, `land` metres wide, and how many metres of rocky bank lead down to it (0: a quay wall); `cliff`: metres of rock round it
 #   tone            its colour
-PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, tone=0)
+PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, tone=0, below=0)
 KINDS = {k: {**PLAIN, **v} for k, v in {
     'houses': dict(fronts='houses'),
     'wall': dict(fronts='wall'),
@@ -189,7 +189,8 @@ class Street:
         s.place = road.leg if plan.get('legs') else lambda x: x * road.L
         s.sides = {k: [(s.place(a), s.place(b), kind) for a, b, kind in plan[name]] for k, name in ((-1, 'left'), (1, 'right'))}
         s.parts = [(s.place(a), s.place(b), d) for a, b, d in plan.get('parts', [])]
-        s.kinds = {k: {**v, **plan.get('kinds', {}).get(k, {})} for k, v in KINDS.items()}
+        own = plan.get('kinds', {})
+        s.kinds = {k: {**KINDS.get(k, PLAIN), **own.get(k, {})} for k in (*KINDS, *(k for k in own if k not in KINDS))}
         n = range(len(plan['fronts']))
         s.sets = plan.get('sets') or {'houses': [i for i in n if plan['fronts'][i] is not plans.rampart], 'wall': [i for i in n if plan['fronts'][i] is plans.rampart]}
         s.room = road.rooms()
@@ -313,8 +314,8 @@ class Street:
                     s.blocked.append((p[:2], t, half, min(half, a[1] + 1), half))
             else:
                 sd = 1 if how == 'off' else -1
-                p, ang = r.at(q, sd * (r.width(q) + s.pave + a[1])), turn_to(-sd * right) if name in ('tran_quoc',) else s.rng.uniform(0, 6.28) if name == 'swan' else turn_to(t)
-                p[2] = -1.0 if name in ('swan', 'river_bus', 'sampan') else -0.6
+                p, ang = r.at(q, sd * (r.width(q) + s.pave + a[1])), turn_to(-sd * right) + np.radians(a[2] if len(a) > 2 else 0) if name in ('tran_quoc',) or len(a) > 2 else s.rng.uniform(0, 6.28) if name == 'swan' else turn_to(t)
+                p[2] = -1.0 if name in ('swan', 'river_bus', 'sampan', 'sen') else -0.6
             s.free.append(dict(name=name, p=p, a=ang, s=float(q)))
 
     def place_lines(s):
@@ -409,7 +410,7 @@ class Street:
             while q < r.L - 1:
                 g = s.ground(side, q)
                 name = g['fronts'] and (s.look('houses', q, 'houses') if g['fronts'] == 'houses' else g['fronts'])
-                if not name or (r.high(q) > 1.2 and g['slope']):
+                if not name or (r.high(q) > 1.2 and g['slope'] and not g['below']):
                     q += 4
                     continue
                 lane = next((l for l in lanes if l[0] - 1.5 <= q < l[1]), None)
@@ -423,11 +424,13 @@ class Street:
                     if not r.open and e > r.L + 0.6 * (e - q) or r.open and e > r.L + 3:
                         q = r.L
                         break
+                    if house and g['below']:
+                        house['p'][2] = s.level(side, q, r.width(q) + s.pave + g['back'])
                     if house and e <= stop + 0.4:
                         tint = np.clip(s.rng.normal(1.0, 0.045, 3) * s.rng.uniform(0.90, 1.05), 0.75, 1.1)
                         s.fronts.append(dict(i=j, tint=tint, **house))
                         last = (last + [j])[-min(5, max(1, len(s.sets[name]) - 4)):]
-                        q = e + (0.05 if g['back'] < 5 else s.rng.uniform(4, 16))
+                        q = e + (0.05 if g['back'] < 5 or g['below'] else s.rng.uniform(4, 16))
                         break
                 else:
                     q += 2.0
@@ -957,12 +960,13 @@ class Street:
             s.props.append(dict(kind=f'gate {name}', p=r.at(q, 0.0), a=turn_to(-r.dir(q)), k=1.0, tint=0xffffff, s=float(q)))
             for side in (-1, 1):
                 s.claim(q, side * (r.width(q) + 0.55), 0.5, 0.5, True)
-        # Whatever spans the road elsewhere: (what, where, metres to either side in which no house may stand).
+        # Whatever spans the road elsewhere: (what, where, metres to either side in which no house may stand[, the same along the road]).
         for name, x, *keep in s.plan.get('gantries', []):
             q = s.place(x)
             if keep:
                 t = r.dir(q)
-                s.blocked.append((r.at(q, 0.0)[:2], np.array([t[1], -t[0]]), keep[0], 9, 9))
+                deep = keep[1] if len(keep) > 1 else 9
+                s.blocked.append((r.at(q, 0.0)[:2], np.array([t[1], -t[0]]), keep[0], deep, deep))
             s.props.append(dict(kind=name, p=r.at(q, 0.0), a=turn_to(-r.dir(q)), k=1.0, tint=0xffffff, s=float(q)))
             for side in (-1, 1):
                 s.claim(q, side * (r.width(q) + 1.2), 0.5, 0.5, True)

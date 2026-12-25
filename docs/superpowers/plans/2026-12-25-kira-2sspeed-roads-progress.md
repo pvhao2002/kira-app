@@ -57,17 +57,19 @@ Không dừng lại để hỏi. Trả lời bằng tiếng Việt.
    trong game. Bố trí ở `art/routes.py`, công trình ở `art/places.py`, đá và vách mỏ ở `art/wild.py`, lan can cầu là dải `parapet` trong
    `art/cutouts.py`, nhà hai bờ kênh là `quays`. Phố 4 (Bến Bạch Đằng) dựng lại để cầu có lan can.
 
+9. Task 10–12: ba map xin thêm 13 `thai-van-lung`, 14 `tran-duy-hung`, 15 `ho-tay` đã dựng bản đầy đủ (0,69 / 0,89 / 1,22 MB) và đã xem
+   hết chiều dài trong game. Quán Nhật và đèn lồng: `art/japan.py`; công trình ở Hà Nội: `art/hanoi.py`. Cả 16 map có ảnh chọn map
+   (`e2e/photos.mjs`). Phím mũi tên ở trang chọn map đi theo đúng thứ tự đang hiện (`SHOWN` trong `sim/maps.ts`). 536 test xanh.
+10. README, `AGENTS.override.md`, `art/README.md`, trang Cài đặt: đã ghi 16 đường và nguồn bản đồ (OpenStreetMap, ODbL).
+
 ## Việc kế tiếp
 
-- Task 10–12: ba map chủ repo xin thêm, đã nối vào CUỐI `MAPS`: 13 `thai-van-lung` (Quận 1, nhóm Sài Gòn), 14 `tran-duy-hung` (Hà Nội), 15
-  `ho-tay` (Hà Nội, một vòng quanh hồ, chạy một vòng). Đường, luật, test ở hai phía đã xong. CHƯA có file phố, nên `src/art/unpack.test.ts`
-  còn 5 test đỏ và `src/view/roadmarks.test.ts` còn 1 (Trần Duy Hưng chưa có mũi tên rẽ). Mặt tiền quán Nhật, đèn lồng, sân khấu kịch:
-  `art/japan.py`. Trung tâm hội nghị, vành đai 3, cầu vượt, Phủ Tây Hồ, chợ hoa, vòng quay, cầu Nhật Tân, nhà nổi, sen: `art/hanoi.py`.
-  Bố trí Thái Văn Lung đã viết trong `art/routes.py`; còn phải viết `tran-duy-hung` và `ho-tay`, rồi `street.py <id>` cho từng map, xem từng
-  đoạn trong game, sửa, dựng bản đầy đủ.
-- Ảnh chọn map `src/art/maps/<id>.webp` cho cả sáu map mới.
-- Rồi Task 9: chạy hết test, build, test máy chủ, e2e, đo độ nặng 16 map, README, `AGENTS.override.md`, `art/README.md`, ghi nguồn bản đồ
-  (OpenStreetMap, ODbL) vào README và trang cài đặt, tự rà soát, ghi "TRẠNG THÁI: XONG".
+Còn Task 9, theo thứ tự:
+
+- [ ] Xem lại ba map cũ có nước (4 Bến Bạch Đằng, 5 Hồ Gươm, 8 Thanh Niên): shader mặt nước đã đổi cho mọi map.
+- [ ] Đo độ nặng 16 map (lệnh vẽ, tam giác ở vạch xuất phát và trung vị cả trận); quá mức trong `AGENTS.override.md` thì giảm.
+- [ ] `npm run build`, `mvn -q -o verify -Djava.version=21`, `e2e/solo.mjs`, `phone.mjs`, `online.mjs` (đã sửa cho 16 đường, chưa chạy).
+- [ ] Ảnh trong README (`docs/images`), tự rà soát cả nhánh, ghi "TRẠNG THÁI: XONG".
 
 ## Cần biết
 

@@ -41,6 +41,7 @@ check(await read(() => {
   const r = d.getBoundingClientRect();
   return d.scrollTop === 0 && r.height > r.width && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
 }), 'so do the settings');
+check((await page.locator('dialog').innerText()).includes('OpenStreetMap'), 'they say whose map the roads were measured in');
 await page.locator('dialog .btn.go').tap();
 
 // Swiping along the row of streets, on a small phone that has no room for all: on the glass that is up and down.

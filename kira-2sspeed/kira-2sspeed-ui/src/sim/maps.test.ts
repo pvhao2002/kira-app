@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { courseText, lapsOn, MAPS } from './maps';
+import { courseText, lapsOn, MAPS, SHOWN } from './maps';
 import type { MapDef } from './track';
 
 it('has the long roads where the service expects them', () => {
@@ -18,6 +18,10 @@ it('has the streets that came last at the end, where old rooms and saves do not 
 const loop: MapDef = { ...MAPS[0], id: 'vong', laps: 2 };
 const long: MapDef = { ...MAPS[0], id: 'vong-dai', laps: 1 };
 const way: MapDef = { ...MAPS[0], id: 'mot-chieu', laps: 1, open: true };
+
+it('shows them one group after the other, whatever their number', () => {
+  expect(SHOWN).toEqual([0, 1, 2, 3, 4, 13, 5, 6, 7, 8, 9, 14, 15, 10, 11, 12]);
+});
 
 describe('the laps of a race', () => {
   it('are what the host chose, but a road with two ends is driven once', () => {

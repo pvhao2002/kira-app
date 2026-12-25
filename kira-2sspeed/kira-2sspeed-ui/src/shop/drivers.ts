@@ -46,7 +46,7 @@ const WHO = KINDS.indexOf('who');
 export const driverOf = (look: Look): Driver => DRIVERS[look[WHO]] ?? DRIVERS[0];
 
 /**
- * The vehicle as this driver gets it to run. The factors are weighed so that both lap the ten streets in the same time, within
+ * The vehicle as this driver gets it to run. The factors are weighed so that both take the same time over all streets together, within
  * one percent, whether or not the player drifts (`drivers.test.ts`): good driving still decides.
  */
 export function specOf(look: Look): CarSpec {

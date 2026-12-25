@@ -1,7 +1,7 @@
 # Kira 2S Speed
 
-Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 5 phố Sài Gòn và 5 phố Hà Nội, xe tay ga và xe hơi, đua với máy
-hoặc với bạn bè. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
+Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 16 đường đua ở Sài Gòn và Hà Nội, xe tay ga và xe hơi, đua với
+máy hoặc với bạn bè. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
 
 ![Xuất phát ở phố Nguyễn Huệ](docs/images/xuat-phat.jpg)
 
@@ -15,10 +15,23 @@ hoặc với bạn bè. Gõ tên, chọn tay đua Alex hay Elena là chơi, khô
 
 ## Đường đua
 
-- **Sài Gòn:** Nguyễn Huệ, Đồng Khởi, Lê Lợi (chợ Bến Thành), Bùi Viện, Bến Bạch Đằng
-- **Hà Nội:** Hồ Gươm, Phố cổ, Tràng Tiền, đường Thanh Niên, Phan Đình Phùng
+- **Sài Gòn:** Nguyễn Huệ, Đồng Khởi, Lê Lợi (chợ Bến Thành), Bùi Viện, Bến Bạch Đằng, Thái Văn Lung
+- **Hà Nội:** Hồ Gươm, Phố cổ, Tràng Tiền, đường Thanh Niên, Phan Đình Phùng, Trần Duy Hưng, Hồ Tây
 
-Đường được nối thành vòng để đua nên không khớp bản đồ thật; tên cửa hàng đều là bịa.
+**Đường dài**, mỗi đường khoảng 5 km:
+
+| Đường | Đi qua |
+|---|---|
+| **UTE – Hồ Đá** (một vòng) | cổng trường UTE, xa lộ và metro, Suối Tiên, Làng Đại học, Hồ Đá, về lại UTE |
+| **Thủ Đức – Nguyễn Huệ** (một chiều) | chợ Thủ Đức, Võ Văn Ngân, xa lộ dọc tuyến metro, cầu Rạch Chiếc, cầu Sài Gòn, Nguyễn Hữu Cảnh, bờ sông Tôn Đức Thắng, phố đi bộ Nguyễn Huệ |
+| **Tân Sơn Nhất – Quận 7** (một chiều) | sân bay, Nguyễn Văn Trỗi, chùa Vĩnh Nghiêm, Dinh Độc Lập, cầu Calmette, cầu Kênh Tẻ, Nguyễn Văn Linh, hồ Bán Nguyệt |
+
+Mười phố đầu được nối thành vòng để đua nên không khớp bản đồ thật. Ba đường dài cùng Thái Văn Lung, Trần Duy Hưng và Hồ
+Tây đi theo đường thật: thứ tự các khúc cua, bên trái và bên phải có gì, đâu là cầu, đâu là hồ. Chiều dài thu nhỏ lại cho
+vừa một trận đua, công trình lớn thì đơn giản hóa. Tên cửa hàng, khách sạn, tòa nhà đều là bịa.
+
+Số liệu đường và nhà lấy từ [Overture Maps](https://overturemaps.org), © OpenStreetMap contributors
+([ODbL](https://opendatacommons.org/licenses/odbl/)), chỉ dùng lúc dựng đường.
 
 ## Xe
 
@@ -32,7 +45,7 @@ Xe chỉ hơn kém nhau vài phần trăm, lái giỏi vẫn thắng.
 | **Alex** | 80 | 92 | 76 | Cân bằng, chuyên drift: bám cua hơn, bình N2O đầy nhanh hơn |
 | **Elena** | 92 | 64 | 92 | Tốc độ, chuyên N2O: chạy nhanh hơn trên đường thẳng, mỗi bình N2O cháy lâu hơn |
 
-75 là đúng thông số của xe. Chênh lệch chỉ vài phần trăm; tính trung bình trên mười phố hai người chạy ngang nhau.
+75 là đúng thông số của xe. Chênh lệch chỉ vài phần trăm; tính chung trên mọi đường đua hai người chạy ngang nhau.
 
 ## Vào trận
 
@@ -93,4 +106,5 @@ Muốn thử online một mình: mở hai cửa sổ, một cửa sổ ẩn danh
 - `art/README.md`: dựng lại xe, người, phố
 - `docs/protocol.md`: giao thức WebSocket giữa trình duyệt và máy chủ
 - `docs/deployment.md`: đưa lên VPS
-- `docs/superpowers/specs/2026-12-24-kira-2sspeed-design.md` và `…-kira-2sspeed-streets-design.md` (ở gốc repo): thiết kế
+- `docs/superpowers/specs/2026-12-24-kira-2sspeed-design.md`, `…-kira-2sspeed-streets-design.md` và
+  `2026-12-25-kira-2sspeed-roads-design.md` (ở gốc repo): thiết kế

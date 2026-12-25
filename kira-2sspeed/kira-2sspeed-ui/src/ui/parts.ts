@@ -1,6 +1,6 @@
 import { RANDOM } from '../party';
 import { barsStay } from '../screen';
-import { MAPS, trackOf } from '../sim/maps';
+import { MAPS, SHOWN, trackOf } from '../sim/maps';
 import type { City } from '../sim/track';
 import { Outline } from '../view/minimap';
 import type { App } from './app';
@@ -60,7 +60,7 @@ const outline = (map: number): string => (outlines[map] ??= new Outline(trackOf(
 
 export interface Stones {
   el: HTMLElement;
-  /** To the next stone in the row; past the end comes the other city. */
+  /** To the next stone in the row; past its end comes the next group. */
   move(by: number): void;
 }
 
@@ -70,10 +70,13 @@ const photoOf = (map: number): string | undefined => PHOTOS[`../art/maps/${MAPS[
 
 export const CITIES: Record<City, string> = { sg: 'Sài Gòn', hn: 'Hà Nội', long: 'Đường dài' };
 
+/** All stones, as the arrows go along them. */
+const ROW = [RANDOM, ...SHOWN];
+
 /** From the start to the finish, or once round. */
 export const lengthOf = (map: number): string => `${(trackOf(map).span / 1000).toFixed(1).replace('.', ',')} km`;
 
-/** Pick a street from a row of kilometre stones, one city at a time. The first stone leaves it to chance (`RANDOM`). */
+/** Pick a street from a row of kilometre stones, one group at a time. The first stone leaves it to chance (`RANDOM`). */
 export function stones(selected: number, best: Record<string, number>, change: (map: number) => void): Stones {
   let map = selected;
   let city: City = map === RANDOM ? 'sg' : MAPS[map].city;
@@ -115,6 +118,6 @@ export function stones(selected: number, best: Record<string, number>, change: (
   show();
   return {
     el: h('div', { class: 'streets' }, cities, row),
-    move: (by) => pick(((map + 1 + by + MAPS.length + 1) % (MAPS.length + 1)) - 1),
+    move: (by) => pick(ROW[(ROW.indexOf(map) + by + ROW.length) % ROW.length]),
   };
 }

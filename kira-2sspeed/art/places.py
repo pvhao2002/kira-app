@@ -79,7 +79,7 @@ def galleries(s, x0, x1, z0, floors, high, y, wall, trim, bay=4.0, deep=2.4, bus
                 s.box(q - 0.1, q + 0.1, y - 0.52, y - 0.33, z + 1.56, z + 1.80, 'cloth', 0x5a4032)
 
 
-def curtain(s, x0, x1, z0, z1, y, glass=0x2a5876, frame=0xd6dde0, wide=1.8, high=3.6, deep=0.0):
+def curtain(s, x0, x1, z0, z1, y, glass=0x2a5876, frame=0xd6dde0, wide=1.8, high=3.6, deep=0.0, lit_=0.5, dim=0.0):
     """A wall of glass in a light grid."""
     b = y - deep
     n, m = max(1, round((x1 - x0) / wide)), max(1, round((z1 - z0) / high))
@@ -87,8 +87,9 @@ def curtain(s, x0, x1, z0, z1, y, glass=0x2a5876, frame=0xd6dde0, wide=1.8, high
         for j in range(m):
             a, c = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
             d, e = z0 + (z1 - z0) * j / m, z0 + (z1 - z0) * (j + 1) / m
-            lit = s.night and s.r.random() < 0.5
-            s.quad((a, b, d), (c, b, d), (c, b, e), (a, b, e), 'lamp' if lit else 'glass', s.pick(0xffd9a0, 0xfff0d2, 0xe6efff) if lit else mix(glass, 0x101c26, s.r.uniform(0, 0.45)))
+            lit = s.night and s.r.random() < lit_
+            s.quad((a, b, d), (c, b, d), (c, b, e), (a, b, e), 'lamp' if lit else 'glass',
+                   mix(s.pick(0xffd9a0, 0xfff0d2, 0xe6efff), 0x141c2a, dim and s.r.uniform(0.6, 1.3) * dim) if lit else mix(glass, 0x101c26, dim or s.r.uniform(0, 0.45)))
     for i in range(n + 1):
         q = x0 + (x1 - x0) * i / n
         s.box(q - 0.05, q + 0.05, b, b + 0.12, z0, z1, 'metal', frame)
@@ -633,12 +634,12 @@ def flats(seed=241, wall=0xe9e6dd, trim=0xb98a5a, night=False):
     return s
 
 
-def slender(seed=242, glass=0x27506a, night=False):
+def slender(seed=242, glass=0x27506a, night=False, lit=0.5, dim=0.0):
     """The skin of a very tall tower: glass between slim bright ribs."""
     s = Front(9.0, seed, night)
     s.dirt = 0.02
     for f in range(3):
-        curtain(s, 0, 9, 3.5 * f, 3.5 * (f + 1), 0, glass, 0x9fb2ba, 1.5, 3.5)
+        curtain(s, 0, 9, 3.5 * f, 3.5 * (f + 1), 0, glass, 0x9fb2ba, 1.5, 3.5, 0.0, lit, dim)
         s.box(0, 9, 0, 0.06, 3.5 * f, 3.5 * f + 0.55, 'metal', 0x4a6474)
     for q in (0, 3, 6):
         s.box(q, q + 0.22, 0, 0.45, 0, 10.5, 'metal', 0xe2e8ea)
