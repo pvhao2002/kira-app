@@ -7,7 +7,6 @@ import crowd
 import cutouts
 import landmarks
 import plans
-import props
 import trees
 from pack import to_game
 
@@ -294,7 +293,6 @@ class Street:
             q = s.place(a[0]) if how != 'centre' else r.corners[a[0]][0]
             t = r.dir(q)
             right = np.array([t[1], -t[0]])
-            always = True
             if how == 'on':
                 p, ang = r.at(q, 0.0), turn_to(t)
             elif how == 'centre':      # the middle of a bend
@@ -806,7 +804,7 @@ class Street:
             q += rng.uniform(90, 190)
 
     def place_lamps(s):
-        r, rng = s.r, s.rng
+        r = s.r
         for side in (-1, 1):
             q = 9.0 if side > 0 else 9.0 + 14
             while q < r.L - 6:

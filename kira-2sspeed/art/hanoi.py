@@ -3,7 +3,7 @@ import numpy as np
 
 import landmarks
 from landmarks import Big
-from places import curtain, hall, shrunk, steps
+from places import curtain, shrunk, steps
 from roadside import CONCRETE, GLOW, bar, rod_, slab_y, up
 from shape import Piece, lathe, slab, tube
 from facades import Front, mix
@@ -387,7 +387,6 @@ def slab_between(a, b, c, d, mat, thick=0.25):
 def nhat_tan(k=0.5):
     """Cầu Nhật Tân on the horizon: five pylons for the five gates of the old town, each with ropes of its own colour. At half its size."""
     span, high = 300 * k, 109 * k
-    deck = lambda x: 18 * k
     out = [bar(-3.1 * span, 3.1 * span, -16 * k, 16 * k, 18 * k, 21 * k, 0xc9ccca)]
     for i, tone in enumerate((0x2f6fb8, 0x2b2f36, 0xf0bf2c, 0xf2f4f3, 0xc92f28)):
         x = (i - 2) * span

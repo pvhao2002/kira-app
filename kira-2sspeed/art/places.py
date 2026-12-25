@@ -7,7 +7,7 @@ import landmarks
 from facades import *
 from landmarks import Big
 from roadside import CONCRETE, GLASS, GLOW, bar, letters, plate, rod_, slab_y, station, train, up
-from shape import bend, sheet, slab, tube
+from shape import bend, slab, tube
 
 BLUE, WHITE, CREAM = 0x1d5fa8, 0xeef0ee, 0xefe6cf
 
@@ -727,7 +727,7 @@ def nha_van_hoa():
         z, k = f * h + (0 if f else 0.0), 1.5 if f in (0, 6) else 1.0
         out.append(up([(z, r - 0.4), (z, r + 1.3), (z + k, r + 1.5), (z + k, r - 0.4)], 0xf1f2ee, sides=40))
     for a in np.arange(40) * np.pi / 20 + np.pi / 40:
-        c, n = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
+        c = np.array([np.cos(a), np.sin(a)])
         out.append(tube(np.array([(*(c * (r + 0.5)), 1.0), (*(c * (r + 0.5)), 6 * h + 0.2)]), 0.16, 0xe3e7e8, 0, 4))
     out += [up([(6 * h + 1.5, r - 1), (6 * h + 2.6, r - 6), (6 * h + 4.2, 8.0), (6 * h + 4.8, 0.1)], 0x9fb4be, sides=40), up([(6 * h + 4.4, 3.4), (6 * h + 7.6, 3.0), (6 * h + 8.4, 0.1)], 0xf1f2ee, sides=16)]
     out += [bar(-9, 9, r - 1, r + 6.5, 4.4, 5.2, BLUE, 0.05)] + [up([(0, 0.32), (4.4, 0.32)], 0xf1f2ee, (x, r + 5.6, 0), 8) for x in (-8, -3, 3, 8)]

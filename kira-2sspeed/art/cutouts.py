@@ -72,7 +72,7 @@ def shrub(rng, n, high, deep, size, tones, long=4.0, ragged=0.10):
     return leaves_of(p, a, size * rng.uniform(0.7, 1.3, n), np.full(n, 0.27), tones, rng)
 
 
-def core(high, ragged, col, rng):
+def core(high, ragged, col):
     """The dark inside, so that nobody looks through."""
     x = np.linspace(0, 4, 41)
     top = high * (1 - ragged) * (0.90 + 0.05 * np.sin(x * 2 * np.pi / 4 * 3 + 1))
@@ -82,14 +82,14 @@ def core(high, ragged, col, rng):
 
 def hedge(rng):
     q, c = shrub(rng, 9500, 1.28, 0.35, 0.066, (0x3f5f28, 0x51752f, 0x33502a, 0x66893b), ragged=0.06)
-    f, g = core(1.28, 0.06, 0x1a2714, rng)
+    f, g = core(1.28, 0.06, 0x1a2714)
     return q + f, c + g
 
 
 def wild(rng):
     """What grows where nobody mows: bushes and elephant grass with its plumes."""
     q, c = shrub(rng, 5200, 1.25, 0.45, 0.105, (0x4a6a2c, 0x5f7f36, 0x3a5526, 0x7b9444), ragged=0.45)
-    f, g = core(0.95, 0.30, 0x1c2814, rng)
+    f, g = core(0.95, 0.30, 0x1c2814)
     q += f; c += g
     for _ in range(150):      # tufts
         x, tall = rng.uniform(0, 4), rng.uniform(1.3, 2.5)

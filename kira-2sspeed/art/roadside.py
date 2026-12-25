@@ -72,13 +72,12 @@ def outlines(text, face='sans'):
     return out, x / em
 
 
-def letters(text, high, mat, at=(0, 0, 0), face='sans', width=None, spread=0.0):
+def letters(text, high, mat, at=(0, 0, 0), face='sans', width=None):
     """Flat letters that face +y, their middle at `at`, capitals `high` metres tall, squeezed to `width` if they are longer."""
     rings, long = outlines(text, face)
     if not rings:
         return []
     cap = max(q[:, 1].max() for q in outlines('H', face)[0])
-    area = lambda q: 0.5 * np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1])
     inside = lambda p, q: sum(((a[1] > p[1]) != (b[1] > p[1])) and p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] for a, b in zip(q, np.roll(q, -1, 0))) % 2 == 1
     # An outline inside an even number of others is a letter's edge, otherwise a hole in one.
     depth = [sum(inside(q[0], o) for o in rings if o is not q) for q in rings]

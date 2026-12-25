@@ -7,7 +7,6 @@ import sys
 
 import numpy as np
 
-import folk
 from folk import *
 from tools import CACHE, OUT
 

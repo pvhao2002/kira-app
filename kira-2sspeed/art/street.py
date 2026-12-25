@@ -121,7 +121,7 @@ def ground(road, pave, lay):
         q = np.linspace(a, b, int((b - a) / 2) + 1)
         hw = road.width(q)
         cols = [(-lay.reach * np.ones_like(q), 0.15), (-(hw + pave), 0.15), (-(hw + 0.42), 0.15), (-(hw + 0.40), 0.0), (0 * q, 0.0), (hw + 0.40, 0.0), (hw + 0.42, 0.15), (hw + pave, 0.15), (lay.reach * np.ones_like(q), 0.15)]
-        base = len(V) * 0 + sum(len(x) for x in V)
+        base = sum(len(x) for x in V)
         n, m = len(q), len(cols)
         for d, h in cols:
             V.append(road.at(q, d, h))
@@ -556,10 +556,11 @@ def build(name, quick=False):
     for i, m in enumerate(mark_lows):
         q = st.marks[i]
         meshes[f'mark{i}'] = dict(v=to_game(spin(m['v'] * q['k'], q['a']) + q['p']), f=m['f'], n=to_game(spin(m['n'], q['a'])), uv=np.clip(m['uv'], 0, 1))
-    for f in {f['name'] for f in st.free}:
+    # In a fixed order, so that the same street makes the same file.
+    for f in sorted({f['name'] for f in st.free}):
         meshes[f'prop:{f}'] = prop_mesh(st.kit[f])
     # What stands beside this road only, and from afar with fewer corners.
-    for k in used - set(props.KIT):
+    for k in sorted(used - set(props.KIT)):
         meshes[f'prop:{k}'] = prop_mesh(st.kit[k])
         if k.startswith('plate '):
             meshes[f'far:{k}'] = prop_mesh(props.mesh(roadside.nameplate(''), 32))
@@ -582,7 +583,7 @@ def build(name, quick=False):
         return [round(float(q), 2) for q in g]
     kinds = sorted(used)
     sides = {k: [[round(a / road.L, 5), round(b / road.L, 5), kind] for a, b, kind in st.sides[i]] for k, i in (('left', -1), ('right', 1))}
-    behind = {k: {q: st.kinds[k][q] for q in ('land', 'slope', 'wet', 'shore', 'tone', 'verge')} for k in {'houses', *(q[2] for v in sides.values() for q in v)}}
+    behind = {k: {q: st.kinds[k][q] for q in ('land', 'slope', 'wet', 'shore', 'tone', 'verge')} for k in sorted({'houses', *(q[2] for v in sides.values() for q in v)})}
     wet = any(k['wet'] for k in behind.values())
     data = pack(
         meshes, tables=dict(frontLight=np.round(front_light * 255).ravel(), treeLight=np.round(np.c_[ta, tb] * 255).ravel(), propLight=np.round(np.c_[pa, pb] * 255).ravel()),
