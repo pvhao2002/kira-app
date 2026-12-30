@@ -638,6 +638,11 @@ def prop_mesh(m):
     return dict(v=to_game(m['v']), f=m['f'], n=to_game(m['n']), data=np.c_[c, np.round(m['ao'] * 255)])
 
 
+def wood_mesh(w):
+    low_ = np.clip(w['v'][:, 2] / 0.8, 0, 1) * 0.45 + 0.55
+    return dict(v=to_game(w['v']), f=w['f'], n=to_game(w['n']), data=np.c_[np.round(w['colour']), np.zeros(len(w['v'])), np.round(low_ * 235)])
+
+
 def build_kit():
     """Furniture and trees that every street shares."""
     meshes = {}
@@ -654,9 +659,7 @@ def build_kit():
                 uv = np.c_[m['uv'][:, 0] * 0.5, cutouts.onto(m['uv'][:, 1])]
                 meshes[f'leaf:{tag}'] = dict(v=to_game(m['v']), f=m['f'], n=to_game(m['n']), uv=uv, data=np.round(m['shade'] * 255)[:, None])
                 if 'wood' in t:
-                    w = t['wood']
-                    low_ = np.clip(w['v'][:, 2] / 0.8, 0, 1) * 0.45 + 0.55
-                    meshes[f'wood:{tag}'] = dict(v=to_game(w['v']), f=w['f'], n=to_game(w['n']), data=np.c_[np.round(w['colour']), np.zeros(len(w['v'])), np.round(low_ * 235)])
+                    meshes[f'wood:{tag}'] = wood_mesh(t['wood'])
     d = pack(meshes, marks=roadmarks.table(), crowd=crowd.table(), strips=cutouts.table())
     STREETS.mkdir(parents=True, exist_ok=True)
     (STREETS / 'kit.bin').write_bytes(d)

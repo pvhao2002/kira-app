@@ -1,9 +1,9 @@
 import { noInput, type Input } from './sim/car';
 
-/** `room` waits in a lobby. In `menu` and `room` the arrows belong to the page. */
-export type Mode = 'menu' | 'room' | 'race';
-/** `yes` and `no` answer a question on the road. */
-export type Command = 'ready' | 'back' | 'pause' | 'yes' | 'no';
+/** `room` waits in a lobby. In `menu` and `room` the arrows belong to the page. `walk`: on foot. */
+export type Mode = 'menu' | 'room' | 'race' | 'walk';
+/** `yes` and `no` answer a question on the road; from `talk` on they are for whoever walks. */
+export type Command = 'ready' | 'back' | 'pause' | 'yes' | 'no' | 'talk' | 'wave' | 'dance' | 'places';
 
 /** Everything that is either on or off. */
 type Control = Exclude<keyof Input, 'turn'>;
@@ -25,6 +25,24 @@ const BINDINGS: Record<string, Control> = {
 const OPPOSITE: Partial<Record<Control, Control>> = { left: 'right', right: 'left', gas: 'brake', brake: 'gas' };
 const FIELDS = [...new Set(Object.values(BINDINGS))];
 
+/** Where somebody on foot is to go, seen from the camera: each -1 to 1. */
+export interface Walk {
+  right: number;
+  on: number;
+  run: boolean;
+  leap: boolean;
+}
+
+/** On foot: what is held, */
+const STEPS: Record<string, 'on' | 'back' | 'left' | 'right' | 'run' | 'leap'> = {
+  ArrowUp: 'on', KeyW: 'on', ArrowDown: 'back', KeyS: 'back', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+  ShiftLeft: 'run', ShiftRight: 'run', Space: 'leap',
+};
+/** and what is pressed once. */
+const DEEDS: Record<string, Command> = { KeyE: 'talk', Enter: 'talk', NumpadEnter: 'talk', KeyF: 'wave', KeyG: 'dance', KeyM: 'places', Escape: 'pause' };
+/** A stick pushed so far means running. */
+const ALL_THE_WAY = 0.92;
+
 const isField = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
@@ -34,6 +52,8 @@ const isField = (t: EventTarget | null): boolean =>
  */
 export class Keys {
   readonly input: Input = noInput();
+  readonly walk: Walk = { right: 0, on: 0, run: false, leap: false };
+  private readonly thumb = { right: 0, on: 0 };
   onCommand: (command: Command) => void = () => {};
   /** A number key, from 0; not for the menu. */
   onEmote: (n: number) => void = () => {};
@@ -87,6 +107,13 @@ export class Keys {
       if (!e.repeat) this.press(code);
       return;
     }
+    if (this.current === 'walk' && !e.ctrlKey && !e.altKey && !e.metaKey && (STEPS[code] || DEEDS[code])) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (STEPS[code]) this.press(code);
+      else this.onCommand(DEEDS[code]);
+      return;
+    }
     const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code);
     if (digit && this.current !== 'menu' && !e.ctrlKey && !e.altKey && !e.metaKey && !isField(e.target)) {
       if (!e.repeat) this.onEmote(Number(digit[1]) - 1);
@@ -107,7 +134,8 @@ export class Keys {
   }
 
   press(code: string): void {
-    if (this.current !== 'race' || !BINDINGS[code] || this.held.includes(code)) return;
+    const known = this.current === 'race' ? BINDINGS[code] : this.current === 'walk' && STEPS[code];
+    if (!known || this.held.includes(code)) return;
     this.held.push(code);
     this.refresh();
   }
@@ -124,8 +152,17 @@ export class Keys {
     this.input.turn = this.current === 'race' ? turn : 0;
   }
 
+  /** The stick on a touch screen: each -1 to 1. */
+  stick(right: number, on: number): void {
+    const still = this.current !== 'walk';
+    this.thumb.right = still ? 0 : right;
+    this.thumb.on = still ? 0 : on;
+    this.refresh();
+  }
+
   releaseAll(): void {
     this.held = [];
+    this.thumb.right = this.thumb.on = 0;
     this.input.turn = 0;
     this.refresh();
   }
@@ -133,11 +170,30 @@ export class Keys {
   /** Of two opposite controls the one pressed last counts. */
   private refresh(): void {
     for (const f of FIELDS) this.input[f] = false;
+    if (this.current === 'walk') return this.go();
     for (const code of this.held) {
       const field = BINDINGS[code];
       const against = OPPOSITE[field];
       if (against) this.input[against] = false;
       this.input[field] = true;
+    }
+    this.go();
+  }
+
+  private go(): void {
+    const { walk, thumb, held, current } = this;
+    walk.right = thumb.right;
+    walk.on = thumb.on;
+    walk.run = Math.hypot(thumb.right, thumb.on) > ALL_THE_WAY;
+    walk.leap = false;
+    if (current !== 'walk') return;
+    for (const code of held) {
+      const way = STEPS[code];
+      if (way === 'on') walk.on = 1;
+      else if (way === 'back') walk.on = -1;
+      else if (way === 'right') walk.right = 1;
+      else if (way === 'left') walk.right = -1;
+      else walk[way] = true;
     }
   }
 }

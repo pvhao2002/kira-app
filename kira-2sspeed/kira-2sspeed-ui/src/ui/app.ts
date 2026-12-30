@@ -67,6 +67,8 @@ export interface App {
   duel(run: string): void;
   /** Taken along if there is an order, otherwise out to look for passengers. */
   ride(map: number, order?: Order): void;
+  /** Out on foot, beginning at one of the places of that street. */
+  walk(map: number, from: number): void;
   /** This street comes next, so its files may come early. */
   ahead(map: number): void;
   settings(): void;

@@ -237,3 +237,47 @@ describe('menu keys', () => {
     expect(Object.values(keys.input).some(Boolean)).toBe(false);
   });
 });
+
+describe('on foot', () => {
+  beforeEach(() => {
+    keys.mode = 'walk';
+  });
+
+  it('goes where arrows and WASD point', () => {
+    down('KeyW');
+    down('ArrowRight');
+    expect(keys.walk).toMatchObject({ on: 1, right: 1, run: false, leap: false });
+    down('KeyS');
+    expect(keys.walk.on).toBe(-1);
+    up('KeyS');
+    up('ArrowRight');
+    expect(keys.walk).toMatchObject({ on: 1, right: 0 });
+    down('ShiftLeft');
+    down('Space');
+    expect(keys.walk).toMatchObject({ run: true, leap: true });
+    keys.mode = 'menu';
+    expect(keys.walk).toMatchObject({ on: 0, right: 0, run: false, leap: false });
+  });
+
+  it('runs when the stick is pushed all the way', () => {
+    keys.stick(0.3, 0.5);
+    expect(keys.walk).toMatchObject({ right: 0.3, on: 0.5, run: false });
+    keys.stick(0, 1);
+    expect(keys.walk.run).toBe(true);
+    keys.stick(0, 0);
+    expect(keys.walk).toMatchObject({ right: 0, on: 0, run: false });
+  });
+
+  it('talks, waves, dances and goes to places', () => {
+    for (const code of ['KeyE', 'Enter', 'KeyF', 'KeyG', 'KeyM', 'Escape']) down(code);
+    expect(commands).toEqual(['talk', 'talk', 'wave', 'dance', 'places', 'pause']);
+  });
+
+  it('leaves the browser its own keys, and no car moves', () => {
+    expect(down('KeyR', { ctrlKey: true }).defaultPrevented).toBe(false);
+    down('KeyW', { ctrlKey: true });
+    expect(keys.walk.on).toBe(0);
+    down('ArrowUp');
+    expect(keys.input.gas).toBe(false);
+  });
+});

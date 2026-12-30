@@ -1,4 +1,4 @@
-import { clamp, lerp, rng } from './math';
+import { clamp, damp, lerp, rng } from './math';
 import { MAPS } from './maps';
 import { sample, type Track } from './track';
 
@@ -43,6 +43,18 @@ const [BEHIND, AHEAD] = [84, 90];
 const [SLOW, FAST] = [10, 15.5];
 /** Milliseconds in which everybody has come to a stop. */
 const HALT = 250;
+/** Beside somebody on foot: how much slower they drive and how many places are taken. */
+const [CALMER, FEWER] = [0.6, 0.34];
+/** Metres they leave in front of whoever stands on the road, to the side of them, and from their paint to a shoulder. */
+const [WAIT, BESIDE, SHOULDER] = [5.2, 0.8, 0.25];
+
+/** Somebody on the road, as the lanes see them. */
+export interface Walking {
+  x: number;
+  z: number;
+  s: number;
+  d: number;
+}
 
 export interface Body {
   x: number;
@@ -73,14 +85,25 @@ export class Traffic {
   private readonly share: Float32Array;
   private readonly side: Float32Array;
 
-  constructor(readonly map: number, readonly track: Track) {
+  /** Lane of each. In a street one walks along a lane may stand still for a while: seconds it is late, and how much of its speed it has. */
+  private readonly lane: Uint8Array;
+  private readonly late: Float64Array;
+  private readonly pace: Float32Array;
+  private readonly held: Uint8Array;
+  /** Those next to the player: x, z, sine and cosine of where they look, half width and length. */
+  private readonly near = new Float32Array(16 * 6);
+  private nearBy = 0;
+  private readonly body: Body = { x: 0, y: 0, z: 0, yaw: 0, slope: 0, s: 0, d: 0, speed: 0 };
+
+  /** `calm`: an ordinary day, for somebody who walks. */
+  constructor(readonly map: number, readonly track: Track, calm = false) {
     const random = rng(map * 131 + 77);
     // Half of a road is for those who come the other way, unless it is one way somewhere.
     const both = (MAPS[map].lines ?? [[0, 'two']]).every(([, paint]) => paint === 'two' || paint === 'pass');
     let narrow = Infinity;
     for (const hw of track.hw) narrow = Math.min(narrow, hw);
     const half = Math.round((narrow - 1) / 3.4);
-    const all: { kind: number; from: number; share: number; side: number; speed: number; paint: number }[] = [];
+    const all: { lane: number; kind: number; from: number; share: number; side: number; speed: number; paint: number }[] = [];
     const places = Math.round(track.length / EVERY);
     const every = track.length / places;
     for (let lane = 0; lane < half * 2; lane++) {
@@ -88,11 +111,11 @@ export class Traffic {
       const back = both && share < 0;
       // 0 next to the kerb they keep to, 1 furthest from it.
       const away = both ? 1 - (Math.abs(share) - 0.5 / half) / Math.max(1 / half, 1 - 1 / half) : (1 - share) / 2;
-      const speed = lerp(SLOW, FAST, clamp(away, 0, 1)) * (back ? -1 : 1);
+      const speed = lerp(SLOW, FAST, clamp(away, 0, 1)) * (back ? -1 : 1) * (calm ? CALMER : 1);
       const outer = both ? Math.abs(share) > 1 - 1 / half : share > 1 - 1 / half;
       const total = STREAM.reduce((sum, k) => sum + (outer ? k.outer : k.inner), 0);
       for (let n = 0; n < places; n++) {
-        const taken = random() < TAKEN;
+        const taken = random() < (calm ? FEWER : TAKEN);
         let pick = random() * total;
         const kind = STREAM.findIndex((k) => (pick -= outer ? k.outer : k.inner) < 0);
         const s = (n + 0.5) * every + (random() * 2 - 1) * OFF;
@@ -106,12 +129,16 @@ export class Traffic {
           // They come back at the other end of a road that has ends, too.
           let gap = from - track.start;
           gap -= Math.round(gap / track.length) * track.length;
-          if (!taken || (gap > -BEHIND && gap < AHEAD)) continue;
-          all.push({ kind: one, from, share, side: kind < TWO ? left * (k % 2 ? -0.75 : 0.75) : 0, speed, paint });
+          if (!taken || (!calm && gap > -BEHIND && gap < AHEAD)) continue;
+          all.push({ lane, kind: one, from, share, side: kind < TWO ? left * (k % 2 ? -0.75 : 0.75) : 0, speed, paint });
         }
       }
     }
     this.count = all.length;
+    this.lane = Uint8Array.from(all, (v) => v.lane);
+    this.late = new Float64Array(half * 2);
+    this.pace = new Float32Array(half * 2).fill(1);
+    this.held = new Uint8Array(half * 2);
     this.kind = Uint8Array.from(all, (v) => v.kind);
     this.speed = Float32Array.from(all, (v) => v.speed);
     this.paint = Uint32Array.from(all, (v) => v.paint);
@@ -129,7 +156,7 @@ export class Traffic {
   /** Metres along the road of number `j`; quicker than `at`. */
   along(j: number, ms: number): number {
     const { length } = this.track;
-    const s = (this.from[j] + this.speed[j] * this.clock(ms)) % length;
+    const s = (this.from[j] + this.speed[j] * (this.clock(ms) - this.late[this.lane[j]])) % length;
     return s < 0 ? s + length : s;
   }
 
@@ -142,7 +169,7 @@ export class Traffic {
     const u = Math.min(1, at - Math.floor(at));
     const tx = lerp(t.tx[a], t.tx[b], u);
     const tz = lerp(t.tz[a], t.tz[b], u);
-    const time = this.clock(ms) * 0.7 + j * 1.7;
+    const time = (this.clock(ms) - this.late[this.lane[j]]) * 0.7 + j * 1.7;
     const { sway } = STREAM[kind[j]];
     const d = share[j] * (lerp(t.hw[a], t.hw[b], u) - 1) + side[j] + Math.sin(time) * sway;
     const ahead = Math.sign(speed[j]);
@@ -154,7 +181,39 @@ export class Traffic {
     out.slope = Math.atan2((t.y[b] - t.y[a]) * ahead, t.ds);
     out.s = s;
     out.d = d;
-    out.speed = Math.abs(speed[j]);
+    out.speed = Math.abs(speed[j]) * this.pace[this.lane[j]];
     return out;
+  }
+
+  /** A lane stops for whoever is on foot in front of somebody in it. Once per frame, before anybody is looked for. */
+  yield(dt: number, ms: number, me: Walking): void {
+    const { track: { length }, held, late, pace, lane, speed, kind, near, body: b } = this;
+    held.fill(0);
+    this.nearBy = 0;
+    for (let j = 0; j < this.count; j++) {
+      let gap = me.s - this.along(j, ms);
+      gap -= Math.round(gap / length) * length;
+      gap *= Math.sign(speed[j]);
+      const { wide, long } = STREAM[kind[j]];
+      if (gap < -long - 3 || gap > long + 16) continue;
+      this.at(j, ms, b);
+      if (gap > 0 && gap < long + WAIT && Math.abs(me.d - b.d) < wide + BESIDE) held[lane[j]] = 1;
+      if (this.nearBy * 6 < near.length && gap < long + 3) near.set([b.x, b.z, Math.sin(b.yaw), Math.cos(b.yaw), wide, long], this.nearBy++ * 6);
+    }
+    for (let n = 0; n < late.length; n++) {
+      pace[n] += (held[n] ? -pace[n] : 1 - pace[n]) * damp(held[n] ? 6 : 1.1, dt);
+      late[n] += dt * (1 - pace[n]);
+    }
+  }
+
+  /** Whether one of them is there, as of the last `yield`. */
+  blocks(x: number, z: number): boolean {
+    const { near } = this;
+    for (let n = 0; n < this.nearBy; n++) {
+      const o = n * 6;
+      const [dx, dz, sin, cos] = [x - near[o], z - near[o + 1], near[o + 2], near[o + 3]];
+      if (Math.abs(dx * cos - dz * sin) < near[o + 4] + SHOULDER && Math.abs(dx * sin + dz * cos) < near[o + 5] + SHOULDER) return true;
+    }
+    return false;
   }
 }

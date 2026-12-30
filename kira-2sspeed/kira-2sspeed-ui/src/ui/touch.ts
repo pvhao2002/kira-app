@@ -66,6 +66,59 @@ function arrows(keys: Keys): HTMLElement {
 const wheelGlass = (keys: Keys): HTMLElement =>
   glass([icon('left'), icon('right')], (x, half) => keys.steer(wheelTurn(x, half)), () => keys.steer(0));
 
+/** A stick for whoever walks: it comes up under the thumb, and pushed all the way it means running. */
+export function walkControls(keys: Keys, ...more: HTMLElement[]): HTMLElement {
+  const knob = h('i');
+  const ring = h('span', { class: 'ring' }, knob);
+  const pad = h('div', { class: 'stick', 'aria-label': 'Cần đi bộ' }, ring);
+  let finger: number | null = null;
+  let [x, y] = [0, 0];
+  const RADIUS = 52;
+  pad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (finger !== null) return;
+    finger = e.pointerId;
+    pad.setPointerCapture(e.pointerId);
+    [x, y] = display.at(e.clientX, e.clientY);
+    const { left, top } = display.box(pad);
+    ring.style.left = `${x - left}px`;
+    ring.style.top = `${y - top}px`;
+    pad.classList.add('held');
+  });
+  pad.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== finger) return;
+    const [nx, ny] = display.at(e.clientX, e.clientY);
+    const [dx, dy] = [nx - x, ny - y];
+    const k = 1 / Math.max(RADIUS, Math.hypot(dx, dy));
+    knob.style.transform = `translate(${(dx * k * RADIUS).toFixed(1)}px, ${(dy * k * RADIUS).toFixed(1)}px)`;
+    keys.stick(dx * k, -dy * k);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    pad.addEventListener(type, (e) => {
+      if (e.pointerId !== finger) return;
+      finger = null;
+      pad.classList.remove('held');
+      ring.removeAttribute('style');
+      knob.removeAttribute('style');
+      keys.stick(0, 0);
+    });
+  }
+  const hop = h('button', { type: 'button', class: 'thumb round hop', 'aria-label': 'Nhảy lên', tabindex: -1 }, icon('up'));
+  hop.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    hop.setPointerCapture(e.pointerId);
+    keys.press('Space');
+    hop.classList.add('down');
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    hop.addEventListener(type, () => {
+      keys.release('Space');
+      hop.classList.remove('down');
+    });
+  }
+  return h('div', { class: 'touch walking' }, pad, hop, more);
+}
+
 /** Thumb controls. The buttons press the same keys as the keyboard. The throttle needs none: it holds itself (`Game.thumbs`). `items`: what one has in the pocket takes the place of N2O. */
 export function touchControls(keys: Keys, wheel: boolean, items: boolean, ...more: HTMLElement[]): HTMLElement {
   const button = (code: string, cls: string, label: string, content: Node | string): HTMLElement => {

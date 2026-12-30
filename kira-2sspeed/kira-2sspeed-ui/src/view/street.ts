@@ -1,13 +1,15 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, type Material, type Texture, type Vector2, type Vector3 as V3, type Vector4 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { StreetArt } from '../art/load';
-import type { Raw } from '../art/unpack';
+import type { NearArt, StreetArt } from '../art/load';
+import type { Pack, Raw } from '../art/unpack';
 import { clamp, lerp, rng } from '../sim/math';
+import { BARRIER } from '../sim/solid';
 import type { MapDef, Track } from '../sim/track';
 import { air, linear, texture, type Air } from './air';
 import { crowdMaterial, gather, onlookers } from './crowd';
 import { hill, hills } from './hills';
 import { farLand, roadStrips, waters } from './land';
+import { Grass, turfOf } from './grass';
 import { cutouts, ground, heaven, houses, roadmarks, solids, water } from './materials';
 import { floorAt, LAND } from './pavement';
 import { cutRoad } from './pieces';
@@ -49,10 +51,12 @@ class Batch {
   position!: Float32Array;
   normal!: Int8Array;
   uv: Float32Array | null = null;
+  near: Float32Array | null = null;
   light!: Uint8Array;
   paint!: Uint8Array;
 
-  constructor(private readonly paintSize: 3 | 4, private readonly mapped: boolean) {}
+  /** `sharp`: with a second picture for close by. */
+  constructor(private readonly paintSize: 3 | 4, private readonly mapped: boolean, private readonly sharp = false) {}
 
   add(mesh: Raw, fill: (b: Batch, first: number) => void): void {
     this.jobs.push({ mesh, fill });
@@ -89,6 +93,7 @@ class Batch {
     this.light = new Uint8Array(n * 4);
     this.paint = new Uint8Array(n * this.paintSize);
     if (this.mapped) this.uv = new Float32Array(n * 2);
+    if (this.sharp) this.near = new Float32Array(n * 3);
     const index = n > 65535 ? new Uint32Array(count) : new Uint16Array(count);
     let v = 0;
     let t = 0;
@@ -104,6 +109,7 @@ class Batch {
     g.setAttribute('light', new BufferAttribute(this.light, 4, true));
     g.setAttribute(this.paintSize === 3 ? 'tint' : 'paint', new BufferAttribute(this.paint, this.paintSize, true));
     if (this.uv) g.setAttribute('uv', new BufferAttribute(this.uv, 2));
+    if (this.near) g.setAttribute('near', new BufferAttribute(this.near, 3));
     g.setIndex(new BufferAttribute(index, 1));
     g.computeBoundingSphere();
     return g;
@@ -141,8 +147,18 @@ function cloud(a: Air, night: boolean): void {
   a.uRain.value.set(a.uFog.value.x, a.uFog.value.y, a.uFog.value.z, 0.96);
 }
 
-/** Puts a street together from its files. `detail` 2, 1 or 0; `sharp` is the anisotropy the graphics card offers. */
-export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: number, sharp: number, smooth: boolean, { tet = false, rain = false } = {}): Street {
+/** Furniture that is there for a race only. */
+export const RACING = (kind: string): boolean => kind === 'barrier' || kind.startsWith('gate ');
+/** What somebody on foot sees better: ground floors, and the furniture `close` has. */
+export interface Afoot {
+  near: NearArt | null;
+  close: Pack<object> | null;
+}
+/** Out of the way of every road. */
+const NOWHERE = -1e5;
+
+/** Puts a street together from its files. `detail` 2, 1 or 0; `sharp` is the anisotropy the graphics card offers. `afoot`: on an ordinary day, for somebody who walks: nothing of a race, nobody painted on cards, sharper ground floors. */
+export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: number, sharp: number, smooth: boolean, { tet = false, rain = false, afoot }: { tet?: boolean; rain?: boolean; afoot?: Afoot } = {}): Street {
   const { head, meshes, tables } = art.pack;
   const { night, light: day } = head;
   const kit = art.kit.meshes;
@@ -174,17 +190,19 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   const tiled = { repeat: true, sharp: Math.min(sharp, detail > 0 ? 8 : 2) };
   const surfaces = { asphalt: tex(art.asphalt, tiled), paving: tex(art.paving, tiled), land: tex(art.land, tiled), wear: tex(art.wear, { data: true, repeat: true }) };
 
-  const mHouse = keep(houses(a, fronts, night));
-  const mSolid = keep(solids(a, night));
+  const near = afoot?.near ?? null;
+  const mHouse = keep(houses(a, fronts, night, near && tex(near.picture, { sharp: Math.min(sharp, 8) })));
+  const mSolid = keep(solids(a, night, afoot !== undefined));
   const mCut = keep(cutouts(a, cut, night, smooth));
-  const mGround = keep(ground(a, surfaces, { tint: head.tint, night, litter: head.litter, fine: detail > 0, paving: head.paving, rain }));
+  const mGround = keep(ground(a, surfaces, { tint: head.tint, night, litter: head.litter, fine: detail > 0, paving: head.paving, rain, afoot: !!afoot }));
   mGround.uniforms.uPave.value = head.pave;
-  (mGround.uniforms.uEnds.value as Vector2).set(track.start, track.open ? track.start + track.span : track.start);
-  track.pads.forEach((p, i) => (mGround.uniforms.uPads.value as Vector4[])[i]?.set(p.s, p.d, p.hw, p.hl));
+  if (afoot) (mGround.uniforms.uEnds.value as Vector2).set(NOWHERE, NOWHERE);
+  else (mGround.uniforms.uEnds.value as Vector2).set(track.start, track.open ? track.start + track.span : track.start);
+  if (!afoot) track.pads.forEach((p, i) => (mGround.uniforms.uPads.value as Vector4[])[i]?.set(p.s, p.d, p.hw, p.hl));
 
   const group = new Group();
   const { count, host, pieceOf } = cutRoad(track);
-  const make = () => Array.from({ length: count }, () => ({ house: new Batch(3, true), solid: new Batch(4, false), cut: new Batch(4, true), near: new Batch(4, true), far: new Batch(4, true), nearSolid: new Batch(4, false), farSolid: new Batch(4, false) }));
+  const make = () => Array.from({ length: count }, () => ({ house: new Batch(3, true, near !== null), solid: new Batch(4, false), cut: new Batch(4, true), near: new Batch(4, true), far: new Batch(4, true), nearSolid: new Batch(4, false), farSolid: new Batch(4, false) }));
   const batches = make();
   const random = rng(5);
 
@@ -194,8 +212,10 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     const w = -m.lo[0];
     const h = m.hi[1];
     const grid = tables.frontLight.subarray(i * 24, i * 24 + 24);
+    const box = near?.boxes[kind];
     batches[pieceOf(s)].house.add(m, (o, first) => {
       o.put(m, first, x, y, z, turn, 1);
+      if (o.near && box && m.uv) sharpen(o.near, first, m.uv, box);
       for (let v = 0; v < m.nv; v++) {
         const gx = clamp((-m.position[v * 3] / w - 0.08) / 0.42, 0, 1.999);
         const gy = clamp(m.position[v * 3 + 1] / h * 3.3 - 0.2, 0, 2.999);
@@ -211,7 +231,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   });
 
   /** Coloured meshes: five bytes a corner, red, green, blue, what kind of colour, occlusion. */
-  const solid = (batch: Batch, m: Raw, x: number, y: number, z: number, turn: number, k: number, tint: number, sun: number, sky: number, rise = 0): void => {
+  const solid = (batch: Batch, m: Raw, x: number, y: number, z: number, turn: number, k: number, tint: number, sun: number, sky: number, rise = 0, bark = false): void => {
     batch.add(m, (o, first) => {
       o.put(m, first, x, y, z, turn, k, rise);
       const [tr, tg, tb] = [(tint >> 16) & 255, (tint >> 8) & 255, tint & 255];
@@ -226,18 +246,20 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
         o.light[q] = sun;
         o.light[q + 1] = (sky * m.data![c + 4]) / 255;
         o.light[q + 2] = flag === GLOWING ? 255 : 0;
+        if (bark) o.light[q + 3] = 255;
       }
     });
   };
   const thin = detail === 0;
   head.props.forEach(([kind, x, y, z, turn, k, tint, s, rise], i) => {
     const name = head.kinds[kind];
+    if (afoot && RACING(name)) return;
     if (thin && (name.startsWith('parked') || name === 'stools') && random() < 0.5) return;
     const b = batches[pieceOf(s)];
     const up = y + floorAt(track, head, x, z, s);
     const put = (batch: Batch, m: Raw): void => solid(batch, m, x, up, z, turn, k, tint, tables.propLight[i * 2], tables.propLight[i * 2 + 1], rise);
     // What stands beside this road only comes with its own file.
-    const near = (kit.get(`prop:${name}`) ?? meshes.get(`prop:${name}`))!;
+    const near = ((detail > 1 && afoot?.close?.meshes.get(`prop:${name}`)) || (kit.get(`prop:${name}`) ?? meshes.get(`prop:${name}`)))!;
     const far = kit.get(`far:${name}`) ?? meshes.get(`far:${name}`);
     if (!far) return put(b.solid, near);
     put(b.nearSolid, near);
@@ -297,15 +319,15 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
           o.light[q + 2] = 255;
         }
       });
-      const wood = kit.get(`wood:${tag}`);
-      if (wood && back !== 1) solid(near ? b.nearSolid : woods ? b.solid : b.farSolid, wood, x, up, z, turn, k, 0, sun * 0.45, sky);
+      const wood = afoot?.close?.meshes.get(`wood:${tag}`) ?? kit.get(`wood:${tag}`);
+      if (wood && back !== 1) solid(near ? b.nearSolid : woods ? b.solid : b.farSolid, wood, x, up, z, turn, k, 0, sun * 0.45, sky, 0, true);
     }
   });
 
   // Barriers, rails, fences, hedges. One starts at its corner and runs along our -x.
   const strips = art.kit.head.strips;
   head.cards.forEach(([who, x, y, z, turn, long, s, climb = 0], i) => {
-    if (who >= 0) return;
+    if (who >= 0 || (afoot && who === BARRIER)) return;
     const [low, top, , high, leafy] = strips[-1 - who];
     const at = (head.props.length + i) * 2;
     const [c, sn] = [Math.cos(turn), Math.sin(turn)];
@@ -360,10 +382,10 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
 
   // Everything that lies on the ground, in long stretches: there is little of it and it is flat.
   const mMarks = keep(roadmarks(a, tex(art.roadmarks, { sharp: Math.min(sharp, detail > 0 ? 8 : 2) }), { night, fine: detail > 0, rain }));
-  const lying = [...roadMarks(track, map, SEED), ...underfoot(track, head, tables, SEED)].filter((m) => detail > 0 || !FINE_DIRT.has(m.cell));
+  const lying = [...roadMarks(track, map, SEED), ...underfoot(track, afoot ? { ...head, cards: [] } : head, tables, SEED)].filter((m) => detail > 0 || !FINE_DIRT.has(m.cell));
   const { crowd } = art.kit.head;
   const mCrowd = keep(crowdMaterial(a, tex(art.crowd, { sharp: 1 }), tex(art.relief, { data: true }), crowd, night, smooth));
-  const people = onlookers(track, head, tables, crowd, SEED).filter(() => !thin || random() > 0.45);
+  const people = afoot ? [] : onlookers(track, head, tables, crowd, SEED).filter(() => !thin || random() > 0.45);
   // Landmarks are part of the houses' picture of their own; those close together are drawn together.
   const marks = head.marks.map((s, i) => ({ s, m: meshes.get(`mark${i}`)! }));
   const mMark = art.marks && keep(houses(a, tex(art.marks, { sharp: Math.min(sharp, 4) }), night));
@@ -415,10 +437,17 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   const wet = waters(track, head);
   const mWater = wet && keep(water(a));
   if (mWater) mesh(wet, mWater, rest);
+  const slopes: BufferGeometry[] = [];
   if (head.hills) {
-    const mHill = keep(hills(a, surfaces, head.hills.rock, night));
-    for (const m of meshes.values()) if (m.name.startsWith('hill:')) mesh(hill(m), mHill, rest);
+    const mHill = keep(hills(a, surfaces, head.hills.rock, night, !!afoot));
+    for (const m of meshes.values()) {
+      if (!m.name.startsWith('hill:')) continue;
+      slopes.push(hill(m));
+      mesh(slopes[slopes.length - 1], mHill, rest);
+    }
   } else if (head.water !== 'all') mesh(farLand(track, head), mGround, rest);
+  const grass = afoot && detail > 0 ? keep(new Grass(turfOf(bed, slopes), a, surfaces, { fine: detail > 1 })) : null;
+  if (grass) group.add(grass.mesh);
   const sky = new Mesh(keep(screen()), keep(heaven(a, head.bank)));
   sky.frustumCulled = false;
   sky.renderOrder = 10; // last: only where nothing else is
@@ -432,6 +461,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
       mCut.uniforms.uTime.value = time;
       mCrowd.uniforms.uTime.value = time;
       mGround.uniforms.uTime.value = time;
+      grass?.update(time, eye.x, eye.z);
       if (mWater) mWater.uniforms.uTime.value = time;
       for (const p of pieces) {
         const g = p.always[0].geometry.boundingSphere!;
@@ -446,9 +476,20 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     },
     dispose() {
       for (const thing of own) thing.dispose();
-      for (const image of [art.fronts, art.marks, art.light, art.dome, art.walls]) image?.close();
+      for (const image of [art.fronts, art.marks, art.light, art.dome, art.walls, near?.picture]) image?.close();
     },
   };
+}
+
+/** Where every corner of a front is in the picture for close by. */
+function sharpen(out: Float32Array, first: number, uv: Float32Array, [u0, v0, w, h, u, v, wide, high, up, tall]: number[]): void {
+  for (let i = 0; i < uv.length / 2; i++) {
+    const [x, y] = [(uv[i * 2] - u0) / w, (uv[i * 2 + 1] - v0) / h];
+    out[(first + i) * 3] = u + x * wide;
+    out[(first + i) * 3 + 1] = v + y * high;
+    // Some corners have a colour from elsewhere in the picture.
+    out[(first + i) * 3 + 2] = x < -0.01 || x > 1.01 || y < -0.01 ? -9 : 1 - (y * tall) / up;
+  }
 }
 
 /** Same road, same marks, on every machine. */

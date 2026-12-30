@@ -418,19 +418,20 @@ button:disabled {
   grid-auto-columns: auto;
   grid-auto-flow: column;
   justify-content: space-between;
-  width: min(100%, 72rem);
+  width: min(100%, 86rem);
   padding: 10px 8px;
 }
 
 .gantry > button {
   display: flex;
   align-items: center;
-  gap: 0.6em;
-  padding: 18px 20px 14px;
-  font-size: clamp(25px, 4.6vmin, 38px);
+  gap: 0.45em;
+  padding: 18px 16px 14px;
+  font-size: clamp(24px, 3.9vmin, 34px);
   font-weight: 900;
   line-height: 1.1;
   text-align: left;
+  white-space: nowrap;
 }
 
 .gantry > button + button {
@@ -448,11 +449,27 @@ button:disabled {
   font-size: 1rem;
   font-weight: 500;
   line-height: 1.25;
+  white-space: normal;
 }
 
 .gantry > button:focus-visible {
   outline-offset: -4px;
   border-radius: 10px;
+}
+
+/* Five lanes on a small screen: the arrow above the words. */
+@container screen (max-width: 1180px) and (min-height: 521px) {
+  .gantry > button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 10px 10px;
+    font-size: 24px;
+    text-align: center;
+  }
+
+  .gantry small {
+    font-size: 0.9rem;
+  }
 }
 
 @media (hover: hover) {
@@ -3783,4 +3800,190 @@ button:disabled {
     opacity: 0;
     transform: scale(1.25);
   }
+}
+
+/* --- on foot -------------------------------------------------------------------------------------------------------------------- */
+
+.whereabouts {
+  top: var(--top);
+  left: calc(var(--left) + 60px);
+  max-width: min(46cqw, 420px);
+}
+
+.whereabouts .street {
+  font: 700 clamp(26px, 5vmin, 38px) / 1.05 var(--plate);
+}
+
+.whereabouts .next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5em;
+  margin-top: 4px;
+  font-size: clamp(16px, 2.6vmin, 20px);
+}
+
+.whereabouts .next span {
+  color: var(--warn);
+}
+
+.whereabouts .seen {
+  font-size: clamp(14px, 2.2vmin, 17px);
+}
+
+.deeds {
+  top: calc(var(--top) + clamp(112px, 25vmin, 190px) + 12px);
+  right: var(--right);
+  display: grid;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.deed {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 78px;
+  min-height: 52px;
+  padding: 7px 4px 4px;
+  border-radius: 10px;
+  background: rgb(11 78 162 / 78%);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 85%);
+  color: #fff;
+  font-size: 20px;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  touch-action: manipulation;
+}
+
+.deed:hover {
+  background: var(--sign);
+}
+
+.deed small {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.deed kbd {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 10px;
+}
+
+.hud .words {
+  bottom: calc(var(--bottom) + 74px);
+  left: 50%;
+  width: max-content;
+  max-width: min(620px, calc(100cqw - 32px));
+  padding: 10px 18px 9px;
+  border-radius: 14px;
+  background: var(--enamel);
+  color: var(--ink);
+  font-size: clamp(16px, 2.7vmin, 21px);
+  font-weight: 600;
+  text-align: center;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  transform: translateX(-50%);
+}
+
+.hud .hail {
+  bottom: var(--bottom);
+  left: 50%;
+  pointer-events: auto;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  transform: translateX(-50%);
+}
+
+.hud .words[hidden],
+.hud .hail[hidden] {
+  display: none;
+}
+
+.stick {
+  pointer-events: auto;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  height: 62%;
+  touch-action: none;
+}
+
+.stick .ring {
+  position: absolute;
+  top: calc(100% - var(--bottom) - 78px);
+  left: calc(var(--left) + 78px);
+  width: 132px;
+  height: 132px;
+  margin: -66px 0 0 -66px;
+  border-radius: 50%;
+  background: rgb(12 27 51 / 30%);
+  box-shadow: inset 0 0 0 3px rgb(255 255 255 / 65%);
+  opacity: 0.75;
+}
+
+.stick.held .ring {
+  opacity: 1;
+}
+
+.stick i {
+  position: absolute;
+  inset: 36px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 85%);
+}
+
+.touch .hop {
+  position: absolute;
+  right: calc(var(--right) + 8px);
+  bottom: calc(var(--bottom) + 8px);
+}
+
+.hud.walking:has(+ .touch) .deeds {
+  top: calc(var(--top) + clamp(112px, 25vmin, 190px) + 8px);
+  grid-template-columns: repeat(2, auto);
+  gap: 6px;
+}
+
+.hud.walking:has(+ .touch) .deed {
+  width: 62px;
+  min-height: 46px;
+  font-size: 17px;
+}
+
+.hud.walking:has(+ .touch) .deed small {
+  font-size: 11px;
+}
+
+.dialog .places {
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.dialog .places .seen::after {
+  content: ' ✓';
+}
+
+.touch.walking .emote {
+  top: var(--top);
+  left: calc(var(--left) + 58px);
+}
+
+.hud.walking:has(+ .touch) .whereabouts {
+  top: calc(var(--top) + 54px);
+  left: var(--left);
+  max-width: 34cqw;
+}
+
+.hud.walking:has(+ .touch) .coach {
+  top: calc(var(--top) + 4px);
+  max-width: 44cqw;
+  font-size: 15px;
+}
+
+.hud.walking:has(+ .touch) .hail {
+  bottom: calc(var(--bottom) + 4px);
 }

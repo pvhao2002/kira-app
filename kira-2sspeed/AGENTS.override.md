@@ -10,7 +10,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - `kira-2sspeed-ui` — Vite + TypeScript (strict) + three.js, plain DOM/CSS. `sim` physics, tracks, computer drivers;
   `net` socket client, HTTP calls, runs written down and driven again (`ghost.ts`); `shop` catalog, save and tasks of the day; `art` the files the game loads and their readers; `view` everything 3D;
   `play` the rules of each way to play and what comes on top (rain, Tết);
-  `ui` pages; `party.ts` who is in the room, online or not; `road.ts` a street one can be on, `game.ts` a race there and `ride.ts` a ride;
+  `ui` pages; `party.ts` who is in the room, online or not; `road.ts` a street one can be on, `game.ts` a race there, `ride.ts` a ride and `afoot.ts` a walk;
   `main.ts` ties it together.
 - `art` — Python and Blender scripts that make every vehicle, person, street and picture in `kira-2sspeed-ui/src/art`.
   Nothing there runs on the server or in CI. `art/README.md` says how to rebuild a file.
@@ -59,15 +59,21 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - The clip (`src/clip`) is made after the race from what was recorded, on the device of the player, and leaves it only when they send it.
 - Rides (`docs/superpowers/specs/2026-12-31-kira-2sspeed-goi-xe-design.md`): `Dispatch` brings real people together, the computer takes the other part when
   nobody is there. Both places are on one map. Fares and stars are play money that nobody checks.
+- On foot ("Nhập vai", `docs/superpowers/specs/2026-12-30-kira-2sspeed-nhap-vai-design.md`): `Afoot` is a third kind of `Road`. `sim/solid.ts` reads from the
+  file of a street what stands in the way, `sim/foot.ts` walks, `sim/passers.ts` are the others on the pavement, `sim/regulars.ts` those
+  who always stand at one place. What only this mode loads: `streets/<id>.near.*` (ground floors three times as sharp), `streets/kit.near.bin`,
+  `people/street.*`, `people/still.*`, `people/<who>.walk.bin`. Its extras in shared code (`buildStreet`, `houses`, `solids`, `personMaterial`,
+  `Traffic`) are off unless asked for: a race must not pay for them. After `art/street.py <id>` run `art/near.py <id>`, too. Budget as
+  for a race: ≤ 450k triangles at "Vừa".
 - Two ways do without the room (owner's wish): "Đua ngay", straight into a race on a short street, and "Gọi xe".
-- The way through the game is the owner's: menu (Đua ngay | Hôm nay | Đua | Gọi xe | Shopping) → driver, one of four → room, wait until all are ready → a
+- The way through the game is the owner's: menu (Đua ngay | Hôm nay | Đua | Nhập vai | Gọi xe | Shopping) → driver, one of four → room, wait until all are ready → a
   street or a random one → dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the
   server draws it online. Who comes by a link chooses a driver first, too. The street of the day and a challenge go from the
   driver straight to the race.
 - Alex, Elena, Khoa and Akari are `look.who` 0 to 3 (append only, `WHO` in `art/load.ts` in the same order): portrait (`e2e/portraits.mjs`), model, name in the shop and stats are always one person (`shop/drivers.ts`).
   Stats are what the bars show, 75 is the vehicle as it is; they reach the car only through `specOf`, never `sim/car.ts`, and
   computer drivers have none. `src/shop/drivers.test.ts` drives all of them over every street: nobody may be the better one.
-  They come out of the models in `glb` (`art/guests.py`, CC BY 4.0): their authors stay named in README.md and on the settings page.
+  They come out of the models in `glb` (`art/guests.py`, CC BY 4.0), and so do the regulars of the streets (`art/still.py`): their authors stay named in README.md and on the settings page.
   Only the people a race or a page shows are fetched.
 - All eight start side by side on one line (`gridSpot`). Vehicles differ by a few percent only. After touching physics, a
   map or a vehicle, `npm test` must still show the test driver lapping every map and drifting being worth it on the two
@@ -76,7 +82,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   from `src/ui/dom.ts`, never `innerHTML`.
 - Keys: arrows, `Shift` drift, `Ctrl` or `Space` N2O or the item, `W` the small boost after a drift (owner's wish), `1`–`8` faces, `R` reset, `F5` ready in a room, `Backspace` back (`Enter` and
   `Backspace` answer an offer while driving passengers). `A S D` stay
-  free. `Ctrl + W` closes the tab and cannot be stopped, so `Keys` has the browser ask first while Ctrl is held in a race. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
+  free in a race; on foot they walk, `E` talks, `F` waves, `G` dances, `M` lists the places. `Ctrl + W` closes the tab and cannot be stopped, so `Keys` has the browser ask first while Ctrl is held in a race. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
   wheel on the screen is `Keys.steer`.
 - On a phone the game is wide and takes the whole screen (owner's rule). While the phone is held upright `src/screen.ts`
   turns `#screen`, so nothing may measure the window: sizes are `display.width` / `height`, places go through `display.at`
@@ -90,7 +96,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Nothing downloaded goes into the game: no models, photos, textures, fonts from a CDN, music, cookies or analytics.
   The one count there is (`store/Counts`, asked for by the owner) is our own and knows days and numbers, never who.
   Outside sources are used while building only, and `art/README.md` lists all of them: the MakeHuman base body (CC0),
-  sign fonts (OFL), the map data named above. One exception, asked for by the owner: the drivers, made from models by
+  sign fonts (OFL), the map data named above. One exception, asked for by the owner: the drivers and the regulars, made from models by
   others under CC BY 4.0. The look of the interface is Vietnamese road furniture (guide
   signs, plates, kilometre stones, traffic light), but for the driver page and the driver's frame in the race: dark
   garage, neon (owner's wish).
@@ -109,7 +115,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - UI: `cd kira-2sspeed/kira-2sspeed-ui && npm test && npm run build`
 - Service: `cd kira-2sspeed/kira-2sspeed-service && mvn -q verify` (JDK 25; with 21 add `-Djava.version=21`)
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
-  `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/online.mjs`, `e2e/challenge.mjs`, `e2e/daily.mjs`, `e2e/ride.mjs`,
+  `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/online.mjs`, `e2e/challenge.mjs`, `e2e/daily.mjs`, `e2e/ride.mjs`, `e2e/walk.mjs`,
   `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs` and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
 - Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s

@@ -201,7 +201,8 @@ SPECIES = {
 }
 
 
-def tube_(path, r, sides):
+def tube_(path, r, sides, lobes=None):
+    """`lobes`: (ring, angle) -> how much farther out the bark is there than the radius says."""
     path, r = np.array(path, float), np.array(r, float)
     v, n, f = [], [], []
     d = np.gradient(path, axis=0)
@@ -213,22 +214,31 @@ def tube_(path, r, sides):
         side /= np.linalg.norm(side)
         b = np.cross(d[i], side)
         ring = np.cos(a)[:, None] * side + np.sin(a)[:, None] * b
-        v.append(path[i] + ring * r[i])
+        v.append(path[i] + ring * (r[i] * (1 if lobes is None else lobes(i, a)[:, None])))
         n.append(ring)
     for i in range(len(path) - 1):
         for k in range(sides):
             p, q = i * sides + k, i * sides + (k + 1) % sides
             f += [(p, q, q + sides), (p, q + sides, p + sides)]
-    return np.concatenate(v), np.concatenate(n), np.array(f)
+    v, n, f = np.concatenate(v), np.concatenate(n), np.array(f)
+    if lobes is not None:
+        # Roots and ribs catch the light: normals of the surface as it is.
+        m = np.zeros_like(v)
+        e = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        for k in range(3):
+            np.add.at(m, f[:, k], e)
+        m *= np.sign((m * n).sum(1, keepdims=True))
+        n = m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-12)
+    return v, n, f
 
 
-def conifer(s, rng, near):
+def conifer(s, rng, near, fine=False):
     """One straight trunk to the very top, boughs around it, needles in flat tufts along them. `top` 0: a round crown, 1: a cone."""
     tip = s['mid'] + s['high']
     lean = rng.normal(0, 0.018, 2)
     zs = np.linspace(0, tip - 0.3, 9 if near else 4)
     line = lambda z: np.array([lean[0] * z + 0.09 * np.sin(z * 0.5), lean[1] * z + 0.09 * np.cos(z * 0.43), z])
-    wood = [tube_(np.array([line(z) for z in zs]), s['r'] * (1 + 0.7 * np.exp(-zs / 0.4)) * (1 - 0.86 * (zs / tip) ** 1.3), 8 if near else 4)]
+    wood = [tube_(np.array([line(z) for z in zs]), s['r'] * (1 + 0.7 * np.exp(-zs / 0.4)) * (1 - 0.86 * (zs / tip) ** 1.3), 16 if fine else 8 if near else 4)]
     many = s['near'] if near else s['far']
     boughs = many // 4 if near else many
     V, N, U, S, F = [], [], [], [], []
@@ -274,22 +284,24 @@ def timber(tubes, bark):
     return dict(v=v, n=np.concatenate(n), f=np.concatenate(f), colour=np.outer(k, np.array([(bark >> 16) & 255, (bark >> 8) & 255, bark & 255])).clip(0, 255))
 
 
-def grow(name, seed, near=True):
-    """{'wood': (v, n, f, colour), 'leaves': (v, n, f, uv, shade)}. Shade: 0 deep inside, 1 on the sunny shell."""
+def grow(name, seed, near=True, fine=False):
+    """{'wood': (v, n, f, colour), 'leaves': (v, n, f, uv, shade)}. Shade: 0 deep inside, 1 on the sunny shell. `fine`: a trunk one can stand next to."""
     s = SPECIES[name]
     rng = np.random.default_rng(seed)
     if 'top' in s:
-        return conifer(s, rng, near)
+        return conifer(s, rng, near, fine)
     wood = []
     centre = np.array([0, 0, s['mid']])
     size = np.array([s['wide'], s['wide'], s['high']])
     if s['r']:
         lean = rng.normal(0, 0.03, 2)
         sides = 9 if near else 5
-        zs = np.linspace(0, s['fork'], 7 if near else 3)
+        zs = s['fork'] * np.linspace(0, 1, 20) ** 1.7 if fine else np.linspace(0, s['fork'], 7 if near else 3)
         path = np.c_[lean[0] * zs + 0.05 * np.sin(zs * 0.9), lean[1] * zs + 0.05 * np.cos(zs * 0.7), zs]
         flare = 1 + 0.9 * np.exp(-zs / 0.45)
-        wood.append(tube_(path, s['r'] * flare * (1 - 0.30 * zs / s['fork']), sides))
+        roots, turn = 5 + seed % 3, seed * 1.3
+        lobes = lambda i, a: 1 + (0.30 * np.exp(-zs[i] / 0.32) + 0.035) * np.cos(roots * a + turn + zs[i] * 0.5) + 0.06 * np.exp(-zs[i] / 0.7) * np.cos(3 * a + 2 * turn) + 0.02 * np.sin(zs[i] * 3.1 + 2 * a)
+        wood.append(tube_(path, s['r'] * flare * (1 - 0.30 * zs / s['fork']), 24 if fine else sides, lobes if fine and name != 'cau' else None))
         top = path[-1]
         if name == 'cau':
             pass
@@ -299,9 +311,9 @@ def grow(name, seed, near=True):
                 a = 2 * np.pi * (i + rng.uniform(-0.25, 0.25)) / m
                 e = centre + size * np.array([np.cos(a) * 0.62, np.sin(a) * 0.62, rng.uniform(-0.25, 0.45)])
                 k = top + (e - top) * 0.5 + np.array([0, 0, 0.10 * np.linalg.norm(e - top)])
-                t = np.linspace(0, 1, 5 if near else 3)[:, None]
+                t = np.linspace(0, 1, 7 if fine else 5 if near else 3)[:, None]
                 p = (1 - t) ** 2 * top + 2 * t * (1 - t) * k + t ** 2 * e
-                wood.append(tube_(p, s['r'] * 0.55 * (1 - 0.78 * t[:, 0]), 6 if near else 3))
+                wood.append(tube_(p, s['r'] * 0.55 * (1 - 0.78 * t[:, 0]), 10 if fine else 6 if near else 3))
     else:
         top = np.zeros(3)
     n = s['near'] if near else s['far']

@@ -75,7 +75,10 @@ Nhân vật dựng từ mẫu 3D trên Sketchfab, giấy phép [CC BY 4.0](https
 gộp ảnh màu, thêm dáng đứng, điệu nhảy, mũ bảo hiểm): [3D character young boy](https://sketchfab.com/3d-models/3d-character-young-boy-60dfa6ac87e84e7dae8dba220526946d)
 của Sunny (Alex), [GIRL CARTOON CYBER](https://sketchfab.com/3d-models/girl-cartoon-cyber-by-oscar-creativo-5092e20e84754029ab1c49848a007639)
 của OSCAR CREATIVO (Elena), [boy sherry arian](https://sketchfab.com/3d-models/boy-sherry-arian-ee590dfec61f40f3b2c1ca33819257b0) của sherry_arian (Khoa),
-[SAMURAI GIRL](https://sketchfab.com/3d-models/samurai-girl-c66dcb7f7e8e4be8aed02f9023e373c8) của Yudi.Anggara (Akari).
+[SAMURAI GIRL](https://sketchfab.com/3d-models/samurai-girl-c66dcb7f7e8e4be8aed02f9023e373c8) của Yudi.Anggara (Akari). Ba người luôn đứng ở chỗ quen khi đi bộ dạo phố cũng vậy:
+[38_ singing wse girl](https://sketchfab.com/3d-models/38--singing-wse-girl-fc4330b6e7e34474a2288b48a8fd4102) và
+[35_ pantai girl party wse](https://sketchfab.com/3d-models/35--pantai-girl-party-wse-892e03b9cbb5434ba661264cd60ae783) của eventdesignws,
+[Character People Girl 001](https://sketchfab.com/3d-models/character-people-girl-001-35d1d9521b8c4e3a8b282045dd243017) của kiemtruongkts.
 
 ## Kiểu chơi
 
@@ -134,6 +137,16 @@ Máy chủ ghép khách với tài xế đang đợi trên cùng con đường. 
 
 **Chụp ảnh:** khi dạo phố hoặc tạm dừng lúc chơi một mình, bấm nút máy ảnh để xoay quanh xe, chọn màu rồi lưu tấm hình.
 
+## Nhập vai
+
+| Đi bộ dạo phố | Bắt chuyện | Trên điện thoại |
+|---|---|---|
+| ![Đi bộ dạo phố](docs/images/di-bo.jpg) | ![Bắt chuyện](docs/images/bat-chuyen.jpg) | ![Đi bộ trên điện thoại](docs/images/di-bo-dien-thoai.jpg) |
+
+Ở menu chọn **Nhập vai**, chọn nhân vật, chọn một trong 21 nơi và chỗ bắt đầu, rồi đi bộ. Người đi lại, đứng nói chuyện, ngồi quán;
+lại gần ai đó thì bắt chuyện được. Xe chạy hai chiều và dừng lại nhường khi bạn băng qua. Mỗi nơi có vài chỗ để ghé, bấm **Đi tới**
+để tới thẳng chỗ khác. Một mình một phố, không tính giờ, không cần máy chủ.
+
 ## Vào trận
 
 Bấm **Đua ngay** để vào thẳng một trận với máy trên một con phố ngắn. Muốn tự chọn thì:
@@ -185,6 +198,17 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `F5` | Sẵn sàng, chọn map, bắt đầu (trong phòng) |
 | `Backspace` / `Esc` | Quay lại / tạm dừng |
 
+Khi đi bộ:
+
+| Phím | Tác dụng |
+|---|---|
+| Mũi tên hoặc `W` `A` `S` `D` | Đi |
+| `Shift` / `Space` | Chạy / nhảy |
+| Kéo chuột, lăn chuột | Nhìn quanh, lại gần hay ra xa |
+| `E` hoặc `Enter` | Bắt chuyện |
+| `F` / `G` / `1` … `8` | Vẫy tay / nhảy múa / thả biểu cảm |
+| `M` / `Esc` | Đi tới chỗ khác / tạm dừng |
+
 ### Trên điện thoại
 
 ![Trên điện thoại](docs/images/dien-thoai.jpg)
@@ -200,6 +224,8 @@ Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 | Drift | Vừa rẽ vừa giữ: bình N2O đầy dần, thả ra là phun nhỏ |
 | Bình | Xả N2O (đua đạo cụ thì là nút Xài) |
 | Phanh | Giữ để chậm lại hoặc lùi |
+
+Khi đi bộ thì kéo cần bên trái để đi, đẩy hết cỡ để chạy, vuốt màn hình để nhìn quanh.
 
 Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Mục Áo mũ cho xem người mặc thử (đổi màu áo khoác, giáp
 hay áo nỉ của từng người), mục Tay đua cho nhìn gần khuôn mặt, kéo để xoay. Xu, xe, nhiệm vụ và kỷ lục lưu trong
