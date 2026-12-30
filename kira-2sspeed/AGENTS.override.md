@@ -63,7 +63,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   file of a street what stands in the way, `sim/foot.ts` walks, `sim/passers.ts` are the others on the pavement, `sim/regulars.ts` those
   who always stand at one place. What only this mode loads: `streets/<id>.near.*` (ground floors three times as sharp), `streets/kit.near.bin`,
   `people/street.*`, `people/still.*`, `people/<who>.walk.bin`. Its extras in shared code (`buildStreet`, `houses`, `solids`, `personMaterial`,
-  `Traffic`) are off unless asked for: a race must not pay for them. After `art/street.py <id>` run `art/near.py <id>`, too. Budget as
+  `hills`, `ground`, `Traffic`; `view/grass.ts`) are off unless asked for: a race must not pay for them. After `art/street.py <id>` run `art/near.py <id>`, too. Budget as
   for a race: ≤ 450k triangles at "Vừa".
 - Two ways do without the room (owner's wish): "Đua ngay", straight into a race on a short street, and "Gọi xe".
 - The way through the game is the owner's: menu (Đua ngay | Hôm nay | Đua | Nhập vai | Gọi xe | Shopping) → driver, one of four → room, wait until all are ready → a

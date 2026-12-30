@@ -337,6 +337,7 @@ export class Afoot extends Road {
   protected clear(): void {
     this.sound.street(0, 0);
     this.crowd.dispose();
+    this.faces.dispose();
     this.cars?.dispose();
     this.walker.dispose();
     this.bubbles.dispose();

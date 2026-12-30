@@ -95,7 +95,8 @@ describe('ground floors from close by', () => {
     expect(boxes.length).toBeGreaterThan(Math.max(...fronts.map((f) => f[0])));
     for (const b of boxes) {
       expect(b).toHaveLength(10);
-      expect(b[8]).toBeGreaterThan(3.5);
+      // A stall that is lower than a ground floor is there up to its top.
+      expect(b[8]).toBeGreaterThanOrEqual(Math.min(3.5, b[9]));
       // The part that is there lies inside of the picture.
       expect(b[4]).toBeGreaterThanOrEqual(0);
       expect(b[5]).toBeGreaterThanOrEqual(-0.001);

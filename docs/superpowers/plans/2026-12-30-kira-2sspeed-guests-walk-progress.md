@@ -30,6 +30,6 @@ Người dùng: "phần có thể nhập vai nhân vật để điều khiển �
 |---|---|
 | B1 Thiết kế và kế hoạch (dựa trên mode Dạo phố và chụp ảnh đang có) | xong |
 | B2 Đi, chạy, va chạm, máy quay sau lưng; phím, cần gạt trên điện thoại | xong (`src/afoot.ts`, `sim/foot.ts`, `sim/solid.ts`, `ui/walk.ts`, `ui/walkhud.ts`) |
-| B3 Cảnh vật, con người gần tầm mắt chân thật hơn, chỉ tải trong mode này | 16 người đi đường 3D (`walkers.py`), ba mẫu của người dùng đứng trong phố (`still.py`: 38 singing, 35 pantai, character_people_girl_001), tầng trệt nét gấp ba (`near.py`), cỏ, vách đá, nền đất. Vẽ xong các phố thì xong: đủ 21 tệp `src/art/streets/*.near.webp` |
+| B3 Cảnh vật, con người gần tầm mắt chân thật hơn, chỉ tải trong mode này | 16 người đi đường 3D (`walkers.py`), ba mẫu của người dùng đứng trong phố (`still.py`: 38 singing, 35 pantai, character_people_girl_001), tầng trệt nét gấp ba (`near.py`), cỏ, vách đá, nền đất. Xong, đủ 21 phố |
 | B4 Test, độ nặng, e2e, tài liệu | `e2e/walk.mjs` đạt; còn chạy lại toàn bộ test, build, mọi e2e |
 | B5 PR, merge, theo dõi deploy | chưa |

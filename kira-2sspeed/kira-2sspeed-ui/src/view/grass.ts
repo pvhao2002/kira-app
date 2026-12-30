@@ -172,7 +172,8 @@ export class Grass {
           vec3 w = textureLod(wear, soil.yx / 37.0, 1.0).rgb;
           float grown = tone.r < 0.0 ? smoothstep(0.40, 0.66, soil.z + (w.g - 0.5) * 0.9 + (w.r - 0.5) * 0.6) : soil.z;
           float far = distance(cameraPosition, root.xyz), luck = fract(root.w * 7.31);
-          float high = (0.10 + 0.20 * luck * luck * (0.5 + w.g)) * grown * (1.0 - smoothstep(${(REACH * 0.55).toFixed(1)}, ${REACH.toFixed(1)}, far));
+          // Nobody mows a mountain.
+          float high = (0.10 + 0.20 * luck * luck * (0.5 + w.g)) * (tone.r < 0.0 ? 1.0 : 2.1) * grown * (1.0 - smoothstep(${(REACH * 0.55).toFixed(1)}, ${REACH.toFixed(1)}, far));
           float c = cos(root.w), s = sin(root.w), up = position.y;
           vec3 p = vec3(position.x * c + position.z * s, 0.0, position.z * c - position.x * s) * (0.8 + 0.05 * far);
           // Wind goes over it in waves.
@@ -181,7 +182,7 @@ export class Grass {
           p.y = up * high - 0.01;
           vP = root.xyz + p;
           vec3 own = tone.r < 0.0 ? textureLod(land, soil.xy / 4.0, 3.0).rgb * (0.74 + 0.52 * w.r) : tone;
-          own *= mix(vec3(1.0), mix(vec3(0.82, 0.95, 0.70), vec3(1.30, 1.12, 0.85), luck), 0.6);
+          own *= mix(vec3(1.0), mix(vec3(0.72, 0.92, 0.60), vec3(1.42, 1.18, 0.85), luck), 0.6);
           vec3 l = lightOn(soil.xy, 1.0);
           float open = smoothstep(uRoad.z - 6.0, uRoad.z - 1.0, abs(soil.y));
           l = mix(l, uSky * 0.78 + uSunCol * max(uSun.y, 0.0) * (0.42 + 0.60 * w.r), open);

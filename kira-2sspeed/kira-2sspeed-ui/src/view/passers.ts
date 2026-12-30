@@ -319,7 +319,8 @@ export class PassersView {
       const i = p.list[k];
       const [dx, dy, dz] = [p.x[i] - ex, p.y[i] + 0.9 - ey, p.z[i] - ez];
       const far = Math.hypot(dx, dy, dz);
-      if (far > reach || far < 0.75) continue;
+      // Nobody is looked at from inside of their head.
+      if (far > reach || (dx * dx + dz * dz < 0.42 && dy > -1.1)) continue;
       const kind = p.kind[i];
       const casting = casts.length > 0 && p.far[i] < CAST_FAR;
       if (p.far[i] < DARK_FAR && shades < 96) dark.setMatrixAt(shades++, spot.makeScale(0.95, 1, 0.95).setPosition(p.x[i], 0, p.z[i]));
