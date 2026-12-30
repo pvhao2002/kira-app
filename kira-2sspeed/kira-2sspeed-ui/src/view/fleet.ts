@@ -125,7 +125,8 @@ export class Fleet {
     const shapeOf = (look: Look, level: 'hi' | 'lo'): VehicleGeometry | null => {
       const { model } = carOf(look);
       const art = garage[level].get(model);
-      if (!art) return null;
+      // In full detail come only those who are seen from close by.
+      if (!art?.riders.has(riderOf(look))) return null;
       const key = `${model}.${level}.${riderOf(look)}`;
       let g = shapes.get(key);
       if (!g) {
