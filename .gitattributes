@@ -2,3 +2,5 @@
 *.sh text eol=lf
 *.envsh text eol=lf
 .env.example text eol=lf
+# 3D models: too big for plain git (GitHub refuses files over 100 MB).
+kira-2sspeed/glb/** filter=lfs diff=lfs merge=lfs -text
