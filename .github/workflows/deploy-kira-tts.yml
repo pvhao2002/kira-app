@@ -1,0 +1,70 @@
+name: CI/CD kira-tts
+
+# Pull requests run the tests. A push to master also ships kira-tts/ to kira-24gb (same host and secrets as
+# deploy-matchmind.yml) and restarts the server and the worker there. The workers on Kira VPS and kira-app are updated by
+# hand, see kira-tts/deploy/README.md. server.env and worker.env live on the server and are never shipped.
+
+on:
+  push:
+    branches: [master]
+    paths: ['kira-tts/**', '.github/workflows/deploy-kira-tts.yml']
+  pull_request:
+    paths: ['kira-tts/**', '.github/workflows/deploy-kira-tts.yml']
+  workflow_dispatch:
+
+# One deploy at a time; never cancel a deploy half way through.
+concurrency:
+  group: deploy-kira-tts-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: kira-tts
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: 0.13.0
+      - run: uv run --locked pytest -q
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Configure SSH
+        env:
+          VPS_HOST: ${{ secrets.MATCHMIND_VPS_HOST }}
+          VPS_USER: ${{ secrets.MATCHMIND_VPS_USER }}
+          SSH_KEY: ${{ secrets.MATCHMIND_VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.MATCHMIND_VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host vps\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' "$VPS_HOST" "$VPS_USER" > ~/.ssh/config
+
+      - name: Upload
+        run: git archive --format=tar.gz HEAD kira-tts | ssh vps "cat > /tmp/kira-tts-$GITHUB_SHA.tgz"
+
+      - name: Deploy
+        run: ssh vps "SHA=$GITHUB_SHA bash -s" < kira-tts/deploy/deploy.sh
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
