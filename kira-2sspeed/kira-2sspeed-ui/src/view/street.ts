@@ -12,6 +12,7 @@ import { cutouts, ground, heaven, houses, roadmarks, solids, water } from './mat
 import { floorAt, LAND } from './pavement';
 import { cutRoad } from './pieces';
 import { layMarks, roadMarks, underfoot } from './roadmarks';
+import { festive } from './tet';
 
 /** Road marks and people are drawn for so many pieces at once, marks only as far as they can be told apart. */
 const TOGETHER = 4;
@@ -124,7 +125,7 @@ interface Piece {
 }
 
 /** Puts a street together from its files. `detail` 2, 1 or 0; `sharp` is the anisotropy the graphics card offers. */
-export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: number, sharp: number, smooth: boolean): Street {
+export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: number, sharp: number, smooth: boolean, tet = false): Street {
   const { head, meshes, tables } = art.pack;
   const { night, light: day } = head;
   const kit = art.kit.meshes;
@@ -223,6 +224,23 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     put(b.nearSolid, near);
     put(b.farSolid, far);
   });
+
+  if (tet) {
+    for (const { near, far, x, y, z, turn, size, s, pot } of festive(track, head, map)) {
+      const b = batches[pieceOf(s)];
+      // Lit like whatever stands next to it.
+      let next = -1;
+      let best = 40 ** 2;
+      head.props.forEach((p, i) => {
+        const d = (p[1] - x) ** 2 + (p[3] - z) ** 2;
+        if (d < best) [best, next] = [d, i];
+      });
+      const [sun, sky] = next < 0 ? [night ? 0 : 200, 235] : [tables.propLight[next * 2], tables.propLight[next * 2 + 1]];
+      const up = pot ? y + floorAt(track, head, x, z, s) : y;
+      solid(b.nearSolid, near, x, up, z, turn, size, 0, sun, sky);
+      solid(b.farSolid, far, x, up, z, turn, size, 0, sun, sky);
+    }
+  }
 
   // Wires over the street, a few thick ones for many when they are far away.
   for (const m of meshes.values()) {

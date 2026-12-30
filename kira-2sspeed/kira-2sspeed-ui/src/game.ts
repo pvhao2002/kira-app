@@ -1,4 +1,4 @@
-import { type Mesh, type Object3D, type Scene } from 'three';
+import { type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { Keys } from './input';
 import { Loop } from './loop';
 import { pack, unpack, type Run } from './net/api';
@@ -19,6 +19,7 @@ import { sample, type Track } from './sim/track';
 import type { StreetArt } from './art/load';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
+import { TetPlay } from './play/tet';
 import type { Sound } from './sound';
 import { Coach, type Steering } from './ui/coach';
 import { Hud } from './ui/hud';
@@ -49,6 +50,8 @@ export interface RaceSetup {
   /** Strength of the computer drivers, 0 to 1. */
   skill: number;
   mode: Mode;
+  /** Tết decorations and lucky money. */
+  tet: boolean;
   /** Everything there is to see, already loaded. */
   art: { street: StreetArt; garage: Garage };
   /** Set when the server owns the clock and the result. */
@@ -120,7 +123,7 @@ export class Game {
   private readonly controls = noInput();
   private readonly unsubscribe: (() => void)[] = [];
   /** What the own driver has done until the finish, for the tasks of the day. */
-  readonly tally = { drift: 0, nitros: 0, walls: 0 };
+  readonly tally = { drift: 0, nitros: 0, walls: 0, luck: 0 };
   private readonly coach: Coach | null;
   private readonly plays: Play[] = [];
   private readonly recorder = new Recorder();
@@ -131,7 +134,8 @@ export class Game {
   private now = 0;
   private sentAt = -Infinity;
   private closeAt = 0;
-  private seconds = 0;
+  /** Time for everything that moves by itself. */
+  seconds = 0;
   private frames = 0;
   private lap = 0;
   private rollOut = 0;
@@ -155,7 +159,7 @@ export class Game {
     const { detail, spot, camera } = stage;
     this.track = trackOf(setup.map);
     const { light, night } = setup.art.street.pack.head;
-    this.street = buildStreet(setup.art.street, MAPS[setup.map], this.track, detail, stage.sharp, stage.smooth);
+    this.street = buildStreet(setup.art.street, MAPS[setup.map], this.track, detail, stage.sharp, stage.smooth, setup.tet);
     this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
     this.effects = new Effects(entrants.length, detail, stage);
     this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
@@ -202,12 +206,22 @@ export class Game {
     );
     const Rules = PLAYS[setup.mode];
     if (Rules) this.plays.push(new Rules(this));
+    if (setup.tet) this.plays.push(new TetPlay(this));
     if (setup.net) this.listen(setup.net.online, setup.net.race);
   }
 
   /** Race time at which the own race was over, at the finish or before it. */
   get ended(): number | null {
     return this.own.racer.finishMs ?? this.own.racer.out ?? null;
+  }
+
+  get camera(): PerspectiveCamera {
+    return this.stage.camera;
+  }
+
+  /** Height of the picture on the screen. */
+  get pixels(): number {
+    return this.stage.pixels;
   }
 
   /** True in every sixth picture: often enough for numbers that are read. */

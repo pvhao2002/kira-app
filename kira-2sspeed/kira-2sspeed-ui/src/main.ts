@@ -15,6 +15,8 @@ import { SKILLS } from './sim/bot';
 import { lapsOn, MAPS } from './sim/maps';
 import { MEDALS } from './sim/medals';
 import { counts, type Mode } from './sim/modes';
+import { LUCK } from './play/tet';
+import { tetOn } from './sim/season';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
 import { openBrag } from './ui/brag';
@@ -306,7 +308,7 @@ function start(): void {
   };
 
   /** What is needed to set up a race; its pictures and models are fetched on the way. */
-  type Plan = Omit<RaceSetup, 'art'>;
+  type Plan = Omit<RaceSetup, 'art' | 'tet'>;
 
   /** Out of a race and what belongs to it. */
   const leave = (plan: Plan): void => (plan.net || plan.rival ? home() : meet());
@@ -385,7 +387,8 @@ function start(): void {
     if (mine !== starts) return;
     hush();
     garage.leave();
-    const setup: RaceSetup = { ...plan, art, coach: profile.races < 2 ? steering() : undefined };
+    const { tet } = profile.settings;
+    const setup: RaceSetup = { ...plan, art, tet: tet === 'on' || (tet === 'auto' && tetOn(dayOf(Date.now()))), coach: profile.races < 2 ? steering() : undefined };
     const next = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, rows, run), pause: () => pause(plan) }, governor);
     game = next;
     next.thumbs = touch;
@@ -468,21 +471,22 @@ function start(): void {
     const plain = counts(setup.mode);
     const usual = plain && setup.laps === def.laps;
     const day = dayOf(Date.now());
-    const daily = playDaily(profile.daily, day, { map: setup.map, finished, rank: at + 1, field: rows.length, ...game!.tally });
+    const { tally } = game!;
+    const daily = playDaily(profile.daily, day, { map: setup.map, finished, rank: at + 1, field: rows.length, ...tally });
     const twice = finished && setup.map === streetOf(day);
     if (finished) {
       if (profile.races === 0) count('first');
       profile.races++;
       count('race');
     }
-    const coins = daily.coins + (twice ? 2 : 1) * reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done });
+    const coins = daily.coins + tally.luck * LUCK + (twice ? 2 : 1) * reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done });
     const { record, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
     app.save();
     clearSigns();
     const toRoom = (): void => meet();
     const page = resultPage({
       map: setup.map, rows, slot, coins: coins + bonus, purse: profile.coins, record,
-      news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
+      news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
       medal,
       goal: usual ? nextGoal(def.id, profile.best[def.id]) : undefined,
       week: plain ? enlist(run) : undefined,

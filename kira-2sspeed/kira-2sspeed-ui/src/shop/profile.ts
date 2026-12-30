@@ -16,6 +16,8 @@ export interface Settings {
   fps: boolean;
   /** A thumb turns the wheel on the screen; otherwise it presses one of two buttons. */
   wheel: boolean;
+  /** Tết decorations: in their season, always or never. */
+  tet: 'auto' | 'on' | 'off';
 }
 
 export interface Profile {
@@ -51,7 +53,7 @@ const blank = (): Profile => ({
   races: 0,
   seen: 0,
   rider: newRider(),
-  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, tet: 'auto' },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -108,11 +110,12 @@ export function loadProfile(store: Store | null): Profile {
   p.seen = natural(raw.seen);
   if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
-    const { quality, sound, fps, wheel } = raw.settings;
+    const { quality, sound, fps, wheel, tet } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
     p.settings.wheel = wheel === true;
+    if (tet === 'on' || tet === 'off') p.settings.tet = tet;
   }
   return p;
 }

@@ -22,10 +22,11 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
 - Mục 3: `src/sim/modes.ts`, mỗi kiểu chơi là một lớp `Play` ở `src/play/` do `Game` gọi, trang chọn kiểu `src/ui/rules.ts`. Mục 4:
   `src/sim/knockout.ts`, `src/play/knock.ts`. Trong phòng có bạn thì chưa có (mục 12).
 - Mục 5: `src/emotes.ts`, `src/view/bubbles.ts`, `src/ui/emotes.ts`, `src/sim/banter.ts`; tin nhắn `emote` ở máy chủ.
+- Mục 6: `src/sim/season.ts`, `src/sim/pickups.ts` (dùng lại cho hộp quà đạo cụ), `src/view/{tet,flurry,goods}.ts`, `src/play/tet.ts`.
 
 ## Việc kế tiếp
 
-- Mục 6 (Tết).
+- Mục 7 (gọi xe), theo spec riêng.
 
 ## Quyết định đã tự chọn
 

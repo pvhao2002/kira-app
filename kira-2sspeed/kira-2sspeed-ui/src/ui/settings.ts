@@ -1,4 +1,4 @@
-import type { Profile, QualityChoice } from '../shop/profile';
+import type { Profile, QualityChoice, Settings } from '../shop/profile';
 import { canTakeScreen, takeScreen } from '../screen';
 import { h, type Child } from './dom';
 import { choices, iphoneHint } from './parts';
@@ -23,6 +23,7 @@ const QUALITY: { value: QualityChoice; label: string }[] = [
   { value: 'auto', label: 'Tự động' }, { value: 'thap', label: 'Thấp' }, { value: 'vua', label: 'Vừa' }, { value: 'cao', label: 'Cao' },
 ];
 
+const TET: { value: Settings['tet']; label: string }[] = [{ value: 'auto', label: 'Theo mùa' }, { value: 'on', label: 'Luôn có' }, { value: 'off', label: 'Tắt' }];
 const STEERING = [{ value: false, label: 'Nút ← →' }, { value: true, label: 'Vô lăng' }];
 
 export interface SettingsHooks {
@@ -53,6 +54,10 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       settings.wheel = wheel;
       hooks.changed();
     })) : null,
+    h('div', { class: 'field' }, 'Trang trí Tết', choices('Trang trí Tết', TET, settings.tet, (tet) => {
+      settings.tet = tet;
+      hooks.changed();
+    })),
     h('label', { class: 'field' }, 'Hiện số khung hình', h('input', {
       type: 'checkbox', checked: settings.fps,
       onchange: (e: Event) => {

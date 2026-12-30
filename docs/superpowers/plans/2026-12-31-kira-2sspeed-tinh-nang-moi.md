@@ -18,7 +18,7 @@ chỉ thêm ở cuối, chữ tiếng Việt, `h()` chứ không `innerHTML`, WA
 - [x] 3. **Khung kiểu chơi.** `sim/modes.ts`, `mode` trong `RaceSetup`, chọn kiểu ở `mapPage`, kết quả theo kiểu.
 - [x] 4. **Loại trực tiếp.** `sim/knockout.ts` `Knockout.update(order) → Racer | null`; `Racer.out`; bảng trên HUD.
 - [x] 5. **Biểu cảm.** `emotes.ts` (hình, chữ), `view/bubbles.ts`, `ui/emotes.ts`; `emote` trong `online.ts`, `Messages.java`, `Room`.
-- [ ] 6. **Tết.** `sim/season.ts` `tetOn(day)`, `sim/pickups.ts`, `view/tet.ts`; cài đặt; xu.
+- [x] 6. **Tết.** `sim/season.ts` `tetOn(day)`, `sim/pickups.ts`, `view/tet.ts`; cài đặt; xu.
 - [ ] 7. **Gọi xe** (spec riêng: `specs/2026-12-31-kira-2sspeed-goi-xe-design.md`), thay cho "chạy xe ôm":
   - [ ] 7a. `sim/places.ts` (điểm có tên của 21 map), `sim/fares.ts` (`distance`, `price`, `Trip` với các bước, vòng dừng, thưởng).
         Kiểm tra: mọi điểm nằm trên đường, mỗi map có ít nhất hai cặp điểm 300 m–3 km, giá tăng theo quãng đường.
