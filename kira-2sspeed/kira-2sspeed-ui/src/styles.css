@@ -1911,6 +1911,24 @@ button:disabled {
   background: rgb(12 27 51 / 40%);
 }
 
+.field.sky {
+  flex-wrap: wrap;
+  justify-content: start;
+  margin-top: 12px;
+  white-space: normal;
+}
+
+/* Blue on a blue sign would look like a hole. */
+.dialog .choices [aria-checked='true'] {
+  background: var(--warn);
+  color: var(--ink);
+}
+
+.sky small {
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
 .loading {
   grid-template-rows: minmax(0, 1fr) auto;
   justify-items: center;
@@ -3467,5 +3485,13 @@ button:disabled {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Half a title says nothing, and the stones below say it all. */
+@container screen (max-width: 740px) {
+  .maps > .top h1 {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }

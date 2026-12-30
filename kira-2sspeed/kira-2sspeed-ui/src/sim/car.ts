@@ -62,6 +62,10 @@ const MINI_WINDOW = 0.5;
 const MINI_WORK = 0.2;
 const GAUGE_RATE = 0.85;
 const DRIFT_MIN_SPEED = 13;
+/** What is left of the grip, the brakes and the pull out of a slide in the rain. */
+const WET_GRIP = 0.85;
+const WET_BRAKE = 0.8;
+const WET_SLIDE = 0.75;
 /** Distance kept from the wall: half a car and a bit. */
 const WALL_GAP = 1.15;
 /** The same for the walls across the ends of an open road. */
@@ -125,6 +129,8 @@ export class Car implements Pose {
   events = 0;
   /** Touch play: the throttle is held for the player, so the mini boost fires without a fresh ↑. */
   autoMini = false;
+  /** Rain: less grip, longer to stop, longer slides. */
+  wet = false;
   road = 0;
 
   private boostTop = 1;
@@ -151,7 +157,7 @@ export class Car implements Pose {
   /** Fastest turn (rad/s) the tyres hold at this speed without a drift. */
   gripTurn(speed: number): number {
     const v = Math.abs(speed);
-    return this.spec.handling * lerp(2.1, 0.92, clamp(v / V_REF, 0, 1)) * clamp(v / 6, 0, 1);
+    return (this.wet ? WET_GRIP : 1) * this.spec.handling * lerp(2.1, 0.92, clamp(v / V_REF, 0, 1)) * clamp(v / 6, 0, 1);
   }
 
   /** Puts the car on the road, facing forward and standing still. `s` counts from the start line, negative behind it. */
@@ -269,9 +275,10 @@ export class Car implements Pose {
     // The tail comes round, but the car never spins.
     const slip = clamp(this.slip * side, -0.3, MAX_SLIP) * side;
     this.yaw = this.dir + slip;
-    this.dir += slip * damp(held ? 2 : 3, dt);
+    const pull = this.wet ? WET_SLIDE : 1;
+    this.dir += slip * damp((held ? 2 : 3) * pull, dt);
     // Tyres that grip again also pull the nose back to where the car goes: letting go ends the bend.
-    if (!held) this.yaw -= slip * damp(4, dt);
+    if (!held) this.yaw -= slip * damp(4 * pull, dt);
 
     const slide = Math.abs(Math.sin(slip));
     this.driftWork += slide * dt;
@@ -315,7 +322,7 @@ export class Car implements Pose {
 
     let v = this.speed;
     if (input.brake && !input.gas) {
-      v -= (v > 0 ? 34 : 12) * dt;
+      v -= (v > 0 ? 34 * (this.wet ? WET_BRAKE : 1) : 12) * dt;
       if (v < -12) v = -12;
     } else if (push > 0) {
       if (v < 0) v += 40 * dt;

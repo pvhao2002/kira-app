@@ -401,11 +401,54 @@ describe('a steering wheel', () => {
   });
 });
 
+describe('in the rain', () => {
+  const both = <T>(what: (car: Car) => T): [T, T] => [false, true].map((wet) => {
+    const car = rolling();
+    car.wet = wet;
+    return what(car);
+  }) as [T, T];
+
+  it('turns about 15 % less', () => {
+    const [dry, wet] = both((car) => car.gripTurn(40));
+    expect(wet / dry).toBeCloseTo(0.85);
+  });
+
+  it('needs about a fifth more to stop', () => {
+    const [dry, wet] = both((car) => {
+      let t = 0;
+      for (; car.speed > 0; t += DT) car.step(DT, keys({ brake: true }), 20_000);
+      return t;
+    });
+    expect(wet / dry).toBeGreaterThan(1.15);
+    expect(wet / dry).toBeLessThan(1.3);
+  });
+
+  it('slides on for longer when a drift is let go', () => {
+    const [dry, wet] = both((car) => {
+      run(car, 1, keys({ gas: true, left: true, drift: true }));
+      let t = 0;
+      for (; car.drifting && t < 5; t += DT) car.step(DT, keys({ gas: true }), 20_000);
+      return t;
+    });
+    expect(wet).toBeGreaterThan(dry * 1.1);
+    expect(wet).toBeLessThan(dry * 2);
+  });
+
+  it('goes as fast on a straight', () => {
+    const [dry, wet] = both((car) => {
+      run(car, 5, keys({ gas: true }));
+      return car.speed;
+    });
+    expect(wet).toBeCloseTo(dry);
+  });
+});
+
 describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
   const track = buildTrack(map);
-  const lap = (drifts: boolean): { ms: number; car: Car; walls: number; bottles: number } => {
+  const lap = (drifts: boolean, wet = false): { ms: number; car: Car; walls: number; bottles: number } => {
     const car = new Car(track, base);
     car.place(-20, 0);
+    car.wet = wet;
     const driver = new Driver(track, drifts);
     let walls = 0;
     let bottles = 0;
@@ -425,6 +468,15 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
     expect(plain.car.progress).toBeGreaterThanOrEqual(1);
     expect(drift.car.progress).toBeGreaterThanOrEqual(1);
     if (map.level >= 4) expect(drift.ms).toBeLessThan(plain.ms);
+  });
+
+  // Longer slides fill more bottles, so where the bends are easy rain is no loss.
+  it('can be driven in the rain', () => {
+    const dry = lap(true);
+    const wet = lap(true, true);
+    expect(wet.car.progress).toBeGreaterThanOrEqual(1);
+    expect(wet.ms).toBeGreaterThan(dry.ms * 0.97);
+    expect(wet.ms).toBeLessThan(dry.ms * 1.35);
   });
 
   it('survives five minutes of random keys', () => {

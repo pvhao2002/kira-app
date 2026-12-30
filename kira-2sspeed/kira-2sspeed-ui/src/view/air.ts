@@ -22,6 +22,8 @@ export interface Air {
   /** Shadows, contact shadows and headlights of the vehicles, seen from above; centre x, z and one over the width. */
   uMask: IUniform<Texture | null>;
   uMaskAt: IUniform<Vector3>;
+  /** Rain clouds: their colour, and how much of the sky they cover; 0 on a dry day. */
+  uRain: IUniform<Vector4>;
   /** Index signature so that it can be spread into a material's uniforms. */
   [name: string]: IUniform;
 }
@@ -40,6 +42,7 @@ export const air = (): Air => ({
   uRoad: { value: new Vector4(1000, 6, 22, 4) },
   uMask: { value: null },
   uMaskAt: { value: new Vector3(0, 0, 0) },
+  uRain: { value: new Vector4(0, 0, 0, 0) },
 });
 
 export const linear = (hex: number): Vector3 => {
@@ -65,7 +68,7 @@ export const AIR = /* glsl */ `
 uniform vec3 uSun, uSunCol, uSky, uFog, uHigh, uGlow;
 uniform vec2 uHaze;
 uniform sampler2D uDome, uWalls, uLight, uMask;
-uniform vec4 uRoad;
+uniform vec4 uRoad, uRain;
 uniform vec3 uMaskAt;
 const float PI = 3.14159265;
 
@@ -73,7 +76,9 @@ vec3 dome(vec3 d, float lod) {
   float el = asin(clamp(d.y, -1.0, 1.0)) / (PI * 0.5);
   float v = 0.06 + 0.94 * sign(el) * pow(abs(el), 0.6667);
   vec3 c = textureLod(uDome, vec2(atan(-d.x, d.z) / (2.0 * PI), clamp(v, 0.004, 0.996)), lod).rgb;
-  return c * c * 2.5;
+  c *= c * 2.5;
+  // The clouds of a fair day are still in there, as darker and lighter spots.
+  return mix(c, uRain.rgb * (0.80 + 0.30 * smoothstep(0.0, 0.5, d.y) + 0.22 * min(dot(c, vec3(0.333)), 1.2)), uRain.w);
 }
 
 /** Where (metres along the lap, metres to the right) lies in the light picture. */
@@ -84,7 +89,8 @@ vec2 lightAt(vec2 road) {
 }
 vec3 lightOn(vec2 road, float lod) {
   vec3 c = textureLod(uLight, lightAt(road), lod).rgb;
-  return c * c * uRoad.w;
+  c *= c * uRoad.w;
+  return mix(c, min(c, uSky * 0.88), uRain.w);
 }
 
 /**

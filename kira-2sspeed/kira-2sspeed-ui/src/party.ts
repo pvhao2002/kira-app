@@ -41,6 +41,7 @@ export interface PartyView {
   map: number;
   laps: number;
   mode: Mode;
+  rain: boolean;
 }
 
 const anyOf = <T>(random: () => number, list: readonly T[]): T => list[Math.floor(random() * list.length)];
@@ -101,7 +102,7 @@ export class Party {
     const waiting = others.filter((m) => !m.ready && !m.away);
     return {
       code: room?.code ?? null, members: [own, ...others], host, hostName: seats.find((s) => s.slot === room?.host)?.name ?? me.name,
-      alone, waiting, settled: !busy && waiting.length === 0, busy, map: room?.map ?? RANDOM, laps: room?.laps ?? 2, mode: 'race',
+      alone, waiting, settled: !busy && waiting.length === 0, busy, map: room?.map ?? RANDOM, laps: room?.laps ?? 2, mode: 'race', rain: false,
     };
   }
 }

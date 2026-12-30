@@ -10,7 +10,8 @@ import { h, icon, type Icon } from './dom';
 import { driverPage, preload } from './drivers';
 import { choices, coins, iphoneHint, lengthOf, nextGoal, stepper, stones, topBar } from './parts';
 import { ridePage } from './ride';
-import { openRules, rulesText } from './rules';
+import { modeOf } from '../sim/modes';
+import { openRules, pours, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
 import { topPage } from './top';
@@ -114,7 +115,7 @@ let level = 1;
 /** The host picks a street, or leaves it to chance, and starts. */
 export function mapPage(app: App): Screen {
   const { online } = app;
-  let { map, laps, mode } = app.party();
+  let { map, laps, mode, rain } = app.party();
   const about = h('p', { class: 'about', 'aria-live': 'polite' });
   const lapBox = h('div');
   const start = h('button', { type: 'button', class: 'btn go', onclick: () => go() }, 'Bắt đầu', h('kbd', {}, 'F5'));
@@ -150,11 +151,14 @@ export function mapPage(app: App): Screen {
   draw();
   const { alone } = app.party();
   const week = h('button', { type: 'button', class: 'btn', onclick: () => app.show(topPage(app, map === RANDOM ? undefined : map, () => app.show(mapPage(app)))) }, 'Bảng tuần');
-  const rules = h('button', { type: 'button', class: 'btn', 'aria-label': 'Kiểu chơi', onclick: () => openRules(mode, (next) => {
-    app.rules((mode = next));
+  const rules = h('button', { type: 'button', class: 'btn', onclick: () => openRules(mode, rain, (next, wet) => {
+    app.rules((mode = next), (rain = wet));
     drawRules();
   }) });
-  const drawRules = (): void => rules.replaceChildren(rulesText(mode), icon('gear'));
+  const drawRules = (): void => {
+    rules.setAttribute('aria-label', `Kiểu chơi: ${rulesText(mode, rain)}`);
+    rules.replaceChildren(modeOf(mode).name, ...(pours(mode, rain) ? [icon('rain')] : []), icon('gear'));
+  };
   drawRules();
   return {
     el: h('main', { class: 'page maps' },

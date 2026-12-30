@@ -56,7 +56,7 @@ export interface App {
   /** Shows a face to everyone around. */
   emote(n: number): void;
   /** The host's choice of how it is played. */
-  rules(mode: GameMode): void;
+  rules(mode: GameMode, rain: boolean): void;
   /** `skill` of the computer drivers, 0 to 1. */
   start(skill: number): void;
   /** Straight into a race against computer drivers, on a short street drawn by lot. */

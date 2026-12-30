@@ -77,6 +77,8 @@ interface Unit {
   lastSpeed: number;
   lastDir: number;
   puff: number;
+  /** The same for water off the wheels. */
+  spray: number;
 }
 
 /** Turns `out` about an axis through a point. */
@@ -165,7 +167,7 @@ export class Fleet {
       shadow.matrixAutoUpdate = false;
       above.add(shadow);
       this.group.add(group);
-      return { guest: null, frame: FRAMES[carOf(look).model], look, u, group, far, lo, hi, shadow, floor, pitch: 0, roll: 0, squat: 0, spin: 0, steer: 0, turn: 0, lastSpeed: 0, lastDir: 0, puff: 0 };
+      return { guest: null, frame: FRAMES[carOf(look).model], look, u, group, far, lo, hi, shadow, floor, pitch: 0, roll: 0, squat: 0, spin: 0, steer: 0, turn: 0, lastSpeed: 0, lastDir: 0, puff: 0, spray: 0 };
     });
 
     const n = riders.length;
@@ -401,7 +403,7 @@ export class Fleet {
     const cos = Math.cos(p.yaw);
     for (let side = 0; side < (f.two ? 1 : 2); side++) {
       const s = f.two ? 0 : side ? f.track : -f.track;
-      effects.skids.draw(n, side, p.x - cos * s + sin * f.rear, p.road, p.z + sin * s + cos * f.rear, !sliding);
+      effects.skids.draw(n, side, p.x - cos * s + sin * f.rear, p.road, p.z + sin * s + cos * f.rear, !sliding || effects.wet);
     }
     unit.puff += sliding ? dt * (30 + slip * 50) * (f.two ? 0.7 : 1) : 0;
     while (unit.puff > 1) {
@@ -413,6 +415,19 @@ export class Fleet {
         Math.sin(p.dir) * p.speed * 0.72 + (random() - 0.5) * 4, 0.7 + random() * 1.8, Math.cos(p.dir) * p.speed * 0.72 + (random() - 0.5) * 4,
         0.55 + random() * 0.45, (f.two ? 0.7 : 1.0) + random() * 0.7, 3.0, this.smoke(n),
       );
+    }
+    // Water off the wheels: a low veil behind everything that moves.
+    if (effects.wet && !p.airborne && p.speed > 7) {
+      unit.spray += dt * Math.min(26, p.speed * 0.6);
+      while (unit.spray > 1) {
+        unit.spray--;
+        const s = f.two ? 0 : random() < 0.5 ? f.track : -f.track;
+        effects.particles.emit(
+          p.x - cos * s + sin * f.rear, p.road + 0.12, p.z + sin * s + cos * f.rear,
+          Math.sin(p.dir) * p.speed * 0.6 + (random() - 0.5) * 2.4, 1 + random() * (0.6 + p.speed * 0.035), Math.cos(p.dir) * p.speed * 0.6 + (random() - 0.5) * 2.4,
+          0.3 + random() * 0.25, f.two ? 0.35 : 0.5, 2.6, 0xaebbc6,
+        );
+      }
     }
     if (heat === 1 && random() < dt * 30) {
       const at = f.exhausts[0];

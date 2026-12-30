@@ -142,7 +142,7 @@ export class Ride extends Road {
   private drag = 0;
 
   constructor(stage: Stage, private readonly keys: Keys, sound: Sound, readonly setup: RideSetup, private readonly hooks: RideHooks, governor: Governor) {
-    super(stage, sound, setup.map, setup.art.street, 1, setup.tet, governor);
+    super(stage, sound, setup.map, setup.art.street, 1, setup, governor);
     const { map, me, order } = setup;
     const { track, scene } = this;
     this.driver = order ? stranger(Math.random, me.name, order.wheels) : me;

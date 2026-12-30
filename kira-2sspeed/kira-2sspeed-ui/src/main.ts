@@ -27,6 +27,7 @@ import type { Steering } from './ui/coach';
 import { h, raceTime, count as digits } from './ui/dom';
 import { driverPage } from './ui/drivers';
 import { homePage, namePage } from './ui/menu';
+import { pours } from './ui/rules';
 import { CITIES, nextGoal } from './ui/parts';
 import { resultPage } from './ui/result';
 import { codeFrom, REASONS, roomLink, roomPage } from './ui/room';
@@ -87,7 +88,7 @@ function start(): void {
   let seat: { room: string; slot: number } | null = null;
   let room: RoomView | null = null;
   /** The street and laps of a room nobody else can enter yet. */
-  let choice: { map: number; laps: number; mode: Mode } = { map: RANDOM, laps: 2, mode: 'race' };
+  let choice: { map: number; laps: number; mode: Mode; rain: boolean } = { map: RANDOM, laps: 2, mode: 'race', rain: false };
   /** What chance has in store for the next race alone, so that its street can be fetched early. */
   let drawn = drawMap(Math.random, null);
   /** The same for a race that starts at once. */
@@ -252,16 +253,16 @@ function start(): void {
       if (game) game.face(n);
       else screen?.emote?.(view().members[0].slot, n);
     },
-    rules(mode) {
-      choice = { ...choice, mode };
+    rules(mode, rain) {
+      choice = { ...choice, mode, rain };
     },
     start(skill) {
-      const { alone, members, map, laps, mode } = view();
+      const { alone, members, map, laps, mode, rain } = view();
       if (!alone) return online.start();
       const entrants = members.filter(({ kind }) => kind === 'own' || modeOf(mode).rivals).map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
       const chance = map === RANDOM;
       const on = chance ? drawn : map;
-      race({ map: on, laps: lapsOn(MAPS[on], laps, chance), skill, mode, entrants });
+      race({ map: on, laps: lapsOn(MAPS[on], laps, chance), skill, mode, rain: pours(mode, rain), entrants });
     },
     quick: () => solo(swift, SKILLS[profile.races === 0 ? 0 : 1].skill),
     today: () => solo(streetOf(dayOf(Date.now())), SKILLS[1].skill),
@@ -535,7 +536,7 @@ function start(): void {
     const finished = ms !== null;
     /** Whoever was taken out has raced to their end too. */
     const done = finished || rows[at].out === true;
-    const plain = counts(setup.mode);
+    const plain = counts(setup.mode) && !setup.rain;
     const usual = plain && setup.laps === def.laps;
     const day = dayOf(Date.now());
     const { tally } = raced;

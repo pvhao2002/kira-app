@@ -35,13 +35,13 @@ export abstract class Road {
   protected abstract readonly middle: Pose;
 
   /** `vehicles`: how many leave tracks. */
-  protected constructor(protected readonly stage: Stage, readonly sound: Sound, map: number, art: StreetArt, vehicles: number, tet: boolean, private governor: Governor) {
+  protected constructor(protected readonly stage: Stage, readonly sound: Sound, map: number, art: StreetArt, vehicles: number, weather: { tet: boolean; rain?: boolean }, private governor: Governor) {
     const { detail } = stage;
     this.track = trackOf(map);
     const { light } = art.pack.head;
-    this.street = buildStreet(art, MAPS[map], this.track, detail, stage.sharp, stage.smooth, tet);
+    this.street = buildStreet(art, MAPS[map], this.track, detail, stage.sharp, stage.smooth, weather);
     this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
-    this.effects = new Effects(vehicles, detail, stage);
+    this.effects = new Effects(vehicles, detail, stage, weather.rain);
     this.scene.add(this.street.group, this.effects.group);
     stage.camera.add(this.lines.mesh);
   }

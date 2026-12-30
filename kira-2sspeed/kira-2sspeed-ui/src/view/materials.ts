@@ -148,6 +148,8 @@ vec3 fallen(vec2 road, vec2 dx, vec2 dy, vec3 p, out float lamp) {
   vec2 k = vec2(uRoad.y / uRoad.x, -0.5 / uRoad.z / uRoad.y);
   vec3 l = textureGrad(uLight, lightAt(road), dx * k, dy * k).rgb;
   l = l * l * uRoad.w;
+  // No sun, no shadows but the soft ones under trees and eaves.
+  l = mix(l, min(l, uSky * 0.88), uRain.w);
   #ifdef NIGHT
     vec3 shade = l * 0.55;
   #else
@@ -195,14 +197,14 @@ export const FAR_FROM_CROSSING = 50;
 export const LANES = [7.4, 10.9] as const;
 
 /** Road, kerbs, pavement and land: small pictures repeated, wear and painted lines worked out on the spot, light from the baked picture. */
-export function ground(air: Air, made: Surfaces, look: { tint: number; night: boolean; litter: boolean; fine: boolean; paving: Paving }): ShaderMaterial {
+export function ground(air: Air, made: Surfaces, look: { tint: number; night: boolean; litter: boolean; fine: boolean; paving: Paving; rain: boolean }): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
       ...air, asphalt: { value: made.asphalt }, paving: { value: made.paving }, land: { value: made.land }, wear: { value: made.wear }, uSlab: { value: new Vector4(...SLABS[look.paving]) },
       uTint: { value: linear(look.tint).divideScalar(0.28) }, uTime: { value: 0 }, uPave: { value: 7 }, uEnds: { value: new Vector2() },
       uPads: { value: Array.from({ length: PADS }, () => new Vector4(-1e4, 0, 0, 0)) },
     },
-    defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.litter ? { LITTER: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}) },
+    defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.litter ? { LITTER: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}), ...(look.rain ? { RAIN: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute vec4 road; attribute vec4 way;
       varying vec4 vRoad; varying vec3 vP, vN; varying vec4 vWay;
@@ -341,6 +343,13 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
           float leaf = step(1.0 - lie, fract(h * 7.0)) * smoothstep(0.05, 0.0, length(o2 * vec2(1.0, 2.1)) - 0.16);
           c = mix(c, mix(vec3(0.50, 0.27, 0.03), vec3(0.34, 0.12, 0.02), fract(h * 3.0)), leaf * exp(-e.x * 12.0));
         #endif
+        #ifdef RAIN
+          // Wet stone is darker. Water stands where the road has sunk and along the gutter.
+          float soak = kind < 2.5 ? 1.0 : 0.5;
+          float pool = soak * smoothstep(0.50, 0.68, w.r * 0.75 + w.g * 0.25 + 0.16 * smoothstep(hw - 1.6, hw + 0.2, a) * step(kind, 0.5));
+          c *= mix(1.0, 0.62 - 0.14 * pool, soak);
+          wet = soak;
+        #endif
         c *= l;
 
         #ifdef FINE
@@ -348,12 +357,27 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
         vec3 n = normalize(vN + vec3(g - 1.0, 0.0, w.g - 0.5) * 0.012 * wet);
         float up = max(dot(n, v), 0.0);
         vec3 r = reflect(-v, n);
+        #ifdef RAIN
+          // Rings of falling drops, where one can still see them.
+          float near_ = exp(-length(cameraPosition - vP) * 0.09);
+          if (near_ > 0.05 && kind < 2.5) {
+            vec2 cell = vRoad.xy / 0.42, id = floor(cell);
+            float h = hash(id), age = fract(uTime * 1.7 + h * 7.0);
+            vec2 o2 = fract(cell) - 0.5 - (vec2(fract(h * 17.0), fract(h * 31.0)) - 0.5) * 0.4;
+            float far_ = length(o2), ring = sin((far_ - age * 0.34) * 60.0) * band(far_ - age * 0.34, 0.03, 0.05) * (1.0 - age);
+            r += vec3(o2.x, 0.0, o2.y) / max(far_, 0.05) * ring * 0.55 * near_ * (0.35 + 0.65 * pool);
+          }
+        #endif
         r.y = max(r.y, 0.01);
         vec3 at = vec3(s, d, 0.05);
         r = normalize(r);
         // Behind the houses there are none to mirror.
         bool between = a < hw + uPave;
-        #ifdef NIGHT
+        #if defined(RAIN)
+          float film_ = mix(0.5, 1.0, pool), f = mix(0.03 + 0.80 * pow(1.0 - up, 4.0), 0.06 + 0.92 * pow(1.0 - up, 3.0), pool) * soak;
+          float blur = mix(3.0 + 0.6 * g, 0.7, pool);
+          c = c * (1.0 - f * film_) + (between ? street(r, at, vWay.xy, hw + uPave, blur) : dome(r, blur)) * f;
+        #elif defined(NIGHT)
           float f = gloss(up) * wet * mix(0.55, 1.1, smoothstep(0.35, 0.65, w.r));
           c = c * (1.0 - f * 0.5) + (between ? street(r, at, vWay.xy, hw + uPave, 2.2 + 0.6 * g) : dome(r, 3.5)) * f;
         #else
@@ -363,6 +387,8 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
           float lit_ = clamp((dot(l, vec3(0.333)) - dot(uSky, vec3(0.30))) / max(dot(uSunCol, vec3(0.333)) * max(uSun.y, 0.05), 0.01), 0.0, 1.0);
           c += uSunCol * pow(max(dot(n, normalize(uSun + v)), 0.0), 70.0) * 0.15 * wet * lit_ * (0.35 + 0.65 * g);
         #endif
+        #elif defined(RAIN)
+          c = mix(c, uFog * 0.8, 0.45 * soak * pow(1.0 - max(normalize(cameraPosition - vP).y, 0.0), 4.0));
         #endif
         gl_FragColor = film(haze(lit(c, l, lamp) + shine, vP));
       }`,
@@ -370,10 +396,10 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
 }
 
 /** What lies on road and pavement, drawn over them: painted marks, iron, patches, stains, leaves, soft shadows. */
-export function roadmarks(air: Air, map: Texture, look: { night: boolean; fine: boolean }): ShaderMaterial {
+export function roadmarks(air: Air, map: Texture, look: { night: boolean; fine: boolean; rain: boolean }): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { ...air, map: { value: map } },
-    defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}) },
+    defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}), ...(look.rain ? { RAIN: 1 } : {}) },
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
     vertexShader: /* glsl */ `
       attribute vec2 road; attribute vec4 paint;
@@ -396,7 +422,11 @@ export function roadmarks(air: Air, map: Texture, look: { night: boolean; fine: 
         vec3 c = lit(t.rgb * vPaint.rgb * l, l, lamp);
         vec3 v = cameraPosition - vP;
         float far = length(v), a = t.a * vPaint.a * (1.0 - smoothstep(130.0, 185.0, far));
-        #if defined(NIGHT) && defined(FINE)
+        #ifdef RAIN
+          // The same water lies over all of it.
+          c *= 0.72;
+          a *= 0.62 * (1.0 - 0.85 * pow(1.0 - max(v.y / far, 0.0), 3.0));
+        #elif defined(NIGHT) && defined(FINE)
           // Under the wet film of the road: what it mirrors stays visible.
           a *= 1.0 - 0.7 * gloss(max(v.y / far, 0.0));
         #endif

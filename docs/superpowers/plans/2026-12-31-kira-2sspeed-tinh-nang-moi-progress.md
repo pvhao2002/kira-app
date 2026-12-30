@@ -29,9 +29,12 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
 
 - Mục 8: `src/sim/score.ts`, `src/play/drift.ts`; `Run.points` (chặn theo đường đi đã ghi), `Tops.drift/drifts`, `/api/top/drift`.
 
+- Mục 9: `Car.wet`, `Bot(…, wet)`, `uRain` và `RAIN` trong `view/{air,materials,street}.ts`, `src/view/rain.ts`, `src/play/rain.ts`, `Sound.rain`;
+  chọn trời ở bảng "Kiểu chơi" (`src/ui/rules.ts`).
+
 ## Việc kế tiếp
 
-- Mục 9 (mưa).
+- Mục 10 (dạo phố, chụp ảnh).
 
 ## Quyết định đã tự chọn
 

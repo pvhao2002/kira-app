@@ -53,6 +53,7 @@ export class Sound {
   private engine: Engine | null = null;
   private stage: GainNode | null = null;
   private band = 0;
+  private shower: GainNode | null = null;
   private level = 0.7;
 
   get volume(): number {
@@ -166,6 +167,31 @@ export class Sound {
     if (k === 3 || k === 6) for (const hz of [root, third, fifth]) this.tone(ctx, out, at, ['sawtooth', hz, hz, 0, 0.16, 0.045]);
     const note = TUNE[n % TUNE.length];
     if (note !== null) this.tone(ctx, out, at, ['square', 440 * 2 ** (note / 12), 440 * 2 ** (note / 12), 0, 0.17, 0.07]);
+  }
+
+  /** Rain on roofs and road for as long as it is on. */
+  rain(on: boolean): void {
+    const { ctx, master, noise } = this;
+    if (!ctx || !master || !noise || ctx.state !== 'running') return;
+    if (!this.shower) {
+      if (!on) return;
+      const out = (this.shower = ctx.createGain());
+      out.gain.value = 0;
+      out.connect(master);
+      // A roar far away and the drops close by.
+      for (const [type, hz, rate] of [['lowpass', 900, 0.7], ['highpass', 5200, 1]] as const) {
+        const s = ctx.createBufferSource();
+        s.buffer = noise;
+        s.loop = true;
+        s.playbackRate.value = rate;
+        const f = ctx.createBiquadFilter();
+        f.type = type;
+        f.frequency.value = hz;
+        s.connect(f).connect(out);
+        s.start();
+      }
+    }
+    this.shower.gain.setTargetAtTime(on ? 0.085 : 0, ctx.currentTime, 0.25);
   }
 
   private startEngine(): Engine | null {

@@ -16,6 +16,7 @@ import type { StreetArt } from './art/load';
 import { DriftPlay } from './play/drift';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
+import { RainPlay } from './play/rain';
 import { TetPlay } from './play/tet';
 import { Road } from './road';
 import type { Sound } from './sound';
@@ -48,6 +49,7 @@ export interface RaceSetup {
   mode: Mode;
   /** Tết decorations and lucky money. */
   tet: boolean;
+  rain?: boolean;
   /** Everything there is to see, already loaded. */
   art: { street: StreetArt; garage: Garage };
   /** Set when the server owns the clock and the result. */
@@ -137,7 +139,7 @@ export class Game extends Road {
     private readonly hooks: GameHooks,
     governor: Governor,
   ) {
-    super(stage, sound, setup.map, setup.art.street, setup.entrants.length, setup.tet, governor);
+    super(stage, sound, setup.map, setup.art.street, setup.entrants.length, setup, governor);
     const { entrants } = setup;
     const { detail, spot, camera } = stage;
     const { night } = setup.art.street.pack.head;
@@ -151,7 +153,7 @@ export class Game extends Road {
       // Beside the ghost, not inside of it.
       const { s, d } = gridSpot(rival && entrant.kind === 'own' && Math.abs(rival.d - gridSpot(i).d) < 2 ? i + 1 : i);
       const ghost = entrant.kind === 'ghost' ? rival : null;
-      const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8) : null;
+      const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8, setup.rain) : null;
       const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
       const placed = new Car(this.track, specOf(entrant.look));
       const { two } = FRAMES[carOf(entrant.look).model];
@@ -172,6 +174,7 @@ export class Game extends Road {
     this.ownIndex = this.field.findIndex((c) => c.entrant.kind === 'own');
     this.own = this.field[this.ownIndex];
     this.car = this.own.body as Car;
+    this.car.wet = setup.rain === true;
     this.race = new Race(setup.laps, this.field.map((c) => c.racer));
     this.banter = this.bots.length ? new Banter(this.own.entrant.slot, Math.random) : null;
     this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
@@ -185,6 +188,7 @@ export class Game extends Road {
     const Rules = PLAYS[setup.mode];
     if (Rules) this.plays.push(new Rules(this));
     if (setup.tet) this.plays.push(new TetPlay(this));
+    if (setup.rain) this.plays.push(new RainPlay(this, detail));
     if (setup.net) this.listen(setup.net.online, setup.net.race);
   }
 

@@ -59,19 +59,21 @@ export class Bot implements Pose {
     private readonly track: Track,
     private readonly skill: number,
     seed: number,
+    wet = false,
   ) {
     const random = rng(seed * 7919);
     this.random = random;
     this.line = (random() - 0.5) * 0.9;
     this.reaction = 80 + random() * 420 * (1.2 - skill);
     const { n, ds, k } = track;
-    const turn = 1.08 + 0.42 * skill;
+    const turn = (1.08 + 0.42 * skill) * (wet ? 0.88 : 1);
+    const brake = BRAKE * (wet ? 0.8 : 1);
     this.limit = Float32Array.from(k, (c) => Math.min(80, turn / Math.max(1e-6, Math.abs(c))));
     // Where the road ends everyone stands still, each at a place of their own.
     if (track.open) this.limit.fill(0, n - Math.round((8 + random() * 45) / ds));
     for (let i = (track.open ? n - 1 : 2 * n) - 1; i >= 0; i--) {
       const next = this.limit[(i + 1) % n];
-      this.limit[i % n] = Math.min(this.limit[i % n], Math.sqrt(next * next + 2 * BRAKE * ds));
+      this.limit[i % n] = Math.min(this.limit[i % n], Math.sqrt(next * next + 2 * brake * ds));
     }
   }
 
