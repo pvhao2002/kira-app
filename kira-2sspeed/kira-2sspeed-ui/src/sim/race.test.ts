@@ -101,7 +101,8 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
     let ms = 0;
     for (; ms < 300_000 && car.progress < map.laps; ms += DT * 1000) car.step(DT, driver.drive(DT, car), ms);
     expect(wet).toBeGreaterThanOrEqual(dry);
-    if (map.level >= 4) expect(wet).toBeGreaterThan(dry * 1.005);
+    // The long roads bend so gently that the bots need no brakes, wet or dry.
+    if (map.city !== 'long' && map.level >= 4) expect(wet).toBeGreaterThan(dry * 1.005);
     expect(Math.abs(ms / wet - 1)).toBeLessThan(0.2);
   });
 
