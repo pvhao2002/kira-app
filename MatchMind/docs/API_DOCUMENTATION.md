@@ -575,6 +575,19 @@ The admin picks AiScore feed matches (provider `aiscore`) for the prediction job
 | `PUT /watchlist/matches/{id}` | `{watched}`: `true` adds a match, `false` leaves it out of a watched league, `null` follows the league again. A match that is not a feed match: `404 MATCH_NOT_FOUND` |
 | `GET /watchlist/due?provider` | Watched matches the agent `provider` (a provider code) still has to predict now: `[{matchId, externalMatchId, league, homeTeam, awayTeam, startTime, stage}]`. `PRE_MATCH` when the kick-off is within 20 minutes; `LIVE` when it kicked off 20-110 minutes ago (the agent checks the real minute). A match leaves the list once this provider stored a prediction of that stage for the same `externalMatchId`, or once it has a result |
 
+### Public agent API (no credentials): `/api/v1/public/**`
+
+For a scheduled agent that only calls HTTP (no browser session, no API key). **Anyone with the URL can call these**
+(owner decision 2026-12-20). Each one runs exactly the service, validation and rules of its twin below.
+
+| Endpoint | Twin | Notes |
+|---|---|---|
+| `POST /public/matches/feed` | `POST /matches/feed` | Same body and answer |
+| `POST /public/matches/feed/results` | `POST /matches/feed/results` | Same body and answer: a trusted result that settles picks |
+| `GET /public/watchlist?from&to` | `GET /watchlist` | Same answer; the agent predicts the items with `watched: true` and `status: SCHEDULED` |
+| `GET /public/matches/overdue?search&page&size` | `GET /matches?overdue=true` | Same page of rows (`id`, `providerName`, `externalMatchId`, `startTime`, teams, league, ...) |
+| `POST /public/predictions?provider&model&modelVersion` | `POST /external/predictions` | Same body, answer and audit. `provider` must already exist (created by an admin on the Providers page), else `400 UNKNOWN_PROVIDER` |
+
 ### Settlement (admin)
 | Path | Body | Notes |
 |---|---|---|

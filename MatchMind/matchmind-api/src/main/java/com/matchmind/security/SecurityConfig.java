@@ -69,6 +69,8 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/visits", "/api/v1/visits/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET, ExternalPingController.PATH, ExternalPromptController.PATH).permitAll()
                 .requestMatchers("/api/v1/external/**").hasRole("PROVIDER")
+                // The scheduled agent's API: open to anyone by the owner's choice (PublicAgentController).
+                .requestMatchers("/api/v1/public/**").permitAll()
                 .requestMatchers("/api/v1/auth/monitor-session", MonitorController.CHECK_PATH, MonitorController.SHEET_PATH).hasRole("ADMIN")
                 .requestMatchers("/api/v1/auth/**").hasAnyRole("ADMIN", "VIEWER")
                 .requestMatchers(HttpMethod.POST, "/api/v1/account/imports").hasAnyRole("ADMIN", "VIEWER")
