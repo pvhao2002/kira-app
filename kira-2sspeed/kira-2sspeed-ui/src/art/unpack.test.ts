@@ -11,6 +11,7 @@ import { KIND } from '../view/person';
 import { slot } from '../view/vehicle';
 import type { KitHead, StreetHead } from './load';
 import { crossFade, mirror, Motion, toMatrix, type PeopleHead } from './motion';
+import { STREAM } from '../sim/traffic';
 import { unpack } from './unpack';
 
 const dir = new URL('.', import.meta.url).pathname;
@@ -52,6 +53,20 @@ describe('art files', () => {
         expect(length).toBeLessThan(car.wheels === 2 ? 2.2 : 6);
       }
     }
+  });
+
+  it('has everybody in the rush hour, as big as the rules say', () => {
+    const { meshes } = open('vehicles/traffic.bin');
+    let triangles = 0;
+    for (const { name, wide, long } of STREAM) {
+      const m = meshes.get(name)!;
+      expect(Math.abs(m.hi[2] - m.lo[2] - long * 2), name).toBeLessThan(0.2);
+      // Mirrors stick out.
+      expect((m.hi[0] - m.lo[0]) / 2 - wide, name).toBeLessThan(0.35);
+      expect(m.lo[1], name).toBeGreaterThan(-0.08);
+      triangles += m.index.length / 3;
+    }
+    expect(triangles).toBeLessThan(13_000);
   });
 
   it.each(['nam', 'nu'])('seats %s on every vehicle in what is worn on foot', (who) => {

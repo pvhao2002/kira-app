@@ -11,17 +11,20 @@ import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
 import { Banter } from './sim/banter';
 import { clamp, smoothstep } from './sim/math';
-import type { Mode } from './sim/modes';
+import { modeOf, type Mode } from './sim/modes';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
 import type { StreetArt } from './art/load';
+import type { Pack } from './art/unpack';
 import { DriftPlay } from './play/drift';
 import { ItemsPlay } from './play/items';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
 import { RainPlay } from './play/rain';
+import { RushPlay } from './play/rush';
 import { StrollPlay } from './play/stroll';
 import { TetPlay } from './play/tet';
 import { Road } from './road';
+import type { Traffic } from './sim/traffic';
 import type { Sound } from './sound';
 import { Coach, type Steering } from './ui/coach';
 import { Hud } from './ui/hud';
@@ -55,7 +58,7 @@ export interface RaceSetup {
   tet: boolean;
   rain?: boolean;
   /** Everything there is to see, already loaded. */
-  art: { street: StreetArt; garage: Garage };
+  art: { street: StreetArt; garage: Garage; traffic?: Pack<object> };
   /** Set when the server owns the clock and the result. */
   net?: { online: Online; race: number };
   /** Somebody's earlier run to beat; checked with `usable`. */
@@ -88,7 +91,7 @@ export interface Contender {
   gone: boolean;
 }
 
-const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay };
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay, rush: RushPlay };
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
@@ -120,6 +123,9 @@ export class Game extends Road {
   /** What the car is told to do: the player's keys, or the way home after the finish. */
   readonly controls = noInput();
   private readonly unsubscribe: (() => void)[] = [];
+  /** After a crash: nobody drives home. */
+  halt = false;
+  readonly night: boolean;
   /** What the own driver has done until the finish, for the tasks of the day. */
   readonly tally = { drift: 0, nitros: 0, walls: 0, luck: 0 };
   private readonly coach: Coach | null;
@@ -153,6 +159,7 @@ export class Game extends Road {
     const { entrants } = setup;
     const { detail, spot, camera } = stage;
     const { night } = setup.art.street.pack.head;
+    this.night = night;
     this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
     this.bubbles = new Bubbles(entrants.length);
@@ -326,7 +333,8 @@ export class Game extends Road {
     const { car, own } = this;
     const { ended } = this;
     const finished = ended !== null;
-    if (finished) homeward(car, this.track, this.ownIndex, this.controls);
+    if (this.halt) Object.assign(this.controls, noInput());
+    else if (finished) homeward(car, this.track, this.ownIndex, this.controls);
     else this.obey();
     car.step(dt, this.controls, this.raceMs);
     if (!finished || this.raceMs < ended + ENCORE_MS) this.recorder.note(car, this.raceMs);
@@ -462,12 +470,18 @@ export class Game extends Road {
     return this.plays.find((p) => p.points !== undefined)?.points;
   }
 
-  /** The own race for others to race against, once it is finished. */
+  /** Everybody else on the road, for those ways to play that have them. */
+  get crowd(): Traffic | undefined {
+    return this.plays.find((p) => p.crowd)?.crowd;
+  }
+
+  /** The own race for others to race against, once it is finished; for some ways to play also when it was over before. */
   get run(): Run | null {
     const { own, recorder, setup, track } = this;
-    if (own.racer.finishMs === null || recorder.full) return null;
+    const ms = own.racer.finishMs ?? (modeOf(setup.mode).early ? own.racer.out : null) ?? null;
+    if (ms === null || recorder.full) return null;
     const { name, look } = own.entrant;
-    return { map: setup.map, laps: setup.laps, ms: own.racer.finishMs, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()), points: this.points };
+    return { map: setup.map, laps: setup.laps, ms, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()), points: this.points };
   }
 
   /** The own vehicle from the front, square. Moves the camera, so it is for the end of a race. */

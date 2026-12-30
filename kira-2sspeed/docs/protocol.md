@@ -143,11 +143,12 @@ a minute, 30 of them at once, and answers the others with 429.
 | `POST /api/top`, header `X-Rider` | a run | `{rank}`: place of this rider in the table of the week, 0 for none |
 | `GET /api/top/{map}`, header `X-Rider` if wanted | | `{week, rows}`: the Monday it began with, and up to 100 of `{name, look, ms, run, points, own}` |
 | `POST /api/top/drift`, `GET /api/top/drift/{map}` | | the same for drift points, most first; `run` is empty there, since nobody races against points |
+| `POST /api/top/rush`, `GET /api/top/rush/{map}` | | likewise for points in the rush hour. A run counts there wherever it ended |
 | `POST /api/count/{thing}` | | 204. One more of `new`, `visit`, `back`, `first`, `race`, `challenge`, `accept` or `clip` today; others are ignored |
 | `GET /thach-dau/{id}` | | a small page with the tags chat apps make a preview of. `public/vao.js` leads people on to `/#/thach-dau/{id}` |
 
-A run is `{map, laps, ms, name, look, road, path, points}`: `points` are the drift points, left out for a race against the
-clock; more than the drifts in the path can be worth (`src/sim/score.ts`) are refused. `road` is the length of the road in centimetres when it was driven, since a
+A run is `{map, laps, ms, name, look, road, path, points}`: `points` are the drift points or those of the rush hour, left out for a race against the
+clock; more than the drifts in the path can be worth (`src/sim/score.ts`), or more than anybody can squeeze past on that way (`src/sim/rush.ts`), are refused. `road` is the length of the road in centimetres when it was driven, since a
 run on a road that was rebuilt later leads through houses. `path` is base64 of 12 bytes origin (`i32` x, y, z in cm), then 10
 bytes for every tenth of a second, little-endian: `i16` x, y, z in cm since the last one, `i16` yaw × 10⁴, `u8` flags as in a
 state, `i8` steering. It starts at GO and goes on for a moment after the finish.

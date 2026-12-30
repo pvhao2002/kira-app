@@ -37,7 +37,7 @@ describe('runs on their way', () => {
     answer(200, { id: 'ABCD2345' });
     expect(await postRun(run)).toBe('ABCD2345');
     answer(200, { rank: 3 });
-    expect(await postTop(run, 'rider-0123456789')).toBe(3);
+    expect(await postTop(run, 'rider-0123456789', 'race')).toBe(3);
     answer(429, {});
     await expect(postRun(run)).rejects.toThrow();
   });
@@ -45,17 +45,26 @@ describe('runs on their way', () => {
   it('table rows that make no sense are left out', async () => {
     const row = { name: 'Hào', look: [5, 0, 0, 0, 0, 0, 1], ms: 60_000, run: 'ABCD2345', own: true };
     answer(200, { week: '2026-12-28', rows: [row, { name: 1 }, { ...row, run: '../x' }] });
-    expect(await getTop(0, 'rider-0123456789')).toEqual({ week: '2026-12-28', rows: [{ ...row, points: 0 }] });
+    expect(await getTop(0, 'rider-0123456789', 'race')).toEqual({ week: '2026-12-28', rows: [{ ...row, points: 0 }] });
   });
 
   it('drift points have a table of their own, and nobody races against its rows', async () => {
     const row = { name: 'Hào', look: [5, 0, 0, 0, 0, 0, 1], ms: 60_000, run: '', points: 4200, own: true };
     answer(200, { week: '2026-12-28', rows: [row, { ...row, points: 0 }, { ...row, points: 'x' }] });
-    expect(await getTop(3, 'rider-0123456789', true)).toEqual({ week: '2026-12-28', rows: [row] });
+    expect(await getTop(3, 'rider-0123456789', 'drift')).toEqual({ week: '2026-12-28', rows: [row] });
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/top/drift/3');
     answer(200, { rank: 2 });
-    expect(await postTop({ ...run, points: 4200 }, 'rider-0123456789')).toBe(2);
+    expect(await postTop({ ...run, points: 4200 }, 'rider-0123456789', 'drift')).toBe(2);
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/top/drift');
+  });
+
+  it('so does the rush hour', async () => {
+    answer(200, { rank: 1 });
+    await postTop({ ...run, points: 900 }, 'rider-0123456789', 'rush');
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/top/rush');
+    answer(200, { week: '', rows: [] });
+    await getTop(2, 'rider-0123456789', 'rush');
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/top/rush/2');
   });
 });
 

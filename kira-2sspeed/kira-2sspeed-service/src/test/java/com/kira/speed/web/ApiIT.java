@@ -127,6 +127,17 @@ class ApiIT {
     }
 
     @Test
+    void theRushHourHasATableOfItsOwn() throws Exception {
+        String ann = "rider-ann-0000001";
+        String run = JSON.writeValueAsString(Runway.rush("Ann", 4, 9_000, 700));
+        assertEquals(1, JSON.readTree(post("/api/top/rush", run, "X-Rider", ann).body()).path("rank").asInt());
+        assertEquals(700, JSON.readTree(get("/api/top/rush/4").body()).path("rows").get(0).path("points").asInt());
+        assertEquals(400, post("/api/top/drift", run, "X-Rider", ann).statusCode());
+        assertEquals(400, post("/api/runs", run).statusCode(), "nobody races against it");
+        assertEquals(404, get("/api/top/rush/99").statusCode());
+    }
+
+    @Test
     void countsWithoutAskingWho() throws Exception {
         assertEquals(204, post("/api/count/race", "").statusCode());
         assertEquals(204, post("/api/count/unsinn", "").statusCode());

@@ -57,6 +57,16 @@ class RunTest {
     }
 
     @Test
+    void theRushHourMayEndAnywhere() {
+        assertEquals(3_000, Runway.rush("Hào", 0, 8_000, 3_000).rushed().points());
+        assertNull(Runway.rush("Hào", 0, 8_000, 3_000).clean(), "but a race may not");
+        assertNull(Runway.rush("Hào", 0, 8_000, 30_000).rushed(), "nobody meets so many in 320 m");
+        assertNull(Runway.rush("Hào", 0, 8_000, -1).rushed());
+        assertNull(with(99, 1, 8_000, "Hào", GOOD.look(), Runway.path(8_000, 0.04)).rushed());
+        assertNull(with(0, 2, 8_000, "Hào", GOOD.look(), Runway.path(8_000, 0.17)).rushed(), "faster than anything in the game");
+    }
+
+    @Test
     void anUnknownLookBecomesTheFreeOne() {
         assertEquals(List.of(0, 0, 0, 0, 0, 0, 0), with(0, 2, 60_000, "Hào", List.of(900), GOOD.path()).clean().look());
     }

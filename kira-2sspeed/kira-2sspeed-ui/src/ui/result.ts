@@ -14,7 +14,7 @@ export interface Result {
   record: boolean;
   /** Set when it was one race of a cup. */
   cup?: Standing;
-  /** Drift points; then the time does not matter. */
+  /** Points; then the time does not matter. */
   points?: number;
   /** A medal that was not there before, 1 for bronze, 0 for none; and what the next one asks for. */
   medal: number;
@@ -59,7 +59,7 @@ export function resultPage(r: Result): Screen {
   return {
     el: h('main', { class: 'page result' },
       h('section', { class: 'sign board' },
-        h('h1', {}, r.points !== undefined && own?.ms != null ? `${count(r.points)} điểm` : own?.ms == null && !own?.out ? 'Chưa về đích' : own.out ? `Bị loại, hạng ${at + 1}` : (TITLES[at] ?? `Về thứ ${at + 1}`)),
+        h('h1', {}, r.points !== undefined && (own?.ms != null || own?.out) ? `${count(r.points)} điểm` : own?.ms == null && !own?.out ? 'Chưa về đích' : own.out ? `Bị loại, hạng ${at + 1}` : (TITLES[at] ?? `Về thứ ${at + 1}`)),
         h('p', {}, MAPS[r.map].name, own?.ms == null ? '' : `, ${raceTime(own.ms)}`),
         r.cup ? h('p', { class: 'record' }, `Chặng ${r.cup.leg}/${r.cup.legs}, bạn đang hạng ${place} cả giải`) : null,
         r.rows.length > 1 ? h('table', {}, h('caption', {}, 'Kết quả'), h('tbody', {}, r.rows.map(line))) : null,

@@ -17,6 +17,7 @@ source .tools/venv/bin/activate
 | Command | Writes | On two cores |
 |---|---|---|
 | `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; run `python dancers.py` before, both ride in what that made | 1 min each |
+| `python traffic.py` | `vehicles/traffic.bin`: everybody in the rush hour, light, colours in the corners | 100 s |
 | `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known; a road of five kilometres takes about twice that |
 | `python street.py <map id> quick` | the same, coarser | about half of that |
 | `python street.py <map id> sky` | only `streets/<map id>.sky.webp` | 10 s |

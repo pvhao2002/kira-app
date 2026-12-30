@@ -38,6 +38,9 @@ public record Run(int map, int laps, int ms, String name, List<Integer> look, in
     /** Radians: between two places the vehicle has turned a little. */
     private static final double BLUR = 0.15;
     private static final int FEW = 200;
+    /** The rules of {@code src/sim/rush.ts}: for getting there, and for a metre between others, more than anybody ever makes. */
+    private static final int BONUS = 500;
+    private static final int RUSH_METRE = 40;
 
     public Run(int map, int laps, int ms, String name, List<Integer> look, int road, String path) {
         this(map, laps, ms, name, look, road, path, 0);
@@ -45,13 +48,23 @@ public record Run(int map, int laps, int ms, String name, List<Integer> look, in
 
     /** With a name and look that everyone may see, or null for anything that did not come from a race. */
     public Run clean() {
+        return clean(false);
+    }
+
+    /** The same for a run through the rush hour: it may end anywhere, and its points come from squeezing past others. */
+    public Run rushed() {
+        return clean(true);
+    }
+
+    private Run clean(boolean rush) {
         String known = Names.clean(name);
         if (known == null || path == null || !Streets.has(map) || laps < 1 || laps > MAX_LAPS || road <= 0) return null;
         Streets.Street street = Streets.ALL.get(map);
         if (street.oneWay() && laps != 1) return null;
         Way way = way();
-        if (way == null || points < 0 || points > 0 && points > way.points) return null;
-        if (ms < LAP_MS * laps || way.metres < SHORTEST * street.metres() * laps || way.metres > PACE * ms / 1000) return null;
+        if (way == null || points < 0 || way.metres > PACE * ms / 1000) return null;
+        if (points > (rush ? BONUS + way.metres * RUSH_METRE : points == 0 ? 0 : way.points)) return null;
+        if (!rush && (ms < LAP_MS * laps || way.metres < SHORTEST * street.metres() * laps)) return null;
         int[] raw = look == null ? null : look.stream().mapToInt(i -> i == null ? -1 : i).toArray();
         return new Run(map, laps, ms, known, Player.cleanLook(raw), road, path, points);
     }

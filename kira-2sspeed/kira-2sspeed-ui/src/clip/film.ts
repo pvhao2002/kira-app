@@ -2,11 +2,13 @@ import type { Entrant, RaceSetup } from '../game';
 import { RainPlay } from '../play/rain';
 import { Road } from '../road';
 import { MAPS } from '../sim/maps';
+import type { Traffic } from '../sim/traffic';
 import type { Sound } from '../sound';
 import { h } from '../ui/dom';
 import { Fleet } from '../view/fleet';
 import type { Governor } from '../view/quality';
 import type { Stage } from '../view/stage';
+import { TrafficView } from '../view/traffic';
 import type { Clip } from './highlights';
 import { Reel } from './reel';
 import { Script, type View } from './shots';
@@ -18,6 +20,8 @@ export interface FilmSetup extends Pick<RaceSetup, 'map' | 'art' | 'tet' | 'rain
   clip: Clip;
   titles: Titles;
   format: string;
+  /** Everybody else who was on the road. */
+  crowd?: Traffic;
 }
 
 export interface FilmHooks {
@@ -40,6 +44,7 @@ export class Film extends Road {
   private readonly pen = this.canvas.getContext('2d', { alpha: false })!;
   private readonly bar = h('i');
   private readonly rain: RainPlay | null;
+  private readonly traffic: TrafficView | null;
   private reel: Reel | null = null;
   /** Seconds of the clip. */
   private t = 0;
@@ -58,6 +63,8 @@ export class Film extends Road {
     this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), art.garage, stage.detail, this.street.air, night, stage.spot, this.effects);
     this.scene.add(this.fleet.group);
     this.rain = setup.rain ? new RainPlay(this, stage.detail, night) : null;
+    this.traffic = setup.crowd && art.traffic ? new TrafficView(setup.crowd, art.traffic, this.street.air, night, this.fleet.above) : null;
+    if (this.traffic) this.scene.add(...this.traffic.meshes);
     this.hud = {
       el: h('main', { class: 'page filming' }, this.canvas,
         h('div', { class: 'sheet' }, h('p', { role: 'status' }, 'Đang quay clip, đợi chút…'), h('div', { class: 'way' }, this.bar),
@@ -149,6 +156,7 @@ export class Film extends Road {
     }
     fleet.commit();
     this.scenery(slow, own);
+    this.traffic?.update(ms, camera);
     this.rain?.frame(slow);
     if (dt > 0) sound.drive(own, true);
     if (own.nitroT > 0 && !this.nitro) sound.play('nitro');
@@ -158,6 +166,7 @@ export class Film extends Road {
 
   protected clear(): void {
     this.rain?.dispose();
+    this.traffic?.dispose();
   }
 
   override dispose(): void {

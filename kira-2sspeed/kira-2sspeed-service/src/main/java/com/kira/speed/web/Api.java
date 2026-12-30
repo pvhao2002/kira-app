@@ -21,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.function.IntFunction;
+import java.util.function.UnaryOperator;
 
 /** Runs to race against, the table of the week and the numbers of the day. Described in {@code docs/protocol.md}. */
 @RestController
@@ -56,7 +58,7 @@ class Api {
 
     @PostMapping(path = "/runs", consumes = MediaType.APPLICATION_JSON_VALUE)
     Sent send(HttpServletRequest request) throws IOException {
-        return new Sent(runs.save(read(request)));
+        return new Sent(runs.save(read(request, Run::clean)));
     }
 
     @GetMapping("/runs/{id}")
@@ -69,28 +71,39 @@ class Api {
     /** Answers with the place of the rider, 0 when this run is not among the best. */
     @PostMapping(path = "/top", consumes = MediaType.APPLICATION_JSON_VALUE)
     Place enter(@RequestHeader(RIDER) String rider, HttpServletRequest request) throws IOException {
-        return new Place(tops.enter(rider, read(request)));
+        return new Place(tops.enter(rider, read(request, Run::clean)));
     }
 
     /** The same by drift points. */
     @PostMapping(path = "/top/drift", consumes = MediaType.APPLICATION_JSON_VALUE)
     Place drift(@RequestHeader(RIDER) String rider, HttpServletRequest request) throws IOException {
-        return new Place(tops.drift(rider, read(request)));
+        return new Place(tops.drift(rider, read(request, Run::clean)));
+    }
+
+    /** And by the points of the rush hour. */
+    @PostMapping(path = "/top/rush", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Place rush(@RequestHeader(RIDER) String rider, HttpServletRequest request) throws IOException {
+        return new Place(tops.rush(rider, read(request, Run::rushed)));
     }
 
     @GetMapping("/top/drift/{map}")
     Table drifts(@PathVariable int map, @RequestHeader(name = RIDER, required = false) String rider) {
-        return table(map, rider, true);
+        return table(map, rider, tops::drifts);
+    }
+
+    @GetMapping("/top/rush/{map}")
+    Table rushes(@PathVariable int map, @RequestHeader(name = RIDER, required = false) String rider) {
+        return table(map, rider, tops::rushes);
     }
 
     @GetMapping("/top/{map}")
     Table top(@PathVariable int map, @RequestHeader(name = RIDER, required = false) String rider) {
-        return table(map, rider, false);
+        return table(map, rider, tops::of);
     }
 
-    private Table table(int map, String rider, boolean drift) {
+    private Table table(int map, String rider, IntFunction<Tops.Table> of) {
         if (!Streets.has(map)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        Tops.Table table = drift ? tops.drifts(map) : tops.of(map);
+        Tops.Table table = of.apply(map);
         return new Table(table.week(), table.rows().stream().map(r -> new Row(r.name(), r.look(), r.ms(), r.run(), r.points(), r.rider().equals(rider))).toList());
     }
 
@@ -100,7 +113,7 @@ class Api {
         counts.add(thing);
     }
 
-    private Run read(HttpServletRequest request) throws IOException {
+    private Run read(HttpServletRequest request, UnaryOperator<Run> check) throws IOException {
         byte[] body = request.getInputStream().readNBytes(MAX_BODY + 1);
         if (body.length > MAX_BODY) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE);
         Run run;
@@ -109,7 +122,7 @@ class Api {
         } catch (JsonProcessingException e) {
             run = null;
         }
-        Run clean = run == null ? null : run.clean();
+        Run clean = run == null ? null : check.apply(run);
         if (clean == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         return clean;
     }

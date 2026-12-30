@@ -6,6 +6,7 @@ import { MAPS, trackOf } from './sim/maps';
 import { sample, type Track } from './sim/track';
 import type { Sound } from './sound';
 import type { Hud } from './ui/hud';
+import type { Air } from './view/air';
 import { Effects, SpeedLines } from './view/effects';
 import type { Fleet, Spot } from './view/fleet';
 import { Orbit } from './view/orbit';
@@ -64,6 +65,15 @@ export abstract class Road {
 
   get camera(): PerspectiveCamera {
     return this.stage.camera;
+  }
+
+  /** Where shadows on the road are drawn, seen from above. */
+  get above(): Scene {
+    return this.fleet.above;
+  }
+
+  get air(): Air {
+    return this.street.air;
   }
 
   /** Height of the picture on the screen. */

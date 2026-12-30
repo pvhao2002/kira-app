@@ -1,6 +1,6 @@
 import './fonts.css';
 import './styles.css';
-import { fetchAhead, loadPerson, loadStreet, loadVehicle, stopAhead, type VehicleArt } from './art/load';
+import { fetchAhead, loadPerson, loadStreet, loadTraffic, loadVehicle, stopAhead, type VehicleArt } from './art/load';
 import type { Clip } from './clip/highlights';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Ride, type Bill, type Order } from './ride';
@@ -13,14 +13,14 @@ import { CARS, KINDS, type Look } from './shop/catalog';
 import { dayOf, playDaily, streetOf } from './shop/daily';
 import { Film, filmName } from './clip/film';
 import { clipFormat, endingOf } from './clip/reel';
-import { award, forPoints, loadProfile, outdrifts, reward, saveProfile, STORE_KEY } from './shop/profile';
+import { award, forPoints, loadProfile, reward, saveProfile, STORE_KEY, tops } from './shop/profile';
 import { drawMap, drawShort, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
 import { SKILLS } from './sim/bot';
 import { lapsOn, MAPS } from './sim/maps';
 import { Cup, prize, type Standing } from './sim/cup';
 import { MEDALS } from './sim/medals';
-import { counts, modeOf, type Mode } from './sim/modes';
+import { counts, modeOf, type Mode, type Board } from './sim/modes';
 import { LUCK } from './play/tet';
 import { tetOn } from './sim/season';
 import { Sound } from './sound';
@@ -345,14 +345,14 @@ function start(): void {
   };
 
   /** The street and everyone's vehicle. The player's own comes in full detail, and on a fast machine all of them. */
-  const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'>, progress: (share: number) => void): Promise<RaceSetup['art']> => {
+  const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'> & { mode?: Mode }, progress: (share: number) => void): Promise<RaceSetup['art']> => {
     const { detail } = stage;
     const models = (looks: Look[]) => [...new Set(looks.map((l) => carOf(l).model))];
     const all = plan.entrants.map((e) => e.look);
     const fine = detail === 2 ? all : plan.entrants.filter((e) => e.kind === 'own').map((e) => e.look);
     const get = async (list: Look[], level: 'hi' | 'lo') => new Map<string, VehicleArt>(await Promise.all(models(list).map(async (m) => [m, await loadVehicle(m, level)] as const)));
-    const [street, hi, lo] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo')]);
-    return { street, garage: { hi, lo } };
+    const [street, hi, lo, traffic] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo'), plan.mode === 'rush' ? loadTraffic() : undefined]);
+    return { street, garage: { hi, lo }, traffic };
   };
 
   /** Where the dancers are while a race is being set up. */
@@ -448,7 +448,7 @@ function start(): void {
       toast('Trình duyệt này không quay được clip.');
     };
     travel(map, entrants, async (progress) => (await Promise.all([fetchArt(plan, progress), inked(profile.name)]))[0], (art) => new Film(stage, sound, {
-      map, entrants, rain, art, tet: raced.setup.tet, clip, format: format!, titles: { name: profile.name, street: MAPS[map].name, moment: clip.words, result },
+      map, entrants, rain, art, tet: raced.setup.tet, clip, format: format!, titles: { name: profile.name, street: MAPS[map].name, moment: clip.words, result }, crowd: raced.crowd,
     }, {
       done(blob) {
         clearSigns();
@@ -588,7 +588,7 @@ function start(): void {
   };
 
   /** The own time in the table of the week; only the usual number of laps counts there. */
-  const enlist = (run: Run | null): Promise<number> | undefined => (run && run.laps === MAPS[run.map].laps ? postTop(run, profile.rider) : undefined);
+  const enlist = (run: Run | null, board: Board): Promise<number> | undefined => (run && run.points !== 0 && run.laps === MAPS[run.map].laps ? postTop(run, profile.rider, board) : undefined);
 
   const over = (setup: Plan, raced: Game, rows: ResultRow[], run: Run | null): void => {
     const slot = setup.entrants.find((e) => e.kind === 'own')!.slot;
@@ -600,13 +600,14 @@ function start(): void {
     const finished = ms !== null;
     /** Whoever was taken out has raced to their end too. */
     const done = finished || rows[at].out === true;
+    const { board, early } = modeOf(setup.mode);
     const plain = counts(setup.mode) && !setup.rain;
     const usual = plain && setup.laps === def.laps;
     const day = dayOf(Date.now());
     const { tally } = raced;
     const daily = playDaily(profile.daily, day, { map: setup.map, finished, rank: at + 1, field: rows.length, ...tally });
-    const twice = finished && setup.map === streetOf(day);
-    if (finished) {
+    const twice = (finished || early === true) && setup.map === streetOf(day);
+    if (finished || early) {
       if (profile.races === 0) count('first');
       profile.races++;
       count('race');
@@ -618,10 +619,10 @@ function start(): void {
       choice = { ...choice, map: RANDOM };
       if (last) cup = null;
     }
-    const pay = points === undefined ? reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done }) : forPoints(points);
+    const pay = points === undefined ? reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done }) : forPoints(points, finished);
     const coins = daily.coins + tally.luck * LUCK + (twice ? 2 : 1) * pay;
     const { record: faster, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
-    const record = points === undefined ? faster : setup.laps === def.laps && outdrifts(profile, def.id, points);
+    const record = points === undefined || !board || board === 'race' ? faster : setup.laps === def.laps && tops(profile, board, def.id, points);
     const place = standing ? standing.table.findIndex((s) => s.slot === slot) + 1 : 0;
     const won = last ? prize(place, standing.legs, setup.net !== undefined) : 0;
     const purse = profile.coins;
@@ -638,8 +639,8 @@ function start(): void {
       news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
       medal,
       goal: usual ? nextGoal(def.id, profile.best[def.id]) : undefined,
-      week: plain || points !== undefined ? enlist(run) : undefined,
-      table: () => show(topPage(app, setup.map, () => show(page), points !== undefined)),
+      week: board && (plain || points !== undefined) ? enlist(run, board) : undefined,
+      table: () => show(topPage(app, setup.map, () => show(page), board)),
       challenge: run && plain ? challenge(run) : undefined,
       brag: ms === null || !photo || points !== undefined ? undefined : () => void openBrag(photo, {
         name: profile.name, map: setup.map, laps: setup.laps, ms, rank: at + 1, field: rows.length, vehicle: CARS[profile.look[0]].name, record,
