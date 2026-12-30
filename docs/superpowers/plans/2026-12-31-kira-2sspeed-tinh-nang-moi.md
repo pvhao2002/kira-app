@@ -32,7 +32,7 @@ chỉ thêm ở cuối, chữ tiếng Việt, `h()` chứ không `innerHTML`, WA
 - [x] 10. **Dạo phố, chụp ảnh.** `view/orbit.ts`, `ui/camera.ts`; nút trong `openPause`.
 - [x] 11. **Đạo cụ.** `sim/items.ts`, `Car.spin`, `Bot.spin`, `view/items.ts`, ô món đồ trên HUD.
 - [x] 12. **Trong phòng.** `mode`, `rain` trong `create/choose/room/load`; `out`, `use` ở cả hai phía và `docs/protocol.md`.
-- [ ] 13. **Kết.** Trang hướng dẫn, `AGENTS.override.md`, `README`, `e2e/modes.mjs`, đo độ nặng, chạy hết kiểm tra, rà soát thay đổi.
+- [x] 13. **Kết.** Trang hướng dẫn, `AGENTS.override.md`, `README`, `e2e/modes.mjs`, đo độ nặng, chạy hết kiểm tra, rà soát thay đổi.
 
 ## Dễ sai
 

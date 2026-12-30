@@ -1,6 +1,6 @@
 # kira-2sspeed: mười tính năng mới, sổ tiến độ
 
-TRẠNG THÁI: ĐANG LÀM
+TRẠNG THÁI: XONG
 
 Đọc file này trước khi làm tiếp. Nhánh: `claude/eloquent-volta-vug9h9` (commit và push lên đây sau mỗi mục; không đụng `master`,
 không mở pull request). Thiết kế và kế hoạch: cùng tên trong `specs/` và `plans/`.
@@ -37,10 +37,11 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
   `src/view/missiles.ts`, `src/gear.ts`, ô món đồ `Hud.item`.
 - Mục 12: `mode`, `rain` trong phòng; máy chủ làm trọng tài (`Room.cut`, `out`) và chuyển món đồ (`use`); ai bị loại thì xem xe dẫn đầu
   (`Game.watched`); `e2e/rooms.mjs knock|items`, `e2e/modes.mjs`.
+- Mục 13: tài liệu, trang Cách chơi, chạy hết kiểm tra và các kịch bản trình duyệt, rà soát.
 
 ## Việc kế tiếp
 
-- Mục 13 (kết: tài liệu, chạy hết kiểm tra, rà soát).
+- Không còn mục nào. Mở pull request, gộp vào master và deploy phải đợi người dùng cho phép.
 
 ## Quyết định đã tự chọn
 
