@@ -7,6 +7,9 @@ from shape import Piece, crisp
 ROCK = [0x8d8678, 0x837c6f, 0x948a78, 0x877b6b]
 WET = 0x5d584d
 GRASS = [0x4d6829, 0x57722f, 0x466024]
+# A quarry left alone for decades: darker, and what grows in it.
+OLD = [0x6f675b, 0x665e53, 0x786e5f, 0x5f574c]
+IVY = [0x36491f, 0x3f5324, 0x2f411c]
 
 
 def faceted(v, f, face, colours, angle=1):
@@ -32,8 +35,9 @@ WALL = np.array([(-1.6, 0, -1.9), (-0.6, 0, -0.75), (0.2, 0.13, -0.3), (0.5, 0.2
 STONE = 8      # rows of it, from below
 
 
-def cliffs(path, away, high, seed):
-    """Rock along a path on the ground; away: unit vectors that point from the water; high: how high it stands at every point."""
+def cliffs(path, away, high, seed, green=0.0):
+    """Rock along a path on the ground; away: unit vectors that point from the water; high: how high it stands at every point;
+    green: share of the rock that is overgrown."""
     rng = np.random.default_rng(seed)
     n, m = len(path), len(WALL)
     rough = np.array([0.3, 0.3, 0.5, 0.45, 0.4, 0.5, 0.4, 0.4, 0.4, 0.8, 1.0])
@@ -53,7 +57,12 @@ def cliffs(path, away, high, seed):
     # Layers of stone, now and then another block in them.
     stone = (row + (rng.random(len(f)) < 0.35) * rng.integers(1, 4, len(f)) + np.r_[i, i] // 7) % len(ROCK)
     face = np.where(row < 1, len(ROCK), np.where(row < STONE, stone, len(ROCK) + 1 + rng.integers(0, len(GRASS), len(f))))
-    return faceted(v, f, face, [*ROCK, WET, *GRASS], 28)
+    if not green:
+        return faceted(v, f, face, [*ROCK, WET, *GRASS], 28)
+    # Leaves hang down from above in patches as wide as a few stones.
+    patch = np.interp(np.r_[i, i], np.arange(0, n + 5, 5), rng.random(len(np.arange(0, n + 5, 5))))
+    face = np.where((row >= 2) & (row < STONE) & (patch + 0.25 * rng.random(len(f)) < green * (0.55 + row / STONE)), len(ROCK) + 1 + rng.integers(0, len(IVY), len(f)), face)
+    return faceted(v, f, face, [*OLD, WET, *IVY], 28)
 
 
 WILD = {f'da {i}': (lambda i=i: rock(700 + i)) for i in (1, 2, 3)}

@@ -8,7 +8,7 @@ so playing, testing and deploying need none of this. Run it only to change how s
 Linux x86-64, Python 3.13, Node, git. No graphics card needed.
 
 ```bash
-./setup.sh                        # Python packages with Blender, the body, sign fonts, the twenty roads: about 2 GB in .tools
+./setup.sh                        # Python packages with Blender, the body, sign fonts, the twenty-one roads: about 2 GB in .tools
 source .tools/venv/bin/activate
 ```
 
@@ -52,6 +52,7 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `places.py` | the landmarks of the three long roads: university, theme park gate, market, airport, palace, pagoda, towers, bridges, metro stations |
 | `japan.py`, `hanoi.py` | the eating houses and lanterns round Thái Văn Lung; what stands along Trần Duy Hưng and round Hồ Tây: convention centre, ring road, mosaic wall, temple gates, cafés, big wheel, lotus |
 | `hagiang.py`, `dongnai.py`, `dalat.py` | what stands along the Hà Giang loop, between Xuân Lộc and the mountain of Chứa Chan, and on the pass of Prenn; UIT and the dormitories are in `places.py` |
+| `langdaihoc.py`, `vendors.py` | the university village: its schools, gates, playing fields and plan; food carts, tents of the night market, benches, bicycles |
 | `wild.py` | rocks, quarry walls and banks |
 | `hills.py` | the shape of the land of a road through mountains: slopes, terraces, cliffs, valleys, single peaks, rivers; `src/view/hills.ts` paints it |
 | `props.py`, `roadside.py` | street furniture and free-standing landmarks; vehicles at the kerb, traffic lights, road signs, bus stops, flags, the elevated metro, arches over the road |
@@ -59,7 +60,7 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `folk.py`, `crowd.py` | people beside the road: how a body gets its clothes; who they are, what they do, and the pictures taken of them |
 | `surface.py`, `roadmarks.py` | the ground: repeating pictures of asphalt, grass and three pavings, and one picture of all that lies on it; `src/view/roadmarks.ts` decides what lies where |
 | `sky.py` | skies |
-| `plans.py`, `routes.py`, `mountains.py` | the first ten streets, the six real roads after them and the four after those: light, sky, houses, trees, furniture, where the landmarks stand |
+| `plans.py`, `routes.py`, `mountains.py` | the first ten streets, the six real roads after them and the four after those (the last road is in `langdaihoc.py`): light, sky, houses, trees, furniture, where the landmarks stand |
 | `layout.py` | where everything stands along a road: houses, side streets at the crossings, trees, furniture, people, the metro |
 | `street.py` | photographs the fronts, works out the light and writes the files of a street |
 | `denoise.py` | takes the grain out of that light, with the denoiser inside Blender |

@@ -53,12 +53,14 @@ export interface Pose {
 
 const G = 26;
 const V_REF = 46;
-const MAX_SLIP = 1.05;
+const MAX_SLIP = 0.8;
+/** How hard the tail steps out when a drift begins, rad/s, for the first 0.16 s. */
+const KICK = 1.5;
 const NITRO_SECONDS = 2.5;
 const MINI_WINDOW = 0.5;
 /** Slide needed before the mini boost counts: seconds × sin(slip). */
 const MINI_WORK = 0.2;
-const GAUGE_RATE = 0.55;
+const GAUGE_RATE = 0.85;
 const DRIFT_MIN_SPEED = 13;
 /** Distance kept from the wall: half a car and a bit. */
 const WALL_GAP = 1.15;
@@ -242,9 +244,9 @@ export class Car implements Pose {
       return;
     }
     const wantsDrift = held && turn !== 0 && this.speed > DRIFT_MIN_SPEED;
-    if (wantsDrift && (!this.drifting || (pressed && turn !== this.driftSide))) {
+    if (wantsDrift && (!this.drifting || (pressed && turn * this.driftSide < 0))) {
       this.drifting = true;
-      this.driftSide = turn;
+      this.driftSide = Math.sign(turn);
       this.driftWork = 0;
       this.kickT = 0.16;
       this.miniWindow = 0;
@@ -256,16 +258,19 @@ export class Car implements Pose {
     }
 
     const side = this.driftSide;
-    let rate = held ? side * 1.7 + this.steer * 1.1 : this.steer * 1.9;
+    let rate = this.steer * this.gripTurn(this.speed);
+    if (held) rate = (side * 0.9 + this.steer) * this.spec.handling;
     if (this.kickT > 0) {
-      rate += side * 2.6;
+      rate += side * KICK * this.spec.handling;
       this.kickT -= dt;
     }
-    this.yaw += rate * this.spec.handling * dt;
+    this.yaw += rate * dt;
     // The tail comes round, but the car never spins.
     const slip = clamp(this.slip * side, -0.3, MAX_SLIP) * side;
     this.yaw = this.dir + slip;
     this.dir += slip * damp(held ? 2 : 3, dt);
+    // Tyres that grip again also pull the nose back to where the car goes: letting go ends the bend.
+    if (!held) this.yaw -= slip * damp(4, dt);
 
     const slide = Math.abs(Math.sin(slip));
     this.driftWork += slide * dt;
@@ -279,7 +284,9 @@ export class Car implements Pose {
         this.gauge = 1;
       }
     }
-    if ((!held && this.slip * side < 0.12 && this.kickT <= 0) || this.speed < 9) this.endDrift();
+    // With the arrow held some slip always stays: what is left of it is ordinary steering.
+    const rest = Math.max(0.12, 0.04 + (this.steer * side * this.gripTurn(this.speed)) / 7);
+    if ((!held && this.slip * side < rest) || this.speed < 9) this.endDrift();
   }
 
   private endDrift(): void {

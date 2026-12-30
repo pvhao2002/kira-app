@@ -70,6 +70,8 @@ ARMS = {
     'knee': ((0.30, 0.76, -0.62), (-0.30, 0.90, -0.30), (0.05, 0.1, -1), (1, -0.4, 0), (24, 34, 24)),
     'chin': ((0.10, 0.42, 0.02), (-0.25, 0.10, 0.95), (-0.3, -0.9, 0.1), (0.5, 0.3, -1), (50, 60, 40)),
     'mouth': ((0.20, 0.36, 0.16), (-0.35, 0.10, 0.92), (-0.6, -0.35, 0), (0.9, 0.2, -0.8), (16, 20, 14)),
+    'strum': ((0.12, 0.46, -0.56), (-0.90, 0.20, -0.30), (0, -1, 0), (1, -0.2, -0.3), (30, 40, 26)),
+    'fret': ((0.56, 0.50, -0.20), (0.10, 0.40, 0.90), (-0.6, -0.75, 0.1), (0.8, -0.3, -0.9), (52, 66, 40)),
     'phone low': ((0.10, 0.56, -0.34), (-0.25, 0.55, 0.78), (-0.35, -0.75, 0.5), (0.6, -0.3, -1), (38, 50, 30)),
 }
 
@@ -712,6 +714,18 @@ def hat(b, who):
         t = np.linspace(-1, 1, 21)[:, None]
         jaw = e + np.c_[0.086 * t, -0.050 - 0.02 * np.abs(t), -0.126 + 0.200 * np.abs(t) ** 2.6] * k
         on(tube(jaw, 0.0050, 'x', 0, 6), 0x202226)
+    elif kind == 'mortar':
+        # The cap of a graduate: a skull cap, a square board, a tassel over the right side.
+        dome = lambda x, y, z: np.maximum(blob(x, y, z, (x0, y0 - 0.002 * k, z0 - 0.066 * k), np.array((0.092, 0.112, 0.082)) * k), z0 - 0.066 * k - z)
+        lo, hi = crown - np.array((0.18, 0.18, 0.13)) * k, crown + np.array((0.18, 0.24, 0.09)) * k
+        on(solid(dome, lo, hi, 0.006, 'x', 0, 900), tint)
+        top = z0 + 0.020 * k
+        R = rot((0, 0, 1), 45)
+        flat = solid(lambda x, y, z: box(x, y, z, (0, 0, 0), (0.118 * k, 0.118 * k, 0.004), 0.002), (-0.13 * k, -0.13 * k, -0.01), (0.13 * k, 0.13 * k, 0.01), 0.004, 'x', 0, 1500)
+        on(Piece(flat.v @ R.T + (x0, y0, top), flat.f), tint)
+        cord = np.array([(x0, y0, top + 0.006), (x0 - 0.09 * k, y0 + 0.05 * k, top + 0.008), (x0 - 0.118 * k, y0 + 0.065 * k, top - 0.01), (x0 - 0.120 * k, y0 + 0.066 * k, top - 0.10 * k)])
+        on(tube(cord, 0.0040, 'x', 0, 6), 0xe2b53a)
+        on(tube(np.array([cord[-1], cord[-1] - (0, 0, 0.055 * k)]), 0.0095, 'x', 0, 8), 0xe2b53a)
     elif kind == 'band':
         ring = np.linspace(0, 2 * np.pi, 49)[:-1]
         for dz in (-0.010, 0.0, 0.010):
@@ -863,6 +877,86 @@ def cup(b, sd='R', colour=0xc98a3a):
     b.parts.append(made(tube(np.array([c + (0.006, 0, 0.0), c + (0.022, 0.004, 0.125)]), 0.0032, 'x', 0, 6), 0xd84a3a))
 
 
+def tea(b, sd='R', colour=0xc79a6a):
+    """A big plastic cup of milk tea: pearls at the bottom, a domed lid, a fat straw."""
+    p, f, palm, thumb = grip(b, sd)
+    c = p + palm * 0.040 + (0, 0, 0.015)
+    pearls = lambda v: mix(np.tile(rgb(colour), (len(v), 1)), np.array(rgb(0x2a1712)), smoothstep(-0.045, -0.055, v[:, 2] - c[2]))
+    m = lathe([(0.075, 0.043), (0.02, 0.040), (-0.04, 0.035), (-0.055, 0.034), (-0.085, 0.031), (-0.087, 0.0)], 'x', 0, 20, 'z', c)
+    b.parts.append(Part(m.v, m.f, pearls(m.v)))
+    b.parts.append(made(lathe([(0.118, 0.010), (0.108, 0.030), (0.080, 0.046), (0.073, 0.046)], 'x', 0, 20, 'z', c), 0xeef0ee))
+    b.parts.append(made(tube(np.array([c + (0.0, 0, 0.09), c + (0.018, -0.006, 0.195)]), 0.0060, 'x', 0, 6), 0xe0607a))
+
+
+def bouquet(b, sd='R', wrap=0xf3d3da, blooms=(0xd8405a, 0xf6e3e6, 0xf2c230)):
+    """Flowers in paper, on the arm."""
+    p, f, palm, thumb = grip(b, sd)
+    way = unit(np.array((0.55 * SIDE[sd], 0.50, 1.0)))
+    side = unit(np.cross(way, (0, 1, 0)))
+    fore = np.cross(side, way)
+    base = p + palm * 0.02 - way * 0.10
+    B = np.stack([side, fore, way], 1)
+    cone = lathe([(0.0, 0.012), (0.10, 0.030), (0.17, 0.065), (0.27, 0.105), (0.255, 0.088)], 'x', 0, 24, 'z')
+    b.parts.append(made(cone.moved(B, base), wrap))
+    rng = np.random.default_rng(3)
+    for i in range(16):
+        r, a = 0.090 * np.sqrt((i + 0.5) / 16), i * 2.4
+        at = base + B @ np.array((r * np.cos(a), r * np.sin(a), 0.275 + 0.030 * (1 - r / 0.078) + rng.uniform(-0.01, 0.01)))
+        b.parts.append(made(solid(lambda x, y, z: blob(x, y, z, at, (0.026, 0.026, 0.022)), at - 0.035, at + 0.035, 0.007, 'x', 0), blooms[i % len(blooms)] if i % 5 else 0x5d8a44))
+
+
+def books(b, colours=(0x2f6f9a, 0xc8472a, 0xe8e0c8)):
+    """Three of them, held to the chest."""
+    (p, *_), (q, *_) = grip(b, 'R'), grip(b, 'L')
+    at = (p + q) / 2 + (0, -0.030, 0.050)
+    for i, c in enumerate(colours):
+        o = at + (0.006 * i, -0.024 * i, 0.012 * (i % 2))
+        b.parts.append(made(solid(lambda x, y, z: box(x, y, z, o, (0.090, 0.011, 0.130), 0.004), o - 0.15, o + 0.15, 0.006, 'x', 0, 500), c))
+
+
+def skewers(b, sd='R'):
+    p, f, palm, thumb = grip(b, sd)
+    for i, c in enumerate((0xa85a2a, 0xd98a3a, 0x8f4a24)):
+        way = unit(np.array((0.22 * (i - 1) - 0.2 * SIDE[sd], 0.45, 1.0)))
+        o = p + palm * 0.025
+        b.parts.append(made(tube(np.array([o - way * 0.05, o + way * 0.26]), 0.0030, 'x', 0, 5), 0xd9c08a))
+        for j in range(3):
+            at = o + way * (0.12 + 0.045 * j)
+            b.parts.append(made(solid(lambda x, y, z: blob(x, y, z, at, (0.020, 0.020, 0.022)), at - 0.03, at + 0.03, 0.006, 'x', 0), c))
+
+
+def apron(b, colour=0x8a2f2a):
+    """Over the front from the chest to the knees, tied behind the neck."""
+    k = b.k
+    skirt(b, colour, b.knee + 0.06 * k, half=1, top=0.02, folds=0.004)
+    bright = int(sum(min(255, int(((colour >> n) & 255) / 0.76)) << n for n in (16, 8, 0)))      # a strap is drawn darker
+    strap(b, np.array([(0.0, 0.13, -0.54), (0.0, 0.15, -0.44), (0.0, 0.16, -0.30), (0.0, 0.14, -0.15)]) * k + (0, b.mid, b.neck), 0.22 * k, bright, 0.012)
+    for x in (-1, 1):
+        strap(b, np.array([(0.075 * x, 0.12, -0.15), (0.070 * x, 0.06, -0.03), (0.045 * x, -0.04, 0.015)]) * k + (0, b.mid, b.neck), 0.020 * k, colour)
+
+
+def guitar(b):
+    """Across the lap: the body under the right arm, the neck in the left hand."""
+    (p, *_), (q, _, palm, _) = grip(b, 'R'), grip(b, 'L')
+    q = q + palm * 0.025
+    body_ = p + (0.02, -0.050, -0.015)
+    along = unit(q - body_)
+    out = unit(np.array((0, 1.0, 0.12)) - along * (along @ np.array((0, 1.0, 0.12))))
+    B = np.stack([along, out, np.cross(along, out)], 1)
+    f = lambda x, y, z: smax(smin(smin(np.hypot(x + 0.09, z) - 0.185, np.hypot(x - 0.16, z) - 0.135, 0.05), 9 + 0 * x, 0.01), np.abs(y) - 0.045, 0.010)
+    m = solid(f, (-0.30, -0.07, -0.22), (0.32, 0.07, 0.22), 0.010, 'x', 0, 2600)
+    hole = np.hypot(m.v[:, 0] - 0.07, m.v[:, 2])
+    front = m.v[:, 1] > 0.038
+    c = np.where((front & (hole < 0.045))[:, None], np.array(rgb(0x1c120c)), np.where(front[:, None], np.array(rgb(0xd29a52)), np.array(rgb(0x7a4420))))
+    c = np.where((front & (np.abs(m.v[:, 0] + 0.12) < 0.012) & (np.abs(m.v[:, 2]) < 0.07))[:, None], np.array(rgb(0x2a1a10)), c)
+    B = B * 0.78
+    b.parts.append(Part(m.v @ B.T + body_, m.f, c))
+    neck = solid(lambda x, y, z: box(x, y, z, (0.46, 0.048, 0), (0.33, 0.010, 0.026), 0.006), (0.10, 0.02, -0.05), (0.82, 0.08, 0.05), 0.008, 'x', 0, 500)
+    b.parts.append(made(neck.moved(B, body_), 0x3a2418))
+    top = solid(lambda x, y, z: box(x, y, z, (0.86, 0.040, 0), (0.075, 0.010, 0.040), 0.006), (0.76, 0.01, -0.06), (0.96, 0.07, 0.06), 0.008, 'x', 0, 300)
+    b.parts.append(made(top.moved(B, body_), 0x7a4420))
+
+
 def strap(b, guide, wide, colour, gap=0.007):
     """A band over what is worn, along places on the resting body."""
     from scipy.ndimage import gaussian_filter1d
@@ -895,7 +989,7 @@ def backpack(b, colour=0x2c4a6e):
     b.parts.append(Part(p.v @ S[:3, :3].T + S[:3, 3], p.f, c, 0.0))
 
     for x in (-1, 1):
-        strap(b, np.array([(0.075 * x, -0.17, -0.12), (0.080 * x, -0.12, -0.03), (0.086 * x, -0.02, 0.02), (0.088 * x, 0.08, -0.04), (0.092 * x, 0.13, -0.15), (0.115 * x, 0.12, -0.26), (0.165 * x, 0.03, -0.34)]) * k + (0, b.mid, b.neck), 0.046 * k, colour)
+        strap(b, np.array([(0.075 * x, -0.17, -0.12), (0.080 * x, -0.12, -0.03), (0.086 * x, -0.02, 0.02), (0.090 * x, 0.08, -0.05), (0.102 * x, 0.12, -0.14), (0.128 * x, 0.10, -0.23), (0.158 * x, 0.05, -0.30), (0.168 * x, -0.03, -0.34)]) * k + (0, b.mid, b.neck), 0.036 * k, colour, 0.005)
 
 
 def stool(b, high, colour=0xc62a20):

@@ -139,6 +139,46 @@ describe('drift', () => {
     expect(straight.drifting).toBe(false);
   });
 
+  /** Degrees turned after ⇧ was held for `shift` seconds and the arrow for `arrow`, and when the slide was over. */
+  const slide = (shift: number, arrow: number): { turned: number; over: number } => {
+    const car = rolling();
+    const from = car.dir;
+    let over = 0;
+    run(car, shift, keys({ gas: true, left: true, drift: true }));
+    run(car, arrow - shift, keys({ gas: true, left: true }), (t) => { if (car.drifting) over = t; });
+    run(car, 1.2, keys({ gas: true }), (t) => { if (car.drifting) over = arrow - shift + t; });
+    return { turned: (wrapAngle(car.dir - from) * 180) / Math.PI, over };
+  };
+
+  it('a tap only tips the car into the bend, it does not throw it across the road', () => {
+    expect(slide(0.1, 0.1).turned).toBeLessThan(22);
+    expect(slide(0.1, 0.5).turned).toBeLessThan(45);
+    expect(slide(0.3, 0.3).turned).toBeLessThan(40);
+    expect(slide(0.5, 0.5).turned).toBeLessThan(62);
+  });
+
+  it('is over soon after ⇧ is let go, also with the arrow still held', () => {
+    for (const shift of [0.1, 0.5, 1]) expect(slide(shift, shift + 1.5).over, `held for ${shift} s`).toBeLessThan(0.6);
+  });
+
+  it('is shallower or deeper as the arrow says', () => {
+    const after = (over: Partial<Input>): number => {
+      const car = rolling();
+      run(car, 0.5, keys({ gas: true, left: true, drift: true }));
+      run(car, 0.6, keys({ gas: true, drift: true, ...over }));
+      return car.slip;
+    };
+    expect(after({ left: true })).toBeGreaterThan(after({}) + 0.2);
+    expect(after({ right: true, drift: false })).toBeLessThan(0.1);
+  });
+
+  it('slides as well with a wheel on the screen turned half way', () => {
+    const car = rolling();
+    run(car, 0.6, keys({ gas: true, turn: 0.5, drift: true }));
+    expect(car.driftSide).toBe(1);
+    expect(car.slip).toBeGreaterThan(0.25);
+  });
+
   it('ends by itself once the keys are released', () => {
     const car = rolling();
     run(car, 0.8, keys({ gas: true, left: true, drift: true }));

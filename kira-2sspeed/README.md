@@ -1,6 +1,6 @@
 # Kira 2S Speed
 
-Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 20 đường đua từ Sài Gòn, Hà Nội tới Hà Giang, Đà Lạt, xe tay ga và
+Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 21 đường đua từ Sài Gòn, Hà Nội tới Hà Giang, Đà Lạt, xe tay ga và
 xe hơi, đua với máy hoặc với bạn bè. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
 
 ![Xuất phát ở phố Nguyễn Huệ](docs/images/xuat-phat.jpg)
@@ -29,6 +29,7 @@ xe hơi, đua với máy hoặc với bạn bè. Gõ tên, chọn tay đua Alex 
 | **Xuân Lộc – Chứa Chan** (một chiều) | trường THPT Xuân Lộc, thị trấn Gia Ray, rừng cao su, đường tàu và ga Gia Ray, vòng chân núi, ga cáp treo núi Chứa Chan |
 | **UIT – KTX B – KTX A** (một chiều) | cổng UIT, Nhà Văn hóa Sinh viên, Hồ Đá, ký túc xá khu B, Đại học Quốc tế, ký túc xá khu A |
 | **Đèo Prenn** (một chiều) | thác Prenn, cầu cạn, các khúc cua giữa rừng thông, thác Datanla, ga cáp treo, vào Đà Lạt |
+| **Làng Đại học** (vòng dài) | Nhà Văn hóa Sinh viên và chợ đêm, An ninh, Nhân Văn, Thư viện Trung tâm, Tự Nhiên, các hồ đá, KTX khu B, khu trọ, Khoa học Sức khỏe, Bách Khoa, KTX khu A; hàng rong và sinh viên khắp lề đường |
 
 | UTE – Hồ Đá: qua Suối Tiên | Thủ Đức – Nguyễn Huệ: cầu Ba Son | Tân Sơn Nhất – Quận 7 lúc hoàng hôn |
 |---|---|---|
@@ -42,7 +43,11 @@ xe hơi, đua với máy hoặc với bạn bè. Gõ tên, chọn tay đua Alex 
 |---|---|---|---|
 | ![Hà Giang](docs/images/ha-giang.jpg) | ![Chứa Chan](docs/images/chua-chan.jpg) | ![UIT](docs/images/uit.jpg) | ![Đèo Prenn](docs/images/prenn.jpg) |
 
-Mười phố đầu được nối thành vòng để đua nên không khớp bản đồ thật. Mười đường thêm sau đi theo đường thật: thứ tự các
+| Làng Đại học: hàng rong bên Hồ Đá |
+|---|
+| ![Làng Đại học](docs/images/lang-dai-hoc.jpg) |
+
+Mười phố đầu được nối thành vòng để đua nên không khớp bản đồ thật. Mười một đường thêm sau đi theo đường thật: thứ tự các
 khúc cua, bên trái và bên phải có gì, đâu là cầu, đâu là hồ, đâu là vực. Chiều dài thu nhỏ lại cho vừa một trận đua, công
 trình lớn thì đơn giản hóa. Vòng Hà Giang ngoài đời dài hơn 300 km, trong game chỉ giữ lại những đoạn nổi tiếng nhất. Tên cửa hàng, khách sạn, tòa nhà đều là bịa.
 

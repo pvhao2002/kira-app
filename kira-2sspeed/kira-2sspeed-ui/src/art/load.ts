@@ -105,7 +105,9 @@ export interface StreetHead {
   pave: number;
   wallHigh: number;
   /** `high`: the sky some way above the roofs. */
-  light: { sun: [number, number, number]; sunCol: [number, number, number]; sky: [number, number, number]; high: [number, number, number]; fog: number; fogK: number; exposure: number };
+  light: { sun: [number, number, number]; sunCol: [number, number, number]; sky: [number, number, number]; high: [number, number, number]; fog: number; fogK: number; exposure: number;
+    /** Metres one sees at most, for a road that folds back on itself. */
+    seen?: number };
   tint: number;
   litter: boolean;
   /** The sky holds the far bank of a river or lake. */
