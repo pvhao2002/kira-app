@@ -36,7 +36,7 @@ class Api {
     record Place(int rank) {
     }
 
-    record Row(String name, List<Integer> look, int ms, String run, boolean own) {
+    record Row(String name, List<Integer> look, int ms, String run, int points, boolean own) {
     }
 
     record Table(String week, List<Row> rows) {
@@ -72,11 +72,26 @@ class Api {
         return new Place(tops.enter(rider, read(request)));
     }
 
+    /** The same by drift points. */
+    @PostMapping(path = "/top/drift", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Place drift(@RequestHeader(RIDER) String rider, HttpServletRequest request) throws IOException {
+        return new Place(tops.drift(rider, read(request)));
+    }
+
+    @GetMapping("/top/drift/{map}")
+    Table drifts(@PathVariable int map, @RequestHeader(name = RIDER, required = false) String rider) {
+        return table(map, rider, true);
+    }
+
     @GetMapping("/top/{map}")
     Table top(@PathVariable int map, @RequestHeader(name = RIDER, required = false) String rider) {
+        return table(map, rider, false);
+    }
+
+    private Table table(int map, String rider, boolean drift) {
         if (!Streets.has(map)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        Tops.Table table = tops.of(map);
-        return new Table(table.week(), table.rows().stream().map(r -> new Row(r.name(), r.look(), r.ms(), r.run(), r.rider().equals(rider))).toList());
+        Tops.Table table = drift ? tops.drifts(map) : tops.of(map);
+        return new Table(table.week(), table.rows().stream().map(r -> new Row(r.name(), r.look(), r.ms(), r.run(), r.points(), r.rider().equals(rider))).toList());
     }
 
     @PostMapping("/count/{thing}")

@@ -3,7 +3,7 @@ import { counts, modeOf, MODES } from './modes';
 
 describe('ways to play', () => {
   it('keep their places: they are sent and saved', () => {
-    expect(MODES.map((m) => m.id)).toEqual(['race', 'knock']);
+    expect(MODES.map((m) => m.id)).toEqual(['race', 'knock', 'drift']);
   });
 
   it('fall back to a plain race', () => {
@@ -15,5 +15,10 @@ describe('ways to play', () => {
   it('count for records, medals and the table of the week only as a plain race', () => {
     expect(counts('race')).toBe(true);
     expect(counts('knock')).toBe(false);
+    expect(counts('drift')).toBe(false);
+  });
+
+  it('are for a room only when there is somebody to race against', () => {
+    for (const m of MODES) if (m.room) expect(m.rivals, m.id).toBe(true);
   });
 });

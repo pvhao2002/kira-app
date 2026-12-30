@@ -13,14 +13,17 @@ export interface Run {
   road: number;
   /** What `Recorder` wrote, as text. */
   path: string;
+  /** Drift points, for a run that was made for them. */
+  points?: number;
 }
 
 export interface TopRow {
   name: string;
   look: Look;
   ms: number;
-  /** To race against it. */
+  /** To race against it; empty in the table of the points. */
   run: string;
+  points: number;
   own: boolean;
 }
 
@@ -95,20 +98,23 @@ export function usable(run: Run): boolean {
   return Math.abs(track.length * 100 - run.road) < 50 && Ghost.of(track, unpack(run.path)) !== null;
 }
 
-/** The place this run gets in the table of the week, 0 for none. */
+/** There are two tables: the best times and the most drift points. */
+const table = (drift: boolean): string => (drift ? 'top/drift' : 'top');
+
+/** The place this run gets in its table of the week, 0 for none. */
 export async function postTop(run: Run, rider: string): Promise<number> {
-  const { rank } = await send('top', run, { 'X-Rider': rider });
+  const { rank } = await send(table(run.points !== undefined), run, { 'X-Rider': rider });
   return whole(rank) ? rank : 0;
 }
 
-export async function getTop(map: number, rider: string): Promise<Top> {
-  const answer = await ask(`top/${map}`, { headers: { 'X-Rider': rider } });
+export async function getTop(map: number, rider: string, drift = false): Promise<Top> {
+  const answer = await ask(`${table(drift)}/${map}`, { headers: { 'X-Rider': rider } });
   if (!answer.ok) throw new Error(`top: ${answer.status}`);
   const { week, rows } = (await answer.json()) as { week?: unknown; rows?: unknown };
-  const good = (r: Partial<TopRow> | null): boolean => !!r && named(r.name) && looks(r.look) && whole(r.ms) && typeof r.run === 'string' && ID.test(r.run);
+  const good = (r: Partial<TopRow> | null): boolean => !!r && named(r.name) && looks(r.look) && whole(r.ms) && (drift ? whole(r.points) && r.points > 0 : typeof r.run === 'string' && ID.test(r.run));
   return {
     week: typeof week === 'string' ? week : '',
-    rows: (Array.isArray(rows) ? (rows as TopRow[]) : []).filter(good).map(({ name, look, ms, run, own }) => ({ name, look, ms, run, own: own === true })),
+    rows: (Array.isArray(rows) ? (rows as TopRow[]) : []).filter(good).map(({ name, look, ms, run, points, own }) => ({ name, look, ms, run: drift ? '' : run, points: drift ? points : 0, own: own === true })),
   };
 }
 

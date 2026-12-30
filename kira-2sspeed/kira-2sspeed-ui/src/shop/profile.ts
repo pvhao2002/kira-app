@@ -28,6 +28,8 @@ export interface Profile {
   look: Look;
   /** Best race time in ms at the map's usual number of laps, by map id. */
   best: Record<string, number>;
+  /** Most drift points, likewise. */
+  drift: Record<string, number>;
   daily: Daily;
   /** Races finished so far. */
   races: number;
@@ -49,6 +51,7 @@ const blank = (): Profile => ({
   owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], wear: [0], who: [0, 1] },
   look: [0, 0, 0, 0, 0, 0, 0],
   best: {},
+  drift: {},
   daily: newDaily(),
   races: 0,
   seen: 0,
@@ -95,10 +98,12 @@ export function loadProfile(store: Store | null): Profile {
       if (p.owned[kind].includes(look[i] as number)) p.look[i] = look[i] as number;
     });
   }
-  if (isObject(raw.best)) {
+  for (const key of ['best', 'drift'] as const) {
+    const list = raw[key];
+    if (!isObject(list)) continue;
     for (const { id } of MAPS) {
-      const ms = raw.best[id];
-      if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0) p.best[id] = ms;
+      const v = list[id];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) p[key][id] = v;
     }
   }
   const natural = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
@@ -171,6 +176,16 @@ export function reward(o: Outcome): number {
   if (!o.finished) return 20;
   const base = (100 + 30 * o.level) * clamp(o.distance, 0, 2) * (SHARE[o.rank - 1] ?? SHARE[SHARE.length - 1]);
   return Math.round(Math.round(base) * (o.online ? 1.5 : 1));
+}
+
+/** What drift points pay: always something, and not more than a race won on the hardest street. */
+export const forPoints = (points: number): number => 20 + Math.min(380, Math.round(points / 25));
+
+/** Whether these are the most points somebody has had on a map. They are kept then. */
+export function outdrifts(p: Profile, mapId: string, points: number): boolean {
+  if (points <= (p.drift[mapId] ?? 0)) return false;
+  p.drift[mapId] = points;
+  return true;
 }
 
 /**

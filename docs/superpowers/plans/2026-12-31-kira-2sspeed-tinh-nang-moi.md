@@ -27,7 +27,7 @@ chỉ thêm ở cuối, chữ tiếng Việt, `h()` chứ không `innerHTML`, WA
   - [x] 7d. Máy chủ `ride/Dispatch.java`, tin `ride-*` ở `RaceSocket`, `Messages`, `docs/protocol.md`; `net/online.ts`. Kiểm tra:
         người rảnh lâu nhất được trước, từ chối thì sang người kế, hết 15 giây, một bên rời đi, thứ tự các bước.
   - [x] 7e. Người thật với người thật, `e2e/ride.mjs` hai trình duyệt.
-- [ ] 8. **Điểm drift.** `sim/score.ts`; máy chủ: `points` trong `Run`, bảng riêng trong `Tops`, `/api/top/drift`.
+- [x] 8. **Điểm drift.** `sim/score.ts`; máy chủ: `points` trong `Run`, bảng riêng trong `Tops`, `/api/top/drift`.
 - [ ] 9. **Mưa.** `Car.wet`, `Bot` nhận `wet`; `uRain` trong `air.ts`, `view/rain.ts`, tiếng mưa.
 - [ ] 10. **Dạo phố, chụp ảnh.** `view/orbit.ts`, `ui/camera.ts`; nút trong `openPause`.
 - [ ] 11. **Đạo cụ.** `sim/items.ts`, `Car.spin`, `Bot.spin`, `view/items.ts`, ô món đồ trên HUD.

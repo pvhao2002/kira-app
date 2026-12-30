@@ -104,6 +104,30 @@ class StoreTest {
     }
 
     @Test
+    void driftPointsHaveATableOfTheirOwn() throws IOException {
+        Tops tops = tops();
+        tops.enter(ANN, Runway.run("Ann", 0, 60_000));
+        assertEquals(1, tops.drift(ANN, Runway.drift("Ann", 0, 60_000, 4_000)));
+        assertEquals(1, tops.drift(BO, Runway.drift("Bo", 0, 90_000, 5_000)));
+        assertEquals(2, tops.drift(ANN, Runway.drift("Ann", 0, 50_000, 3_000)), "fewer than before: the old row stays");
+        assertEquals(0, tops.drift(ANN, Runway.run("Ann", 0, 60_000)), "without points there is no row");
+        List<Tops.Row> rows = tops.drifts(0).rows();
+        assertEquals(List.of(5_000, 4_000), rows.stream().map(Tops.Row::points).toList());
+        assertEquals(1, tops.of(0).rows().size());
+        assertEquals(1, files(), "nobody races against points");
+        assertEquals(rows, tops().drifts(0).rows(), "it outlives a restart");
+    }
+
+    @Test
+    void aTableFromBeforeThePointsIsStillGood() throws IOException {
+        Files.writeString(dir.resolve("top.json"), "{\"week\":\"2026-12-28\",\"maps\":{\"0\":[{\"rider\":\"" + ANN + "\",\"name\":\"Ann\",\"look\":[0,0,0,0,0,0,0],\"ms\":50000,\"run\":\"AAAAAAAA\"}]}}");
+        Tops tops = tops();
+        assertEquals("Ann", tops.of(0).rows().getFirst().name());
+        assertTrue(tops.drifts(0).rows().isEmpty());
+        assertEquals(1, tops.drift(BO, Runway.drift("Bo", 0, 90_000, 5_000)));
+    }
+
+    @Test
     void onlyTheUsualNumberOfLapsCounts() throws IOException {
         Run odd = new Run(0, 1, 60_000, "Ann", List.of(0, 0, 0, 0, 0, 0, 0), 1332, Runway.path(60_000, 0.04));
         assertEquals(0, tops().enter(ANN, odd));

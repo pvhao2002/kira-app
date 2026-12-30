@@ -17,9 +17,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.LongSupplier;
+import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 
-/** The best times of the week on every street, one row for each rider. The week begins on Monday, midnight in Vietnam. */
+/** The best times and the most drift points of the week on every street, one row for each rider. The week begins on Monday, midnight in Vietnam. */
 public final class Tops {
     static final ZoneId HOME = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final int ROWS = 100;
@@ -27,9 +28,9 @@ public final class Tops {
 
     /**
      * @param rider a random number made by the player's browser; nobody else ever gets to see it
-     * @param run   what others can race against
+     * @param run   what others can race against, empty in the table of the points
      */
-    public record Row(String rider, String name, List<Integer> look, int ms, String run) {
+    public record Row(String rider, String name, List<Integer> look, int ms, String run, int points) {
     }
 
     /** @param week its Monday */
@@ -37,7 +38,10 @@ public final class Tops {
     }
 
     /** By number of the map. */
-    private record Saved(String week, Map<Integer, List<Row>> maps) {
+    private record Saved(String week, Map<Integer, List<Row>> maps, Map<Integer, List<Row>> drifts) {
+        Saved(String week) {
+            this(week, new HashMap<>(), new HashMap<>());
+        }
     }
 
     private final Path file;
@@ -58,7 +62,9 @@ public final class Tops {
                 // Broken: the week starts again. Better than a service that does not start at all.
             }
         }
-        if (saved == null || saved.week == null || saved.maps == null) saved = new Saved(week(), new HashMap<>());
+        if (saved == null || saved.week == null || saved.maps == null) saved = new Saved(week());
+        // Written before there were points.
+        if (saved.drifts == null) saved = new Saved(saved.week, saved.maps, new HashMap<>());
     }
 
     static LocalDate today(LongSupplier clock) {
@@ -71,7 +77,7 @@ public final class Tops {
 
     private void turn() {
         String week = week();
-        if (!week.equals(saved.week)) saved = new Saved(week, new HashMap<>());
+        if (!week.equals(saved.week)) saved = new Saved(week);
     }
 
     public synchronized Table of(int map) {
@@ -79,23 +85,39 @@ public final class Tops {
         return new Table(saved.week, List.copyOf(saved.maps.getOrDefault(map, List.of())));
     }
 
+    public synchronized Table drifts(int map) {
+        turn();
+        return new Table(saved.week, List.copyOf(saved.drifts.getOrDefault(map, List.of())));
+    }
+
     /** The rider's place this week, first is 1, or 0 without one. The run has to be {@link Run#clean() clean}. */
     public synchronized int enter(String rider, Run run) throws IOException {
-        if (rider == null || !RIDER.matcher(rider).matches() || run.laps() != Streets.ALL.get(run.map()).laps()) return 0;
         turn();
-        List<Row> rows = new ArrayList<>(saved.maps.getOrDefault(run.map(), List.of()));
+        return place(saved.maps, Row::ms, rider, run, run.ms(), true);
+    }
+
+    /** The same by drift points. */
+    public synchronized int drift(String rider, Run run) throws IOException {
+        turn();
+        return run.points() == 0 ? 0 : place(saved.drifts, r -> -r.points(), rider, run, -run.points(), false);
+    }
+
+    /** {@code worth}: the smaller, the better. {@code keep}: others can race against it. */
+    private int place(Map<Integer, List<Row>> maps, ToIntFunction<Row> worth, String rider, Run run, int own, boolean keep) throws IOException {
+        if (rider == null || !RIDER.matcher(rider).matches() || run.laps() != Streets.ALL.get(run.map()).laps()) return 0;
+        List<Row> rows = new ArrayList<>(maps.getOrDefault(run.map(), List.of()));
         for (int i = 0; i < rows.size(); i++) {
             if (!rows.get(i).rider.equals(rider)) continue;
-            if (rows.get(i).ms <= run.ms()) return i + 1;
+            if (worth.applyAsInt(rows.get(i)) <= own) return i + 1;
             runs.forget(rows.remove(i).run);
             break;
         }
         int at = 0;
-        while (at < rows.size() && rows.get(at).ms <= run.ms()) at++;
+        while (at < rows.size() && worth.applyAsInt(rows.get(at)) <= own) at++;
         if (at >= ROWS) return 0;
-        rows.add(at, new Row(rider, run.name(), run.look(), run.ms(), runs.save(run)));
+        rows.add(at, new Row(rider, run.name(), run.look(), run.ms(), keep ? runs.save(run) : "", run.points()));
         if (rows.size() > ROWS) runs.forget(rows.removeLast().run);
-        saved.maps.put(run.map(), rows);
+        maps.put(run.map(), rows);
         Runs.write(file, json.writeValueAsBytes(saved));
         return at + 1;
     }

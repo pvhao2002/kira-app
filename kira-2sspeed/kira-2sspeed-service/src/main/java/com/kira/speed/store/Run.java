@@ -13,13 +13,16 @@ import java.util.List;
  * One finished race of one vehicle, for others to race against.
  *
  * @param road length of the road when it was driven: it may be rebuilt later
+ * @param points drift points, 0 for a race against the clock
  * @param path where the vehicle was every tenth of a second; the layout is in {@code docs/protocol.md}
  */
-public record Run(int map, int laps, int ms, String name, List<Integer> look, int road, String path) {
+public record Run(int map, int laps, int ms, String name, List<Integer> look, int road, String path, int points) {
     static final int MAX_LAPS = 5;
     private static final int ORIGIN = 12;
     private static final int PLACE = 10;
     private static final int MAX_PLACES = 6000;
+    /** The flag in a place. */
+    private static final int DRIFTING = 1;
     private static final int LAP_MS = 15_000;
     /** The recording goes on for a moment after the finish. */
     private static final int AFTER_MS = 6_000;
@@ -30,38 +33,57 @@ public record Run(int map, int laps, int ms, String name, List<Integer> look, in
     /** Share of the road that is left when every corner is cut. */
     private static final double SHORTEST = 0.8;
 
+    /** The rules of {@code src/sim/score.ts}: for every metre that goes entirely sideways, in the longest chain. */
+    private static final int BEST_METRE = 10 * 5;
+    /** Radians: between two places the vehicle has turned a little. */
+    private static final double BLUR = 0.15;
+    private static final int FEW = 200;
+
+    public Run(int map, int laps, int ms, String name, List<Integer> look, int road, String path) {
+        this(map, laps, ms, name, look, road, path, 0);
+    }
+
     /** With a name and look that everyone may see, or null for anything that did not come from a race. */
     public Run clean() {
         String known = Names.clean(name);
         if (known == null || path == null || !Streets.has(map) || laps < 1 || laps > MAX_LAPS || road <= 0) return null;
         Streets.Street street = Streets.ALL.get(map);
         if (street.oneWay() && laps != 1) return null;
-        double way = driven();
-        if (ms < LAP_MS * laps || way < SHORTEST * street.metres() * laps || way > PACE * ms / 1000) return null;
+        Way way = way();
+        if (way == null || points < 0 || points > 0 && points > way.points) return null;
+        if (ms < LAP_MS * laps || way.metres < SHORTEST * street.metres() * laps || way.metres > PACE * ms / 1000) return null;
         int[] raw = look == null ? null : look.stream().mapToInt(i -> i == null ? -1 : i).toArray();
-        return new Run(map, laps, ms, known, Player.cleanLook(raw), road, path);
+        return new Run(map, laps, ms, known, Player.cleanLook(raw), road, path, points);
     }
 
-    /** Metres driven until the finish, or -1 when the path is broken or does not last as long as the race. */
-    private double driven() {
-        if (path.length() > (ORIGIN + MAX_PLACES * PLACE) / 3 * 4 + 4) return -1;
+    /** Metres driven until the finish, and the most drift points there can be for them. */
+    private record Way(double metres, double points) {
+    }
+
+    /** Null when the path is broken or does not last as long as the race. */
+    private Way way() {
+        if (path.length() > (ORIGIN + MAX_PLACES * PLACE) / 3 * 4 + 4) return null;
         byte[] bytes;
         try {
             bytes = Base64.getDecoder().decode(path);
         } catch (IllegalArgumentException e) {
-            return -1;
+            return null;
         }
         int places = (bytes.length - ORIGIN) / PLACE;
-        if (places < 1 || bytes.length != ORIGIN + places * PLACE) return -1;
-        if (places * 100L < ms - 100L || places * 100L > ms + (long) AFTER_MS) return -1;
+        if (places < 1 || bytes.length != ORIGIN + places * PLACE) return null;
+        if (places * 100L < ms - 100L || places * 100L > ms + (long) AFTER_MS) return null;
         ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
         double sum = 0;
+        double most = FEW;
         for (int i = 1; i < places && i * 100L <= ms; i++) {
             int at = ORIGIN + i * PLACE;
             double step = Math.hypot(b.getShort(at), b.getShort(at + 4)) / 100;
-            if (step > LEAP) return -1;
+            if (step > LEAP) return null;
             sum += step;
+            if (((b.get(at + 8) | b.get(at + 8 - PLACE)) & DRIFTING) == 0) continue;
+            double slip = Math.abs(Math.IEEEremainder(b.getShort(at + 6) / 1e4 - Math.atan2(b.getShort(at), b.getShort(at + 4)), 2 * Math.PI));
+            most += step * BEST_METRE * Math.sin(Math.min(Math.PI / 2, slip + BLUR));
         }
-        return sum;
+        return new Way(sum, most);
     }
 }

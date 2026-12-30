@@ -11,6 +11,8 @@ export interface Result {
   coins: number;
   purse: number;
   record: boolean;
+  /** Drift points; then the time does not matter. */
+  points?: number;
   /** A medal that was not there before, 1 for bronze, 0 for none; and what the next one asks for. */
   medal: number;
   goal?: string;
@@ -49,9 +51,9 @@ export function resultPage(r: Result): Screen {
   return {
     el: h('main', { class: 'page result' },
       h('section', { class: 'sign board' },
-        h('h1', {}, own?.ms == null && !own?.out ? 'Chưa về đích' : own.out ? `Bị loại, hạng ${at + 1}` : (TITLES[at] ?? `Về thứ ${at + 1}`)),
+        h('h1', {}, r.points !== undefined && own?.ms != null ? `${count(r.points)} điểm` : own?.ms == null && !own?.out ? 'Chưa về đích' : own.out ? `Bị loại, hạng ${at + 1}` : (TITLES[at] ?? `Về thứ ${at + 1}`)),
         h('p', {}, MAPS[r.map].name, own?.ms == null ? '' : `, ${raceTime(own.ms)}`),
-        h('table', {}, h('caption', {}, 'Kết quả'), h('tbody', {}, r.rows.map(line))),
+        r.rows.length > 1 ? h('table', {}, h('caption', {}, 'Kết quả'), h('tbody', {}, r.rows.map(line))) : null,
       ),
       h('div', { class: 'sheet pay' },
         medal(r.medal),

@@ -27,9 +27,11 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
 - Mục 7 (gọi xe): `src/road.ts` (phần chung của trận đua và chuyến xe), `src/ride.ts`, `src/sim/{places,fares,trip}.ts`,
   `src/net/rides.ts`, `src/view/{marker,walker}.ts`, `src/ui/{ride,board}.ts`; máy chủ `race/Dispatch.java`; `e2e/ride.mjs`.
 
+- Mục 8: `src/sim/score.ts`, `src/play/drift.ts`; `Run.points` (chặn theo đường đi đã ghi), `Tops.drift/drifts`, `/api/top/drift`.
+
 ## Việc kế tiếp
 
-- Mục 8 (điểm drift).
+- Mục 9 (mưa).
 
 ## Quyết định đã tự chọn
 

@@ -2252,6 +2252,60 @@ button:disabled {
   display: none;
 }
 
+.hud.lone .place {
+  display: none;
+}
+
+/* Drift points: safe ones where the place is otherwise, the chain over the road. */
+.total {
+  top: var(--top);
+  left: calc(var(--left) + 60px);
+  font: 700 clamp(18px, 3.4vmin, 24px) / 1 var(--plate);
+}
+
+.total b {
+  font-size: 1.9em;
+}
+
+.chain {
+  top: max(19%, 82px);
+  left: 50%;
+  width: 230px;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(-50%) scale(0.86);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+
+.chain.on {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+
+.chain p {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: center;
+  font: 700 clamp(26px, 5.4vmin, 40px) / 1.1 var(--plate);
+}
+
+.chain span {
+  color: var(--warn);
+  font-size: 1.15em;
+}
+
+.chain[data-times='4'] span,
+.chain[data-times='5'] span {
+  color: #ff7a3d;
+}
+
+.chain .wait i {
+  transition: none;
+}
+
 /* Everything goes dark while the vehicle is set down somewhere else. */
 .hud .veil {
   inset: 0;

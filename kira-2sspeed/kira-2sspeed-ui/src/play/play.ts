@@ -6,5 +6,9 @@ export interface Play {
   frame(dt: number): void;
   /** While the others drive the rest of the race unseen; `raceMs` is their time. */
   settle?(raceMs: number): void;
+  /** What the player hears at their finish, instead of their place. */
+  verdict?(): string;
+  /** What there is to show for it besides the time. */
+  readonly points?: number;
   dispose?(): void;
 }

@@ -10,13 +10,13 @@ import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
 import { CARS, KINDS, type Look } from './shop/catalog';
 import { dayOf, playDaily, streetOf } from './shop/daily';
-import { award, loadProfile, reward, saveProfile, STORE_KEY } from './shop/profile';
+import { award, forPoints, loadProfile, outdrifts, reward, saveProfile, STORE_KEY } from './shop/profile';
 import { drawMap, drawShort, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
 import { SKILLS } from './sim/bot';
 import { lapsOn, MAPS } from './sim/maps';
 import { MEDALS } from './sim/medals';
-import { counts, type Mode } from './sim/modes';
+import { counts, modeOf, type Mode } from './sim/modes';
 import { LUCK } from './play/tet';
 import { tetOn } from './sim/season';
 import { Sound } from './sound';
@@ -258,7 +258,7 @@ function start(): void {
     start(skill) {
       const { alone, members, map, laps, mode } = view();
       if (!alone) return online.start();
-      const entrants = members.map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
+      const entrants = members.filter(({ kind }) => kind === 'own' || modeOf(mode).rivals).map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
       const chance = map === RANDOM;
       const on = chance ? drawn : map;
       race({ map: on, laps: lapsOn(MAPS[on], laps, chance), skill, mode, entrants });
@@ -546,20 +546,23 @@ function start(): void {
       profile.races++;
       count('race');
     }
-    const coins = daily.coins + tally.luck * LUCK + (twice ? 2 : 1) * reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done });
-    const { record, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
+    const { points } = raced;
+    const pay = points === undefined ? reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done }) : forPoints(points);
+    const coins = daily.coins + tally.luck * LUCK + (twice ? 2 : 1) * pay;
+    const { record: faster, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
+    const record = points === undefined ? faster : setup.laps === def.laps && outdrifts(profile, def.id, points);
     app.save();
     clearSigns();
     const toRoom = (): void => meet();
     const page = resultPage({
-      map: setup.map, rows, slot, coins: coins + bonus, purse: profile.coins, record,
+      map: setup.map, rows, slot, coins: coins + bonus, purse: profile.coins, record, points,
       news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
       medal,
       goal: usual ? nextGoal(def.id, profile.best[def.id]) : undefined,
-      week: plain ? enlist(run) : undefined,
-      table: () => show(topPage(app, setup.map, () => show(page))),
+      week: plain || points !== undefined ? enlist(run) : undefined,
+      table: () => show(topPage(app, setup.map, () => show(page), points !== undefined)),
       challenge: run && plain ? challenge(run) : undefined,
-      brag: ms === null || !photo ? undefined : () => void openBrag(photo, {
+      brag: ms === null || !photo || points !== undefined ? undefined : () => void openBrag(photo, {
         name: profile.name, map: setup.map, laps: setup.laps, ms, rank: at + 1, field: rows.length, vehicle: CARS[profile.look[0]].name, record,
       }, toast),
       again: setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => race(setup) },

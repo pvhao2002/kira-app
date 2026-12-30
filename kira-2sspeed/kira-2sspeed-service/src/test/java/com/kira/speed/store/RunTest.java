@@ -48,6 +48,15 @@ class RunTest {
     }
 
     @Test
+    void refusesPointsThePathDoesNotShow() {
+        // 2700 m at sin 45°, ten points a metre, five times at most.
+        assertEquals(60_000, Runway.drift("Hào", 0, 60_000, 60_000).clean().points());
+        assertNull(Runway.drift("Hào", 0, 60_000, 200_000).clean());
+        assertNull(Runway.drift("Hào", 0, 60_000, -1).clean());
+        assertNull(new Run(0, 2, 60_000, "Hào", GOOD.look(), 1332, GOOD.path(), 500).clean(), "straight ahead there are none");
+    }
+
+    @Test
     void anUnknownLookBecomesTheFreeOne() {
         assertEquals(List.of(0, 0, 0, 0, 0, 0, 0), with(0, 2, 60_000, "Hào", List.of(900), GOOD.path()).clean().look());
     }

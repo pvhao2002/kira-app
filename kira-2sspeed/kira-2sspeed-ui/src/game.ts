@@ -13,6 +13,7 @@ import { clamp, smoothstep } from './sim/math';
 import type { Mode } from './sim/modes';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
 import type { StreetArt } from './art/load';
+import { DriftPlay } from './play/drift';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
 import { TetPlay } from './play/tet';
@@ -77,7 +78,7 @@ export interface Contender {
   gone: boolean;
 }
 
-const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay };
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay };
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
@@ -406,12 +407,17 @@ export class Game extends Road {
     }
   }
 
+  /** Points, for those ways to play that have them. */
+  get points(): number | undefined {
+    return this.plays.find((p) => p.points !== undefined)?.points;
+  }
+
   /** The own race for others to race against, once it is finished. */
   get run(): Run | null {
     const { own, recorder, setup, track } = this;
     if (own.racer.finishMs === null || recorder.full) return null;
     const { name, look } = own.entrant;
-    return { map: setup.map, laps: setup.laps, ms: own.racer.finishMs, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()) };
+    return { map: setup.map, laps: setup.laps, ms: own.racer.finishMs, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()), points: this.points };
   }
 
   /** The own vehicle from the front, square. Moves the camera, so it is for the end of a race. */
@@ -496,7 +502,8 @@ export class Game extends Road {
         sound.play('finish');
         const rank = race.rank(this.own.entrant.slot);
         const { out } = this.own.racer;
-        hud.say(out !== undefined ? `Bị loại, hạng ${rank}` : rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`, ROLL_OUT_MS);
+        const verdict = this.plays.find((p) => p.verdict)?.verdict?.();
+        hud.say(verdict ?? (out !== undefined ? `Bị loại, hạng ${rank}` : rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`), ROLL_OUT_MS);
       }
       this.rollOut += dt * 1000 + 1e-6;
       if (!this.online && this.rollOut > ROLL_OUT_MS && !this.done) {

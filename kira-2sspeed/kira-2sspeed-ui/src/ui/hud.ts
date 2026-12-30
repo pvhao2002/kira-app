@@ -2,7 +2,8 @@ import { clamp } from '../sim/math';
 import type { Racer } from '../sim/race';
 import type { Track } from '../sim/track';
 import { Minimap } from '../view/minimap';
-import { h, icon, raceTime } from './dom';
+import { count, h, icon, raceTime } from './dom';
+import { BANK, CHAIN } from '../sim/score';
 import { DriverFrame } from './driver';
 import { Wheel } from './wheel';
 
@@ -43,6 +44,8 @@ export class Hud {
   private readonly light = h('div', { class: 'light', hidden: true });
   private readonly segments: HTMLElement[] = [];
   private readonly close = h('p', { class: 'close-in', hidden: true });
+  /** Only there in a drive for points. */
+  private points: { total: Text; chain: HTMLElement; sum: Text; times: Text; bar: HTMLElement } | null = null;
 
   private shownRank = 0;
   private shownLap = 0;
@@ -73,7 +76,7 @@ export class Hud {
     for (let i = 0; i < CHEVRONS; i++) this.bars.push(h('i'));
     for (let i = 0; i < 7; i++) this.segments.push(h('i'));
     this.light.append(h('span', { class: 'lamp red' }), h('span', { class: 'lamp amber' }), h('span', { class: 'lamp green' }), h('span', { class: 'led' }, this.segments));
-    this.el = h('div', { class: 'hud' },
+    this.el = h('div', { class: riders.length > 1 ? 'hud' : 'hud lone' },
       h('div', { class: 'place' },
         h('p', { class: 'rank' }, this.rank, `/${riders.length}`),
         this.list,
@@ -110,6 +113,27 @@ export class Hud {
   /** In place of the clock, for a drive that is not timed. */
   dial(text: string): void {
     if (this.time.data !== text) this.time.data = text;
+  }
+
+  /** Drift points: what is safe, and the chain that is not yet. `left`: seconds until it is. */
+  score(total: number, chain: number, times: number, left: number): void {
+    if (!this.points) {
+      const [all, sum, by, bar] = [document.createTextNode(''), document.createTextNode(''), document.createTextNode(''), h('i')];
+      const el = h('div', { class: 'chain' }, h('p', {}, h('b', {}, '+', sum), h('span', {}, '×', by)), h('div', { class: 'wait' }, bar));
+      this.points = { total: all, chain: el, sum, times: by, bar };
+      this.el.append(h('p', { class: 'total' }, h('b', {}, all), ' điểm'), el);
+    }
+    const { points: p } = this;
+    const set = (t: Text, v: string): void => {
+      if (t.data !== v) t.data = v;
+    };
+    set(p.total, count(total));
+    p.chain.classList.toggle('on', chain > 0);
+    if (chain <= 0) return;
+    set(p.sum, count(chain));
+    set(p.times, String(times));
+    p.chain.dataset.times = String(Math.min(CHAIN, times));
+    p.bar.style.transform = `scaleX(${Math.max(0, left / BANK).toFixed(2)})`;
   }
 
   /** What the coach says, until it says something else. */
