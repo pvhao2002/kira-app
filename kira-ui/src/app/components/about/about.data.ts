@@ -220,9 +220,9 @@ export const EDUCATION: {school: Text; degree: Text} = {
 export const HOSTING = {
   title: {en: 'How my apps are hosted', vi: 'Cách tôi vận hành ứng dụng'},
   summary: {
-    en: 'I run my apps on six Linux servers behind Cloudflare. GitHub Actions tests and deploys them with Docker, '
+    en: 'I run my apps on five Linux servers behind Cloudflare. GitHub Actions tests and deploys them with Docker, '
       + 'and hosting stays within free tiers.',
-    vi: 'Tôi chạy các ứng dụng trên sáu máy chủ Linux phía sau Cloudflare. GitHub Actions kiểm thử và triển khai bằng '
+    vi: 'Tôi chạy các ứng dụng trên năm máy chủ Linux phía sau Cloudflare. GitHub Actions kiểm thử và triển khai bằng '
       + 'Docker, và chi phí hosting nằm trong các gói miễn phí.',
   },
   details: {en: 'Diagram, pipeline and trade-offs', vi: 'Sơ đồ, quy trình triển khai và đánh đổi'},
@@ -257,9 +257,8 @@ export const HOSTING = {
         {name: 'VPS 1', detail: '8 GB RAM'},
         {name: 'VPS 2', detail: '24 GB RAM'},
         {name: 'VPS 3', detail: '20 GB RAM'},
-        {name: 'VPS 4', detail: '4 GB RAM'},
+        {name: 'VPS 4', detail: '1 GB RAM'},
         {name: 'VPS 5', detail: '1 GB RAM'},
-        {name: 'VPS 6', detail: '1 GB RAM'},
       ],
     },
     {
