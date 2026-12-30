@@ -1,0 +1,28 @@
+# kira-2sspeed: mười tính năng mới, sổ tiến độ
+
+TRẠNG THÁI: ĐANG LÀM
+
+Đọc file này trước khi làm tiếp. Nhánh: `claude/eloquent-volta-vug9h9` (commit và push lên đây sau mỗi mục; không đụng `master`,
+không mở pull request). Thiết kế và kế hoạch: cùng tên trong `specs/` và `plans/`.
+
+## Chủ repo yêu cầu (nguyên văn, 2026-12-30)
+
+> Tự lập plan làm hết đi
+
+"Hết" là mười đề xuất: đua ngay, huy chương, đua loại trực tiếp, biểu cảm nhanh, mùa Tết, đua điểm drift, mưa Sài Gòn, dạo phố và
+chụp ảnh, chạy xe ôm, đua đạo cụ. Kế hoạch đã được giao cho người làm tự quyết, không hỏi duyệt lại. Trả lời bằng tiếng Việt.
+
+Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải nghiệm đặt xe công nghệ" (nguyên văn và các câu trả lời trong
+`specs/2026-12-31-kira-2sspeed-goi-xe-design.md`). Chủ repo chọn làm sau năm món đầu (mục 1–6), gộp mục xe ôm.
+
+## Đã xong
+
+- Thiết kế, kế hoạch.
+
+## Việc kế tiếp
+
+- Mục 1 (Đua ngay).
+
+## Quyết định đã tự chọn
+
+- Mục 12: trong phòng chỉ có đua thường, loại trực tiếp, đạo cụ và mưa. Drift, dạo phố là chơi một mình.
