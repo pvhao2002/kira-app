@@ -1,7 +1,8 @@
 # Kira 2S Speed
 
 Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 21 đường đua từ Sài Gòn, Hà Nội tới Hà Giang, Đà Lạt, xe tay ga và
-xe hơi, đua với máy hoặc với bạn bè. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
+xe hơi, đua với máy hoặc với bạn bè. Ngoài đua thường còn có loại trực
+tiếp, đạo cụ, điểm drift, dạo phố chụp ảnh, trời mưa và gọi xe công nghệ. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
 
 ![Xuất phát ở phố Nguyễn Huệ](docs/images/xuat-phat.jpg)
 
@@ -68,7 +69,54 @@ Xe chỉ hơn kém nhau vài phần trăm, lái giỏi vẫn thắng.
 
 75 là đúng thông số của xe. Chênh lệch chỉ vài phần trăm; tính chung trên mọi đường đua hai người chạy ngang nhau.
 
+## Kiểu chơi
+
+| Đạo cụ | Loại trực tiếp dưới mưa | Điểm drift |
+|---|---|---|
+| ![Đua đạo cụ](docs/images/dao-cu.jpg) | ![Loại trực tiếp](docs/images/loai-truc-tiep.jpg) | ![Điểm drift](docs/images/diem-drift.jpg) |
+
+Ở trang chọn map bấm nút kiểu chơi trên đầu trang. Ba kiểu đầu chơi được với máy và với bạn trong phòng, chủ phòng chọn.
+
+- **Đua thường:** ai về đích trước thì thắng. Chỉ kiểu này, lúc trời khô, mới tính kỷ lục, huy chương, bảng tuần và thách đấu.
+- **Loại trực tiếp:** qua mỗi mốc, xe cuối bị loại. Hai xe còn lại đua về đích. Trong phòng, ai bị loại thì xem xe dẫn đầu.
+- **Đạo cụ:** chạy qua hộp quà để lấy một món, bấm `Ctrl` (nút **Xài** trên điện thoại) để dùng. Càng ở sau càng dễ bốc món mạnh.
+- **Điểm drift:** chạy một mình, trượt càng dài càng nhiều điểm, đụng tường là mất chuỗi. Có bảng tuần riêng.
+- **Dạo phố:** chạy một mình, không tính giờ, có báo tên những chỗ đáng xem phía trước.
+
+| Món | Tác dụng |
+|---|---|
+| Nước mía | Tăng tốc ngay |
+| Vỏ chuối | Thả lại sau xe, ai cán phải thì xoay vòng |
+| Dép lào | Bay đuổi theo xe ngay phía trước |
+| Nón lá | Đỡ giùm một món |
+| Khói bếp | Che mắt xe ngay phía trước |
+| Kèn hơi | Đẩy văng mọi xe quanh mình |
+
+**Trời mưa** thì đường trơn, phanh dài hơn, mặt đường phản chiếu đèn. Gần Tết ngoài phố có đồ trang trí và lì xì để nhặt;
+muốn bật tắt lúc nào cũng được thì vào Cài đặt.
+
+**Huy chương:** mỗi đường có đồng, bạc, vàng, kim cương theo thời gian chạy, thưởng 100, 200, 400 và 800 xu, mỗi cái một lần.
+
+## Gọi xe
+
+| Làm khách | Làm tài xế | Chụp ảnh |
+|---|---|---|
+| ![Đội nón lên xe](docs/images/goi-xe.jpg) | ![Có cuốc mới](docs/images/nhan-cuoc.jpg) | ![Chụp ảnh](docs/images/chup-anh.jpg) |
+
+Ở menu chọn **Gọi xe**, rồi chọn làm khách hay làm tài xế.
+
+- **Khách:** chọn đường, điểm đón, điểm đến và loại xe. Tài xế chạy tới, khách đội nón leo lên xe, được chở tới nơi, trả tiền rồi
+  chấm sao.
+- **Tài xế:** chạy dạo đợi cuốc. Có cuốc thì nhận hoặc từ chối trong 15 giây, tới đón, chở khách tới nơi, nhận tiền rồi đợi cuốc sau. Chạy
+  êm và nhanh thì được thêm tiền boa.
+
+Máy chủ ghép khách với tài xế đang đợi trên cùng con đường. Không có người thật thì máy đóng vai còn lại.
+
+**Chụp ảnh:** khi dạo phố hoặc tạm dừng lúc chơi một mình, bấm nút máy ảnh để xoay quanh xe, chọn màu rồi lưu tấm hình.
+
 ## Vào trận
+
+Bấm **Đua ngay** để vào thẳng một trận với máy trên một con phố ngắn. Muốn tự chọn thì:
 
 1. Ở menu chọn **Đua** (hoặc **Shopping** để mua xe, sơn, áo mũ).
 2. Chọn tay đua trong gara: bấm vào thẻ hoặc dùng `←` `→`. Trong phòng chờ bấm vào chân dung ở góc trên để đổi.
@@ -109,7 +157,8 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 |---|---|
 | `↑` `↓` `←` `→` | Ga, phanh, lái |
 | `Shift` + `←` / `→` | Drift, làm đầy bình N2O (giữ tối đa 2 bình) |
-| `Ctrl` (hoặc phím cách) | Xả N2O |
+| `Ctrl` (hoặc phím cách) | Xả N2O, hoặc xài món đồ khi đua đạo cụ |
+| `1` … `8` | Thả biểu cảm |
 | `↑` ngay sau cú drift | Phun nhỏ |
 | `↑` đúng lúc đèn xanh | Xuất phát nhanh |
 | `R` | Đưa xe về giữa đường |
@@ -129,7 +178,7 @@ Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 |---|---|
 | `←` `→` | Rẽ, trượt ngón cái qua lại được. Thích vô lăng thì đổi ở Cài đặt, mục Lái bằng |
 | Drift | Vừa rẽ vừa giữ: bình N2O đầy dần, thả ra là phun nhỏ |
-| Bình | Xả N2O |
+| Bình | Xả N2O (đua đạo cụ thì là nút Xài) |
 | Phanh | Giữ để chậm lại hoặc lùi |
 
 Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Mục Áo mũ cho xem người mặc thử (áo của Alex,
@@ -152,4 +201,5 @@ Muốn thử online một mình: mở hai cửa sổ, một cửa sổ ẩn danh
 - `docs/protocol.md`: giao thức giữa trình duyệt và máy chủ
 - `docs/deployment.md`: đưa lên VPS, xem mỗi ngày có bao nhiêu người chơi
 - `docs/superpowers/specs/2026-12-24-kira-2sspeed-design.md`, `…-kira-2sspeed-streets-design.md` và
-  `2026-12-25-kira-2sspeed-roads-design.md`, `2026-12-31-kira-2sspeed-nguoi-choi-design.md` (ở gốc repo): thiết kế
+  `2026-12-25-kira-2sspeed-roads-design.md`, `2026-12-31-kira-2sspeed-nguoi-choi-design.md`,
+  `2026-12-31-kira-2sspeed-tinh-nang-moi-design.md`, `2026-12-31-kira-2sspeed-goi-xe-design.md` (ở gốc repo): thiết kế

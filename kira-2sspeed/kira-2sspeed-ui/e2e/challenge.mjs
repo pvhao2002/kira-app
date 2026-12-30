@@ -6,7 +6,7 @@ const browser = await launch();
 const host = await visit(browser, 'desktop', { name: 'Hào' });
 await host.evaluate(() => {
   const entrants = window.kira.app.party().members.slice(0, 2).map(({ slot, name, look, kind }) => ({ slot, name, look, kind }));
-  window.kira.race({ map: 0, laps: 1, skill: 0, entrants });
+  window.kira.race({ map: 0, laps: 1, skill: 0, mode: 'race', entrants });
 });
 await racing(host);
 await autopilot(host);

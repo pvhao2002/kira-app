@@ -66,7 +66,7 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       },
     })),
     iphoneHint(),
-    h('p', { class: 'help' }, 'Mười đường đua mới đo theo bản đồ thật, dữ liệu © OpenStreetMap contributors (ODbL).'),
+    h('p', { class: 'help' }, 'Mười một đường đua mới đo theo bản đồ thật, dữ liệu © OpenStreetMap contributors (ODbL).'),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn', onclick: hooks.help }, 'Cách chơi'),
       canTakeScreen() ? h('button', { type: 'button', class: 'btn', onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : takeScreen()) }, 'Toàn màn hình') : null,
@@ -77,17 +77,18 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
 const KEYS: [keys: string[], what: string][] = [
   [['↑', '↓', '←', '→'], 'Ga, phanh, lái'],
   [['Shift', '←', '→'], 'Giữ để drift, bình N2O sẽ đầy dần'],
-  [['Ctrl'], 'Xả N2O (phím cách cũng được)'],
+  [['Ctrl'], 'Xả N2O (phím cách cũng được), hoặc xài món đồ khi đua đạo cụ'],
   [['↑'], 'Nhấn lại ngay khi hết drift: phun nhỏ'],
   [['↑'], 'Nhấn đúng lúc đèn xanh: xuất phát nhanh'],
   [['R'], 'Đưa xe về giữa đường'],
+  [['1', '…', '8'], 'Thả biểu cảm cho mọi người thấy'],
   [['F5'], 'Sẵn sàng, chọn map, bắt đầu khi đang trong phòng'],
   [['Backspace'], 'Quay lại'],
   [['Esc'], 'Tạm dừng'],
 ];
 const THUMBS: [name: string, what: string][] = [
   ['Drift', 'Vừa rẽ vừa giữ: bình N2O đầy dần, thả ra là phun nhỏ'],
-  ['Bình', 'Xả N2O khi bình đã đầy'],
+  ['Bình', 'Xả N2O khi bình đã đầy. Đua đạo cụ thì đây là nút Xài'],
   ['Phanh', 'Giữ để chậm lại hoặc lùi'],
 ];
 const WHEEL: (typeof THUMBS)[number] = ['Vô lăng', 'Đặt ngón cái lên, càng xa giữa càng cua gắt'];
@@ -101,6 +102,7 @@ export function openHelp(by: 'keys' | 'arrows' | 'wheel', closed: () => void = (
     touch
       ? h('dl', { class: 'keys' }, [by === 'wheel' ? WHEEL : ARROWS, ...THUMBS].flatMap(([name, what]) => [h('dt', {}, name), h('dd', {}, what)]))
       : h('dl', { class: 'keys' }, KEYS.flatMap(([keys, what]) => [h('dt', {}, keys.map((k) => h('kbd', {}, k))), h('dd', {}, what)])),
+    h('p', {}, 'Muốn đua loại trực tiếp, đua đạo cụ, tính điểm drift, dạo phố hay chạy trong mưa thì bấm nút kiểu chơi ở đầu trang chọn map.'),
     touch ? null : h('p', { class: 'help' }, 'Windows hiện bảng Sticky Keys khi nhấn Shift liên tục? Chọn No, rồi tắt phím tắt đó trong Cài đặt, mục Trợ năng, Bàn phím.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đã hiểu')),
   ], closed);

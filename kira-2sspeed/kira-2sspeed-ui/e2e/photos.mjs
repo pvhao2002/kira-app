@@ -45,7 +45,7 @@ for (const id of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(S
     const { MAPS } = await import('/src/sim/maps.ts');
     const members = window.kira.app.party().members.slice(0, id === 'game' ? 8 : 1);
     const entrants = members.map(({ slot, name, look }, i) => ({ slot, name, look, kind: i === 0 ? 'own' : 'bot' }));
-    window.kira.race({ map: Math.max(0, MAPS.findIndex((m) => m.id === id)), laps: 1, skill: 0, entrants });
+    window.kira.race({ map: Math.max(0, MAPS.findIndex((m) => m.id === id)), laps: 1, skill: 0, mode: 'race', entrants });
   }, id);
   await racing(page);
   const url = await page.evaluate(async ([[at, d, h, left, up, lens], W, H, type, field]) => {
