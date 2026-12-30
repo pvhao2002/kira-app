@@ -92,7 +92,7 @@ export class Driver {
       return input;
     }
     this.tap(input, rate / grip);
-    if (car.miniWindow > 0) input.gas = !this.keys.gas; // let go, then press again
+    input.mini = car.miniWindow > 0 && !this.keys.mini;
     input.nitro = car.bottles > 0 && sharp < 1 / 90 && !this.keys.nitro;
     return input;
   }

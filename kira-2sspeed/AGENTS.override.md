@@ -72,9 +72,9 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   hardest ones.
 - Player names are cleaned on both sides (`cleanName`, `Names`) and reach the page only as text: build DOM with `h()`
   from `src/ui/dom.ts`, never `innerHTML`.
-- Keys: arrows, `Shift` drift, `Ctrl` or `Space` N2O or the item, `1`–`8` faces, `R` reset, `F5` ready in a room, `Backspace` back (`Enter` and
-  `Backspace` answer an offer while driving passengers). `W A S D` stay
-  free because `Ctrl + W` closes the tab. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
+- Keys: arrows, `Shift` drift, `Ctrl` or `Space` N2O or the item, `W` the small boost after a drift (owner's wish), `1`–`8` faces, `R` reset, `F5` ready in a room, `Backspace` back (`Enter` and
+  `Backspace` answer an offer while driving passengers). `A S D` stay
+  free. `Ctrl + W` closes the tab and cannot be stopped, so `Keys` has the browser ask first while Ctrl is held in a race. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
   wheel on the screen is `Keys.steer`.
 - On a phone the game is wide and takes the whole screen (owner's rule). While the phone is held upright `src/screen.ts`
   turns `#screen`, so nothing may measure the window: sizes are `display.width` / `height`, places go through `display.at`

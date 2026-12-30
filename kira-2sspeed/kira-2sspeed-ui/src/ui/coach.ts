@@ -9,7 +9,7 @@ const WORDS: Record<Steering, { drive: string; drift: string; mini: string | nul
   keys: {
     drive: 'Giữ ↑ để chạy, ← → để lái',
     drift: 'Vào cua: giữ Shift cùng ← hoặc → để drift',
-    mini: 'Hết drift, thấy chữ Phun nhỏ thì nhấn ↑ một cái',
+    mini: 'Hết drift, thấy chữ Phun nhỏ thì nhấn W một cái',
     nitro: 'Có bình N2O rồi, nhấn Ctrl để xả',
   },
   arrows: {

@@ -11,10 +11,12 @@ export interface Input {
   drift: boolean;
   nitro: boolean;
   reset: boolean;
+  /** The small boost, for a moment after a drift. */
+  mini: boolean;
 }
 
 export const noInput = (): Input => ({
-  gas: false, brake: false, left: false, right: false, turn: 0, drift: false, nitro: false, reset: false,
+  gas: false, brake: false, left: false, right: false, turn: 0, drift: false, nitro: false, reset: false, mini: false,
 });
 
 export interface CarSpec {
@@ -135,7 +137,7 @@ export class Car implements Pose {
   miniWindow = 0;
   airborne = false;
   events = 0;
-  /** Touch play: the throttle is held for the player, so the mini boost fires without a fresh ↑. */
+  /** Touch play: the mini boost fires by itself, thumbs are busy steering. */
   autoMini = false;
   /** Rain: less grip, longer to stop, longer slides. */
   wet = false;
@@ -199,7 +201,7 @@ export class Car implements Pose {
 
   /** `raceMs` counts from GO; the car is held on the grid while it is negative. */
   step(dt: number, input: Input, raceMs: number): void {
-    const now = (input.gas ? 1 : 0) | (input.drift ? 2 : 0) | (input.nitro ? 4 : 0) | (input.reset ? 8 : 0);
+    const now = (input.gas ? 1 : 0) | (input.drift ? 2 : 0) | (input.nitro ? 4 : 0) | (input.reset ? 8 : 0) | (input.mini ? 16 : 0);
     const pressed = now & ~this.held;
     this.held = now;
     const turn = clamp((input.left ? 1 : 0) - (input.right ? 1 : 0) + input.turn, -1, 1);
@@ -237,7 +239,7 @@ export class Car implements Pose {
     }
 
     this.miniWindow = Math.max(0, this.miniWindow - dt);
-    if (pressed & 1 && this.miniWindow > 0) this.mini();
+    if (pressed & 16 && this.miniWindow > 0) this.mini();
     if (pressed & 4 && this.bottles > 0 && this.nitroT <= 0) {
       this.bottles--;
       this.nitroT = NITRO_SECONDS * this.spec.nitro;

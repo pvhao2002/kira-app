@@ -19,6 +19,7 @@ const BINDINGS: Record<string, Control> = {
   ControlRight: 'nitro',
   // macOS keeps Ctrl + ← / → for itself.
   Space: 'nitro',
+  KeyW: 'mini',
   KeyR: 'reset',
 };
 const OPPOSITE: Partial<Record<Control, Control>> = { left: 'right', right: 'left', gas: 'brake', brake: 'gas' };
@@ -59,14 +60,20 @@ export class Keys {
     const hidden = (): void => {
       if (target.document.hidden) this.releaseAll();
     };
+    // N2O and then the small boost is Ctrl + W, which closes the tab, and no page may stop that. It may have the browser ask, though.
+    const leave = (e: Event): void => {
+      if (this.held.some((code) => code.startsWith('Control'))) e.preventDefault();
+    };
     target.addEventListener('keydown', down);
     target.addEventListener('keyup', up);
     target.addEventListener('blur', free);
+    target.addEventListener('beforeunload', leave);
     target.document.addEventListener('visibilitychange', hidden);
     return () => {
       target.removeEventListener('keydown', down);
       target.removeEventListener('keyup', up);
       target.removeEventListener('blur', free);
+      target.removeEventListener('beforeunload', leave);
       target.document.removeEventListener('visibilitychange', hidden);
     };
   }
