@@ -121,6 +121,10 @@ export interface StreetHead {
   room: [number[], number[]];
   /** Side streets: -1 left or 1 right, from and to so many metres along the road. */
   lanes: [number, number, number][];
+  /** Land that goes up and down, from hills.py: the meshes `hill:...`, and the colour of its rock. The road brings no land of its own then. */
+  hills?: { rock: number } | null;
+  /** Water among the hills, level sheets: middle x, y, z, turn, metres along and across, colour. */
+  pools?: number[][];
   /** Everything lies in water, or it lies along the wet sides only. */
   water: 'all' | 'strips' | null;
   kinds: string[];
@@ -130,7 +134,7 @@ export interface StreetHead {
   trees: [string, number, number, number, number, number, number, number, number, number][];
   /** Kind, x, y, z, turn, size, colour, metres along the lap, rise. */
   props: number[][];
-  /** Number in `Crowd.people`, or -1, -2, ... for the first, second, ... of `KitHead.strips`; x, y, z; turn; size, for a strip metres long; metres along the lap. */
+  /** Number in `Crowd.people`, or -1, -2, ... for the first, second, ... of `KitHead.strips`; x, y, z; turn; size, for a strip metres long; metres along the lap; for a strip on a slope how much higher its far end is. */
   cards: number[][];
   free: [string, number, number, number, number, number][];
   marks: number[];

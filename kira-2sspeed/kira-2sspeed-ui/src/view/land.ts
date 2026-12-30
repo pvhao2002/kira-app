@@ -15,6 +15,8 @@ const FAR = -0.07;
 const FAR_LOW = -1.45;
 /** Metres a bank beside a climbing road runs out for every metre it falls. */
 const BANK = 2.2;
+/** Among hills the ground beside the road ends in a little wall, so that nobody looks under it. */
+const SKIRT = 1.1;
 /** What the ground of a kind may be made of besides pavement and land: asphalt, like the side streets. */
 const ASPHALT = 4;
 /** Ground without a pavement: dust and stones beside the road, and what grows farther off. */
@@ -85,6 +87,10 @@ export function roadStrips(track: Track, map: MapDef, head: StreetHead, count: n
           [edge, 0, 0, 1, 0, bend], [edge, 0, stone, 0, -1, lane], [edge, top, stone, 0, -1, lane], [edge, top, stone, 1, 0, lane], [edge + 0.22, top, stone, 1, 0, lane],
           [edge + 0.22, top, b.verge ? DUSTY : 2, 1, 0, lane], [end, top, b.verge ? GROWN : 2, 1, 0, lane],
         ];
+        if (head.hills) {
+          rows_.push([end, top, 1, 0, 1, 0], [end, -SKIRT, 1, 0, 1, 0]);
+          return rows_;
+        }
         let d = end;
         let y = LAND;
         const stretch = (long: number, what: number, down = 0): void => {
@@ -169,10 +175,33 @@ export function farLand(track: Track, head: StreetHead): BufferGeometry {
   return g;
 }
 
+/** Level sheets of water, wherever they lie. */
+function pools(all: number[][], toneOf: (colour: number) => number[]): BufferGeometry {
+  const P: number[] = [];
+  const T: number[] = [];
+  const index: number[] = [];
+  for (const [x, y, z, turn, long, wide, tone] of all) {
+    const n = P.length / 3;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
+      P.push(x + a * wide * c + b * long * s, y, z - a * wide * s + b * long * c);
+      T.push(...toneOf(tone));
+    }
+    index.push(n, n + 2, n + 1, n, n + 3, n + 2);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(P), 3));
+  g.setAttribute('tone', new BufferAttribute(new Float32Array(T), 3));
+  g.setIndex(index);
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** Lakes and rivers: everything below the street, or what lies along its wet sides. */
 export function waters(track: Track, head: StreetHead): BufferGeometry | null {
-  if (!head.water) return null;
   const toneOf = (colour: number): number[] => linear(colour).toArray();
+  if (head.pools?.length) return pools(head.pools, toneOf);
+  if (!head.water) return null;
   if (head.water === 'all') {
     const g = flat(track, 1500, WATER_Y);
     const tone = toneOf(Object.values(head.behind).find((b) => b.wet)!.tone);

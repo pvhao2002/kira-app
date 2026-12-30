@@ -63,6 +63,7 @@ describe.each([...MAPS, straight].map((m) => [m.id, m] as const))('what lies on 
 
   it('has a stop line before every crossing and arrows that point where the road goes', () => {
     const stripes = marks.filter((m) => m.cell === 'bar' && Math.abs(Math.sin(m.turn)) < 0.1);
+    if (!crossingsOf(t, map).length) return void expect(stripes).toEqual([]); // a pass
     expect(stripes.length).toBeGreaterThan(20);
     const stops = marks.filter((m) => m.cell === 'bar' && Math.abs(Math.sin(m.turn)) > 0.9);
     for (const at of new Set(stripes.map((m) => m.s))) {
@@ -88,7 +89,9 @@ describe.each([...MAPS, straight].map((m) => [m.id, m] as const))('what lies on 
     const perKm = marks.length / (t.length / 1000);
     expect(perKm).toBeGreaterThan(300);
     expect(perKm).toBeLessThan(1600);
-    for (const cell of ['cover', 'hatch', 'grate', 'patch', 'trench', 'seal', 'oil', 'skid', 'sand']) expect(marks.some((m) => m.cell === cell), cell).toBe(true);
+    // No sewer runs under a mountain road.
+    const town = map.lines?.every(([, paint]) => paint === 'pass') ? [] : ['cover', 'hatch'];
+    for (const cell of [...town, 'grate', 'patch', 'trench', 'seal', 'oil', 'skid', 'sand']) expect(marks.some((m) => m.cell === cell), cell).toBe(true);
   });
 });
 

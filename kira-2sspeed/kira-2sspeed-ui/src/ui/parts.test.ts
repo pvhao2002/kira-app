@@ -29,11 +29,12 @@ describe('the row of kilometre stones', () => {
     const linesOf = (id: string): string[] => [...el.querySelectorAll('.stone:not(.lot) .name')[at(id)].childNodes].map((n) => n.textContent || n.nodeName);
     expect(linesOf('tan-son-nhat')).toEqual(['Tân Sơn Nhất –', 'BR', 'Quận 7']);
     expect(linesOf('ho-guom')).toEqual(['Hồ Gươm']);
+    expect(linesOf('uit')).toEqual(['UIT – KTX B –', 'BR', 'KTX A']);
   });
 
   it('comes round through the one that leaves it to chance', () => {
     const seen: number[] = [];
-    const row = stones(at('tan-son-nhat'), {}, (map) => seen.push(map));
+    const row = stones(MAPS.length - 1, {}, (map) => seen.push(map));
     row.move(1);
     row.move(1);
     expect(seen).toEqual([RANDOM, 0]);

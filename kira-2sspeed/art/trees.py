@@ -25,7 +25,8 @@ def cluster(kind, rng):
     """Leaves in a unit cell, seen from +y. Returns quads and colours."""
     q, c = [], []
     greens = {'broad': (0x4c6b2a, 0x5f7f34, 0x3c5a24, 0x74913f), 'fine': (0x5c7d33, 0x6f9040, 0x4a6b2a, 0x87a352), 'willow': (0x6d8a3c, 0x84a04c, 0x587634, 0x97ac5c),
-              'palm': (0x4f7432, 0x638a3e, 0x3d5e28, 0x7b9a4a), 'bush': (0x44652a, 0x587a34, 0x365424, 0x6b8a40), 'flower': (0xd43a22, 0xe85a2a, 0xb82a1c, 0xf07a3a)}[kind]
+              'palm': (0x4f7432, 0x638a3e, 0x3d5e28, 0x7b9a4a), 'bush': (0x44652a, 0x587a34, 0x365424, 0x6b8a40), 'flower': (0xd43a22, 0xe85a2a, 0xb82a1c, 0xf07a3a),
+              'pine': (0x5f8244, 0x76984e, 0x4a6b3a, 0x94ad5e), 'buckwheat': (0xe08aa6, 0xf0b4c6, 0xcc6a8c, 0xf7dde2), 'yellow': (0xf0b81c, 0xf7cc36, 0xe09a12, 0xf5c22a)}[kind]
 
     def add(faces, tone):
         for f in faces:
@@ -54,6 +55,32 @@ def cluster(kind, rng):
         q.append((np.array([0.492, 0, 0]), np.array([0.508, 0, 0]), np.array([0.503, 0, 0.97]), np.array([0.497, 0, 0.97])))
         c.append(0x8a8a4a)
         return q, c
+    if kind == 'pine':
+        # Tufts of long needles at the ends of short twigs, all of them reaching up a little.
+        for _ in range(34):
+            a, r = rng.uniform(0, 2 * np.pi), 0.33 * np.sqrt(rng.random())
+            o = np.array([0.5 + r * np.cos(a), rng.normal(0, 0.12), 0.47 + 0.86 * r * np.sin(a)])
+            root = np.array([0.5 + 0.45 * r * np.cos(a), o[1], 0.40 + 0.35 * r * np.sin(a)])
+            q.append((root - (0.004, 0, 0), root + (0.004, 0, 0), o + (0.003, 0, 0), o - (0.003, 0, 0)))
+            c.append(0x5c4632)
+            t = tone()
+            for _ in range(46):
+                b = rng.uniform(0, 2 * np.pi)
+                d = np.array([np.cos(b), rng.normal(0, 0.4), np.sin(b) * 0.9 + 0.45])
+                add(leaf(o, d, np.array([0, 1.0, 0.2]), rng.uniform(0.09, 0.15), 0.030, rng), mix(t, tone(), 0.35))
+        return q, c
+    if kind in ('buckwheat', 'yellow'):
+        # Green stalks and leaves with flower heads all over the upper half.
+        for _ in range(230):
+            a, r = rng.uniform(0, 2 * np.pi), 0.42 * np.sqrt(rng.random())
+            o = np.array([0.5 + r * np.cos(a), rng.normal(0, 0.1), 0.42 + 0.9 * r * np.sin(a)])
+            add(leaf(o, np.array([rng.normal(0, 0.7), rng.uniform(0, 0.6), 0.6]), np.array([0, 1.0, 0.4]), rng.uniform(0.06, 0.11), 0.36, rng), mix(0x4c6b2a, 0x7a9440, rng.random()))
+        for _ in range(430 if kind == 'buckwheat' else 60):
+            a, r = rng.uniform(0, 2 * np.pi), 0.44 * np.sqrt(rng.random())
+            o, k = np.array([0.5 + r * np.cos(a), 0.25, 0.48 + 0.9 * r * np.sin(a)]), 0.017 if kind == 'buckwheat' else 0.040
+            for b in np.arange(9) * 0.698 + rng.random():
+                add(leaf(o, np.array([np.cos(b), 0.15, np.sin(b)]), np.array([0, 1.0, 0.1]), k * rng.uniform(0.8, 1.2), 0.42, rng), tone())
+        return q, c
     twigs, per, size, width = {'broad': (40, 10, 0.098, 0.24), 'fine': (52, 18, 0.042, 0.26), 'bush': (46, 10, 0.070, 0.30), 'flower': (50, 10, 0.050, 0.46)}[kind]
     for _ in range(twigs):
         a = rng.uniform(0, 2 * np.pi)
@@ -72,14 +99,15 @@ def cluster(kind, rng):
 
 
 KINDS = ['broad', 'broad', 'broad', 'broad', 'fine', 'fine', 'fine', 'fine', 'willow', 'willow', 'palm', 'palm', 'bush', 'bush', 'flower', 'flower']
+MORE = ['pine', 'pine', 'buckwheat', 'yellow']      # a fifth row, under the picture
 
 
-def picture(size=1024, samples=48):
-    """RGBA picture of all clusters, light from above and in front."""
+def picture(size=1024, samples=48, kinds=KINDS):
+    """RGBA picture of the clusters, light from above and in front."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     V, C = [], []
-    for i, k in enumerate(KINDS):
+    for i, k in enumerate(kinds):
         q, c = cluster(k, np.random.default_rng(40 + i))
         # The camera looks along -y, so x runs to the left in the picture.
         o = np.array([CELLS - 1 - i % CELLS, -3.0 * i, CELLS - 1 - i // CELLS])
@@ -164,6 +192,12 @@ SPECIES = {
     # The edge of a wood some way off: crowns that hide what is behind them, no trunks.
     'rung': dict(r=0, fork=0, mid=3.3, wide=7.6, high=3.5, near=24, far=20, card=4.6, cells=(0, 1, 2, 3), bark=0x5c5244),
     'bui': dict(r=0, fork=0, mid=0.55, wide=0.9, high=0.55, near=22, far=8, card=0.95, cells=(12, 13), bark=0x5c5244),
+    # Conifers: the pine of Đà Lạt, tall and bare with a loose round top; the China fir of the north, a narrow cone.
+    'thong': dict(r=0.27, fork=8.4, mid=12.6, wide=3.3, high=4.6, near=112, far=30, card=1.75, cells=(16, 17), bark=0x86624a, top=0.45),
+    'sa-moc': dict(r=0.17, fork=2.2, mid=7.2, wide=1.9, high=5.2, near=96, far=26, card=1.35, cells=(16, 17), bark=0x6e5542, top=1.0),
+    # Fields in flower and what blooms beside a road.
+    'tam-giac-mach': dict(r=0, fork=0, mid=0.32, wide=1.7, high=0.34, near=26, far=10, card=1.05, cells=(18,), bark=0x5c5244),
+    'da-quy': dict(r=0, fork=0, mid=0.75, wide=1.15, high=0.75, near=26, far=9, card=1.05, cells=(19, 19, 12), bark=0x5c5244),
 }
 
 
@@ -188,10 +222,64 @@ def tube_(path, r, sides):
     return np.concatenate(v), np.concatenate(n), np.array(f)
 
 
+def conifer(s, rng, near):
+    """One straight trunk to the very top, boughs around it, needles in flat tufts along them. `top` 0: a round crown, 1: a cone."""
+    tip = s['mid'] + s['high']
+    lean = rng.normal(0, 0.018, 2)
+    zs = np.linspace(0, tip - 0.3, 9 if near else 4)
+    line = lambda z: np.array([lean[0] * z + 0.09 * np.sin(z * 0.5), lean[1] * z + 0.09 * np.cos(z * 0.43), z])
+    wood = [tube_(np.array([line(z) for z in zs]), s['r'] * (1 + 0.7 * np.exp(-zs / 0.4)) * (1 - 0.86 * (zs / tip) ** 1.3), 8 if near else 4)]
+    many = s['near'] if near else s['far']
+    boughs = many // 4 if near else many
+    V, N, U, S, F = [], [], [], [], []
+    for i in range(boughs):
+        g = (i + 0.5) / boughs
+        z = s['fork'] + (tip - s['fork']) * g ** 0.86
+        a = i * 2.39996 + rng.uniform(-0.4, 0.4)
+        round_ = np.sqrt(np.clip(1 - (2 * g - 0.86) ** 2, 0.04, 1))
+        long = s['wide'] * ((1 - s['top']) * round_ + s['top'] * (1.04 - g)) * rng.uniform(0.62, 1.12)
+        out = np.array([np.cos(a), np.sin(a), 0.0])
+        rise = rng.uniform(-0.05, 0.35) - 0.45 * s['top'] * (1 - g)
+        at = lambda t: line(z) + out * long * t + np.array([0, 0, long * rise * t + 0.22 * long * t * t])
+        if near and i % 2 == 0:
+            wood.append(tube_(np.array([at(t) for t in (0, 0.5, 0.95)]), s['r'] * np.array([0.26, 0.17, 0.07]) * (1.2 - 0.6 * g), 3))
+        for t in ((1.0, 0.72, 0.45, 0.9) if near else (0.68,)):
+            c = at(t) + rng.normal(0, 0.16, 3)
+            k = s['card'] * rng.uniform(0.8, 1.2) * (1 if near else 1.95) * (0.72 + 0.28 * min(1, long / s['wide']))
+            face = np.array([*(out[:2] * rng.uniform(0.3, 0.9)), 0.75]) + rng.normal(0, 0.42, 3)
+            face /= np.linalg.norm(face)
+            u = np.cross(face, out + rng.normal(0, 0.3, 3))
+            u /= np.linalg.norm(u)
+            w = np.cross(face, u)
+            cell = s['cells'][int(rng.integers(len(s['cells'])))]
+            u0, v0 = (cell % CELLS) / CELLS, 1 - (cell // CELLS + 1) / CELLS
+            base = len(V)
+            for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                V.append(c + u * x * k / 2 + w * y * k / 2)
+                m = out * 0.75 * t + face * 0.3 + np.array([0, 0, 0.5 + 0.4 * g])
+                N.append(m / np.linalg.norm(m))
+                U.append((u0 + (0.5 + x * 0.485) / CELLS, v0 + (0.5 + y * 0.485) / CELLS))
+                S.append(np.clip(0.34 + 0.36 * t + 0.34 * g, 0, 1))
+            F += [(base, base + 1, base + 2), (base, base + 2, base + 3)]
+    return dict(leaves=dict(v=np.array(V), n=np.array(N), uv=np.array(U), f=np.array(F), shade=np.array(S)), wood=timber(wood, s['bark']))
+
+
+def timber(tubes, bark):
+    base, v, n, f = 0, [], [], []
+    for a, b, c in tubes:
+        v.append(a); n.append(b); f.append(c + base)
+        base += len(a)
+    v = np.concatenate(v)
+    k = 0.82 + 0.18 * np.sin(v[:, 2] * 7 + np.arctan2(v[:, 1], v[:, 0]) * 5) * np.sin(v[:, 2] * 2.3)
+    return dict(v=v, n=np.concatenate(n), f=np.concatenate(f), colour=np.outer(k, np.array([(bark >> 16) & 255, (bark >> 8) & 255, bark & 255])).clip(0, 255))
+
+
 def grow(name, seed, near=True):
     """{'wood': (v, n, f, colour), 'leaves': (v, n, f, uv, shade)}. Shade: 0 deep inside, 1 on the sunny shell."""
     s = SPECIES[name]
     rng = np.random.default_rng(seed)
+    if 'top' in s:
+        return conifer(s, rng, near)
     wood = []
     centre = np.array([0, 0, s['mid']])
     size = np.array([s['wide'], s['wide'], s['high']])
@@ -274,11 +362,5 @@ def grow(name, seed, near=True):
         F += [(base, base + 1, base + 2), (base, base + 2, base + 3)]
     out = {'leaves': dict(v=np.array(V), n=np.array(N), uv=np.array(U), f=np.array(F), shade=np.array(S))}
     if wood:
-        base, v, nn, f = 0, [], [], []
-        for a, b, c in wood:
-            v.append(a); nn.append(b); f.append(c + base)
-            base += len(a)
-        v = np.concatenate(v)
-        k = 0.82 + 0.18 * np.sin(v[:, 2] * 7 + np.arctan2(v[:, 1], v[:, 0]) * 5) * np.sin(v[:, 2] * 2.3)
-        out['wood'] = dict(v=v, n=np.concatenate(nn), f=np.concatenate(f), colour=np.outer(k, np.array([(s['bark'] >> 16) & 255, (s['bark'] >> 8) & 255, s['bark'] & 255])).clip(0, 255))
+        out['wood'] = timber(wood, s['bark'])
     return out

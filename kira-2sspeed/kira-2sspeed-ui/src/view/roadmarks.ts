@@ -93,7 +93,7 @@ export function crossingsOf(t: Track, map: MapDef): number[] {
     if ((t.open && (s < 30 || s > t.length - 30)) || toFinish(t, s) < 20) return false;
     const off = nearestStart(t, s);
     if (off > -26 && off < 40) return false;
-    if (['bare', 'fast'].includes(paintOf(map, metres(t, s) / t.length))) return false;
+    if (['bare', 'fast', 'pass'].includes(paintOf(map, metres(t, s) / t.length))) return false;
     if (t.pads.some((p) => apart(t, p.s, s) < p.hl + 12)) return false;
     for (let q = -4; q <= 4; q += 2) if (Math.abs(t.k[sample(t, Math.round((s + q) / t.ds))]) > 1 / 80) return false;
     return out.every((o) => apart(t, o, s) > room);
@@ -228,7 +228,7 @@ export function roadMarks(t: Track, map: MapDef, seed: number): Mark[] {
   // --- iron
   for (let s = between(8, 30), side = 1; s < t.length; s += between(22, 50), side = -side) {
     const cell = some(0.6) ? 'cover' : 'hatch';
-    lay(iron, cell, s, inside(s, side * hwAt(s) * between(0.28, 0.78), 0.9), 1.3, 1.3, between(-0.25, 0.25));
+    if (paintAt(s) !== 'pass') lay(iron, cell, s, inside(s, side * hwAt(s) * between(0.28, 0.78), 0.9), 1.3, 1.3, between(-0.25, 0.25));
   }
   for (const side of [-1, 1]) for (let s = between(4, 24); s < t.length; s += between(21, 30)) lay(iron, 'grate', s, side * (Math.min(hwAt(s - 1), hwAt(s), hwAt(s + 1)) + 0.2), 0.4, 0.78);
 

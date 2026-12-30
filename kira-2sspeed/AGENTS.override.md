@@ -1,7 +1,7 @@
 # kira-2sspeed — module rules
 
-Scope: `kira-2sspeed/` only. A Vietnamese 3D racing game for the browser: drift, N2O, sixteen roads of Saigon and Hanoi,
-scooters and cars, a shop, computer drivers and online rooms for up to 8. No account: the player types a name.
+Scope: `kira-2sspeed/` only. A Vietnamese 3D racing game for the browser: drift, N2O, twenty roads from Saigon and Hanoi
+to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers and online rooms for up to 8. No account: the player types a name.
 
 - `kira-2sspeed-service` — Java 25, Spring Boot 3.5 WebSocket (port 8092). `race` holds the rooms and the race clock
   and knows neither Spring nor Jackson; `ws` connects it to sockets. Everything is in memory: no database, no secrets,
@@ -28,15 +28,17 @@ scooters and cars, a shop, computer drivers and online rooms for up to 8. No acc
 - Each player simulates only their own vehicle; the server relays states and decides who finished when. Never make the
   own vehicle wait for the network.
 - The order of `CARS`, every list in `ITEMS`, `KINDS` and `MAPS` is wire format and save format: append, never reorder
-  or remove. A new map also raises `Rooms.MAPS` and needs its files (`art/routes.py`, `art/street.py`, `e2e/photos.mjs`).
-- The six maps after the first ten follow real roads: order of the bends, what stands on the left and on the right, water,
-  bridges (`docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` at the repo root says how each was scaled). They
-  were measured in map data © OpenStreetMap contributors (ODbL): keep that credit in README.md, `art/README.md` and the
+  or remove. A new map also raises `Rooms.MAPS` and needs its files (`art/routes.py` or `art/mountains.py`, `art/street.py`, `e2e/photos.mjs`).
+- The ten maps after the first ten follow real roads: order of the bends, what stands on the left and on the right, water,
+  bridges (`docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` and `2026-12-30-kira-2sspeed-more-roads-design.md` at the
+  repo root say how each was scaled). They were measured in map data © OpenStreetMap contributors (ODbL): keep that credit in README.md, `art/README.md` and the
   settings page.
-- Maps 11 and 12 have two ends (`open`): one run, never laps, walls at both ends. A loop long enough for a whole race
-  (`laps: 1`: 10, 15) counts one lap when it is drawn by lot. Both rules stand on both sides: `lapsOn` in `sim/maps.ts`,
+- Maps 11, 12, 17, 18 and 19 have two ends (`open`): one run, never laps, walls at both ends. A loop long enough for a whole race
+  (`laps: 1`: 10, 15, 16) counts one lap when it is drawn by lot. Both rules stand on both sides: `lapsOn` in `sim/maps.ts`,
   `Rooms`.
-- What is painted on a stretch of road is `lines` of the map (`two`, `one`, `fast`, `bare`); `view/roadmarks.ts` lays
+- Hills, cliffs, valleys and rivers of a map are `hills` of its plan (`art/hills.py`); the game draws them with `view/hills.ts`.
+  Mountains keep clear of the road and of the landmarks by themselves; look at both sides of the road after moving one.
+- What is painted on a stretch of road is `lines` of the map (`two`, `one`, `fast`, `pass`, `bare`); `view/roadmarks.ts` lays
   crossings, arrows, drains and patches from that, and `art/layout.py` opens side streets and puts up traffic lights
   where it lays a crossing: after touching either, run `art/tracks.ts` and `art/street.py` for every map whose crossings
   moved.

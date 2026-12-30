@@ -14,6 +14,7 @@ from PIL import Image
 import atlas
 import crowd
 import cutouts
+import mountains
 import plans
 import routes
 import props
@@ -31,7 +32,7 @@ from shape import coarse
 from tools import CACHE, HERE, OUT, TRACKS
 
 STREETS = OUT / 'streets'
-PLANS = {**plans.PLANS, **routes.ROUTES}      # in the order of MAPS
+PLANS = {**plans.PLANS, **routes.ROUTES, **mountains.ROUTES}      # in the order of MAPS
 # Landmarks that stand alone, made for one street or another.
 FREE = {f.__name__: f for f in (props.turtle_tower, props.the_huc, props.tran_quoc, props.water_tower, props.pylon, props.but_tower)} | wild.WILD
 # Seen from far away and at 150 km/h.
@@ -113,14 +114,18 @@ def to_blender(name, v, f, mat, uv=None):
     return me
 
 
-def ground(road, pave, lay):
+def ground(st, lay):
     """Strip mesh of road and pavements cut into the rows of the light picture: vertices, quads, uv."""
+    road, pave = st.r, st.pave
     V, F, U = [], [], []
     for row in range(lay.rows):
         a, b = road.L * row / lay.rows, road.L * (row + 1) / lay.rows
         q = np.linspace(a, b, int((b - a) / 2) + 1)
         hw = road.width(q)
         cols = [(-lay.reach * np.ones_like(q), 0.15), (-(hw + pave), 0.15), (-(hw + 0.42), 0.15), (-(hw + 0.40), 0.0), (0 * q, 0.0), (hw + 0.40, 0.0), (hw + 0.42, 0.15), (hw + pave, 0.15), (lay.reach * np.ones_like(q), 0.15)]
+        if st.hills:      # the picture is taken on the slopes themselves
+            beside = [[(hw + pave + o, np.array([st.level(sd, x, w + pave + o) for x, w in zip(q, hw)]) - road.high(q) + 0.14) for o in (0.6, 1.6, 3.4, 6, 10, 14, 19)] for sd in (-1, 1)]
+            cols = [(-np.maximum(d, 0), h) for d, h in beside[0][::-1] if (d < lay.reach).all()] + cols[1:-1] + [(d, h) for d, h in beside[1] if (d < lay.reach).all()]
         base = sum(len(x) for x in V)
         n, m = len(q), len(cols)
         for d, h in cols:
@@ -205,7 +210,7 @@ def bake_ground(st, lay, lows, atlas_rgba, mark_lows, mark_rgba, side_uv, sample
     for t in st.towers:
         v, f, *_ = tower_box(t)
         put(to_blender('tower', v, f, grey), (0, 0, 0))
-    v, f, uv = ground(st.r, st.pave, lay)
+    v, f, uv = ground(st, lay)
     gm = material('ground', colour=(0.16, 0.155, 0.15))
     im = bpy.data.images.new('light', lay.wide, lay.high, float_buffer=True)
     nt = gm.node_tree.nodes.new('ShaderNodeTexImage')
@@ -213,10 +218,14 @@ def bake_ground(st, lay, lows, atlas_rgba, mark_lows, mark_rgba, side_uv, sample
     gm.node_tree.nodes.active = nt
     go = bpy.data.objects.new('ground', to_blender('ground', v, f, gm, uv))
     col.objects.link(go)
+    if st.hills:
+        hv, hf = st.hills.solid()
+        put(to_blender('hills', hv - (0, 0, 0.25), hf, material('hills', colour=(0.12, 0.14, 0.08))), (0, 0, 0))
     half = np.ptp(st.r.p[:, :2], axis=0).max() / 2 + 900
     c = (st.r.p[:, :2].max(0) + st.r.p[:, :2].min(0)) / 2
     far = to_blender('far', np.array([[-half, -half, -0.06], [half, -half, -0.06], [half, half, -0.06], [-half, half, -0.06]]) + [*c, 0], np.array([[0, 1, 2, 3]]), material('far', colour=(0.14, 0.14, 0.13)))
-    put(far, (0, 0, 0))
+    if not st.hills:
+        put(far, (0, 0, 0))
     w = bpy.data.worlds.new('w')
     sc.world = w
     w.use_nodes = True
@@ -321,6 +330,9 @@ class Rays:
         for t in st.towers:
             v, f, *_ = tower_box(t)
             add(v, np.r_[f[:, :3], f[:, [0, 2, 3]]], None, 3)
+        if st.hills:
+            v, f = st.hills.solid()
+            add(v - (0, 0, 0.1), f, None, 4)
         s.uv, s.kind = np.concatenate(uv), np.concatenate(kind)
         s.scene = rts.EmbreeScene()
         TriangleMesh(s.scene, np.concatenate(tri).astype(np.float32))
@@ -400,6 +412,8 @@ def walls(st, rays, atlas_rgb, mark_rgb, w, h=64, high=32.0):
                 col[m] = g[:, :3] * ((1 + 4 * g[:, 3:]) if night else (amb * 0.75 + sun * (facing[m] * 0.55)[:, None]))
             m = ok & (rays.kind[pid] >= 2)
             col[m] = 0.35 * (amb + sun * 0.3)
+            m = ok & (rays.kind[pid] == 4)
+            col[m] = np.array([0.11, 0.14, 0.05]) * (amb * 0.75 + sun * 0.45)
             a = ok.astype(np.float32)
             if rays.crowns is not None:
                 e = rays.crowns.run(o, d, dists=np.full(w, 60, np.float32)) >= 0
@@ -524,6 +538,8 @@ def build(name, quick=False):
     front_light = np.c_[a, b]
     # Trees and furniture: one value each.
     T = np.array([t['p'] + (0, 0, trees.SPECIES[t['kind']]['mid'] * t['k'] * 1.35 + 0.5) for t in st.trees])
+    if st.hills and len(T):      # on a slope they stand sunk into the ground, their light comes from above it
+        T[:, 2] = np.maximum(T[:, 2], [st.land(p) + 1.6 for p in T])
     crowns, rays.crowns = rays.crowns, None
     ta, tb = rays.light(T, np.tile([0, 0, 1.0], (len(T), 1)), sun, rng) if len(T) else (np.zeros(0), np.zeros(0))
     rays.crowns = crowns
@@ -567,6 +583,8 @@ def build(name, quick=False):
         elif not k.startswith('gate ') and len(st.kit[k]['f']) > 500:
             meshes[f'far:{k}'] = prop_mesh(props.mesh(coarse(thing(k, st), len(st.kit[k]['f']) // 5), 32))
     meshes |= bundled(wires)
+    if st.hills:
+        meshes |= {k: {**m, 'v': to_game(m['v']), 'n': to_game(m['n'])} for k, m in st.hills.meshes(lambda p, n: rays.light(p, n, sun, rng, 28, 6)).items()}
     tv, tf, tu, tn, tt, b0 = [], [], [], [], [], 0
     for t in st.towers:
         face = high[t['look']]
@@ -585,18 +603,29 @@ def build(name, quick=False):
     sides = {k: [[round(a / road.L, 5), round(b / road.L, 5), kind] for a, b, kind in st.sides[i]] for k, i in (('left', -1), ('right', 1))}
     behind = {k: {q: st.kinds[k][q] for q in ('land', 'slope', 'wet', 'shore', 'tone', 'verge')} for k in sorted({'houses', *(q[2] for v in sides.values() for q in v)})}
     wet = any(k['wet'] for k in behind.values())
+    more = {}
+    if st.hills:
+        # Water: (where, side, metres from the pavement to its middle, along, across, how much higher than the road there, colour[, degrees]).
+        more['hills'] = dict(rock=st.hills.rock)
+        more['pools'] = []
+        for a, side, d, long, wide, up, tone, *turned in plan.get('pools', []):
+            q = st.place(a)
+            t = road.dir(q)
+            p = road.at(q, side * (road.width(q) + st.pave + d), up)
+            more['pools'].append([*place(p), round(float(np.arctan2(-t[0], t[1]) + np.radians(turned[0] if turned else 0)), 3), long, wide, tone])
+        more['pools'] += [[*place(np.array(c)), round(a, 3), round(long, 1), wide, tone] for c, a, long, wide, tone in st.hills.ribbons()]
     data = pack(
         meshes, tables=dict(frontLight=np.round(front_light * 255).ravel(), treeLight=np.round(np.c_[ta, tb] * 255).ravel(), propLight=np.round(np.c_[pa, pb] * 255).ravel()),
         id=name, night=night, rows=lay.rows, reach=lay.reach, margin=MARGIN, lightTop=round(top, 3), pave=st.pave, wallHigh=32.0,
-        light={**plan['light'], 'sun': r3(to_game(np.array([sun]))[0]), 'sunCol': r3(plan['light']['sunCol']), 'sky': r3(plan['light']['sky']), 'high': r3(above)}, tint=plan['tint'], litter=bool(plan.get('litter')), bank='bank' in plan['dome'],
+        light={**plan['light'], 'sun': r3(to_game(np.array([sun]))[0]), 'sunCol': r3(plan['light']['sunCol']), 'sky': r3(plan['light']['sky']), 'high': r3(above)}, tint=plan['tint'], litter=bool(plan.get('litter')), bank='bank' in plan['dome'] or 'ranges' in plan['dome'],
         paving=plan['paving'], sides=sides, behind=behind, room=[[int(q) for q in a] for a in st.room], lanes=[[a, round(b, 2), round(c, 2)] for a, b, c in st.lanes],
         water=plan.get('water', 'strips') if wet else None, kinds=kinds, species=sorted({t['kind'] for t in st.trees}),
         # Turning by `a` about our z is turning by -a ... about three's y; the sign is settled in to_game's mirror.
         fronts=[[f['i'], *place(f['p']), round(f['a'], 4), *[int(q * 200) for q in f['tint']], round(f['s'], 1)] for f in st.fronts],
         trees=[[t['kind'], t['v'], *place(t['p']), round(t['a'], 2), round(t['k'], 2), t['tint'] or 0, round(t['s'], 1), t.get('far', 0)] for t in st.trees],
         props=[[kinds.index(p['kind']), *place(p['p']), round(p['a'], 3), round(p['k'], 2), p['tint'], round(p['s'], 1), round(p.get('rise', 0), 3)] for p in st.props],
-        cards=[[c['who'], *place(c['p']), round(c['a'], 3), round(c['size'], 2), round(c['s'], 1)] for c in st.cards],
-        free=[[f['name'], *place(f['p']), round(f['a'], 3), round(f['s'], 1)] for f in st.free], marks=[round(m['s'], 1) for m in st.marks],
+        cards=[[c['who'], *place(c['p']), round(c['a'], 3), round(c['size'], 2), round(c['s'], 1), *([round(float(c['up']), 2)] if st.hills and abs(c.get('up', 0)) > 0.02 else [])] for c in st.cards],
+        free=[[f['name'], *place(f['p']), round(f['a'], 3), round(f['s'], 1)] for f in st.free], marks=[round(m['s'], 1) for m in st.marks], **more,
     )
     (STREETS / f'{name}.bin').write_bytes(data)
     sizes_kb['bin'] = len(data)
@@ -621,7 +650,7 @@ def build_kit():
                 t = trees.grow(k, 10 + v, near)
                 tag = f'{k}{v}.{"near" if near else "far"}'
                 m = t['leaves']
-                uv = m['uv'] * (0.5, 1.0)
+                uv = np.c_[m['uv'][:, 0] * 0.5, cutouts.onto(m['uv'][:, 1])]
                 meshes[f'leaf:{tag}'] = dict(v=to_game(m['v']), f=m['f'], n=to_game(m['n']), uv=uv, data=np.round(m['shade'] * 255)[:, None])
                 if 'wood' in t:
                     w = t['wood']

@@ -6,6 +6,7 @@ import { clamp, lerp, rng } from '../sim/math';
 import type { MapDef, Track } from '../sim/track';
 import { air, linear, texture, type Air } from './air';
 import { crowdMaterial, gather, onlookers } from './crowd';
+import { hill, hills } from './hills';
 import { farLand, roadStrips, waters } from './land';
 import { cutouts, ground, heaven, houses, roadmarks, solids, water } from './materials';
 import { floorAt, LAND } from './pavement';
@@ -266,7 +267,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
 
   // Barriers, rails, fences, hedges. One starts at its corner and runs along our -x.
   const strips = art.kit.head.strips;
-  head.cards.forEach(([who, x, y, z, turn, long, s], i) => {
+  head.cards.forEach(([who, x, y, z, turn, long, s, climb = 0], i) => {
     if (who >= 0) return;
     const [low, top, , high, leafy] = strips[-1 - who];
     const at = (head.props.length + i) * 2;
@@ -276,7 +277,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
       for (let k = 0; k < 4; k++) {
         const [px, py] = [-(CARD.position[k * 3] + 0.5) * long, CARD.position[k * 3 + 1]];
         const q = first + k;
-        o.position.set([x + px * c, up + py * high, z - px * sn], q * 3);
+        o.position.set([x + px * c, up + py * high - (px / long) * climb, z - px * sn], q * 3);
         o.normal.set([Math.round(sn * 100), 78, Math.round(c * 100), 0], q * 4);
         o.uv!.set([px < 0 ? 1 : 0.5, lerp(low, top, py)], q * 2);
         o.light.set([tables.propLight[at], tables.propLight[at + 1], leafy ? py * STIR : 0, 0], q * 4);
@@ -374,9 +375,13 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     });
     mesh(b.build(), mHouse, rest);
   }
-  const mWater = head.water && keep(water(a));
-  if (mWater) mesh(waters(track, head), mWater, rest);
-  if (head.water !== 'all') mesh(farLand(track, head), mGround, rest);
+  const wet = waters(track, head);
+  const mWater = wet && keep(water(a));
+  if (mWater) mesh(wet, mWater, rest);
+  if (head.hills) {
+    const mHill = keep(hills(a, surfaces, head.hills.rock, night));
+    for (const m of meshes.values()) if (m.name.startsWith('hill:')) mesh(hill(m), mHill, rest);
+  } else if (head.water !== 'all') mesh(farLand(track, head), mGround, rest);
   const sky = new Mesh(keep(screen()), keep(heaven(a, head.bank)));
   sky.frustumCulled = false;
   sky.renderOrder = 10; // last: only where nothing else is

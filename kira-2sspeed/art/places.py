@@ -120,6 +120,28 @@ def steps(s, x0, x1, y0, n=6, rise=0.16, tread=0.42, col=0xb9b5aa):
 
 
 # --- the university on Võ Văn Ngân
+def ktx_a():
+    """Halls of residence, zone A: five floors, older, cream and green, with open corridors and the washing out."""
+    s = Big(54, 216)
+    s.dirt = 0.6
+    W, T, h = 0xf2e9cb, 0x86a88a, 3.5
+    galleries(s, 0, 22, 0.3, 5, h, 0, W, T, busy=0.7)
+    galleries(s, 32, 54, 0.3, 5, h, 0, W, T, busy=0.7)
+    s.block(22, 32, 0, 5 * h + 3.2, 0.9, T)
+    for f in range(4):
+        s.window(23.4, 30.6, 5.4 + h * f, 7.4 + h * f, 0xf4f4ee, 4, 2, 0.1, 0.94, T)
+    s.box(22, 32, 0.9, 3.6, 4.0, 4.5, 'plaster', W, low=True)
+    s.text(22.4, 31.6, 5 * h + 0.9, 5 * h + 2.7, 1.0, 'KTX KHU A', T, 0xffffff, 'sans')
+    for x0, x1 in ((0, 22), (32, 54)):
+        s.box(x0, x1, -3, 0.35, 5 * h + 0.3, 5 * h + 1.2, 'plaster', W, low=True)
+        for f in range(1, 5):
+            for q in np.arange(x0 + 1.0, x1 - 1.4, 0.62):
+                if s.r.random() < 0.42:
+                    s.quad((q, 0.12, 0.3 + h * f + 1.15), (q + 0.42, 0.12, 0.3 + h * f + 1.15), (q + 0.42, 0.12, 0.3 + h * f + 1.95), (q, 0.12, 0.3 + h * f + 1.95), 'cloth', s.pick(0xf2f2ee, 0x3b5f9a, 0xc64a3a, 0xe0b23a, 0x4a4f58, 0x7fae8e, 0xe8a0b4))
+    s.h = 5 * h + 3.2
+    return shrunk(s, 1.8)
+
+
 def ute_main():
     """The central building of the University of Technology and Education, 118 m long."""
     s = Big(118, 201)
@@ -281,6 +303,11 @@ def college(words, w, floors, seed, wall, tone, k=2.0, wing=0.30):
     steps(s, a + 3, b - 3, 5.0, 4)
     s.h = top + 5.0
     return shrunk(s, k)
+
+
+def uit():
+    """The University of Information Technology: the middle building E in white and blue, a dark curtain of glass between two wings."""
+    return college('ĐẠI HỌC CÔNG NGHỆ THÔNG TIN', 78, 8, 215, 0xf2f4f5, 0x1a4fa0, 2.1, 0.28)
 
 
 def quoc_te():
@@ -847,4 +874,4 @@ landmarks.GIANTS.update({
     # 68 storeys: a bud that swells and closes, with a round deck for helicopters on its side.
     'toa-68': [(0, 0, 40, 36, 0, 16, 0), (0, 0, 26, 23, 16, 52, 1), (0, 0, 28, 25, 52, 88, 1), (0, 0, 26, 23, 88, 112, 1), (0, 0, 22, 19, 112, 130, 1), (0, 0, 16, 14, 130, 145, 1), (0, 0, 9, 8, 145, 156, 1), (0, 0, 2, 2, 156, 170, 1), (17, 0, 14, 12, 103, 104.6, 0)],
 })
-landmarks.ALL.update({f.__name__: f for f in (ute_main, quoc_te, kinh_te_luat, nhan_van, dorm, suoi_tien, cho_thu_duc, mall, terminal, dinh_doc_lap, chua_vinh_nghiem)})
+landmarks.ALL.update({f.__name__: f for f in (ute_main, uit, ktx_a, quoc_te, kinh_te_luat, nhan_van, dorm, suoi_tien, cho_thu_duc, mall, terminal, dinh_doc_lap, chua_vinh_nghiem)})

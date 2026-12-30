@@ -592,6 +592,10 @@ button:disabled {
   height: calc(var(--shot) / 2);
 }
 
+.lot .level {
+  white-space: nowrap;
+}
+
 .lot .cap {
   font-size: clamp(34px, 3.6cqw, 48px);
 }

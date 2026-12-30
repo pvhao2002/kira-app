@@ -5,9 +5,9 @@ export type City = 'sg' | 'hn' | 'long';
 
 /**
  * How a road is painted: `two` ways with a yellow line between them, `one` way with white lanes only, `fast` the same where
- * nobody walks across, `bare` without lines.
+ * nobody walks across, `pass` like `two`, but over a mountain, where nobody walks across either, `bare` without lines.
  */
-export type Paint = 'two' | 'one' | 'fast' | 'bare';
+export type Paint = 'two' | 'one' | 'fast' | 'pass' | 'bare';
 
 export interface MapDef {
   id: string;

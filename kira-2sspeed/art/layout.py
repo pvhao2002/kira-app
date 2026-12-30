@@ -21,6 +21,7 @@ STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      
 #   edge    what runs along the end of the pavement: a strip of cutouts.py, or `balustrade`
 #   verge   1: no pavement, but dust and grass beside the road; `near`: what grows there begins so many metres from the road
 #   deep    trees behind it: from and to so many metres, how many on 100 m
+#   rows    they were planted: metres between two rows and between two trees of a row
 #   shrubs, rocks, thicket      on 100 m: bushes under the trees, rocks, crowns in a row that close the view at the far end of the land
 #   street, busy    how many of the usual street trees; how much of the usual furniture and people
 # and for the game, how the ground behind the pavement is drawn:
@@ -28,7 +29,11 @@ STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      
 #   slope   1: where the road climbs, the land stays below and a bank leads down to it (else it climbs, too, as houses need it)
 #   wet, shore      water, `land` metres wide, and how many metres of rocky bank lead down to it (0: a quay wall); `cliff`: metres of rock round it
 #   tone            its colour
-PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, tone=0, below=0)
+# and in a plan with `hills` (see hills.py), where the four of the ground above and all water say nothing:
+#   rise    how the land goes on behind the pavement: [(metres, metres higher), ...]
+#   skin    what it looks like: single entries of hills.SKIN; `even` 1: every slope alike
+#   rail    what runs along the road there, instead of what the plan says for `fence`; '' for nothing
+PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, tone=0, below=0, rise=None, skin={}, rail=None, even=0, rows=None)
 KINDS = {k: {**PLAIN, **v} for k, v in {
     'houses': dict(fronts='houses'),
     'wall': dict(fronts='wall'),
@@ -193,6 +198,10 @@ class Street:
         n = range(len(plan['fronts']))
         s.sets = plan.get('sets') or {'houses': [i for i in n if plan['fronts'][i] is not plans.rampart], 'wall': [i for i in n if plan['fronts'][i] is plans.rampart]}
         s.room = road.rooms()
+        s.hills = None
+        if plan.get('hills'):
+            from hills import Hills
+            s.hills = Hills(s, plan['hills'], seed)
 
     def kind(s, side, q):
         q = s.r.wrap(q)
@@ -212,10 +221,20 @@ class Street:
 
     def level(s, side, q, d):
         """Height of the land d metres from the middle, as the game draws it."""
+        if s.hills:
+            return s.hills.level(side, q, d) - 0.12      # the game adds that much to whatever stands behind a pavement
         y = float(s.r.high(q))
         if not s.ground(side, q)['slope']:
             return y
         return max(min(y, 0.0), y - max(0.0, d - s.r.width(q) - s.pave - 0.5) / 2.2)
+
+    def above(s, q):
+        """How far below the road the land lies."""
+        return float(s.hills.below(q)) if s.hills else 0.0 if s.plan.get('climbs') else s.r.high(q)
+
+    def land(s, p):
+        """Height of the land anywhere."""
+        return float(np.nan_to_num(s.hills.on_net(p[0], p[1]))) - 0.12 if s.hills else 0.0
 
     def free_at(s, p, margin=0.0):
         for c, u, half, front, back in s.blocked:
@@ -313,7 +332,7 @@ class Street:
             else:
                 sd = 1 if how == 'off' else -1
                 p, ang = r.at(q, sd * (r.width(q) + s.pave + a[1])), turn_to(-sd * right) + np.radians(a[2] if len(a) > 2 else 0) if name in ('tran_quoc',) or len(a) > 2 else s.rng.uniform(0, 6.28) if name == 'swan' else turn_to(t)
-                p[2] = -1.0 if name in ('swan', 'river_bus', 'sampan', 'sen') else -0.6
+                p[2] = -1.0 if name in ('swan', 'river_bus', 'sampan', 'sen') else -0.6 if not s.hills else s.level(sd, q, r.width(q) + s.pave + a[1])
             s.free.append(dict(name=name, p=p, a=ang, s=float(q)))
 
     def place_lines(s):
@@ -381,7 +400,7 @@ class Street:
                     ends = [r.at(k, side * (r.width(k) + s.pave)) for k in (q0, m, q1)]
                     if any(s.kind(side, k) != 'houses' for k in np.linspace(q0 - 7, q1 + 7, 5)) or s.reach(side, m) < r.width(m) + s.pave + 34:
                         continue
-                    if any(abs(r.high(k)) > 1.2 for k in (q0, q1)) or not all(s.free_at(p, 2) for p in ends) or any(s.in_view(p, m, side) for p in ends):
+                    if any(abs(s.above(k)) > 1.2 for k in (q0, q1)) or not all(s.free_at(p, 2) for p in ends) or any(s.in_view(p, m, side) for p in ends):
                         continue
                     if any(l[0] == side and r.gap(m, (l[1] + l[2]) / 2) < 40 for l in s.lanes):
                         continue
@@ -408,7 +427,7 @@ class Street:
             while q < r.L - 1:
                 g = s.ground(side, q)
                 name = g['fronts'] and (s.look('houses', q, 'houses') if g['fronts'] == 'houses' else g['fronts'])
-                if not name or (r.high(q) > 1.2 and g['slope'] and not g['below']):
+                if not name or (s.above(q) > 1.2 and g['slope'] and not g['below']):
                     q += 4
                     continue
                 lane = next((l for l in lanes if l[0] - 1.5 <= q < l[1]), None)
@@ -563,7 +582,7 @@ class Street:
                     hidden = hidden or s.in_view(p, at, side, 0.35)
                     if not hidden and (name == 'cau' or r.gap(at, r.start) >= 14):
                         k = r.bend(at) * side      # inside of a bend: keep the view open
-                        if s.free_at(p, 2.0) and not (k > 1 / 60 and row == 0 and rng.random() < 0.6) and p[2] < 6:
+                        if s.free_at(p, 2.0) and not (k > 1 / 60 and row == 0 and rng.random() < 0.6) and s.above(at) < 6:
                             s.claim(at, side * d, 0.5, 0.5, True)
                             s.trees.append(dict(kind=name, v=int(rng.integers(2)), p=p, a=rng.uniform(0, 6.28), k=rng.uniform(0.82, 1.12) * (0.62 if s.pave < 6 else 1), s=float(r.wrap(at)), tint=s.autumn()))
                 q += gap * rng.uniform(0.75, 1.3)
@@ -571,6 +590,7 @@ class Street:
     def place_woods(s):
         """Trees behind the pavement: in parks and forests; behind houses a screen of them, unless there are towers."""
         r, rng = s.r, s.rng
+        planted = set()
         screen = None if s.plan.get('towers') or s.plan.get('night') else (17, 26, 5.4)
         for side in (-1, 1):
             q = 0.0
@@ -584,11 +604,26 @@ class Street:
                 # The closer the thicker: far ones hide behind them.
                 off = lo + (hi - lo) * rng.random() ** 1.6
                 d = r.width(q) + (s.ground(side, q)['near'] or s.pave) + off
-                p = r.at(q, side * d)
+                if s.kinds[kind].get('rows'):
+                    across, along = s.kinds[kind]['rows']
+                    d, there = lo + across * round(d / across), float(r.wrap(along * round(q / along)))
+                    if (side, there, d) in planted or d < r.width(there) + s.pave + 1:
+                        q += 100 / many * rng.uniform(0.5, 1.5)
+                        continue
+                    planted.add((side, there, d))
+                    p = r.at(there, side * d)
+                else:
+                    p = r.at(q, side * d)
                 line = any(sd == side and a <= q < b and d0 - 2 < d < d1 + 2 for sd, a, b, d0, d1 in s.lines)
                 if d < s.reach(side, q) - 2 and not line and s.free_at(p, 2) and (d > r.width(q) + s.pave + 1 or s.claim(q, side * d, 0.6, 0.6)) and (screen is None or kind not in ('houses', 'wall') or r.near(*p[:2], q, 60) > 14) \
                         and not any(l[0] == side and l[1] - 4 < q < l[2] + 4 for l in s.lanes):
                     p[2] = s.level(side, q, d)
+                    if s.hills:
+                        slope = abs(s.hills.steep(side, q, d))
+                        if slope > (0.5 if s.look('woods', q)[0][0] == 'tam-giac-mach' else 1.5):      # nothing takes root in a wall
+                            q += 1.5
+                            continue
+                        p[2] -= 0.35 * slope
                     houses = kind in ('houses', 'wall')
                     names = [('xa-cu', 0.5), ('sau', 0.5)] if houses else s.look('woods', q, s.look('trees', q)) or [('xa-cu', 1.0)]
                     s.trees.append(dict(kind=s.species(names), v=int(rng.integers(2)) if not houses else 0, p=p, a=rng.uniform(0, 6.28), k=rng.uniform(1.1, 1.6) if houses else rng.uniform(0.75, 1.25),
@@ -601,12 +636,14 @@ class Street:
                 for off in np.arange(-66, 67, 6.0):
                     p = c + np.array([*(t * rng.uniform(16, 40) + x * (off + rng.uniform(-2, 2))), 0])
                     if s.free_at(p, 2) and min(r.near(*p[:2], where, -1), 99) > s.pave + 1:
+                        if s.hills:
+                            p[2] = s.land(p)
                         s.trees.append(dict(kind=s.species([('xa-cu', 0.5), ('dau', 0.5)]), v=int(rng.integers(2)), p=p, a=rng.uniform(0, 6.28), k=rng.uniform(0.9, 1.3), s=min(where, r.L - 1), tint=None, far=2))
 
     def bank(s, side, q, d):
         """Height of the ground d metres from the middle; at a quarry that is rock that leads down to the water."""
         g, y = s.ground(side, q), float(s.r.high(q))
-        if not g['wet']:
+        if s.hills or not g['wet']:
             return s.level(side, q, d)
         up = max(0.0, y) if g['verge'] else 0.0
         return y - (1.75 + up) * np.clip((d - s.r.width(q) - s.pave - 0.5) / max(g['shore'] + 1.3 * up, 0.1), 0, 1)
@@ -634,6 +671,12 @@ class Street:
                     p = r.at(q, side * d)
                     if d >= near and clear(side, q, d, p, 4 if what == 'thicket' else 1) and (d > edge + s.pave + 1.5 or s.claim(q, side * d, 0.9, 0.9)):
                         p[2] = -1.4 if what == 'thicket' and g['wet'] else s.bank(side, q, d)
+                        if s.hills:
+                            slope = abs(s.hills.steep(side, q, d))
+                            if slope > 1.1:
+                                q += 1.5
+                                continue
+                            p[2] -= 1.1 * slope
                         if what == 'rocks':
                             k = float(np.clip(0.3 + rng.gamma(1.7, 0.33), 0.35, 2.4))
                             s.props.append(dict(kind=f'da {int(rng.integers(1, 4))}', p=p + (0, 0, 0.10 * k), a=rng.uniform(0, 6.28), k=k, tint=0xffffff, s=q))
@@ -720,14 +763,20 @@ class Street:
             q = 0.0
             while q < r.L - 1:
                 curve = max(abs(r.bend(q + o)) for o in (-24, -12, 0, 12, 24))
-                what = 'concrete' if curve > 1 / 130 or r.high(q) > 5 else s.look('fence', q, 'barrier')
+                what = 'concrete' if curve > 1 / 130 or s.above(q) > 5 else s.look('fence', q, 'barrier')
+                if s.hills:
+                    rail = s.ground(side, q)['rail']
+                    what = 'parapet' if s.above(q) > 1 else s.look('fence', q, 'guard') if rail is None else rail
+                    if not what:
+                        q += 4
+                        continue
                 long = 2.0 if what == 'concrete' else STRIP[what][1]
                 p, n, e = s.step(side, 0.18, long, q)
                 a, rise = s.beside(p, n)
                 if what == 'concrete':
                     s.props.append(dict(kind='barrier', p=p, a=a, k=1.0, tint=0xb3261e, s=q, rise=rise))
                 else:
-                    s.cards.append(dict(who=STRIP[what][0], p=p, a=a, size=long, s=q))
+                    s.cards.append(dict(who=STRIP[what][0], p=p, a=a, size=long, s=q, up=n[2] - p[2]))
                 q = e
             if r.open:
                 # Both ends are closed.
@@ -744,16 +793,18 @@ class Street:
             q = 0.0
             while q < r.L - 2:
                 g = s.ground(side, q)
-                edge = 'parapet' if g['wet'] and r.high(q) > 1.0 else g['edge']
+                edge = 'parapet' if g['wet'] and s.above(q) > 1.0 else g['edge']
                 long = 2.4 if edge == 'balustrade' or not edge else STRIP[edge][1]
-                if edge and (edge == 'parapet' or r.high(q) < 5) and s.kind(side, q) == s.kind(side, q + long):
+                if edge and (edge == 'parapet' or s.above(q) < 5) and s.kind(side, q) == s.kind(side, q + long):
                     p, n, e = s.step(side, g['near'] or s.pave + 0.1, long, q)
                     if s.free_at(p, 0) and s.free_at(n, 0):
                         a, _ = s.beside(p, n)
                         if edge == 'balustrade':
                             s.props.append(dict(kind='balustrade', p=p, a=a, k=1.0, tint=0xffffff, s=q))
                         else:
-                            s.cards.append(dict(who=STRIP[edge][0], p=p, a=a, size=long, s=q))
+                            if s.hills:
+                                p[2], n[2] = (s.level(side, x, float(r.width(x)) + (g['near'] or s.pave + 0.1)) for x in (q, e))
+                            s.cards.append(dict(who=STRIP[edge][0], p=p, a=a, size=long, s=q, up=n[2] - p[2]))
                     q = e
                 else:
                     q += long
@@ -762,7 +813,7 @@ class Street:
         """What the traffic department puts up: lights and name plates where people cross, warnings before bends, stops for the bus."""
         r, rng = s.r, s.rng
         for q in r.crossings:
-            if r.gap(q, r.start) < 30 or r.high(q) > 1.5 or s.plan.get('signals') is False:
+            if r.gap(q, r.start) < 30 or s.above(q) > 1.5 or s.plan.get('signals') is False:
                 continue
             for side, at in ((1, q - 4.6), (-1, q + 4.6)):
                 d = side * (r.width(at) + 0.80)
@@ -787,7 +838,7 @@ class Street:
         while q < r.L - 40:
             d = r.width(q) + 2.45
             g = s.ground(1, q)
-            if not g['wet'] and g['busy'] > 0.3 and r.high(q) < 0.8 and abs(r.bend(q)) < 1 / 150 and r.gap(q, r.start) > 60 and s.claim(q, d, 2.9, 1.1):
+            if not g['wet'] and g['busy'] > 0.3 and s.above(q) < 0.8 and abs(r.bend(q)) < 1 / 150 and r.gap(q, r.start) > 60 and s.claim(q, d, 2.9, 1.1):
                 s.add('bus_stop', q, d)
                 for _ in range(int(rng.integers(2, 5))):
                     at, off = q + rng.uniform(-2.4, 2.4), d - rng.uniform(1.2, 1.6)
@@ -850,7 +901,7 @@ class Street:
                 g = s.ground(side, q)
                 share = s.look('cars', q, 0.30) * min(1.0, g['busy'])
                 near = min(r.gap(q, r.start), r.gap(q, r.finish)) < 48
-                if near or g['wet'] or r.high(q) > 0.8 or rng.random() > share:
+                if near or g['wet'] or s.above(q) > 0.8 or rng.random() > share:
                     q += rng.uniform(5, 12)
                     continue
                 for _ in range(1 + int(rng.random() < 0.55) + int(rng.random() < 0.3)):
@@ -874,7 +925,7 @@ class Street:
             while q < r.L - 4:
                 g = s.ground(side, q)
                 d0 = r.width(q)
-                if r.high(q) > 5 or r.high(q) > 1.5 and g['slope']:
+                if s.above(q) > 5 or s.above(q) > 1.5 and g['slope']:
                     q += 6
                     continue
                 dens = s.look('props', q)
@@ -942,7 +993,7 @@ class Street:
                 near = np.exp(-min(r.gap(q, r.start), r.gap(q, r.finish)) / 55)
                 curve = np.clip(abs(r.bend(q)) * 60, 0, 1)
                 rate = s.look('people', q) * (0.10 + 1.0 * near + 0.45 * curve) * max(near, s.ground(side, q)['busy'])
-                if rng.random() < rate and r.high(q) < 5:
+                if rng.random() < rate and s.above(q) < 5:
                     for _ in range(1 + int(rng.random() < near) + int(rng.random() < 0.3)):
                         for lo, hi in ((0.75, 2.6), (0.7, 1.35), (0.7, 1.2)):
                             at, d = q + rng.uniform(-0.8, 0.8), side * (r.width(q) + rng.uniform(lo, hi))
@@ -997,7 +1048,7 @@ class Street:
             for dx, dy, w, deep, z0, z1, look in landmarks.GIANTS[name]:
                 turn = turn_to(r.dir(q)) + np.radians(a[0] if a else 0)
                 o = np.array([np.cos(turn), np.sin(turn)]) * dx + np.array([-np.sin(turn), np.cos(turn)]) * dy
-                s.towers.append(dict(p=np.array([*(p + o), z0]), a=turn, w=w, d=deep, h=z1 - z0, s=float(q), tint=np.array([1.0, 1, 1]), look=look))
+                s.towers.append(dict(p=np.array([*(p + o), z0 + s.land(p)]), a=turn, w=w, d=deep, h=z1 - z0, s=float(q), tint=np.array([1.0, 1, 1]), look=look))
             s.blocked.append((p, np.array([1.0, 0]), 26, 26, 26))
 
     def tower(s, p, w, deep, h, turn, apart, look=0, sure=False):
@@ -1009,7 +1060,7 @@ class Street:
         side = 1 if np.cross([*r.t[i], 0], [*(p - r.p[i, :2]), 0])[2] < 0 else -1
         if s.ground(side, i * r.ds)['wet']:
             return False
-        s.towers.append(dict(p=np.array([*p, 0.0]), a=turn, w=w, d=deep, h=h, s=i * r.ds, tint=np.clip(s.rng.normal(1, 0.08, 3), 0.8, 1.15), look=look))
+        s.towers.append(dict(p=np.array([*p, s.land(p) - 3 * bool(s.hills)]), a=turn, w=w, d=deep, h=h, s=i * r.ds, tint=np.clip(s.rng.normal(1, 0.08, 3), 0.8, 1.15), look=look))
         return True
 
     def strings(s):

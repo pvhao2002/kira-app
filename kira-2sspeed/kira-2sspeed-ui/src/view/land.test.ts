@@ -115,3 +115,22 @@ describe('the ground', () => {
     expect(farLand(t, { ...head, water: null } as StreetHead).getAttribute('position').getY(0)).toBeGreaterThan(-0.2);
   });
 });
+
+describe('land from hills.py', () => {
+  const hilly = { ...head, water: null, hills: { rock: 0x8b8375 }, pools: [[100, -30, 50, 0, 80, 20, 0x2f8f86], [0, -5, 0, Math.PI / 2, 10, 4, 0x57482f]] } as unknown as StreetHead;
+
+  it('begins where the pavement ends: the road brings none of its own', () => {
+    const own = roadStrips(t, def, hilly, 2).flatMap(corners);
+    for (const c of own) expect(Math.abs(c.d), `${c.s} m`).toBeLessThanOrEqual(c.hw + 7.51);
+    // Its edge goes down a little, into the land.
+    const edge = own.filter((c) => Math.abs(c.d) > c.hw + 7.49 && c.s < 10);
+    expect(Math.min(...edge.map((c) => c.y))).toBeCloseTo(-1.1, 1);
+  });
+
+  it('has water where a plan puts it, at its own height', () => {
+    const p = waters(t, hilly)!.getAttribute('position');
+    const xyz = Array.from({ length: p.count }, (_, i) => [p.getX(i), p.getY(i), p.getZ(i)].map(Math.round));
+    expect(xyz.slice(0, 4).sort((a, b) => a[0] - b[0] || a[2] - b[2])).toEqual([[90, -30, 10], [90, -30, 90], [110, -30, 10], [110, -30, 90]]);
+    expect(new Set(xyz.slice(4).map((q) => q[0]))).toEqual(new Set([-5, 5]));
+  });
+});
