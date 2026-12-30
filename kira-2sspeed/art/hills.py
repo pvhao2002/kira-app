@@ -314,9 +314,9 @@ class Hills:
             q = np.repeat(s.at, m)
             d = side * (s.edge[:, None] + s.x[side]).ravel()
             near = np.minimum(np.round(q / s.q[1]).astype(int), len(s.q) - 1)
-            jobs.append((v, f, row // int(round(s.rows / max(1, round(s.r.L / 270)))), np.c_[q, d], np.clip(s.x[side].ravel(), 0, None), near, np.full(len(v), side), v))
+            jobs.append((v, f, row // int(round(s.rows / max(1, round(s.r.L / 540)))), np.c_[q, d], np.clip(s.x[side].ravel(), 0, None), near, np.full(len(v), side), v))
         mid = s.true[s.f].mean(1)
-        cell = np.floor((mid[:, :2] - s.r.p[:, :2].min(0)) / 620).astype(int)
+        cell = np.floor((mid[:, :2] - s.r.p[:, :2].min(0)) / 900).astype(int)
         far = np.unique(cell, axis=0, return_inverse=True)[1].ravel()
         v = np.c_[s.true[:, :2], s.netz]
         jobs.append((v, s.f, far, np.c_[np.zeros(len(v)), np.full(len(v), 900.0)], s.off, s.near, s.side, s.true))
