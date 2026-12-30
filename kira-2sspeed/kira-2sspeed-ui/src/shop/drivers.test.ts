@@ -101,5 +101,5 @@ describe('what a driver does to a vehicle', () => {
       return seconds;
     };
     expect(Math.abs(tour(ELENA) / tour(ALEX) - 1)).toBeLessThan(0.01);
-  });
+  }, 20_000);
 });

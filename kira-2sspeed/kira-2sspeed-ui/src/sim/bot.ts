@@ -1,4 +1,4 @@
-import { fall, type Pose } from './car';
+import { fall, SPIN_DRAG, SPIN_SECONDS, spun, type Pose } from './car';
 import { clamp, damp, rng } from './math';
 import { metres, sample, type Track } from './track';
 
@@ -36,6 +36,9 @@ export class Bot implements Pose {
   progress = 0;
   /** Set after the finish: rolls on at an easy pace. */
   cruise = false;
+  spinT = 0;
+  /** Seconds it still cannot see far. */
+  dazed = 0;
 
   private slip = 0;
   private aim = 0;
@@ -125,6 +128,25 @@ export class Bot implements Pose {
     this.speed *= 0.985;
   }
 
+  /** Something has hit it. */
+  spin(): void {
+    this.spinT = SPIN_SECONDS;
+    this.nitroT = 0;
+  }
+
+  /** Pushed that way along the ground. */
+  shove(nx: number, nz: number): void {
+    const i = sample(this.track, Math.floor(this.s / this.track.ds));
+    this.nitroT = 0;
+    this.speed *= 0.72;
+    this.dv += (nz * this.track.tx[i] - nx * this.track.tz[i]) * 12;
+  }
+
+  /** As good as its own N2O. */
+  drink(): void {
+    this.nitroT = 2.2;
+  }
+
   step(dt: number, raceMs: number, playerProgress: number): void {
     const t = this.track;
     if (raceMs < this.reaction) return;
@@ -142,6 +164,10 @@ export class Bot implements Pose {
     }
     if (this.cruise) top = 24;
     if (this.pace) top = this.pace;
+    if (this.dazed > 0) {
+      this.dazed = Math.max(0, this.dazed - dt);
+      top *= 0.72;
+    }
     let want = Math.min(top, this.limit[i] * (0.97 + 0.03 * mood)) * this.hold;
     let left = Infinity;
     if (this.stop) {
@@ -149,7 +175,10 @@ export class Bot implements Pose {
       if (!t.open && left < -t.length / 2) left += t.length;
       want = Math.min(want, Math.sqrt(8 * Math.max(0, left)));
     }
-    if (this.speed < want) this.speed = Math.min(want, this.speed + push * Math.max(0.05, 1 - (this.speed / top) ** 2) * dt);
+    if (this.spinT > 0) {
+      this.spinT = Math.max(0, this.spinT - dt);
+      this.speed = Math.max(4, this.speed - this.speed * SPIN_DRAG * dt);
+    } else if (this.speed < want) this.speed = Math.min(want, this.speed + push * Math.max(0.05, 1 - (this.speed / top) ** 2) * dt);
     else this.speed = Math.max(want, this.speed - BRAKE * dt);
 
     const bend = t.k[i];
@@ -202,6 +231,6 @@ export class Bot implements Pose {
     const slip = this.drifting ? clamp(t.k[i] * this.speed * 0.42, -0.75, 0.75) : 0;
     this.slip += (slip - this.slip) * damp(7, dt);
     this.steer = clamp(this.drifting ? -this.slip : t.k[i] * 18, -1, 1);
-    this.yaw = this.dir + this.slip;
+    this.yaw = this.dir + this.slip + (this.spinT > 0 ? spun(this.spinT) : 0);
   }
 }

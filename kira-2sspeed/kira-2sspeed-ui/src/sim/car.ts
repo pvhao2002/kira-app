@@ -49,7 +49,15 @@ export interface Pose {
   boostT: number;
   /** Height of the road below. */
   road: number;
+  /** Seconds left of being turned round by a blow. */
+  spinT?: number;
 }
+
+/** How long that takes, and what is left of the speed after a second of it. */
+export const SPIN_SECONDS = 1.1;
+export const SPIN_DRAG = 0.95;
+/** The angle of a vehicle that is turned round, to be added to the way it goes. */
+export const spun = (left: number): number => Math.PI * 2 * (1 - left / SPIN_SECONDS) ** 0.7;
 
 const G = 26;
 const V_REF = 46;
@@ -131,6 +139,9 @@ export class Car implements Pose {
   autoMini = false;
   /** Rain: less grip, longer to stop, longer slides. */
   wet = false;
+  /** Without it sliding fills no bottles. */
+  tank = true;
+  spinT = 0;
   road = 0;
 
   private boostTop = 1;
@@ -182,7 +193,7 @@ export class Car implements Pose {
     this.y = this.road = this.spot.y;
     this.yaw = this.dir = Math.atan2(t.tx[this.i], t.tz[this.i]);
     this.speed = this.vy = this.steer = 0;
-    this.nitroT = this.boostT = this.miniWindow = this.kickT = this.airT = 0;
+    this.nitroT = this.boostT = this.miniWindow = this.kickT = this.airT = this.spinT = 0;
     this.drifting = this.airborne = false;
   }
 
@@ -217,6 +228,14 @@ export class Car implements Pose {
       return;
     }
 
+    if (this.spinT > 0) {
+      this.spinT = Math.max(0, this.spinT - dt);
+      this.speed -= this.speed * SPIN_DRAG * dt;
+      this.move(dt);
+      this.yaw = this.spinT > 0 ? this.dir + spun(this.spinT) : this.dir;
+      return;
+    }
+
     this.miniWindow = Math.max(0, this.miniWindow - dt);
     if (pressed & 1 && this.miniWindow > 0) this.mini();
     if (pressed & 4 && this.bottles > 0 && this.nitroT <= 0) {
@@ -231,6 +250,31 @@ export class Car implements Pose {
     this.nitroT = Math.max(0, this.nitroT - dt);
     this.boostT = Math.max(0, this.boostT - dt);
     this.wallT = Math.max(0, this.wallT - dt);
+  }
+
+  /** Something has hit it: once round, with nobody at the wheel. */
+  spin(): void {
+    // Rolling backwards it would come out of it the wrong way round.
+    if (this.speed < 0) {
+      this.speed = 0;
+      this.dir = this.yaw;
+    }
+    this.spinT = SPIN_SECONDS;
+    this.nitroT = this.boostT = this.miniWindow = this.kickT = 0;
+    this.drifting = false;
+  }
+
+  /** Pushed that way along the ground by something that is no vehicle. */
+  shove(nx: number, nz: number): void {
+    this.nitroT = this.boostT = 0;
+    this.drifting = false;
+    this.setVelocity(Math.sin(this.dir) * this.speed * 0.72 + nx * 9, Math.cos(this.dir) * this.speed * 0.72 + nz * 9);
+  }
+
+  /** As good as a bottle. */
+  drink(): void {
+    this.nitroT = NITRO_SECONDS * this.spec.nitro;
+    this.events |= EV.NITRO;
   }
 
   private boost(seconds: number, top: number, push: number, event: number): void {
@@ -282,7 +326,7 @@ export class Car implements Pose {
 
     const slide = Math.abs(Math.sin(slip));
     this.driftWork += slide * dt;
-    this.gauge += slide * clamp(this.speed / V_REF, 0, 1.2) * GAUGE_RATE * this.spec.drift * dt;
+    if (this.tank) this.gauge += slide * clamp(this.speed / V_REF, 0, 1.2) * GAUGE_RATE * this.spec.drift * dt;
     if (this.gauge >= 1) {
       if (this.bottles < 2) {
         this.bottles++;
@@ -446,8 +490,8 @@ export class Car implements Pose {
       return;
     }
     const dir = Math.atan2(vx, vz);
-    // Going backwards relative to the nose is reverse, not a 180° slide.
-    if (Math.abs(wrapAngle(dir - this.yaw)) > Math.PI / 2) {
+    // Going backwards relative to the nose is reverse, not a 180° slide; while it is turned round the nose says nothing.
+    if (this.spinT <= 0 && Math.abs(wrapAngle(dir - this.yaw)) > Math.PI / 2) {
       this.dir = wrapAngle(dir + Math.PI);
       this.speed = -v;
     } else {

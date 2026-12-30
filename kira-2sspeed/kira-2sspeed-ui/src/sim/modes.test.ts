@@ -3,7 +3,7 @@ import { counts, modeOf, MODES } from './modes';
 
 describe('ways to play', () => {
   it('keep their places: they are sent and saved', () => {
-    expect(MODES.map((m) => m.id)).toEqual(['race', 'knock', 'drift', 'stroll']);
+    expect(MODES.map((m) => m.id)).toEqual(['race', 'knock', 'items', 'drift', 'stroll']);
   });
 
   it('fall back to a plain race', () => {
@@ -17,6 +17,7 @@ describe('ways to play', () => {
     expect(counts('knock')).toBe(false);
     expect(counts('drift')).toBe(false);
     expect(counts('stroll')).toBe(false);
+    expect(counts('items')).toBe(false);
   });
 
   it('are for a room only when there is somebody to race against', () => {

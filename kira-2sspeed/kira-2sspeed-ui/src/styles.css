@@ -3596,3 +3596,116 @@ button:disabled {
   max-width: 100%;
   max-height: calc(100cqh - 190px);
 }
+
+/* --- a race with items ---------------------------------------------------------------------------------------------------------- */
+
+.hud.items .gauge {
+  display: none;
+}
+
+.pocket {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 76px;
+  height: 76px;
+  margin-top: 8px;
+  padding: 4px 12px 4px 6px;
+  border-radius: 14px;
+  background: rgb(12 27 51 / 62%);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 45%);
+  font-size: 18px;
+}
+
+.pocket canvas {
+  width: 64px;
+  height: 64px;
+  animation: got 0.35s ease-out;
+}
+
+.pocket span {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+
+.pocket kbd {
+  -webkit-text-stroke: 0;
+  font-size: 13px;
+}
+
+.pocket .none {
+  width: 64px;
+  color: rgb(255 255 255 / 40%);
+  font-size: 34px;
+  text-align: center;
+  justify-items: center;
+}
+
+.hud.loaded .pocket {
+  background: var(--sign);
+  box-shadow: inset 0 0 0 3px var(--warn);
+}
+
+.hud.loaded + .touch .nitro {
+  background: var(--warn);
+  color: var(--ink);
+}
+
+.hud.items:not(.loaded) + .touch .nitro {
+  opacity: 0.55;
+}
+
+@keyframes got {
+  from {
+    transform: scale(0.2) rotate(-40deg);
+  }
+
+  70% {
+    transform: scale(1.15) rotate(6deg);
+  }
+}
+
+.hud:has(+ .touch) .pocket {
+  min-width: 56px;
+  height: 56px;
+  margin-top: 0;
+  padding: 3px 10px 3px 4px;
+  font-size: 15px;
+}
+
+.hud:has(+ .touch) .pocket canvas,
+.hud:has(+ .touch) .pocket .none {
+  width: 48px;
+  height: 48px;
+}
+
+.hud:has(+ .touch) .pocket kbd {
+  display: none;
+}
+
+.haze {
+  inset: 0;
+  background:
+    radial-gradient(circle at 28% 40%, rgb(196 202 212 / 96%), transparent 38%),
+    radial-gradient(circle at 70% 34%, rgb(178 186 198 / 96%), transparent 40%),
+    radial-gradient(circle at 50% 66%, rgb(208 213 221 / 94%), transparent 44%),
+    rgb(150 158 170 / 62%);
+  animation: haze 3s ease-in both;
+}
+
+@keyframes haze {
+  0% {
+    opacity: 0;
+  }
+
+  8%,
+  55% {
+    opacity: 0.94;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}

@@ -5,6 +5,8 @@ import { Minimap } from '../view/minimap';
 import { count, h, icon, raceTime } from './dom';
 import { BANK, CHAIN } from '../sim/score';
 import { DriverFrame } from './driver';
+import { itemPicture } from '../gear';
+import { ITEMS } from '../sim/items';
 import { Wheel } from './wheel';
 
 export interface Rider {
@@ -46,6 +48,10 @@ export class Hud {
   private readonly close = h('p', { class: 'close-in', hidden: true });
   /** Only there in a drive for points. */
   private points: { total: Text; chain: HTMLElement; sum: Text; times: Text; bar: HTMLElement } | null = null;
+
+  /** Only there in a race with items. */
+  private pocket: HTMLElement | null = null;
+  private haze: HTMLElement | null = null;
 
   private shownRank = 0;
   private shownLap = 0;
@@ -134,6 +140,23 @@ export class Hud {
     set(p.times, String(times));
     p.chain.dataset.times = String(Math.min(CHAIN, times));
     p.bar.style.transform = `scaleX(${Math.max(0, left / BANK).toFixed(2)})`;
+  }
+
+  /** What the player has in their pocket, as a place in `ITEMS`, or -1; it takes the place of the N2O. */
+  item(n: number): void {
+    if (!this.pocket) {
+      this.pocket = h('div', { class: 'pocket', role: 'status' });
+      this.el.classList.add('items');
+      this.el.querySelector('.dash')!.append(this.pocket);
+    }
+    this.el.classList.toggle('loaded', n >= 0);
+    this.pocket.replaceChildren(...(n < 0 ? [h('span', { class: 'none' }, '?')] : [itemPicture(n), h('span', {}, h('b', {}, ITEMS[n].name), h('kbd', {}, 'Ctrl'))]));
+  }
+
+  /** Smoke in the player's eyes; it clears by itself. */
+  smoke(): void {
+    this.haze?.remove();
+    this.el.prepend((this.haze = h('div', { class: 'haze', 'aria-hidden': 'true' })));
   }
 
   /** What the coach says, until it says something else. */

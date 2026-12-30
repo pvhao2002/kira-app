@@ -350,7 +350,7 @@ function start(): void {
     ui.querySelector('.touch')?.remove();
     if (!touch) return;
     const faces = emoteButton(app.emote, false);
-    ui.append(game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, faces));
+    ui.append(game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, game instanceof Game && game.setup.mode === 'items', faces));
   };
 
   /** On to the street `map`, once it is loaded; until then `crew` dances. `make` puts everybody on the road, null when something else has begun. */

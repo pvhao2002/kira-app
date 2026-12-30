@@ -33,10 +33,12 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
   chọn trời ở bảng "Kiểu chơi" (`src/ui/rules.ts`).
 - Mục 10: `stroll` trong `MODES`, `src/play/stroll.ts`, `src/sim/tour.ts`; `Road.pose/unpose/take`, `src/view/orbit.ts`, `src/ui/camera.ts`,
   `src/tint.ts`, `src/ui/picture.ts`.
+- Mục 11: `src/sim/items.ts` (`Skirmish`, `roll`), `Car.spin/shove/drink/tank`, `Bot.spin/shove/drink/dazed`, `src/play/items.ts`,
+  `src/view/missiles.ts`, `src/gear.ts`, ô món đồ `Hud.item`.
 
 ## Việc kế tiếp
 
-- Mục 11 (đạo cụ).
+- Mục 12 (trong phòng).
 
 ## Quyết định đã tự chọn
 

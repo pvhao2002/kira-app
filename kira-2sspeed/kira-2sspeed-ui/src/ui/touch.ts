@@ -66,8 +66,8 @@ function arrows(keys: Keys): HTMLElement {
 const wheelGlass = (keys: Keys): HTMLElement =>
   glass([icon('left'), icon('right')], (x, half) => keys.steer(wheelTurn(x, half)), () => keys.steer(0));
 
-/** Thumb controls. The buttons press the same keys as the keyboard. The throttle needs none: it holds itself (`Game.thumbs`). */
-export function touchControls(keys: Keys, wheel: boolean, ...more: HTMLElement[]): HTMLElement {
+/** Thumb controls. The buttons press the same keys as the keyboard. The throttle needs none: it holds itself (`Game.thumbs`). `items`: what one has in the pocket takes the place of N2O. */
+export function touchControls(keys: Keys, wheel: boolean, items: boolean, ...more: HTMLElement[]): HTMLElement {
   const button = (code: string, cls: string, label: string, content: Node | string): HTMLElement => {
     const el = h('button', { type: 'button', class: `thumb ${cls}`, 'aria-label': label, tabindex: -1 }, content);
     const off = (): void => {
@@ -87,7 +87,7 @@ export function touchControls(keys: Keys, wheel: boolean, ...more: HTMLElement[]
     wheel ? wheelGlass(keys) : arrows(keys),
     h('div', { class: 'actions' },
       button('ShiftLeft', 'round drift', 'Drift', 'Drift'),
-      button('ControlLeft', 'round nitro', 'Xả N2O', icon('bottle')),
+      items ? button('ControlLeft', 'round nitro', 'Xài món đồ', 'Xài') : button('ControlLeft', 'round nitro', 'Xả N2O', icon('bottle')),
       button('ArrowDown', 'round brake', 'Phanh', 'Phanh'),
     ),
     button('KeyR', 'round reset', 'Đưa xe về đường', icon('reset')),

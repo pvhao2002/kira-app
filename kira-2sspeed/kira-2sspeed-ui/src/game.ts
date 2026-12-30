@@ -14,6 +14,7 @@ import type { Mode } from './sim/modes';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
 import type { StreetArt } from './art/load';
 import { DriftPlay } from './play/drift';
+import { ItemsPlay } from './play/items';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
 import { RainPlay } from './play/rain';
@@ -84,7 +85,7 @@ export interface Contender {
   gone: boolean;
 }
 
-const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay };
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay };
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
@@ -114,7 +115,7 @@ export class Game extends Road {
   readonly ownIndex: number;
   readonly car: Car;
   /** What the car is told to do: the player's keys, or the way home after the finish. */
-  private readonly controls = noInput();
+  readonly controls = noInput();
   private readonly unsubscribe: (() => void)[] = [];
   /** What the own driver has done until the finish, for the tasks of the day. */
   readonly tally = { drift: 0, nitros: 0, walls: 0, luck: 0 };
@@ -185,7 +186,7 @@ export class Game extends Road {
     this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
     this.chase.snap(this.car);
 
-    this.coach = setup.coach ? new Coach(setup.coach) : null;
+    this.coach = setup.coach && setup.mode !== 'items' ? new Coach(setup.coach) : null;
     this.hud = new Hud(
       this.field.map(({ entrant, color }) => ({ slot: entrant.slot, name: entrant.name, color, own: entrant.kind === 'own' })),
       setup.laps, this.track, carOf(this.own.entrant.look).wheels, this.own.entrant.look[KINDS.indexOf('who')], () => hooks.pause(),
@@ -202,6 +203,11 @@ export class Game extends Road {
   /** Race time at which the own race was over, at the finish or before it. */
   get ended(): number | null {
     return this.own.racer.finishMs ?? this.own.racer.out ?? null;
+  }
+
+  /** A blow the player feels. */
+  shake(strength: number): void {
+    this.chase.shake(strength);
   }
 
   /** Somewhere else at once, `s` metres after the start. */

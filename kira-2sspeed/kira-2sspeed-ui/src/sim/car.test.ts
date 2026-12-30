@@ -494,3 +494,69 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
     }
   });
 });
+
+describe('a blow', () => {
+  it('turns the car round once, slows it, and leaves it on its way', () => {
+    const car = rolling();
+    const { dir, speed } = car;
+    car.spin();
+    let turned = 0;
+    let before = car.yaw;
+    run(car, 1.3, keys({ gas: true, left: true }), () => {
+      turned += wrapAngle(car.yaw - before);
+      before = car.yaw;
+    });
+    expect(Math.abs(turned)).toBeGreaterThan(6);
+    expect(car.speed).toBeGreaterThan(speed * 0.2);
+    expect(car.speed).toBeLessThan(speed * 0.6);
+    expect(Math.abs(wrapAngle(car.dir - dir))).toBeLessThan(0.3);
+    expect(Math.abs(car.slip)).toBeLessThan(0.3);
+    run(car, 4, keys({ gas: true }));
+    expect(car.speed).toBeGreaterThan(speed * 0.7);
+  });
+
+  it('does not send it back the way it came, whatever it touches meanwhile', () => {
+    for (const side of [-1, 1]) {
+      const car = rolling(street, 700);
+      const { dir } = car;
+      car.spin();
+      run(car, 1.2, keys(), (t) => {
+        // Leaning on the wall and on others all the way round.
+        car.push(Math.cos(dir) * side, -Math.sin(dir) * side, 0.02);
+        if (t < 0.6) car.dir += side * 0.004;
+      });
+      expect(car.speed).toBeGreaterThan(0);
+      expect(Math.abs(wrapAngle(car.yaw - dir))).toBeLessThan(1.2);
+    }
+  });
+
+  it('is over with a reset', () => {
+    const car = rolling();
+    car.spin();
+    run(car, 0.2, keys());
+    run(car, 0.7, keys({ reset: true }));
+    expect(car.spinT).toBe(0);
+  });
+
+  it('keeps to the road on a narrow street', () => {
+    const car = rolling(street, 700);
+    car.spin();
+    run(car, 1.5, keys(), () => {
+      if (Math.abs(car.d) > street.hw[car.i]) throw new Error(`off the road: ${car.d}`);
+    });
+  });
+});
+
+describe('a car without a tank', () => {
+  it('gets no bottles from sliding, but boosts from a drink', () => {
+    const car = rolling();
+    car.tank = false;
+    run(car, 6, keys({ gas: true, left: true, drift: true, nitro: true }));
+    expect(car.bottles).toBe(0);
+    expect(car.gauge).toBe(0);
+    expect(car.nitroT).toBe(0);
+    car.drink();
+    expect(car.nitroT).toBeGreaterThan(1);
+    expect(car.events & EV.NITRO).toBeTruthy();
+  });
+});
