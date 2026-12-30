@@ -11,11 +11,19 @@ from shape import *
 
 # name, lower and upper edge in the picture, metres long and high, 1 if it has leaves. A street names them as -1, -2, ... in its list `cards`: append only.
 STRIPS = [('barrier', 0.0, 0.12, 2.2, 1.12, 0), ('guard', 0.135, 0.215, 4.0, 0.86, 0), ('railing', 0.23, 0.455, 4.0, 2.30, 0), ('hedge', 0.47, 0.625, 4.0, 1.35, 1), ('wild', 0.64, 0.895, 4.0, 2.9, 1),
-          ('parapet', 0.91, 1.0, 4.0, 1.28, 0)]
+          ('parapet', 0.91, 1.0, 4.0, 1.28, 0),
+          # Under the picture: walls of stones piled up without mortar, as in Đồng Văn; the marker stones of a mountain road; its low wall with gaps.
+          ('da xep', -0.112, -0.004, 4.0, 1.05, 0), ('coc', -0.176, -0.118, 4.0, 0.86, 0), ('lan can', -0.246, -0.182, 4.0, 0.80, 0)]
+UNDER = 0.25      # so much taller than wide is the picture with the row under it
 
 
 def table():
-    return [[*row[1:]] for row in STRIPS]
+    return [[onto(v0), onto(v1), *row] for _, v0, v1, *row in STRIPS]
+
+
+def onto(v):
+    """Height in the whole picture of a height in its upper, square part; below that it is negative."""
+    return np.round((v + UNDER) / (1 + UNDER), 5)
 
 
 def bar(x0, x1, y0, y1, z0, z1, col):
@@ -48,6 +56,40 @@ def parapet():
     out = [bar(-0.1, 4.1, -0.14, 0.12, 0, 0.36, 0xbdb9ac), bar(-0.1, 4.1, -0.17, 0.15, 0.36, 0.42, 0xd8d4c8)]
     out += [bar(-0.1, 4.1, -0.035, 0.035, z, z + 0.06, 0xcfd6d8) for z in (0.58, 0.78, 0.98)] + [bar(-0.1, 4.1, -0.05, 0.05, 1.17, 1.25, 0xdfe4e5)]
     return out + [bar(x - 0.07, x + 0.07, -0.09, 0.07, 0.42, 1.21, 0x93a2a8) for x in (0.0, 2.0, 4.0)]
+
+
+def stones():
+    """A wall of grey stones, waist high."""
+    rng = np.random.default_rng(12)
+    out, z = [bar(-0.1, 4.1, -0.2, -0.05, 0, 0.86, 0x3c3a36)], 0.0
+    while z < 0.92:
+        high, x = rng.uniform(0.12, 0.21), -rng.uniform(0, 0.3)
+        while x < 4.0:
+            w = rng.uniform(0.16, 0.42)
+            lift, d = rng.uniform(-0.03, 0.03, 2), rng.uniform(0.0, 0.12)
+            col = mix(0x8d8a82, 0x5f5d58, rng.random()) if rng.random() < 0.85 else 0x7a7a5c
+            out.append(bar(x + 0.012, x + w - 0.012, -0.05, d, z + lift[0], z + high + lift[1] - 0.012, col))
+            x += w
+        z += high * 0.94
+    return out
+
+
+def posts():
+    """Marker stones: white posts two metres apart, red on top."""
+    out = []
+    for x in (1.0, 3.0):
+        out += [bar(x - 0.085, x + 0.085, -0.08, 0.08, 0, 0.58, 0xe9e7df), bar(x - 0.085, x + 0.085, -0.08, 0.08, 0.58, 0.80, 0xc02a22), bar(x - 0.07, x + 0.07, -0.07, 0.07, 0.80, 0.83, 0xb0261f),
+                bar(x - 0.03, x + 0.03, 0.08, 0.088, 0.44, 0.52, 0xf0c030)]
+    return out
+
+
+def blocks():
+    """A low wall of concrete in pieces, painted white and red."""
+    out = []
+    for i, x in enumerate((0.0, 2.0)):
+        out += [bar(x + 0.22, x + 1.78, -0.16, 0.16, 0, 0.66, 0xdcd9cf), bar(x + 0.19, x + 1.81, -0.19, 0.19, 0.66, 0.76, 0xc9c5b8)]
+        out += [bar(x + 0.41 + 0.46 * k, x + 0.41 + 0.46 * k + 0.26, 0.16, 0.166, 0.20, 0.50, 0xb93026) for k in range(3)]
+    return out
 
 
 def leaves_of(points, along, size, width, tones, rng):
@@ -165,16 +207,16 @@ def photographed(quads, colours, long, high, size, leafy):
 
 
 def picture(size=1024):
-    """RGBA of size x size: the strips, each as wide as the picture."""
+    """RGBA: the strips, each as wide as the picture."""
     rng = np.random.default_rng(8)
-    out = np.zeros((size, size, 4), np.uint8)
+    out = np.zeros((int(size * (1 + UNDER)), size, 4), np.uint8)
     for name, v0, v1, long, high, _ in STRIPS:
         y0, y1 = int(round((1 - v1) * size)), int(round((1 - v0) * size))
         if name in ('hedge', 'wild'):
             q, c = {'hedge': hedge, 'wild': wild}[name](rng)
             px = photographed(q, c, long, high, (size, y1 - y0), True)
         else:
-            ps = tidy({'barrier': fence, 'guard': guard, 'railing': railing, 'parapet': parapet}[name]())
+            ps = tidy({'barrier': fence, 'guard': guard, 'railing': railing, 'parapet': parapet, 'da xep': stones, 'coc': posts, 'lan can': blocks}[name]())
             q = [(*p.v[f], p.v[f[2]]) for p in ps for f in p.f]
             c = [0xa9afb2 if p.mat == STEEL else p.mat for p in ps for _ in p.f]
             px = photographed(q, c, long, high, (size, y1 - y0), False)
@@ -202,5 +244,6 @@ if __name__ == '__main__':
 
     from tools import OUT
     path = OUT / 'streets/cutouts.webp'
-    Image.fromarray(np.hstack([trees.picture(1024), picture(1024)])).save(path, quality=82, alpha_quality=90, method=6, exact=True)
+    leaves = np.vstack([trees.picture(1024), trees.picture(1024, kinds=trees.MORE)[:int(1024 * UNDER)]])
+    Image.fromarray(np.hstack([leaves, picture(1024)])).save(path, quality=82, alpha_quality=90, method=6, exact=True)
     print(path.stat().st_size // 1024, 'KB')

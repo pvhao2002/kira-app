@@ -61,8 +61,28 @@ def shore(c, d, veil, sun, colour, towers=0, seed=1, clear=0.5):
     return c
 
 
-def paint(d, sun, zenith, horizon, glow, cover=0.45, cloud=0xffffff, shade=0x8a93a0, seed=1, stars=False, haze=1.0, scale=1.0, bank=None):
-    """Linear colours for directions d. `cover`: 0 clear .. 1 overcast. `bank`: see `shore`."""
+def ridges(c, d, veil, sun, rows):
+    """Mountains one behind the other, the farthest first: (degrees high, degrees from one top to the next, colour, how much shows through the haze, seed)."""
+    az, el = np.degrees(np.arctan2(d[..., 0], d[..., 1])) % 360, np.degrees(np.arcsin(np.clip(d[..., 2], -1, 1)))
+    toward = np.cos(np.radians(az) - np.arctan2(sun[0], sun[1]))
+    for high, wide, colour, clear, seed in rows:
+        # Once round, it has to close: two copies, faded into each other.
+        def line(a):
+            n = 1 - np.abs(2 * fbm(a / wide, 0 * a + 5.5, seed, 5) / 0.97 - 1)
+            return high * (0.25 + 0.75 * n ** 1.6 * (0.5 + noise(a / wide / 3, 0 * a + 1.5, seed + 7)))
+        f = np.clip((az - 330) / 30, 0, 1)
+        top = line(az) * (1 - f) + line(az - 360) * f
+        a = np.clip((top - el) / 0.10, 0, 1)[..., None] * (el > -1.5)[..., None]
+        # Haze lies thicker in the valleys; ribs catch the light.
+        deep = np.clip(1 - el / np.maximum(top, 0.1), 0, 1)
+        rib = 0.80 + 0.40 * fbm(az / wide * 6, el / high * 2.2 + 3, seed + 3, 3) - 0.12 * toward
+        k = (clear * (1 - 0.65 * deep))[..., None]
+        c = c * (1 - a) + (lin3(colour) * rib[..., None] * k + veil * (1 - k)) * a
+    return c
+
+
+def paint(d, sun, zenith, horizon, glow, cover=0.45, cloud=0xffffff, shade=0x8a93a0, seed=1, stars=False, haze=1.0, scale=1.0, bank=None, ranges=None):
+    """Linear colours for directions d. `cover`: 0 clear .. 1 overcast. `bank`: see `shore`, `ranges`: see `ridges`."""
     z, h, g = lin3(zenith), lin3(horizon), lin3(glow)
     up = np.clip(d[..., 2], 0, 1)
     t = 1 - (1 - up) ** 3.2
@@ -91,6 +111,8 @@ def paint(d, sun, zenith, horizon, glow, cover=0.45, cloud=0xffffff, shade=0x8a9
         rng = np.random.default_rng(3)
         s = (rng.random(d.shape[:2]) > 0.9994) * rng.random(d.shape[:2]) * np.clip(up * 2, 0, 1)
         c = c + s[..., None] * 0.7
+    if ranges:
+        c = ridges(c, d, h, np.asarray(sun), ranges)
     if bank:
         c = shore(c, d, h, np.asarray(sun), **bank)
     # Below the horizon: the haze goes on.

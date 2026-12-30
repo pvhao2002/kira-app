@@ -121,6 +121,10 @@ export interface StreetHead {
   room: [number[], number[]];
   /** Side streets: -1 left or 1 right, from and to so many metres along the road. */
   lanes: [number, number, number][];
+  /** Land that goes up and down, from hills.py: the meshes `hill:...`, and the colour of its rock. The road brings no land of its own then. */
+  hills?: { rock: number } | null;
+  /** Water among the hills, level sheets: middle x, y, z, turn, metres along and across, colour. */
+  pools?: number[][];
   /** Everything lies in water, or it lies along the wet sides only. */
   water: 'all' | 'strips' | null;
   kinds: string[];

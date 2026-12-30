@@ -141,7 +141,7 @@ export function softEdges(m: ShaderMaterial): ShaderMaterial {
 const PADS = 4;
 
 /** Shared by everything that lies flat on the ground: the baked light there, with what the vehicles add and take away. */
-const FALLEN = /* glsl */ `
+export const FALLEN = /* glsl */ `
 /** road: metres along and to the right; dx, dy: how it changes from pixel to pixel. lamp: how bright the headlights are there. */
 vec3 fallen(vec2 road, vec2 dx, vec2 dy, vec3 p, out float lamp) {
   // The picture of the light is cut into rows, so its scale has to be told.

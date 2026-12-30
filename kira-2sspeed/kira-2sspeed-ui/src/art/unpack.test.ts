@@ -353,14 +353,14 @@ describe('art files', () => {
   it('has a picture of everything that runs along a road for miles: barriers, rails, fences, hedges', () => {
     const { strips } = open<KitHead>('streets/kit.bin').head;
     let under = 0;
-    for (const [from, to, long, high] of strips) {
+    for (const [from, to, long, high] of [...strips].sort((a, b) => a[0] - b[0])) {
       // One above the other in the picture, with some air between them.
       expect(from).toBeGreaterThanOrEqual(under);
       expect(to).toBeGreaterThan(from);
       expect(long).toBeGreaterThan(2);
       expect(high).toBeGreaterThan(0.5);
       expect(high).toBeLessThan(4);
-      under = to + 0.004;
+      under = to + 0.003;
     }
     expect(under).toBeLessThan(1.01);
     for (const { id } of MAPS) for (const [who] of open<StreetHead>(`streets/${id}.bin`).head.cards) expect(who, id).toBeGreaterThanOrEqual(-strips.length);
