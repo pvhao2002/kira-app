@@ -93,7 +93,7 @@ export function crossingsOf(t: Track, map: MapDef): number[] {
     if ((t.open && (s < 30 || s > t.length - 30)) || toFinish(t, s) < 20) return false;
     const off = nearestStart(t, s);
     if (off > -26 && off < 40) return false;
-    if (['bare', 'fast'].includes(paintOf(map, metres(t, s) / t.length))) return false;
+    if (['bare', 'fast', 'pass'].includes(paintOf(map, metres(t, s) / t.length))) return false;
     if (t.pads.some((p) => apart(t, p.s, s) < p.hl + 12)) return false;
     for (let q = -4; q <= 4; q += 2) if (Math.abs(t.k[sample(t, Math.round((s + q) / t.ds))]) > 1 / 80) return false;
     return out.every((o) => apart(t, o, s) > room);

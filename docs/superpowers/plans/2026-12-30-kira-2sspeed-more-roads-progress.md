@@ -18,13 +18,13 @@ Bốn map nối vào cuối `MAPS`: số 16, 17, 18, 19. Vẫn theo yêu cầu c
 
 ## Đã xong
 
-(chưa có gì)
+- Đo bốn tuyến đường thật; thiết kế `docs/superpowers/specs/2026-12-30-kira-2sspeed-more-roads-design.md`, kế hoạch
+  `docs/superpowers/plans/2026-12-30-kira-2sspeed-more-roads.md`.
+- Task 1: đường, độ cao, bề rộng của bốn map trong `sim/maps.ts` (chưa có cảnh, nên chưa mở được trong game).
 
 ## Việc kế tiếp
 
-1. Đo bốn tuyến đường thật trong dữ liệu bản đồ (hướng, thứ tự cua, nước, cầu, công trình, độ cao).
-2. Viết thiết kế và kế hoạch, rồi làm từng map: đường trong `sim/maps.ts`, luật ở máy chủ, cảnh trong `art/`, xem trong game.
-3. Đo độ nặng, ảnh chọn map, tài liệu, kiểm tra toàn bộ, đổi trạng thái thành XONG và tắt lịch.
+Task 2 của kế hoạch: `art/hills.py` và `view/hills.ts`.
 
 ## Cần biết
 

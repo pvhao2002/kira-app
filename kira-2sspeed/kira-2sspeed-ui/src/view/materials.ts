@@ -189,7 +189,7 @@ export interface Surfaces {
 const SLABS: Record<Paving, [number, number, number, number]> = { da: [0.6, 0.3, 0.5, 0], terrazzo: [0.4, 0.4, 0, 1], gach: [0, 0, 0, 0] };
 
 /** How the lines on a stretch of road are told to the shader: hundreds in `way.w`; the rest is metres to the nearest crossing, 50 at most. */
-export const PAINTED = { bare: 0, two: 100, one: 200, fast: 200 };
+export const PAINTED = { bare: 0, two: 100, pass: 100, one: 200, fast: 200 };
 export const FAR_FROM_CROSSING = 50;
 /** Where both ways are on one road: from half this width on, each has two lanes, and three. A road that is exactly so wide would flicker. */
 export const LANES = [7.4, 10.9] as const;

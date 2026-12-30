@@ -63,6 +63,7 @@ describe.each([...MAPS, straight].map((m) => [m.id, m] as const))('what lies on 
 
   it('has a stop line before every crossing and arrows that point where the road goes', () => {
     const stripes = marks.filter((m) => m.cell === 'bar' && Math.abs(Math.sin(m.turn)) < 0.1);
+    if (!crossingsOf(t, map).length) return void expect(stripes).toEqual([]); // a pass
     expect(stripes.length).toBeGreaterThan(20);
     const stops = marks.filter((m) => m.cell === 'bar' && Math.abs(Math.sin(m.turn)) > 0.9);
     for (const at of new Set(stripes.map((m) => m.s))) {
