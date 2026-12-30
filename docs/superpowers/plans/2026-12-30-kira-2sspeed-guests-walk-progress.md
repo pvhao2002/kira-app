@@ -1,10 +1,10 @@
 # Sổ tiến độ: nhân vật từ file GLB, rồi mode nhập vai đi bộ
 
-TRẠNG THÁI: ĐANG LÀM
+TRẠNG THÁI: XONG
 
 Nhánh `claude/eloquent-volta-vug9h9`. Ngày 30/12/2026 người dùng cho phép merge vào master (merge là deploy) hai lần: sau phần A và sau phần B.
 
-TRẠNG THÁI: XONG. Hai phần đều đã merge và deploy, lịch tự làm tiếp đã tắt.
+Hai phần đều đã merge và deploy, lịch tự làm tiếp đã tắt.
 
 ## A. Thay nhân vật bằng các mẫu người dùng đưa (`kira-2sspeed/glb`, Git LFS, mọi mẫu CC BY 4.0)
 
