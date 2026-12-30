@@ -134,7 +134,7 @@ export interface StreetHead {
   trees: [string, number, number, number, number, number, number, number, number, number][];
   /** Kind, x, y, z, turn, size, colour, metres along the lap, rise. */
   props: number[][];
-  /** Number in `Crowd.people`, or -1, -2, ... for the first, second, ... of `KitHead.strips`; x, y, z; turn; size, for a strip metres long; metres along the lap. */
+  /** Number in `Crowd.people`, or -1, -2, ... for the first, second, ... of `KitHead.strips`; x, y, z; turn; size, for a strip metres long; metres along the lap; for a strip on a slope how much higher its far end is. */
   cards: number[][];
   free: [string, number, number, number, number, number][];
   marks: number[];
