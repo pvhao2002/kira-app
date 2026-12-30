@@ -94,8 +94,8 @@ function linesOf(name: string): Child[] {
   return at < 0 ? [name] : [name.slice(0, at + 2), h('br'), name.slice(at + 3)];
 }
 
-/** Pick a street from a row of kilometre stones, one group at a time. The first stone leaves it to chance (`RANDOM`). */
-export function stones(selected: number, best: Record<string, number>, change: (map: number) => void): Stones {
+/** Pick a street from a row of kilometre stones, one group at a time. The first stone leaves it to chance (`RANDOM`), if there is one. */
+export function stones(selected: number, best: Record<string, number>, change: (map: number) => void, chance = true): Stones {
   let map = selected;
   let city: City = map === RANDOM ? 'sg' : MAPS[map].city;
   const stone = (i: number, cap: string, ...rest: Child[]): HTMLButtonElement =>
@@ -110,7 +110,7 @@ export function stones(selected: number, best: Record<string, number>, change: (
     best[def.id] ? h('span', { class: 'best' }, `Kỷ lục ${raceTime(best[def.id])}`) : null,
     medal(medalOf(def.id, best[def.id])),
   ));
-  const row = h('div', { class: 'stones', role: 'radiogroup', 'aria-label': 'Đường đua' }, lot, list);
+  const row = h('div', { class: 'stones', role: 'radiogroup', 'aria-label': 'Đường đua' }, chance ? lot : null, list);
   const cities = choices('Nhóm đường', (Object.keys(CITIES) as City[]).map((value) => ({ value, label: CITIES[value] })), city, (next) => {
     city = next;
     show();
@@ -136,6 +136,9 @@ export function stones(selected: number, best: Record<string, number>, change: (
   show();
   return {
     el: h('div', { class: 'streets' }, cities, row),
-    move: (by) => pick(ROW[(ROW.indexOf(map) + by + ROW.length) % ROW.length]),
+    move(by) {
+      const row = chance ? ROW : SHOWN;
+      pick(row[(row.indexOf(map) + by + row.length) % row.length]);
+    },
   };
 }

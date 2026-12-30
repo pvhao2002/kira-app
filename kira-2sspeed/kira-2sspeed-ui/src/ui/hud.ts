@@ -107,6 +107,11 @@ export class Hud {
     this.task.classList.toggle('alarm', alarm);
   }
 
+  /** In place of the clock, for a drive that is not timed. */
+  dial(text: string): void {
+    if (this.time.data !== text) this.time.data = text;
+  }
+
   /** What the coach says, until it says something else. */
   teach(text: string | null): void {
     if ((this.hint.textContent || null) === text) return;

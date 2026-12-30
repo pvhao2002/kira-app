@@ -24,6 +24,7 @@ const PAINT = slot('paint');
 const JACKET = slot('jacket');
 const RIB = slot('rib');
 const HELMET = slot('helmet');
+const VISOR = slot('visor');
 const HAIR = slot('hair');
 const TIPS = slot('tips');
 const JEANS = slot('jeans');
@@ -121,6 +122,29 @@ export function geometryOf(art: VehicleArt, who: 'nam' | 'nu'): VehicleGeometry 
   return { solid: join([meshes.get('body')!, meshes.get(who)!]), glass: glass ? join([glass]) : null, shade: join([meshes.get('shade') ?? meshes.get('body')!]) };
 }
 
+/** Whoever is in the file as the driver, without the vehicle. */
+export const personOf = ({ pack }: VehicleArt, who: Who): BufferGeometry => join([pack.meshes.get(who)!]);
+
+/** Only the helmet, and where the eyes of its owner are. */
+export function helmetOf(art: VehicleArt, who: Who): { shape: BufferGeometry; eye: Vector3 } {
+  const shape = personOf(art, who);
+  const [part, position, index] = [shape.getAttribute('part'), shape.getAttribute('position'), shape.getIndex()!];
+  const keep: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const of = part.getX(index.getX(i));
+    if (of === HELMET || of === VISOR) for (let k = 0; k < 3; k++) keep.push(index.getX(i + k));
+  }
+  let [low, high, front] = [Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < part.count; i++) {
+    if (part.getX(i) !== VISOR) continue;
+    low = Math.min(low, position.getY(i));
+    high = Math.max(high, position.getY(i));
+    front = Math.max(front, position.getZ(i));
+  }
+  shape.setIndex(keep);
+  return { shape, eye: new Vector3(0, (low + high) / 2, front - 0.055) };
+}
+
 /** Colours and moving parts of one vehicle or person; the materials share them. */
 export class VehicleUniforms {
   readonly parts: Matrix4[];
@@ -130,12 +154,16 @@ export class VehicleUniforms {
   });
   readonly kind = PALETTE.map(([, , , metal, coat, glow]) => new Vector4(metal, coat, glow, 0));
   /** Metres along the lap, metres to the right, height over the road. */
-  readonly at = new Vector3();
-  readonly way = new Vector2(0, 1);
+  readonly at: Vector3;
+  readonly way: Vector2;
   /** Metres from the middle of the road to the houses. */
-  readonly wall = { value: 20 };
+  readonly wall: { value: number };
 
-  constructor(pieces = PARTS) {
+  /** `on`: what this one rides on, it is always at the same place. */
+  constructor(pieces = PARTS, on?: VehicleUniforms) {
+    this.at = on?.at ?? new Vector3();
+    this.way = on?.way ?? new Vector2(0, 1);
+    this.wall = on?.wall ?? { value: 20 };
     this.parts = Array.from({ length: pieces }, () => new Matrix4());
   }
 

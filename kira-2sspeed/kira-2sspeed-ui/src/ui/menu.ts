@@ -9,6 +9,7 @@ import type { App, Screen } from './app';
 import { h, icon, type Icon } from './dom';
 import { driverPage, preload } from './drivers';
 import { choices, coins, iphoneHint, lengthOf, nextGoal, stepper, stones, topBar } from './parts';
+import { ridePage } from './ride';
 import { openRules, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
@@ -70,10 +71,11 @@ export function namePage(app: App, next: () => void): Screen {
   };
 }
 
-/** Straight into a race, or one of three ways on: what today has to offer, a race with others, the shop. */
+/** Straight into a race, or one of four ways on: what today has to offer, a race with others, a ride, the shop. */
 export function homePage(app: App): Screen {
   const race = (): void => app.show(driverPage(app, () => app.meet(), () => app.home()));
   const shop = (): void => app.show(garagePage(app));
+  const rides = (): void => app.show(ridePage(app));
   const lane = (arrow: Icon, title: string, note: string, go: () => void): HTMLButtonElement =>
     h('button', { type: 'button', onclick: go }, icon(arrow), h('span', {}, title, h('small', {}, note)));
   const day = dayOf(Date.now());
@@ -82,7 +84,7 @@ export function homePage(app: App): Screen {
   const stand = h('div', { class: 'stand' });
   const won = medalsIn(app.profile.best);
   preload();
-  const keys: Record<string, () => void> = { ArrowUp: race, ArrowLeft: today, ArrowRight: shop, ArrowDown: () => app.settings() };
+  const keys: Record<string, () => void> = { ArrowUp: race, ArrowLeft: today, ArrowRight: shop, ArrowDown: rides };
   return {
     el: h('main', { class: 'page home' },
       h('header', { class: 'top' }, logo(), coins(app),
@@ -93,7 +95,8 @@ export function homePage(app: App): Screen {
           h('small', {}, 'KIRA 2S'), h('span', {}, app.profile.name)),
         now),
       h('nav', { class: 'sign gantry', 'aria-label': 'Chọn lối đi' },
-        lane('left', 'Hôm nay', `${doneOn(app.profile.daily, day).filter((n, i) => n >= tasksOf(day)[i].goal).length}/3 nhiệm vụ`, today), lane('up', 'Đua', won ? `${won}/${ALL_MEDALS} huy chương` : 'Với bạn hoặc với máy', race), lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
+        lane('left', 'Hôm nay', `${doneOn(app.profile.daily, day).filter((n, i) => n >= tasksOf(day)[i].goal).length}/3 nhiệm vụ`, today), lane('up', 'Đua', won ? `${won}/${ALL_MEDALS} huy chương` : 'Với bạn hoặc với máy', race),
+        lane('down', 'Gọi xe', 'Làm khách hoặc tài xế', rides), lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
     ),
     stand, focus: now,
     key(e) {

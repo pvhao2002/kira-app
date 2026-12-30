@@ -1,5 +1,5 @@
 import type { RoomView, SeatView } from './net/online';
-import { CARS, ITEMS, KINDS, type Kind, type Look } from './shop/catalog';
+import { CARS, ITEMS, KINDS, listOf, type Kind, type Look } from './shop/catalog';
 import { MAPS } from './sim/maps';
 import type { Mode } from './sim/modes';
 
@@ -52,6 +52,13 @@ export function drawMap(random: () => number, before: number | null): number {
 /** One that is driven in a few minutes, for a race that starts at once. */
 export function drawShort(random: () => number, before: number | null): number {
   return anyOf(random, [...MAPS.keys()].filter((i) => i !== before && MAPS[i].city !== 'long'));
+}
+
+/** Somebody who has never been seen before, with a vehicle on that many wheels. */
+export function stranger(random: () => number, except: string, wheels: 2 | 4): { name: string; look: Look } {
+  const look = KINDS.map((k) => (random() < (TASTE[k] ?? 0.5) ? Math.floor(random() * listOf(k).length) : 0)) as Look;
+  look[0] = anyOf(random, [...CARS.keys()].filter((i) => CARS[i].wheels === wheels));
+  return { name: anyOf(random, NAMES.filter((n) => n.toLowerCase() !== except.toLowerCase())), look };
 }
 
 /**

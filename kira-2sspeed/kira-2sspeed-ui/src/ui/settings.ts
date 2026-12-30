@@ -107,27 +107,29 @@ export function openHelp(by: 'keys' | 'arrows' | 'wheel', closed: () => void = (
 }
 
 export interface PauseHooks {
+  /** On a ride, which is no race. */
+  ride?: boolean;
   online: boolean;
   resume(): void;
-  restart(): void;
+  restart?(): void;
   settings(): void;
   quit(): void;
 }
 
 export function openPause(hooks: PauseHooks): void {
   let next = hooks.resume;
-  openSign(hooks.online ? 'Đang đua online' : 'Tạm dừng', (close) => {
+  openSign(!hooks.online ? 'Tạm dừng' : hooks.ride ? 'Đang trên đường' : 'Đang đua online', (close) => {
     const then = (fn: () => void) => (): void => {
       next = fn;
       close();
     };
     return [
-      h('p', {}, hooks.online ? 'Trận đua không dừng lại trong lúc này.' : 'Đua tiếp lúc nào cũng được.'),
+      h('p', {}, hooks.online ? (hooks.ride ? 'Chuyến xe không dừng lại trong lúc này.' : 'Trận đua không dừng lại trong lúc này.') : hooks.ride ? 'Đi tiếp lúc nào cũng được.' : 'Đua tiếp lúc nào cũng được.'),
       h('div', { class: 'column' },
-        h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đua tiếp'),
-        ...(hooks.online ? [] : [h('button', { type: 'button', class: 'btn', onclick: then(hooks.restart) }, 'Đua lại từ đầu')]),
+        h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, hooks.ride ? 'Đi tiếp' : 'Đua tiếp'),
+        ...(!hooks.restart ? [] : [h('button', { type: 'button', class: 'btn', onclick: then(hooks.restart) }, 'Đua lại từ đầu')]),
         h('button', { type: 'button', class: 'btn', onclick: then(hooks.settings) }, 'Cài đặt'),
-        h('button', { type: 'button', class: 'btn', onclick: then(hooks.quit) }, hooks.online ? 'Rời phòng' : 'Bỏ cuộc')),
+        h('button', { type: 'button', class: 'btn', onclick: then(hooks.quit) }, hooks.ride ? 'Nghỉ, về trang chính' : hooks.online ? 'Rời phòng' : 'Bỏ cuộc')),
     ];
   }, () => next());
 }

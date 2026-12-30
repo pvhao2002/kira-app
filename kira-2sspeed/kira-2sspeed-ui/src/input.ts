@@ -2,7 +2,8 @@ import { noInput, type Input } from './sim/car';
 
 /** `room` waits in a lobby. In `menu` and `room` the arrows belong to the page. */
 export type Mode = 'menu' | 'room' | 'race';
-export type Command = 'ready' | 'back' | 'pause';
+/** `yes` and `no` answer a question on the road. */
+export type Command = 'ready' | 'back' | 'pause' | 'yes' | 'no';
 
 /** Everything that is either on or off. */
 type Control = Exclude<keyof Input, 'turn'>;
@@ -86,9 +87,12 @@ export class Keys {
       if (this.current !== 'room' && !(racing && this.online)) return;
       e.preventDefault();
       if (this.current === 'room' && !e.repeat) this.onCommand('ready');
-    } else if (code === 'Backspace' && !racing && !isField(e.target)) {
+    } else if (code === 'Backspace' && !isField(e.target)) {
       e.preventDefault();
-      if (!e.repeat) this.onCommand('back');
+      if (!e.repeat) this.onCommand(racing ? 'no' : 'back');
+    } else if ((code === 'Enter' || code === 'NumpadEnter') && racing) {
+      e.preventDefault();
+      if (!e.repeat) this.onCommand('yes');
     } else if (code === 'Escape' && racing) {
       e.preventDefault();
       if (!e.repeat) this.onCommand('pause');

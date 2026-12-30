@@ -45,6 +45,9 @@ export class Bot implements Pose {
   private crowd = 0;
   private settled = false;
   private hold = 1;
+  /** Where it has been called to, how fast it may go there; null and 0 in a race. */
+  private stop: { s: number; d: number } | null = null;
+  private pace = 0;
   /** Its own lane, as a share of the half width. */
   private readonly line: number;
   private readonly reaction: number;
@@ -70,6 +73,12 @@ export class Bot implements Pose {
       const next = this.limit[(i + 1) % n];
       this.limit[i % n] = Math.min(this.limit[i % n], Math.sqrt(next * next + 2 * BRAKE * ds));
     }
+  }
+
+  /** To a place beside the road at this speed, to stand there; with null just along the road. */
+  call(stop: { s: number; d: number } | null, pace: number): void {
+    this.stop = stop;
+    this.pace = pace;
   }
 
   /** `s` counts from the start line, negative behind it. */
@@ -130,7 +139,14 @@ export class Bot implements Pose {
       push = 45;
     }
     if (this.cruise) top = 24;
-    const want = Math.min(top, this.limit[i] * (0.97 + 0.03 * mood)) * this.hold;
+    if (this.pace) top = this.pace;
+    let want = Math.min(top, this.limit[i] * (0.97 + 0.03 * mood)) * this.hold;
+    let left = Infinity;
+    if (this.stop) {
+      left = this.stop.s - this.s;
+      if (!t.open && left < -t.length / 2) left += t.length;
+      want = Math.min(want, Math.sqrt(8 * Math.max(0, left)));
+    }
     if (this.speed < want) this.speed = Math.min(want, this.speed + push * Math.max(0.05, 1 - (this.speed / top) ** 2) * dt);
     else this.speed = Math.max(want, this.speed - BRAKE * dt);
 
@@ -154,7 +170,7 @@ export class Bot implements Pose {
     // Off the grid everyone keeps its own place, squeezed together where the road narrows.
     if (this.settled) this.aim = this.line * t.hw[i] + this.stray;
     const room = t.hw[i] - 2;
-    const target = clamp(clamp(this.aim, -room, room) * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
+    const target = left < 45 ? clamp(this.stop!.d, -room, room) : clamp(clamp(this.aim, -room, room) * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
     this.dv += ((target - this.d) * 5 - this.dv * 4) * dt;
     // A car goes sideways only as far as it rolls forwards.
     const side = Math.min(7, this.speed * 0.3);

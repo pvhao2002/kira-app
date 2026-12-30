@@ -1,6 +1,4 @@
-import { type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import type { Keys } from './input';
-import { Loop } from './loop';
 import { pack, unpack, type Run } from './net/api';
 import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
 import { Ghost, Recorder } from './net/ghost';
@@ -10,28 +8,25 @@ import { KINDS, type Look } from './shop/catalog';
 import { specOf } from './shop/drivers';
 import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
-import { MAPS, trackOf } from './sim/maps';
 import { Banter } from './sim/banter';
 import { clamp, smoothstep } from './sim/math';
 import type { Mode } from './sim/modes';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
-import { sample, type Track } from './sim/track';
 import type { StreetArt } from './art/load';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
 import { TetPlay } from './play/tet';
+import { Road } from './road';
 import type { Sound } from './sound';
 import { Coach, type Steering } from './ui/coach';
 import { Hud } from './ui/hud';
 import { ChaseCamera } from './view/chase';
-import { Effects, SpeedLines } from './view/effects';
-import { Fleet, type Garage, type Spot } from './view/fleet';
+import { Fleet, type Garage } from './view/fleet';
 import { STEPS, type Governor } from './view/quality';
-import { calm, type Stage } from './view/stage';
+import type { Stage } from './view/stage';
 import { Bubbles } from './view/bubbles';
 import { Tags } from './view/tags';
 import { css } from './view/textures';
-import { buildStreet, type Street } from './view/street';
 import { carOf, FRAMES, paintOf } from './view/vehicle';
 
 export interface Entrant {
@@ -95,17 +90,12 @@ const ENCORE_MS = 2500;
 const LAST_STRETCH = 500;
 
 /** One race, from building the map to the result. */
-export class Game {
-  readonly scene: Scene;
+export class Game extends Road {
   readonly hud: Hud;
   /** Race time, negative before GO. */
   raceMs = -INTRO_MS;
 
-  readonly track: Track;
-  private readonly street: Street;
-  private readonly fleet: Fleet;
-  readonly effects: Effects;
-  private readonly lines = new SpeedLines();
+  protected readonly fleet: Fleet;
   private readonly tags: Tags;
   private readonly bubbles: Bubbles;
   private readonly banter: Banter | null;
@@ -116,9 +106,6 @@ export class Game {
   readonly own: Contender;
   readonly ownIndex: number;
   readonly car: Car;
-  private readonly spot: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 20 };
-  private readonly calm = calm();
-  private readonly loop = new Loop((dt, left) => this.step(dt, left), (dt) => this.draw(dt));
   /** What the car is told to do: the player's keys, or the way home after the finish. */
   private readonly controls = noInput();
   private readonly unsubscribe: (() => void)[] = [];
@@ -134,39 +121,29 @@ export class Game {
   private now = 0;
   private sentAt = -Infinity;
   private closeAt = 0;
-  /** Time for everything that moves by itself. */
-  seconds = 0;
-  private frames = 0;
   private lap = 0;
   private rollOut = 0;
   private lost = 0;
   private stuck = 0;
   private bumpT = 0;
   private done = false;
-  private paused = false;
-  private warming = false;
-  private dropped = false;
 
   constructor(
-    private readonly stage: Stage,
+    stage: Stage,
     private readonly keys: Keys,
-    readonly sound: Sound,
+    sound: Sound,
     readonly setup: RaceSetup,
     private readonly hooks: GameHooks,
-    private governor: Governor,
+    governor: Governor,
   ) {
+    super(stage, sound, setup.map, setup.art.street, setup.entrants.length, setup.tet, governor);
     const { entrants } = setup;
     const { detail, spot, camera } = stage;
-    this.track = trackOf(setup.map);
-    const { light, night } = setup.art.street.pack.head;
-    this.street = buildStreet(setup.art.street, MAPS[setup.map], this.track, detail, stage.sharp, stage.smooth, setup.tet);
-    this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
-    this.effects = new Effects(entrants.length, detail, stage);
+    const { night } = setup.art.street.pack.head;
     this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
     this.bubbles = new Bubbles(entrants.length);
-    this.scene.add(this.street.group, this.effects.group, this.fleet.group, this.tags.mesh, this.bubbles.mesh);
-    camera.add(this.lines.mesh);
+    this.scene.add(this.fleet.group, this.tags.mesh, this.bubbles.mesh);
 
     const rival = setup.rival ? Ghost.of(this.track, unpack(setup.rival.run.path)) : null;
     this.field = entrants.map((entrant, i): Contender => {
@@ -215,18 +192,12 @@ export class Game {
     return this.own.racer.finishMs ?? this.own.racer.out ?? null;
   }
 
-  get camera(): PerspectiveCamera {
-    return this.stage.camera;
+  protected get middle(): Pose {
+    return this.car;
   }
 
-  /** Height of the picture on the screen. */
-  get pixels(): number {
-    return this.stage.pixels;
-  }
-
-  /** True in every sixth picture: often enough for numbers that are read. */
-  get often(): boolean {
-    return this.frames % 6 === 0;
+  face(n: number): void {
+    this.emote(this.own.entrant.slot, n);
   }
 
   /** Somebody shows a face. */
@@ -249,27 +220,6 @@ export class Game {
       const a = (i / 14) * Math.PI * 2;
       this.effects.particles.emit(x, y + 0.5, z, Math.sin(dir) * speed * 0.5 + Math.sin(a) * 5, 1 + (i % 3), Math.cos(dir) * speed * 0.5 + Math.cos(a) * 5, 0.9, 1.4, 3, 0xe8edf2);
     }
-  }
-
-  /** Compiles every shader and uploads every buffer now, so nothing stalls in the middle of a bend. */
-  async warmUp(): Promise<void> {
-    const { stage, scene, lines } = this;
-    this.draw(0);
-    this.warming = true;
-    await stage.renderer.compileAsync(scene, stage.camera);
-    this.warming = false;
-    if (this.dropped) return this.dispose();
-    const culled: Object3D[] = [];
-    scene.traverse((o) => {
-      if (!(o as Partial<Mesh>).geometry || !o.frustumCulled) return;
-      o.frustumCulled = false;
-      culled.push(o);
-    });
-    lines.mesh.visible = true;
-    this.render();
-    for (const o of culled) o.frustumCulled = true;
-    this.loop.reset();
-    this.governor.pause();
   }
 
   private listen(online: Online, race: number): void {
@@ -306,47 +256,23 @@ export class Game {
     );
   }
 
-  /** The player has changed the graphics setting. */
-  watch(governor: Governor): void {
-    this.governor = governor;
-  }
-
   get online(): boolean {
     return this.setup.net !== undefined;
   }
 
-  /** Solo only: the server's clock waits for nobody. */
-  set pause(on: boolean) {
-    this.paused = on && !this.online;
-    this.loop.reset();
-    this.governor.pause();
-    if (this.paused) this.sound.drive(null, false);
+  /** Until everybody has loaded. */
+  protected override get waiting(): boolean {
+    return super.waiting || (this.online && this.startAt === null);
   }
 
-  frame(now: number, ms: number): void {
+  override frame(now: number, ms: number): void {
     if (this.startAt !== null) this.now = this.setup.net!.online.now() - this.startAt;
-    if (this.paused || (this.online && this.startAt === null)) {
-      this.loop.reset();
-      this.draw(0);
-    } else {
-      this.loop.frame(now);
-      const step = this.governor.frame(ms);
-      if (step !== null) this.stage.setStep(step);
-    }
-    // That was the end of the race, and the street is gone: drawing it now would load it all again, for good.
-    if (this.dropped) return;
-    this.render();
-  }
-
-  private render(): void {
-    const { stage, fleet, car } = this;
-    fleet.shadows(stage.renderer, car);
-    stage.renderer.render(this.scene, stage.camera);
+    super.frame(now, ms);
   }
 
   // --- simulation, up to 120 times a second and more ------------------------------------------------------------------------
 
-  private step(dt: number, left: number): void {
+  protected step(dt: number, left: number): void {
     this.raceMs = this.startAt === null ? this.raceMs + dt * 1000 : this.now - left * 1000;
     const { car, own } = this;
     const { ended } = this;
@@ -419,7 +345,7 @@ export class Game {
 
   // --- once per frame -----------------------------------------------------------------------------------------------------
 
-  private draw(dt: number): void {
+  protected draw(dt: number): void {
     const { car, field, fleet, tags, bubbles, raceMs, ownIndex, race } = this;
     this.seconds += dt;
     if (dt > 0) {
@@ -436,7 +362,6 @@ export class Game {
     if (this.setup.rival) this.haunt(this.setup.rival.run.ms);
     fleet.begin(dt);
     bubbles.begin(dt);
-    const eye = this.stage.camera.position;
     for (let n = 0; n < field.length; n++) {
       const c = field[n];
       c.racer.progress = c.body.progress;
@@ -446,7 +371,7 @@ export class Game {
         bubbles.place(n, 0, 0, 0, false);
         continue;
       }
-      fleet.place(n, c.body, dt, this.spotOf(c.body), Math.hypot(c.body.x - eye.x, c.body.y - eye.y, c.body.z - eye.z));
+      fleet.place(n, c.body, dt, this.spotOf(c.body), this.far(c.body));
       const top = c.body.y + (FRAMES[carOf(c.entrant.look).model].two ? 2.1 : 1.8);
       if (n !== ownIndex) tags.place(n, c.body.x, top, c.body.z);
       bubbles.place(n, c.body.x, top + 0.45, c.body.z);
@@ -462,9 +387,7 @@ export class Game {
     const { ended } = this;
     const home = ended === null ? 0 : smoothstep(0, 2500, raceMs - ended);
     this.chase.update(dt, car, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : 1 - home * 0.55);
-    this.effects.update(dt, this.stage.pixels, this.stage.camera.fov);
-    this.lines.update(dt, this.calm ? 0 : car.nitroT > 0 ? 1 : car.boostT > 0 ? 0.55 : 0);
-    this.street.update(this.seconds, this.stage.camera.position, STEPS[this.stage.step].far);
+    this.scenery(dt, car);
     if (dt > 0) this.sound.drive(car, this.controls.gas);
     this.show();
     if (this.startAt !== null && raceMs > -500 && raceMs - this.sentAt >= SEND_MS) this.send();
@@ -521,21 +444,6 @@ export class Game {
     return picture;
   }
 
-  /** What a vehicle has around it, for the reflections on its paint. */
-  private spotOf(b: Pose): Spot {
-    const { track, spot, street } = this;
-    // Everyone but remote cars knows where on the lap it is.
-    const at = b as Pose & { s?: number; d?: number; i?: number };
-    const s = at.s ?? 0;
-    const i = at.i ?? sample(track, Math.floor(s / track.ds));
-    spot.s = s;
-    spot.d = at.d ?? 0;
-    spot.tx = track.tx[i];
-    spot.tz = track.tz[i];
-    spot.wall = street.wall(i);
-    return spot;
-  }
-
   /** A car right in front of the lens would fill the screen. */
   private blocksView(b: Pose): boolean {
     const { position } = this.stage.camera;
@@ -575,12 +483,7 @@ export class Game {
       sound.play(e & EV.WALL ? 'wall' : 'land');
       this.chase.shake(0.7);
     }
-    if (e & EV.WALL) {
-      const { tx, tz } = this.track;
-      const side = Math.sign(car.d) * 0.95;
-      const [vx, vz] = [Math.sin(car.dir) * car.speed * 0.5, Math.cos(car.dir) * car.speed * 0.5];
-      this.effects.particles.sparks(car.x - tz[car.i] * side, car.y + 0.3, car.z + tx[car.i] * side, vx, vz, 12);
-    }
+    if (e & EV.WALL) this.scrape(car);
 
     if (hud.countdown(raceMs >= -3000 && raceMs < 900 ? Math.max(0, Math.ceil(-raceMs / 1000)) : null)) {
       if (raceMs < 0 && raceMs >= -3000) sound.play('tick');
@@ -667,22 +570,15 @@ export class Game {
     this.car.autoMini = on;
   }
 
-  dispose(): void {
-    // At once, because the camera and the line are shared with the next race.
-    for (const off of this.unsubscribe.splice(0)) off();
-    this.stage.camera.remove(this.lines.mesh);
-    this.sound.drive(null, false);
-    this.hud.el.remove();
-    // three.js trips over materials that vanish while it waits for their shaders; warmUp() comes back here.
-    this.dropped = true;
-    if (this.warming) return;
-    this.lines.mesh.geometry.dispose();
-    this.lines.mesh.material.dispose();
+  protected clear(): void {
     for (const p of this.plays) p.dispose?.();
     this.tags.dispose();
     this.bubbles.dispose();
-    this.effects.dispose();
-    this.fleet.dispose();
-    this.street.dispose();
+  }
+
+  override dispose(): void {
+    // At once, because the line is shared with the next race.
+    for (const off of this.unsubscribe.splice(0)) off();
+    super.dispose();
   }
 }

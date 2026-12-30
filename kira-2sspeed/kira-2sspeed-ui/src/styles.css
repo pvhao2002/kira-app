@@ -415,8 +415,10 @@ button:disabled {
 .gantry {
   grid-area: nav;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  width: min(100%, 60rem);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  justify-content: space-between;
+  width: min(100%, 72rem);
   padding: 10px 8px;
 }
 
@@ -424,8 +426,8 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 0.6em;
-  padding: 18px 24px 14px;
-  font-size: clamp(27px, 5.2vmin, 42px);
+  padding: 18px 20px 14px;
+  font-size: clamp(25px, 4.6vmin, 38px);
   font-weight: 900;
   line-height: 1.1;
   text-align: left;
@@ -2240,6 +2242,230 @@ button:disabled {
   transform: translateX(-50%);
 }
 
+/* --- rides ---------------------------------------------------------------------------------------------------------------------- */
+
+.hud.ride .place,
+.hud.ride .lap,
+.hud.guest .wheel,
+.hud.guest .driver,
+.hud.guest .gauge {
+  display: none;
+}
+
+/* Everything goes dark while the vehicle is set down somewhere else. */
+.hud .veil {
+  inset: 0;
+  background: #05080f;
+  opacity: 0;
+  transition: opacity 0.28s;
+}
+
+.hud .veil.on {
+  opacity: 1;
+}
+
+.board-app {
+  top: calc(var(--top) + 62px);
+  left: var(--left);
+}
+
+/* Next to what the thumbs press. */
+.hud:has(+ .touch) .board-app {
+  top: var(--top);
+  left: calc(var(--left) + 116px);
+}
+
+.hud:has(+ .touch) .phone {
+  gap: 4px;
+  width: 196px;
+  padding: 7px 9px;
+  font-size: 14px;
+}
+
+.hud:has(+ .touch) .phone .row {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.hud:has(+ .touch) .phone .btn {
+  min-height: 44px;
+  padding: 4px 2px 2px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.rides .gantry {
+  grid-auto-columns: 1fr;
+}
+
+/* The app on the phone: a white sheet with the blue bar of a road sign. */
+.phone {
+  display: grid;
+  gap: 6px;
+  width: clamp(220px, 25cqw, 300px);
+  padding: 12px 14px;
+  border-top: 8px solid var(--sign);
+  border-radius: 14px;
+  background: var(--enamel);
+  color: var(--ink);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  pointer-events: auto;
+}
+
+.phone.offer,
+.phone.receipt {
+  border-color: var(--go);
+}
+
+.phone h2 {
+  font-size: 1.35em;
+  font-weight: 900;
+}
+
+.phone .caller .icon {
+  margin-left: 0.25em;
+  color: #d99300;
+}
+
+.from-to {
+  display: grid;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.from-to span {
+  position: relative;
+  padding-left: 1.4em;
+}
+
+.from-to span::before {
+  position: absolute;
+  top: 0.22em;
+  left: 0.15em;
+  width: 0.72em;
+  height: 0.72em;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 0 2px var(--ink);
+  content: '';
+}
+
+.from-to .to::before {
+  border-radius: 2px;
+  background: #2ee06a;
+}
+
+.fare b {
+  font: 700 1.7em/1 var(--plate);
+}
+
+.wait {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #cfd7e0;
+}
+
+.wait i {
+  display: block;
+  height: 100%;
+  background: var(--go);
+  transform-origin: left;
+}
+
+.phone .row {
+  display: flex;
+  gap: 8px;
+  justify-content: stretch;
+  margin-top: 4px;
+}
+
+.phone .btn {
+  flex: 1;
+  min-height: 48px;
+  padding: 6px 10px 3px;
+  font-size: 1.05em;
+  line-height: 1.1;
+}
+
+.phone kbd {
+  font-size: 0.7em;
+}
+
+.hud:has(+ .touch) .phone kbd {
+  display: none;
+}
+
+.stars {
+  display: flex;
+  gap: 2px;
+  font-size: 1.4em;
+}
+
+.stars .icon {
+  color: #c3ccd6;
+}
+
+.stars .icon.on {
+  color: #f0a500;
+}
+
+.radar {
+  width: 44px;
+  height: 44px;
+  border: 4px solid var(--sign);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.give {
+  display: flex;
+  justify-content: space-between;
+}
+
+.give button {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  color: #b8c2cd;
+  font-size: 40px;
+}
+
+.give button.on {
+  color: #f0a500;
+}
+
+.options select {
+  width: 100%;
+  min-width: 11em;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: 700 1.05rem var(--text, inherit);
+}
+
+.options label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
 /* Traffic light with a countdown, as on every big crossing. */
 .light {
   top: calc(var(--top) + 78px);
@@ -2970,14 +3196,42 @@ button:disabled {
     line-height: 1.2;
   }
 
+  .options select {
+    width: 9.4em;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 0.95rem;
+  }
+
+  .booking .options {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .booking .choices button {
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+
+  .booking .options > .btn {
+    min-width: 0;
+  }
+
   .gantry {
+    grid-auto-flow: row;
     align-self: center;
-    grid-template-columns: 1fr;
+    justify-content: stretch;
     padding: 4px 8px;
   }
 
   .gantry > button {
-    padding: 12px 18px 8px;
+    padding: 9px 18px 6px;
+    font-size: 24px;
+  }
+
+  .gantry small {
+    margin-top: 1px;
+    font-size: 0.9rem;
   }
 
   .gantry > button + button {

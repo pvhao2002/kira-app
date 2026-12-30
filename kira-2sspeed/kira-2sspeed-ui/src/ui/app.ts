@@ -1,6 +1,7 @@
 import type { Mode } from '../input';
 import type { Online } from '../net/online';
 import type { PartyView } from '../party';
+import type { Order } from '../ride';
 import type { Mode as GameMode } from '../sim/modes';
 import type { Profile } from '../shop/profile';
 import type { Sound } from '../sound';
@@ -64,6 +65,10 @@ export interface App {
   today(): void;
   /** Against the run with this id. */
   duel(run: string): void;
+  /** Taken along if there is an order, otherwise out to look for passengers. */
+  ride(map: number, order?: Order): void;
+  /** This street comes next, so its files may come early. */
+  ahead(map: number): void;
   settings(): void;
   help(): void;
 }

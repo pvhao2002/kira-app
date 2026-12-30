@@ -194,6 +194,22 @@ describe('Backspace', () => {
   });
 });
 
+describe('a question on the road', () => {
+  it('is answered with Enter and Backspace, once per press', () => {
+    keys.mode = 'race';
+    expect(down('Enter').defaultPrevented).toBe(true);
+    down('Enter', { repeat: true });
+    down('Backspace');
+    expect(commands).toEqual(['yes', 'no']);
+  });
+
+  it('leaves Enter to the buttons of a page', () => {
+    keys.mode = 'menu';
+    expect(down('Enter').defaultPrevented).toBe(false);
+    expect(commands).toEqual([]);
+  });
+});
+
 describe('menu keys', () => {
   it('leaves arrows and space to the page', () => {
     keys.mode = 'menu';
