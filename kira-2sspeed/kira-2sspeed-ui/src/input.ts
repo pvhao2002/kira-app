@@ -2,7 +2,8 @@ import { noInput, type Input } from './sim/car';
 
 /** `room` waits in a lobby. In `menu` and `room` the arrows belong to the page. */
 export type Mode = 'menu' | 'room' | 'race';
-export type Command = 'ready' | 'back' | 'pause';
+/** `yes` and `no` answer a question on the road. */
+export type Command = 'ready' | 'back' | 'pause' | 'yes' | 'no';
 
 /** Everything that is either on or off. */
 type Control = Exclude<keyof Input, 'turn'>;
@@ -33,6 +34,8 @@ const isField = (t: EventTarget | null): boolean =>
 export class Keys {
   readonly input: Input = noInput();
   onCommand: (command: Command) => void = () => {};
+  /** A number key, from 0; not for the menu. */
+  onEmote: (n: number) => void = () => {};
   /** In an online race a reload would give up the seat. */
   online = false;
 
@@ -77,13 +80,19 @@ export class Keys {
       if (!e.repeat) this.press(code);
       return;
     }
-    if (code === 'F5' && !e.ctrlKey && !e.shiftKey) {
+    const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code);
+    if (digit && this.current !== 'menu' && !e.ctrlKey && !e.altKey && !e.metaKey && !isField(e.target)) {
+      if (!e.repeat) this.onEmote(Number(digit[1]) - 1);
+    } else if (code === 'F5' && !e.ctrlKey && !e.shiftKey) {
       if (this.current !== 'room' && !(racing && this.online)) return;
       e.preventDefault();
       if (this.current === 'room' && !e.repeat) this.onCommand('ready');
-    } else if (code === 'Backspace' && !racing && !isField(e.target)) {
+    } else if (code === 'Backspace' && !isField(e.target)) {
       e.preventDefault();
-      if (!e.repeat) this.onCommand('back');
+      if (!e.repeat) this.onCommand(racing ? 'no' : 'back');
+    } else if ((code === 'Enter' || code === 'NumpadEnter') && racing) {
+      e.preventDefault();
+      if (!e.repeat) this.onCommand('yes');
     } else if (code === 'Escape' && racing) {
       e.preventDefault();
       if (!e.repeat) this.onCommand('pause');

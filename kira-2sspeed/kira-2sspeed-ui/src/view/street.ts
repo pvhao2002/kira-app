@@ -12,6 +12,7 @@ import { cutouts, ground, heaven, houses, roadmarks, solids, water } from './mat
 import { floorAt, LAND } from './pavement';
 import { cutRoad } from './pieces';
 import { layMarks, roadMarks, underfoot } from './roadmarks';
+import { festive } from './tet';
 
 /** Road marks and people are drawn for so many pieces at once, marks only as far as they can be told apart. */
 const TOGETHER = 4;
@@ -123,8 +124,25 @@ interface Piece {
   always: Mesh[];
 }
 
+/** The sun is gone and the sky is one grey lid. By night the clouds only take the stars and hold the light of the town. */
+function cloud(a: Air, night: boolean): void {
+  if (night) {
+    a.uFog.value.multiplyScalar(1.35);
+    a.uRain.value.set(a.uFog.value.x, a.uFog.value.y, a.uFog.value.z, 0.55);
+    return;
+  }
+  const bright = (a.uSky.value.x + a.uSky.value.y + a.uSky.value.z) / 3 * 0.92;
+  a.uSky.value.set(0.94, 1, 1.05).multiplyScalar(bright);
+  a.uSunCol.value.multiplyScalar(0.05);
+  a.uGlow.value.setScalar(0);
+  const grey = Math.min(0.62, (a.uFog.value.x + a.uFog.value.y + a.uFog.value.z) / 3 * 0.75);
+  a.uFog.value.set(0.90, 1, 1.08).multiplyScalar(grey);
+  a.uHigh.value.copy(a.uFog.value).multiplyScalar(0.85);
+  a.uRain.value.set(a.uFog.value.x, a.uFog.value.y, a.uFog.value.z, 0.96);
+}
+
 /** Puts a street together from its files. `detail` 2, 1 or 0; `sharp` is the anisotropy the graphics card offers. */
-export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: number, sharp: number, smooth: boolean): Street {
+export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: number, sharp: number, smooth: boolean, { tet = false, rain = false } = {}): Street {
   const { head, meshes, tables } = art.pack;
   const { night, light: day } = head;
   const kit = art.kit.meshes;
@@ -143,6 +161,8 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   a.uHigh.value.fromArray(day.high);
   a.uGlow.value.fromArray(day.sunCol).multiplyScalar(0.22 * (1 - clamp(day.sun[1], 0, 1)));
   a.uHaze.value.set(day.fogK, day.exposure);
+  if (rain) cloud(a, night);
+  const thick = day.fogK * (rain ? 1.5 : 1);
   // The end of an open road is not its beginning, where the picture would start again.
   a.uRoad.value.set(track.length + (track.open ? 0.01 : 0), head.rows, head.reach, head.lightTop);
   a.uLight.value = tex(art.light, { data: true, sharp: Math.min(sharp, detail > 0 ? 8 : 2) });
@@ -157,7 +177,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   const mHouse = keep(houses(a, fronts, night));
   const mSolid = keep(solids(a, night));
   const mCut = keep(cutouts(a, cut, night, smooth));
-  const mGround = keep(ground(a, surfaces, { tint: head.tint, night, litter: head.litter, fine: detail > 0, paving: head.paving }));
+  const mGround = keep(ground(a, surfaces, { tint: head.tint, night, litter: head.litter, fine: detail > 0, paving: head.paving, rain }));
   mGround.uniforms.uPave.value = head.pave;
   (mGround.uniforms.uEnds.value as Vector2).set(track.start, track.open ? track.start + track.span : track.start);
   track.pads.forEach((p, i) => (mGround.uniforms.uPads.value as Vector4[])[i]?.set(p.s, p.d, p.hw, p.hl));
@@ -223,6 +243,23 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     put(b.nearSolid, near);
     put(b.farSolid, far);
   });
+
+  if (tet) {
+    for (const { near, far, x, y, z, turn, size, s, pot } of festive(track, head, map)) {
+      const b = batches[pieceOf(s)];
+      // Lit like whatever stands next to it.
+      let next = -1;
+      let best = 40 ** 2;
+      head.props.forEach((p, i) => {
+        const d = (p[1] - x) ** 2 + (p[3] - z) ** 2;
+        if (d < best) [best, next] = [d, i];
+      });
+      const [sun, sky] = next < 0 ? [night ? 0 : 200, 235] : [tables.propLight[next * 2], tables.propLight[next * 2 + 1]];
+      const up = pot ? y + floorAt(track, head, x, z, s) : y;
+      solid(b.nearSolid, near, x, up, z, turn, size, 0, sun, sky);
+      solid(b.farSolid, far, x, up, z, turn, size, 0, sun, sky);
+    }
+  }
 
   // Wires over the street, a few thick ones for many when they are far away.
   for (const m of meshes.values()) {
@@ -322,7 +359,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
   });
 
   // Everything that lies on the ground, in long stretches: there is little of it and it is flat.
-  const mMarks = keep(roadmarks(a, tex(art.roadmarks, { sharp: Math.min(sharp, detail > 0 ? 8 : 2) }), { night, fine: detail > 0 }));
+  const mMarks = keep(roadmarks(a, tex(art.roadmarks, { sharp: Math.min(sharp, detail > 0 ? 8 : 2) }), { night, fine: detail > 0, rain }));
   const lying = [...roadMarks(track, map, SEED), ...underfoot(track, head, tables, SEED)].filter((m) => detail > 0 || !FINE_DIRT.has(m.cell));
   const { crowd } = art.kit.head;
   const mCrowd = keep(crowdMaterial(a, tex(art.crowd, { sharp: 1 }), tex(art.relief, { data: true }), crowd, night, smooth));
@@ -391,7 +428,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     group, air: a, night,
     wall: (i) => track.hw[i] + head.pave,
     update(time, eye, far) {
-      a.uHaze.value.x = day.fogK / far;
+      a.uHaze.value.x = thick / far;
       mCut.uniforms.uTime.value = time;
       mCrowd.uniforms.uTime.value = time;
       mGround.uniforms.uTime.value = time;

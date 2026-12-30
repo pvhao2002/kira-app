@@ -287,6 +287,18 @@ describe('walls and reset', () => {
   });
 });
 
+describe('being set down', () => {
+  it('works on every metre of a lap, the last one before the line included', () => {
+    const car = new Car(street, base);
+    for (const s of [street.length - 1.5, street.length - 0.3, street.length - 0.01, 0, 0.4]) {
+      car.place(s - street.start, 0);
+      const off = Math.abs(car.s - s);
+      expect(Math.min(off, street.length - off), String(s)).toBeLessThan(0.1);
+      expect(Math.abs(car.d)).toBeLessThan(0.1);
+    }
+  });
+});
+
 describe('progress', () => {
   it('starts below zero on the grid and grows by one per lap', () => {
     const car = new Car(street, base);
@@ -389,11 +401,54 @@ describe('a steering wheel', () => {
   });
 });
 
+describe('in the rain', () => {
+  const both = <T>(what: (car: Car) => T): [T, T] => [false, true].map((wet) => {
+    const car = rolling();
+    car.wet = wet;
+    return what(car);
+  }) as [T, T];
+
+  it('turns about 15 % less', () => {
+    const [dry, wet] = both((car) => car.gripTurn(40));
+    expect(wet / dry).toBeCloseTo(0.85);
+  });
+
+  it('needs about a fifth more to stop', () => {
+    const [dry, wet] = both((car) => {
+      let t = 0;
+      for (; car.speed > 0; t += DT) car.step(DT, keys({ brake: true }), 20_000);
+      return t;
+    });
+    expect(wet / dry).toBeGreaterThan(1.15);
+    expect(wet / dry).toBeLessThan(1.3);
+  });
+
+  it('slides on for longer when a drift is let go', () => {
+    const [dry, wet] = both((car) => {
+      run(car, 1, keys({ gas: true, left: true, drift: true }));
+      let t = 0;
+      for (; car.drifting && t < 5; t += DT) car.step(DT, keys({ gas: true }), 20_000);
+      return t;
+    });
+    expect(wet).toBeGreaterThan(dry * 1.1);
+    expect(wet).toBeLessThan(dry * 2);
+  });
+
+  it('goes as fast on a straight', () => {
+    const [dry, wet] = both((car) => {
+      run(car, 5, keys({ gas: true }));
+      return car.speed;
+    });
+    expect(wet).toBeCloseTo(dry);
+  });
+});
+
 describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
   const track = buildTrack(map);
-  const lap = (drifts: boolean): { ms: number; car: Car; walls: number; bottles: number } => {
+  const lap = (drifts: boolean, wet = false): { ms: number; car: Car; walls: number; bottles: number } => {
     const car = new Car(track, base);
     car.place(-20, 0);
+    car.wet = wet;
     const driver = new Driver(track, drifts);
     let walls = 0;
     let bottles = 0;
@@ -415,6 +470,15 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
     if (map.level >= 4) expect(drift.ms).toBeLessThan(plain.ms);
   });
 
+  // Longer slides fill more bottles, so where the bends are easy rain is no loss.
+  it('can be driven in the rain', () => {
+    const dry = lap(true);
+    const wet = lap(true, true);
+    expect(wet.car.progress).toBeGreaterThanOrEqual(1);
+    expect(wet.ms).toBeGreaterThan(dry.ms * 0.97);
+    expect(wet.ms).toBeLessThan(dry.ms * 1.35);
+  });
+
   it('survives five minutes of random keys', () => {
     const car = new Car(track, base);
     car.place(-20, 0);
@@ -428,5 +492,71 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
       const sum = car.x + car.y + car.z + car.yaw + car.dir + car.speed + car.progress + car.gauge;
       if (!Number.isFinite(sum) || Math.abs(car.d) > track.hw[car.i]) throw new Error(`step ${i}: d ${car.d}, sum ${sum}`);
     }
+  });
+});
+
+describe('a blow', () => {
+  it('turns the car round once, slows it, and leaves it on its way', () => {
+    const car = rolling();
+    const { dir, speed } = car;
+    car.spin();
+    let turned = 0;
+    let before = car.yaw;
+    run(car, 1.3, keys({ gas: true, left: true }), () => {
+      turned += wrapAngle(car.yaw - before);
+      before = car.yaw;
+    });
+    expect(Math.abs(turned)).toBeGreaterThan(6);
+    expect(car.speed).toBeGreaterThan(speed * 0.2);
+    expect(car.speed).toBeLessThan(speed * 0.6);
+    expect(Math.abs(wrapAngle(car.dir - dir))).toBeLessThan(0.3);
+    expect(Math.abs(car.slip)).toBeLessThan(0.3);
+    run(car, 4, keys({ gas: true }));
+    expect(car.speed).toBeGreaterThan(speed * 0.7);
+  });
+
+  it('does not send it back the way it came, whatever it touches meanwhile', () => {
+    for (const side of [-1, 1]) {
+      const car = rolling(street, 700);
+      const { dir } = car;
+      car.spin();
+      run(car, 1.2, keys(), (t) => {
+        // Leaning on the wall and on others all the way round.
+        car.push(Math.cos(dir) * side, -Math.sin(dir) * side, 0.02);
+        if (t < 0.6) car.dir += side * 0.004;
+      });
+      expect(car.speed).toBeGreaterThan(0);
+      expect(Math.abs(wrapAngle(car.yaw - dir))).toBeLessThan(1.2);
+    }
+  });
+
+  it('is over with a reset', () => {
+    const car = rolling();
+    car.spin();
+    run(car, 0.2, keys());
+    run(car, 0.7, keys({ reset: true }));
+    expect(car.spinT).toBe(0);
+  });
+
+  it('keeps to the road on a narrow street', () => {
+    const car = rolling(street, 700);
+    car.spin();
+    run(car, 1.5, keys(), () => {
+      if (Math.abs(car.d) > street.hw[car.i]) throw new Error(`off the road: ${car.d}`);
+    });
+  });
+});
+
+describe('a car without a tank', () => {
+  it('gets no bottles from sliding, but boosts from a drink', () => {
+    const car = rolling();
+    car.tank = false;
+    run(car, 6, keys({ gas: true, left: true, drift: true, nitro: true }));
+    expect(car.bottles).toBe(0);
+    expect(car.gauge).toBe(0);
+    expect(car.nitroT).toBe(0);
+    car.drink();
+    expect(car.nitroT).toBeGreaterThan(1);
+    expect(car.events & EV.NITRO).toBeTruthy();
   });
 });

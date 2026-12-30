@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARS, ITEMS, KINDS, listOf } from './catalog';
-import { award, buy, cleanName, equip, loadProfile, reward, saveProfile, STORE_KEY, type Profile } from './profile';
+import { goalsOf } from '../sim/medals';
+import { award, buy, cleanName, equip, forPoints, loadProfile, outdrifts, reward, saveProfile, STORE_KEY, type Profile } from './profile';
 
 class MemoryStore {
   data = new Map<string, string>();
@@ -13,6 +14,26 @@ const stored = (value: unknown): Profile => {
   store.setItem(STORE_KEY, typeof value === 'string' ? value : JSON.stringify(value));
   return loadProfile(store);
 };
+
+describe('drift points', () => {
+  it('are kept when they are the most so far, and outlive a restart', () => {
+    const store = new MemoryStore();
+    const p = loadProfile(store);
+    expect(outdrifts(p, 'bui-vien', 4000)).toBe(true);
+    expect(outdrifts(p, 'bui-vien', 4000)).toBe(false);
+    expect(outdrifts(p, 'bui-vien', 0)).toBe(false);
+    expect(outdrifts(p, 'nguyen-hue', 0)).toBe(false);
+    saveProfile(store, p);
+    expect(loadProfile(store).drift).toEqual({ 'bui-vien': 4000 });
+    expect(stored({ drift: { 'bui-vien': 'x', nowhere: 5 } }).drift).toEqual({});
+  });
+
+  it('pay more for more, up to a limit', () => {
+    expect(forPoints(0)).toBe(20);
+    expect(forPoints(5000)).toBeGreaterThan(forPoints(1000));
+    expect(forPoints(1e9)).toBe(400);
+  });
+});
 
 describe('catalog', () => {
   it('has three scooters and three cars, and the first of every kind is free', () => {
@@ -124,11 +145,11 @@ describe('coins for a race', () => {
 
   it('is added together with a best time', () => {
     const p = fresh();
-    expect(award(p, 'nguyen-hue', 130, 61_000)).toEqual({ record: true });
-    expect(award(p, 'nguyen-hue', 130, 62_000)).toEqual({ record: false });
-    expect(award(p, 'nguyen-hue', 20, null)).toEqual({ record: false });
+    expect(award(p, 'nguyen-hue', 130, 80_000)).toMatchObject({ record: true });
+    expect(award(p, 'nguyen-hue', 130, 81_000)).toMatchObject({ record: false });
+    expect(award(p, 'nguyen-hue', 20, null)).toMatchObject({ record: false });
     expect(p.coins).toBe(500 + 280);
-    expect(p.best['nguyen-hue']).toBe(61_000);
+    expect(p.best['nguyen-hue']).toBe(80_000);
   });
 });
 
@@ -162,6 +183,7 @@ describe('saving', () => {
     buy(p, 'smoke', 2);
     p.settings.quality = 'thap';
     p.settings.wheel = true;
+    p.settings.tet = 'on';
     expect(saveProfile(store, p)).toBe(true);
     expect(loadProfile(store)).toEqual(p);
   });
@@ -174,7 +196,7 @@ describe('saving', () => {
     for (const coins of [-5, 1e999, '9', null, 2.5]) expect(stored({ coins }).coins, String(coins)).toBe(500);
     const p = stored({
       name: 'x'.repeat(50), coins: 77, look: [99, 1, 0, 0, 0, 'a', 1], owned: { car: [0, 3, 99, 3, 'x'], paint: 'all', who: [0] },
-      best: { 'nguyen-hue': 61000, bad: 'x', 'pho-co': -1 }, settings: { quality: 'ultra', sound: 7, fps: 'yes', wheel: 1 },
+      best: { 'nguyen-hue': 61000, bad: 'x', 'pho-co': -1 }, settings: { quality: 'ultra', sound: 7, fps: 'yes', wheel: 1, tet: 'maybe' },
     });
     expect(p.name).toBe('');
     expect(p.coins).toBe(77);
@@ -182,7 +204,7 @@ describe('saving', () => {
     expect(p.owned.paint).toEqual([0]);
     expect(p.look).toEqual([0, 0, 0, 0, 0, 0, 1]); // paint 1 was never owned
     expect(p.best).toEqual({ 'nguyen-hue': 61000 });
-    expect(p.settings).toEqual({ quality: 'auto', sound: 1, fps: false, wheel: false });
+    expect(p.settings).toEqual({ quality: 'auto', sound: 1, fps: false, wheel: false, tet: 'auto' });
   });
 
   it('keeps the day, the streak and the number of the rider', () => {
@@ -205,5 +227,17 @@ describe('saving', () => {
     expect(p).toEqual({ ...fresh(), rider: expect.any(String) });
     expect(saveProfile(broken, p)).toBe(false);
     expect(loadProfile(null)).toEqual({ ...fresh(), rider: expect.any(String) });
+  });
+});
+
+describe('a medal', () => {
+  it('pays its bonus on top of the race, once', () => {
+    const p = loadProfile(null);
+    const before = p.coins;
+    const [, silver] = goalsOf('ho-guom');
+    expect(award(p, 'ho-guom', 100, silver)).toEqual({ record: true, medal: 2, bonus: 300 });
+    expect(p.coins).toBe(before + 400);
+    expect(award(p, 'ho-guom', 100, silver - 5)).toEqual({ record: true, medal: 0, bonus: 0 });
+    expect(award(p, 'ho-guom', 100, null)).toEqual({ record: false, medal: 0, bonus: 0 });
   });
 });

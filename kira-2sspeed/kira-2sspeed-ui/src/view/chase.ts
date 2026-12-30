@@ -11,6 +11,8 @@ export class ChaseCamera {
   private fov = 62;
   private kick = 0;
   private time = 0;
+  /** Whoever is only taken along may look around: radians to the left. */
+  swing = 0;
 
   /** `calm`: no shaking, for people who asked their device for less motion. `near`: a scooter is smaller than a car. */
   constructor(readonly camera: PerspectiveCamera, private readonly calm = false, private readonly near = false) {}
@@ -31,13 +33,14 @@ export class ChaseCamera {
     this.time += dt;
     const boost = p.nitroT > 0 ? 1 : p.boostT > 0 ? 0.55 : 0;
     const speed = clamp(p.speed / 50, 0, 1.3);
-    const slip = wrapAngle(p.yaw - p.dir);
+    // Turned round by a blow it goes on the same way.
+    const slip = p.spinT ? 0 : wrapAngle(p.yaw - p.dir);
     const want = p.speed > 2 ? p.dir + slip * 0.42 : p.yaw;
     this.yaw += wrapAngle(want - this.yaw) * damp(p.drifting ? 5.5 : 8, dt);
     this.y += (p.y - this.y) * damp(p.airborne ? 5 : 13, dt);
 
     const e = smoothstep(0, 1, intro);
-    const yaw = this.yaw + (1 - e) * 2.7;
+    const yaw = this.yaw + (1 - e) * 2.7 + this.swing;
     const { near } = this;
     const back = lerp(near ? 3.6 : 6.2, (near ? 4.2 : 6.7) + speed * 0.6 + boost * 0.6, e);
     const up = lerp(near ? 1.35 : 1.5, near ? 2.35 : 2.8, e);

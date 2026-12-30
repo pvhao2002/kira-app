@@ -1,6 +1,7 @@
 import { RANDOM } from '../party';
 import { barsStay } from '../screen';
 import { MAPS, SHOWN, trackOf } from '../sim/maps';
+import { goalsOf, medalOf, MEDALS } from '../sim/medals';
 import type { City } from '../sim/track';
 import { Outline } from '../view/minimap';
 import type { App } from './app';
@@ -8,7 +9,7 @@ import { count, h, icon, raceTime, shape, type Child } from './dom';
 
 export const coins = (app: App): HTMLElement => h('p', { class: 'coins' }, h('b', {}, count(app.profile.coins)), ' xu');
 
-export function topBar(title: string, back: () => void, ...right: Child[]): HTMLElement {
+export function topBar(title: string, back: () => void, ...right: (Child | Child[])[]): HTMLElement {
   return h('header', { class: 'top' },
     h('button', { type: 'button', class: 'btn back', onclick: back }, icon('back'), 'Quay lại'),
     h('h1', {}, title),
@@ -54,6 +55,16 @@ export function stepper(label: string, unit: string, value: number, min: number,
   return h('div', { class: 'stepper', role: 'group', 'aria-label': label }, less, h('output', {}, text, ` ${unit}`), more);
 }
 
+/** The best medal somebody has on a street, 1 for bronze; nothing for 0. */
+export const medal = (level: number): Child =>
+  (level === 0 ? null : h('span', { class: `medal m${level}`, role: 'img', 'aria-label': `Huy chương ${MEDALS[level - 1].toLowerCase()}`, title: `Huy chương ${MEDALS[level - 1].toLowerCase()}` }, icon('medal')));
+
+/** What to go for next on a street, or that there is nothing left. */
+export function nextGoal(id: string, best: number | undefined): string {
+  const goal = goalsOf(id)[medalOf(id, best)];
+  return goal === undefined ? 'Đủ bốn huy chương' : `Huy chương ${MEDALS[medalOf(id, best)].toLowerCase()}: ${raceTime(goal, 1)}`;
+}
+
 const LEVELS = ['', 'Dễ', 'Hơi dễ', 'Vừa', 'Khó', 'Rất khó'];
 const outlines: string[] = [];
 const outline = (map: number): string => (outlines[map] ??= new Outline(trackOf(map), 100, 8).d);
@@ -83,8 +94,8 @@ function linesOf(name: string): Child[] {
   return at < 0 ? [name] : [name.slice(0, at + 2), h('br'), name.slice(at + 3)];
 }
 
-/** Pick a street from a row of kilometre stones, one group at a time. The first stone leaves it to chance (`RANDOM`). */
-export function stones(selected: number, best: Record<string, number>, change: (map: number) => void): Stones {
+/** Pick a street from a row of kilometre stones, one group at a time. The first stone leaves it to chance (`RANDOM`), if there is one. */
+export function stones(selected: number, best: Record<string, number>, change: (map: number) => void, chance = true): Stones {
   let map = selected;
   let city: City = map === RANDOM ? 'sg' : MAPS[map].city;
   const stone = (i: number, cap: string, ...rest: Child[]): HTMLButtonElement =>
@@ -97,8 +108,9 @@ export function stones(selected: number, best: Record<string, number>, change: (
     h('span', { class: 'level', role: 'img', 'aria-label': `Độ khó: ${LEVELS[def.level]}`, title: LEVELS[def.level] },
       Array.from({ length: 5 }, (_, k) => icon('chevron', k < def.level ? 'icon on' : 'icon'))),
     best[def.id] ? h('span', { class: 'best' }, `Kỷ lục ${raceTime(best[def.id])}`) : null,
+    medal(medalOf(def.id, best[def.id])),
   ));
-  const row = h('div', { class: 'stones', role: 'radiogroup', 'aria-label': 'Đường đua' }, lot, list);
+  const row = h('div', { class: 'stones', role: 'radiogroup', 'aria-label': 'Đường đua' }, chance ? lot : null, list);
   const cities = choices('Nhóm đường', (Object.keys(CITIES) as City[]).map((value) => ({ value, label: CITIES[value] })), city, (next) => {
     city = next;
     show();
@@ -124,6 +136,9 @@ export function stones(selected: number, best: Record<string, number>, change: (
   show();
   return {
     el: h('div', { class: 'streets' }, cities, row),
-    move: (by) => pick(ROW[(ROW.indexOf(map) + by + ROW.length) % ROW.length]),
+    move(by) {
+      const row = chance ? ROW : SHOWN;
+      pick(row[(row.indexOf(map) + by + row.length) % row.length]);
+    },
   };
 }

@@ -66,8 +66,8 @@ describe('order', () => {
 
 describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
   const track = buildTrack(map);
-  const finish = (skill: number, seed: number): number => {
-    const bot = new Bot(track, skill, seed);
+  const finish = (skill: number, seed: number, wet = false): number => {
+    const bot = new Bot(track, skill, seed, wet);
     bot.place(-20, 3);
     let ms = 0;
     for (; ms < 240_000 && bot.progress < map.laps; ms += DT * 1000) {
@@ -90,6 +90,20 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('bots on %s', (_id, map) => {
     // The same person in the free car: always beats the easy ones, and is in the fight with the hard ones.
     expect(ms).toBeLessThan(times[0]);
     expect(Math.abs(ms / times[2] - 1)).toBeLessThan(0.12);
+  });
+
+  it('are no faster in the rain, and still in the fight', () => {
+    const [dry, wet] = [finish(0.65, 1), finish(0.65, 1, true)];
+    const car = new Car(track, { vMax: 46, accel: 1, handling: 1, drift: 1, nitro: 1 });
+    car.place(-20, 0);
+    car.wet = true;
+    const driver = new Driver(track, map.level >= 3);
+    let ms = 0;
+    for (; ms < 300_000 && car.progress < map.laps; ms += DT * 1000) car.step(DT, driver.drive(DT, car), ms);
+    expect(wet).toBeGreaterThanOrEqual(dry);
+    // The long roads bend so gently that the bots need no brakes, wet or dry.
+    if (map.city !== 'long' && map.level >= 4) expect(wet).toBeGreaterThan(dry * 1.005);
+    expect(Math.abs(ms / wet - 1)).toBeLessThan(0.2);
   });
 
   it('a pack does not drive inside each other, not even off the grid', () => {

@@ -1,6 +1,8 @@
 import type { Mode } from '../input';
 import type { Online } from '../net/online';
 import type { PartyView } from '../party';
+import type { Order } from '../ride';
+import type { Mode as GameMode } from '../sim/modes';
 import type { Profile } from '../shop/profile';
 import type { Sound } from '../sound';
 import type { Garage } from '../view/garage';
@@ -24,6 +26,8 @@ export interface Screen {
   /** The street it leads to, so that its files can come early. */
   street?: number;
   /** Set on the page of the room, which follows every change by itself. */
+  /** Somebody in the room shows a face. */
+  emote?(slot: number, n: number): void;
   refresh?: () => void;
 }
 
@@ -49,12 +53,22 @@ export interface App {
   leaveRoom(): void;
   /** The host's choice; `RANDOM` leaves the street to chance. */
   choose(map: number, laps: number): void;
+  /** Shows a face to everyone around. */
+  emote(n: number): void;
+  /** The host's choice of how it is played. */
+  rules(mode: GameMode, rain: boolean): void;
   /** `skill` of the computer drivers, 0 to 1. */
   start(skill: number): void;
+  /** Straight into a race against computer drivers, on a short street drawn by lot. */
+  quick(): void;
   /** Against computer drivers on the street of the day. */
   today(): void;
   /** Against the run with this id. */
   duel(run: string): void;
+  /** Taken along if there is an order, otherwise out to look for passengers. */
+  ride(map: number, order?: Order): void;
+  /** This street comes next, so its files may come early. */
+  ahead(map: number): void;
   settings(): void;
   help(): void;
 }

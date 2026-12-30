@@ -261,7 +261,7 @@ export class Effects {
   readonly particles: Particles;
   readonly skids: Skids;
 
-  constructor(cars: number, detail: number, { spot, puff }: { spot: Texture; puff: Texture }) {
+  constructor(cars: number, detail: number, { spot, puff }: { spot: Texture; puff: Texture }, readonly wet = false) {
     this.particles = new Particles([160, 340, 520][detail], spot, puff);
     this.skids = new Skids([240, 480, 700][detail], cars);
     this.group.add(this.particles.points, this.skids.mesh);

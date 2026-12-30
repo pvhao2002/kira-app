@@ -114,15 +114,24 @@ class RaceSocket extends AbstractWebSocketHandler {
             case "hello" -> loop.run(rooms -> rooms.hello(link.player, text(m, "name"), look(m)));
             case "look" -> loop.run(rooms -> rooms.look(link.player, look(m)));
             case "quick" -> loop.run(rooms -> rooms.quick(link.player));
-            case "create" -> loop.run(rooms -> rooms.create(link.player, number(m, "map"), number(m, "laps")));
+            case "create" -> loop.run(rooms -> rooms.create(link.player, number(m, "map"), number(m, "laps"), text(m, "mode"), m.path("rain").asBoolean()));
             case "join" -> loop.run(rooms -> rooms.join(link.player, text(m, "room")));
             case "back" -> loop.run(rooms -> rooms.back(link.player, text(m, "room"), text(m, "key")));
             case "leave" -> loop.run(rooms -> rooms.leave(link.player));
-            case "choose" -> loop.run(rooms -> rooms.choose(link.player, number(m, "map"), number(m, "laps")));
+            case "choose" -> loop.run(rooms -> rooms.choose(link.player, number(m, "map"), number(m, "laps"), text(m, "mode"), m.path("rain").asBoolean()));
             case "ready" -> loop.run(rooms -> rooms.ready(link.player, m.path("on").asBoolean()));
+            case "emote" -> loop.run(rooms -> rooms.emote(link.player, number(m, "n")));
             case "start" -> loop.run(rooms -> rooms.start(link.player));
             case "loaded" -> loop.run(rooms -> rooms.loaded(link.player, number(m, "race")));
+            case "use" -> loop.run(rooms -> rooms.use(link.player, number(m, "race"), number(m, "item"), number(m, "to"), m.path("s").asDouble(Double.NaN), m.path("d").asDouble(Double.NaN)));
             case "fin" -> loop.run(rooms -> rooms.finish(link.player, number(m, "race"), number(m, "ms")));
+            case "ride-on" -> loop.run(rooms -> rooms.rides().on(link.player, number(m, "map"), number(m, "wheels")));
+            case "ride-want" -> loop.run(rooms -> rooms.rides().want(link.player, number(m, "map"), number(m, "from"), number(m, "to"), number(m, "wheels")));
+            case "ride-take" -> loop.run(rooms -> rooms.rides().answer(link.player, number(m, "id"), m.path("yes").asBoolean()));
+            case "ride-step" -> loop.run(rooms -> rooms.rides().step(link.player, number(m, "n")));
+            case "ride-say" -> loop.run(rooms -> rooms.rides().say(link.player, number(m, "n")));
+            case "ride-rate" -> loop.run(rooms -> rooms.rides().rate(link.player, number(m, "stars")));
+            case "ride-off" -> loop.run(rooms -> rooms.rides().off(link.player));
             case "ping" -> loop.run(rooms -> rooms.ping(link.player, m.path("c").asDouble()));
             default -> {
                 // from a newer client, or noise

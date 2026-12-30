@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { RoomView, SeatView } from './net/online';
 import { CARS, KINDS, listOf, type Look } from './shop/catalog';
-import { drawMap, Party, RANDOM } from './party';
+import { drawMap, drawShort, Party, RANDOM } from './party';
 import { MAPS } from './sim/maps';
 import { rng } from './sim/math';
 
 const LOOK: Look = [1, 2, 0, 0, 0, 3, 1];
 const me = { name: 'Hào', look: LOOK };
 const seat = (slot: number, name: string, over: Partial<SeatView> = {}): SeatView => ({ slot, name, look: [0, 0, 0, 0, 0, 0, 0], ready: false, racing: false, away: false, ...over });
-const room = (seats: SeatView[], over: Partial<RoomView> = {}): RoomView => ({ code: 'K7QXZ', open: false, map: RANDOM, laps: 2, phase: 'LOBBY', host: seats[0].slot, seats, ...over });
+const room = (seats: SeatView[], over: Partial<RoomView> = {}): RoomView => ({ code: 'K7QXZ', open: false, map: RANDOM, laps: 2, mode: 'race', rain: false, phase: 'LOBBY', host: seats[0].slot, seats, ...over });
 
 describe('a room of your own', () => {
   it('is full of computer drivers, each with a name of its own, and every kind of vehicle is there', () => {
@@ -54,6 +54,11 @@ describe('a room of your own', () => {
 });
 
 describe('a room others can enter', () => {
+  it('is played the way the host has chosen', () => {
+    const v = new Party(rng(1), 0).view(me, room([seat(0, 'Tâm'), seat(1, 'Hào')], { mode: 'knock', rain: true }), 1, 9000);
+    expect(v).toMatchObject({ mode: 'knock', rain: true });
+  });
+
   it('still has the computer drivers while nobody has come', () => {
     const v = new Party(rng(1), 0).view(me, room([seat(4, 'Hào')]), 4, 9000);
     expect(v.code).toBe('K7QXZ');
@@ -111,5 +116,15 @@ describe('a random street', () => {
     }
     expect(seen.size).toBe(MAPS.length - 1);
     expect(drawMap(() => 0.9999, null)).toBe(MAPS.length - 1);
+  });
+});
+
+describe('the street of a race that starts at once', () => {
+  it('is never one of the long roads, nor the one before', () => {
+    const random = rng(9);
+    const seen = new Set<number>();
+    for (let i = 0, before = -5; i < 400; i++) seen.add((before = ((next) => (expect(next).not.toBe(before), next))(drawShort(random, before))));
+    expect([...seen].some((m) => MAPS[m].city === 'long')).toBe(false);
+    expect(seen.size).toBe(MAPS.filter((m) => m.city !== 'long').length);
   });
 });

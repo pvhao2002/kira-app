@@ -77,11 +77,11 @@ describe('Online', () => {
   });
 
   it('introduces itself before anything else, also for requests made while connecting', () => {
-    online.create(3, 2);
+    online.create(3, 2, 'knock', true);
     expect(socket().sent).toEqual([]);
     socket().open();
     expect(socket().sent[0]).toEqual({ t: 'hello', name: 'Hào', look: [1, 0, 0, 0, 0, 0, 1] });
-    expect(socket().sent[1]).toEqual({ t: 'create', map: 3, laps: 2 });
+    expect(socket().sent[1]).toEqual({ t: 'create', map: 3, laps: 2, mode: 'knock', rain: true });
   });
 
   it('takes the server clock from the fastest of the last pings', () => {
@@ -100,6 +100,18 @@ describe('Online', () => {
     answer(400, 390); // lopsided: would put the clock 190 ms off
     expect(online.now() - timers.now()).toBeCloseTo(500_000, 5);
     expect(online.rtt).toBeLessThan(100);
+  });
+
+  it('passes on what is said about rides, and says nothing of them into a dead line', () => {
+    const offers: unknown[] = [];
+    online.on('ride-offer', (e) => offers.push(e));
+    online.ride('on', { map: 1, wheels: 2 });
+    socket().open();
+    expect(socket().said('ride-on')).toEqual([]);
+    online.ride('on', { map: 1, wheels: 2 });
+    expect(socket().sent.at(-1)).toEqual({ t: 'ride-on', map: 1, wheels: 2 });
+    socket().hear({ t: 'ride-offer', id: 3 });
+    expect(offers).toEqual([{ t: 'ride-offer', id: 3 }]);
   });
 
   it('hands messages to whoever listens and survives nonsense', () => {
@@ -224,5 +236,33 @@ describe('Online', () => {
     expect(states).toEqual(['closed']);
     timers.pass(60_000);
     expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it('carries what is thrown and who is out, and throws nothing into a dead line', () => {
+    online.connect('Hào', [0, 0, 0, 0, 0, 0, 0]);
+    socket().open();
+    const heard: unknown[] = [];
+    online.on('use', (e) => heard.push(e));
+    online.on('out', (e) => heard.push(e));
+    online.use(4, 2, -1, 120.5, 1.25);
+    expect(socket().said('use')).toEqual([{ t: 'use', race: 4, item: 2, to: -1, s: 120.5, d: 1.25 }]);
+    socket().hear({ t: 'use', race: 4, slot: 1, item: 1, to: -1, s: 3, d: 0 });
+    socket().hear({ t: 'out', race: 4, slot: 1, ms: 9000 });
+    expect(heard).toMatchObject([{ slot: 1, item: 1 }, { slot: 1, ms: 9000 }]);
+    socket().drop();
+    online.use(4, 2, -1, 0, 0);
+    expect(socket().said('use')).toHaveLength(1);
+  });
+
+  it('carries faces both ways, and does not save them up for later', () => {
+    const seen: unknown[] = [];
+    online.on('emote', (e) => seen.push(e));
+    online.emote(2);
+    socket().open();
+    expect(socket().said('emote')).toEqual([]);
+    online.emote(3);
+    expect(socket().said('emote')).toEqual([{ t: 'emote', n: 3 }]);
+    socket().hear({ t: 'emote', slot: 4, n: 6 });
+    expect(seen).toEqual([{ t: 'emote', slot: 4, n: 6 }]);
   });
 });

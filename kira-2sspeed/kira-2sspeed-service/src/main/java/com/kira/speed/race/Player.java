@@ -12,6 +12,9 @@ public final class Player {
     String name;
     List<Integer> look = FREE_LOOK;
     Seat seat;
+    /** Null while neither driving anybody nor being driven. */
+    Dispatch.Rider rider;
+    long saidAt = Long.MIN_VALUE / 2;
 
     Player(Outbound out) {
         this.out = out;

@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.random.RandomGenerator;
 
@@ -18,25 +19,34 @@ public final class Rooms {
     static final int MAPS = Streets.ALL.size();
     /** Instead of a map: one of them is drawn when the race loads. */
     static final int RANDOM = -1;
+    static final String RACE = "race";
     static final int SEATS = 8;
     static final int MAX_ROOMS = 200;
     static final long GO_LEAD = 4_500;
     private static final int MAX_LAPS = 5;
+    /** The ways to play that {@code src/sim/modes.ts} has for rooms. */
+    private static final Set<String> MODES = Set.of("race", "knock", "items");
     /** No I, O, 0 or 1: codes are read out loud. */
     private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     private final LongSupplier clock;
     private final RandomGenerator random;
     private final Map<String, Room> rooms = new HashMap<>();
+    private final Dispatch rides;
 
     /** Production passes a secure generator: it also makes the keys that protect seats. */
     public Rooms(LongSupplier clock, RandomGenerator random) {
         this.clock = clock;
         this.random = random;
+        rides = new Dispatch(this, clock);
     }
 
-    static boolean validRace(int map, int laps) {
-        return (map == RANDOM || Streets.has(map)) && laps >= 1 && laps <= MAX_LAPS;
+    public Dispatch rides() {
+        return rides;
+    }
+
+    static boolean validRace(int map, int laps, String mode) {
+        return (map == RANDOM || Streets.has(map)) && laps >= 1 && laps <= MAX_LAPS && MODES.contains(mode);
     }
 
     /** What a race on a map comes to when {@code laps} were asked for. The client has the same rule: {@code lapsOn}. */
@@ -76,14 +86,16 @@ public final class Rooms {
                 .max(Comparator.comparingInt(Room::taken))
                 .orElse(null);
         if (room != null) sit(p, room);
-        else open(p, true, RANDOM, 2);
+        else open(p, true, RANDOM, 2, RACE, false);
     }
 
-    public void create(Player p, int map, int laps) {
-        if (p.name != null && validRace(map, laps)) open(p, false, map, laps);
+    /** {@code mode} is null from pages that do not know about it yet. */
+    public void create(Player p, int map, int laps, String mode, boolean rain) {
+        String way = mode == null ? RACE : mode;
+        if (p.name != null && validRace(map, laps, way)) open(p, false, map, laps, way, rain);
     }
 
-    private void open(Player p, boolean open, int map, int laps) {
+    private void open(Player p, boolean open, int map, int laps, String mode, boolean rain) {
         leave(p);
         if (rooms.size() >= MAX_ROOMS) {
             p.out.send(new Messages.Err("crowded"));
@@ -91,7 +103,7 @@ public final class Rooms {
         }
         String code;
         do code = text(5); while (rooms.containsKey(code));
-        Room room = new Room(code, open, map, laps, random);
+        Room room = new Room(code, open, map, laps, mode, rain, random);
         rooms.put(code, room);
         sit(p, room);
     }
@@ -104,6 +116,7 @@ public final class Rooms {
 
     private void sit(Player p, Room room) {
         leave(p);
+        rides.off(p);
         room.sit(p, text(24), clock.getAsLong());
     }
 
@@ -140,18 +153,23 @@ public final class Rooms {
     }
 
     public void disconnect(Player p) {
+        rides.off(p);
         if (p.seat == null) return;
         Seat seat = p.seat;
         p.seat = null;
         seat.room.drop(seat, clock.getAsLong());
     }
 
-    public void choose(Player p, int map, int laps) {
-        if (p.seat != null) p.seat.room.choose(p.seat, map, laps, clock.getAsLong());
+    public void choose(Player p, int map, int laps, String mode, boolean rain) {
+        if (p.seat != null) p.seat.room.choose(p.seat, map, laps, mode == null ? RACE : mode, rain, clock.getAsLong());
     }
 
     public void ready(Player p, boolean on) {
         if (p.seat != null) p.seat.room.ready(p.seat, on, clock.getAsLong());
+    }
+
+    public void emote(Player p, int n) {
+        if (p.seat != null) p.seat.room.emote(p.seat, n, clock.getAsLong());
     }
 
     public void start(Player p) {
@@ -164,10 +182,15 @@ public final class Rooms {
 
     public void state(Player p, byte[] frame) {
         if (p.seat != null) p.seat.room.state(p.seat, frame, clock.getAsLong());
+        else rides.state(p, frame);
     }
 
     public void finish(Player p, int race, int ms) {
         if (p.seat != null) p.seat.room.finish(p.seat, race, ms, clock.getAsLong());
+    }
+
+    public void use(Player p, int race, int item, int to, double s, double d) {
+        if (p.seat != null) p.seat.room.use(p.seat, race, item, to, s, d, clock.getAsLong());
     }
 
     public void ping(Player p, double c) {
@@ -177,6 +200,7 @@ public final class Rooms {
     /** The heartbeat of every race, 20 times a second. */
     public void tick() {
         long now = clock.getAsLong();
+        rides.tick();
         for (Room room : List.copyOf(rooms.values())) {
             room.tick(now);
             if (room.taken() == 0) rooms.remove(room.code);

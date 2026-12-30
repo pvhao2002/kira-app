@@ -1,4 +1,4 @@
-import { fall, type Pose } from './car';
+import { fall, SPIN_DRAG, SPIN_SECONDS, spun, type Pose } from './car';
 import { clamp, damp, rng } from './math';
 import { metres, sample, type Track } from './track';
 
@@ -36,6 +36,9 @@ export class Bot implements Pose {
   progress = 0;
   /** Set after the finish: rolls on at an easy pace. */
   cruise = false;
+  spinT = 0;
+  /** Seconds it still cannot see far. */
+  dazed = 0;
 
   private slip = 0;
   private aim = 0;
@@ -45,6 +48,9 @@ export class Bot implements Pose {
   private crowd = 0;
   private settled = false;
   private hold = 1;
+  /** Where it has been called to, how fast it may go there; null and 0 in a race. */
+  private stop: { s: number; d: number } | null = null;
+  private pace = 0;
   /** Its own lane, as a share of the half width. */
   private readonly line: number;
   private readonly reaction: number;
@@ -56,20 +62,28 @@ export class Bot implements Pose {
     private readonly track: Track,
     private readonly skill: number,
     seed: number,
+    wet = false,
   ) {
     const random = rng(seed * 7919);
     this.random = random;
     this.line = (random() - 0.5) * 0.9;
     this.reaction = 80 + random() * 420 * (1.2 - skill);
     const { n, ds, k } = track;
-    const turn = 1.08 + 0.42 * skill;
+    const turn = (1.08 + 0.42 * skill) * (wet ? 0.88 : 1);
+    const brake = BRAKE * (wet ? 0.8 : 1);
     this.limit = Float32Array.from(k, (c) => Math.min(80, turn / Math.max(1e-6, Math.abs(c))));
     // Where the road ends everyone stands still, each at a place of their own.
     if (track.open) this.limit.fill(0, n - Math.round((8 + random() * 45) / ds));
     for (let i = (track.open ? n - 1 : 2 * n) - 1; i >= 0; i--) {
       const next = this.limit[(i + 1) % n];
-      this.limit[i % n] = Math.min(this.limit[i % n], Math.sqrt(next * next + 2 * BRAKE * ds));
+      this.limit[i % n] = Math.min(this.limit[i % n], Math.sqrt(next * next + 2 * brake * ds));
     }
+  }
+
+  /** To a place beside the road at this speed, to stand there; with null just along the road. */
+  call(stop: { s: number; d: number } | null, pace: number): void {
+    this.stop = stop;
+    this.pace = pace;
   }
 
   /** `s` counts from the start line, negative behind it. */
@@ -114,6 +128,25 @@ export class Bot implements Pose {
     this.speed *= 0.985;
   }
 
+  /** Something has hit it. */
+  spin(): void {
+    this.spinT = SPIN_SECONDS;
+    this.nitroT = 0;
+  }
+
+  /** Pushed that way along the ground. */
+  shove(nx: number, nz: number): void {
+    const i = sample(this.track, Math.floor(this.s / this.track.ds));
+    this.nitroT = 0;
+    this.speed *= 0.72;
+    this.dv += (nz * this.track.tx[i] - nx * this.track.tz[i]) * 12;
+  }
+
+  /** As good as its own N2O. */
+  drink(): void {
+    this.nitroT = 2.2;
+  }
+
   step(dt: number, raceMs: number, playerProgress: number): void {
     const t = this.track;
     if (raceMs < this.reaction) return;
@@ -130,8 +163,22 @@ export class Bot implements Pose {
       push = 45;
     }
     if (this.cruise) top = 24;
-    const want = Math.min(top, this.limit[i] * (0.97 + 0.03 * mood)) * this.hold;
-    if (this.speed < want) this.speed = Math.min(want, this.speed + push * Math.max(0.05, 1 - (this.speed / top) ** 2) * dt);
+    if (this.pace) top = this.pace;
+    if (this.dazed > 0) {
+      this.dazed = Math.max(0, this.dazed - dt);
+      top *= 0.72;
+    }
+    let want = Math.min(top, this.limit[i] * (0.97 + 0.03 * mood)) * this.hold;
+    let left = Infinity;
+    if (this.stop) {
+      left = this.stop.s - this.s;
+      if (!t.open && left < -t.length / 2) left += t.length;
+      want = Math.min(want, Math.sqrt(8 * Math.max(0, left)));
+    }
+    if (this.spinT > 0) {
+      this.spinT = Math.max(0, this.spinT - dt);
+      this.speed = Math.max(4, this.speed - this.speed * SPIN_DRAG * dt);
+    } else if (this.speed < want) this.speed = Math.min(want, this.speed + push * Math.max(0.05, 1 - (this.speed / top) ** 2) * dt);
     else this.speed = Math.max(want, this.speed - BRAKE * dt);
 
     const bend = t.k[i];
@@ -154,7 +201,7 @@ export class Bot implements Pose {
     // Off the grid everyone keeps its own place, squeezed together where the road narrows.
     if (this.settled) this.aim = this.line * t.hw[i] + this.stray;
     const room = t.hw[i] - 2;
-    const target = clamp(clamp(this.aim, -room, room) * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
+    const target = left < 45 ? clamp(this.stop!.d, -room, room) : clamp(clamp(this.aim, -room, room) * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
     this.dv += ((target - this.d) * 5 - this.dv * 4) * dt;
     // A car goes sideways only as far as it rolls forwards.
     const side = Math.min(7, this.speed * 0.3);
@@ -184,6 +231,6 @@ export class Bot implements Pose {
     const slip = this.drifting ? clamp(t.k[i] * this.speed * 0.42, -0.75, 0.75) : 0;
     this.slip += (slip - this.slip) * damp(7, dt);
     this.steer = clamp(this.drifting ? -this.slip : t.k[i] * 18, -1, 1);
-    this.yaw = this.dir + this.slip;
+    this.yaw = this.dir + this.slip + (this.spinT > 0 ? spun(this.spinT) : 0);
   }
 }

@@ -6,7 +6,7 @@ import { touchControls, wheelTurn } from './touch';
 /** The left side of a phone, 200 pixels wide, and a way to put fingers on it. */
 function glass(keys: Keys, wheel: boolean): { page: HTMLElement; finger: (type: string, pointerId: number, clientX?: number) => void } {
   keys.mode = 'race';
-  const page = touchControls(keys, wheel);
+  const page = touchControls(keys, wheel, false);
   const pad = page.querySelector<HTMLElement>('.steer')!;
   pad.setPointerCapture = () => {};
   pad.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200, right: 200, bottom: 200, x: 0, y: 0, toJSON: () => '' });
@@ -49,7 +49,7 @@ describe('steering with two buttons', () => {
   });
 
   it('has the same other buttons as the wheel', () => {
-    const names = (wheel: boolean): (string | null)[] => [...touchControls(new Keys(), wheel).querySelectorAll('button:not(.arrow)')].map((b) => b.getAttribute('aria-label'));
+    const names = (wheel: boolean): (string | null)[] => [...touchControls(new Keys(), wheel, false).querySelectorAll('button:not(.arrow)')].map((b) => b.getAttribute('aria-label'));
     expect(names(false)).toEqual(['Drift', 'Xả N2O', 'Phanh', 'Đưa xe về đường']);
     expect(names(true)).toEqual(names(false));
   });

@@ -1,6 +1,4 @@
-import { type Mesh, type Object3D, type Scene } from 'three';
 import type { Keys } from './input';
-import { Loop } from './loop';
 import { pack, unpack, type Run } from './net/api';
 import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
 import { Ghost, Recorder } from './net/ghost';
@@ -10,22 +8,29 @@ import { KINDS, type Look } from './shop/catalog';
 import { specOf } from './shop/drivers';
 import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
-import { MAPS, trackOf } from './sim/maps';
+import { Banter } from './sim/banter';
 import { clamp, smoothstep } from './sim/math';
+import type { Mode } from './sim/modes';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
-import { sample, type Track } from './sim/track';
 import type { StreetArt } from './art/load';
+import { DriftPlay } from './play/drift';
+import { ItemsPlay } from './play/items';
+import { KnockPlay } from './play/knock';
+import type { Play } from './play/play';
+import { RainPlay } from './play/rain';
+import { StrollPlay } from './play/stroll';
+import { TetPlay } from './play/tet';
+import { Road } from './road';
 import type { Sound } from './sound';
 import { Coach, type Steering } from './ui/coach';
 import { Hud } from './ui/hud';
 import { ChaseCamera } from './view/chase';
-import { Effects, SpeedLines } from './view/effects';
-import { Fleet, type Garage, type Spot } from './view/fleet';
+import { Fleet, type Garage } from './view/fleet';
 import { STEPS, type Governor } from './view/quality';
-import { calm, type Stage } from './view/stage';
+import type { Stage } from './view/stage';
+import { Bubbles } from './view/bubbles';
 import { Tags } from './view/tags';
 import { css } from './view/textures';
-import { buildStreet, type Street } from './view/street';
 import { carOf, FRAMES, paintOf } from './view/vehicle';
 
 export interface Entrant {
@@ -38,11 +43,16 @@ export interface Entrant {
 
 export interface RaceSetup {
   map: number;
+  /** `Infinity` for a drive without an end. */
   laps: number;
   /** In starting order. */
   entrants: Entrant[];
   /** Strength of the computer drivers, 0 to 1. */
   skill: number;
+  mode: Mode;
+  /** Tết decorations and lucky money. */
+  tet: boolean;
+  rain?: boolean;
   /** Everything there is to see, already loaded. */
   art: { street: StreetArt; garage: Garage };
   /** Set when the server owns the clock and the result. */
@@ -57,9 +67,11 @@ export interface GameHooks {
   /** The order is final. */
   over(rows: ResultRow[], run: Run | null): void;
   pause(): void;
+  /** The player wants to take a picture. */
+  photograph(): void;
 }
 
-interface Contender {
+export interface Contender {
   racer: Racer;
   entrant: Entrant;
   body: Pose & { progress: number };
@@ -73,6 +85,8 @@ interface Contender {
   gone: boolean;
 }
 
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay };
+
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
 /** Solo: how long the car rolls on before the result. */
@@ -84,34 +98,29 @@ const ENCORE_MS = 2500;
 const LAST_STRETCH = 500;
 
 /** One race, from building the map to the result. */
-export class Game {
-  readonly scene: Scene;
+export class Game extends Road {
   readonly hud: Hud;
   /** Race time, negative before GO. */
   raceMs = -INTRO_MS;
 
-  private readonly track: Track;
-  private readonly street: Street;
-  private readonly fleet: Fleet;
-  private readonly effects: Effects;
-  private readonly lines = new SpeedLines();
+  protected readonly fleet: Fleet;
   private readonly tags: Tags;
+  private readonly bubbles: Bubbles;
+  private readonly banter: Banter | null;
   private readonly chase: ChaseCamera;
-  private readonly race: Race;
-  private readonly field: Contender[];
+  readonly race: Race;
+  readonly field: Contender[];
   private readonly bots: Bot[];
-  private readonly own: Contender;
-  private readonly ownIndex: number;
-  private readonly car: Car;
-  private readonly spot: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 20 };
-  private readonly calm = calm();
-  private readonly loop = new Loop((dt, left) => this.step(dt, left), (dt) => this.draw(dt));
+  readonly own: Contender;
+  readonly ownIndex: number;
+  readonly car: Car;
   /** What the car is told to do: the player's keys, or the way home after the finish. */
-  private readonly controls = noInput();
+  readonly controls = noInput();
   private readonly unsubscribe: (() => void)[] = [];
   /** What the own driver has done until the finish, for the tasks of the day. */
-  readonly tally = { drift: 0, nitros: 0, walls: 0 };
+  readonly tally = { drift: 0, nitros: 0, walls: 0, luck: 0 };
   private readonly coach: Coach | null;
+  private readonly plays: Play[] = [];
   private readonly recorder = new Recorder();
   private readonly packet = new DataView(new ArrayBuffer(STATE_BYTES));
 
@@ -120,44 +129,37 @@ export class Game {
   private now = 0;
   private sentAt = -Infinity;
   private closeAt = 0;
-  private seconds = 0;
-  private frames = 0;
   private lap = 0;
   private rollOut = 0;
   private lost = 0;
   private stuck = 0;
   private bumpT = 0;
   private done = false;
-  private paused = false;
-  private warming = false;
-  private dropped = false;
 
   constructor(
-    private readonly stage: Stage,
+    stage: Stage,
     private readonly keys: Keys,
-    private readonly sound: Sound,
-    private readonly setup: RaceSetup,
-    private readonly hooks: GameHooks,
-    private governor: Governor,
+    sound: Sound,
+    readonly setup: RaceSetup,
+    readonly hooks: GameHooks,
+    governor: Governor,
   ) {
+    super(stage, sound, setup.map, setup.art.street, setup.entrants.length, setup, governor);
     const { entrants } = setup;
     const { detail, spot, camera } = stage;
-    this.track = trackOf(setup.map);
-    const { light, night } = setup.art.street.pack.head;
-    this.street = buildStreet(setup.art.street, MAPS[setup.map], this.track, detail, stage.sharp, stage.smooth);
-    this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
-    this.effects = new Effects(entrants.length, detail, stage);
+    const { night } = setup.art.street.pack.head;
     this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
-    this.scene.add(this.street.group, this.effects.group, this.fleet.group, this.tags.mesh);
-    camera.add(this.lines.mesh);
+    this.bubbles = new Bubbles(entrants.length);
+    this.labels.push(this.tags.mesh, this.bubbles.mesh);
+    this.scene.add(this.fleet.group, ...this.labels);
 
     const rival = setup.rival ? Ghost.of(this.track, unpack(setup.rival.run.path)) : null;
     this.field = entrants.map((entrant, i): Contender => {
       // Beside the ghost, not inside of it.
       const { s, d } = gridSpot(rival && entrant.kind === 'own' && Math.abs(rival.d - gridSpot(i).d) < 2 ? i + 1 : i);
       const ghost = entrant.kind === 'ghost' ? rival : null;
-      const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8) : null;
+      const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8, setup.rain) : null;
       const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
       const placed = new Car(this.track, specOf(entrant.look));
       const { two } = FRAMES[carOf(entrant.look).model];
@@ -178,37 +180,79 @@ export class Game {
     this.ownIndex = this.field.findIndex((c) => c.entrant.kind === 'own');
     this.own = this.field[this.ownIndex];
     this.car = this.own.body as Car;
+    this.car.wet = setup.rain === true;
     this.race = new Race(setup.laps, this.field.map((c) => c.racer));
+    this.banter = this.bots.length ? new Banter(this.own.entrant.slot, Math.random) : null;
     this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
     this.chase.snap(this.car);
 
-    this.coach = setup.coach ? new Coach(setup.coach) : null;
+    this.coach = setup.coach && setup.mode !== 'items' ? new Coach(setup.coach) : null;
     this.hud = new Hud(
       this.field.map(({ entrant, color }) => ({ slot: entrant.slot, name: entrant.name, color, own: entrant.kind === 'own' })),
       setup.laps, this.track, carOf(this.own.entrant.look).wheels, this.own.entrant.look[KINDS.indexOf('who')], () => hooks.pause(),
     );
+    // Nothing to wait for: straight off.
+    if (setup.laps === Infinity) this.raceMs = 1000;
+    const Rules = PLAYS[setup.mode];
+    if (Rules) this.plays.push(new Rules(this));
+    if (setup.tet) this.plays.push(new TetPlay(this));
+    if (setup.rain) this.plays.push(new RainPlay(this, detail));
     if (setup.net) this.listen(setup.net.online, setup.net.race);
   }
 
-  /** Compiles every shader and uploads every buffer now, so nothing stalls in the middle of a bend. */
-  async warmUp(): Promise<void> {
-    const { stage, scene, lines } = this;
-    this.draw(0);
-    this.warming = true;
-    await stage.renderer.compileAsync(scene, stage.camera);
-    this.warming = false;
-    if (this.dropped) return this.dispose();
-    const culled: Object3D[] = [];
-    scene.traverse((o) => {
-      if (!(o as Partial<Mesh>).geometry || !o.frustumCulled) return;
-      o.frustumCulled = false;
-      culled.push(o);
-    });
-    lines.mesh.visible = true;
-    this.render();
-    for (const o of culled) o.frustumCulled = true;
-    this.loop.reset();
-    this.governor.pause();
+  /** Race time at which the own race was over, at the finish or before it. */
+  get ended(): number | null {
+    return this.own.racer.finishMs ?? this.own.racer.out ?? null;
+  }
+
+  /** A blow the player feels. */
+  shake(strength: number): void {
+    this.chase.shake(strength);
+  }
+
+  /** Somewhere else at once, `s` metres after the start. */
+  put(s: number, d: number): void {
+    this.car.place(s, d);
+    this.chase.snap(this.car);
+  }
+
+  protected get middle(): Pose {
+    return this.watched.body;
+  }
+
+  /** Whom the camera follows: whoever is out while friends race on sees the one in front. */
+  get watched(): Contender {
+    const { own, field, race } = this;
+    const { out } = own.racer;
+    if (!this.online || out === undefined || this.raceMs < out + ROLL_OUT_MS) return own;
+    for (const r of race.order) for (const c of field) if (c.racer === r && !c.gone && c !== own) return c;
+    return own;
+  }
+
+  face(n: number): void {
+    this.emote(this.own.entrant.slot, n);
+  }
+
+  /** Somebody shows a face. */
+  emote(slot: number, n: number): void {
+    const i = this.field.findIndex((c) => c.entrant.slot === slot);
+    if (i < 0) return;
+    this.bubbles.say(i, n);
+    this.sound.play('pop');
+  }
+
+  /** Out of the race. The others vanish in a puff of smoke, the own vehicle rolls to the side. */
+  takeOut(slot: number): void {
+    const c = this.field.find((f) => f.entrant.slot === slot)!;
+    if (c === this.own) return;
+    c.gone = true;
+    this.hud.say(`${c.entrant.name} bị loại`);
+    this.sound.play('lap');
+    const { x, y, z, dir, speed } = c.body;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      this.effects.particles.emit(x, y + 0.5, z, Math.sin(dir) * speed * 0.5 + Math.sin(a) * 5, 1 + (i % 3), Math.cos(dir) * speed * 0.5 + Math.cos(a) * 5, 0.9, 1.4, 3, 0xe8edf2);
+    }
   }
 
   private listen(online: Online, race: number): void {
@@ -225,6 +269,7 @@ export class Game {
         this.now = online.now() - this.startAt;
         readSnapshot(buffer, visit);
       }),
+      online.on('emote', ({ slot, n }) => this.emote(slot, n)),
       online.on('fin', current((e: { race: number; slot: number; ms: number; closeAt: number }) => {
         this.closeAt = e.closeAt;
         const c = this.field.find((f) => f.entrant.slot === e.slot);
@@ -232,9 +277,16 @@ export class Game {
         c.racer.finishMs = e.ms;
         this.hud.say(`${c.entrant.name} đã về đích`);
       })),
+      online.on('out', current((e: { race: number; slot: number; ms: number }) => {
+        const c = this.field.find((f) => f.entrant.slot === e.slot);
+        // After a lost line the service says it once more.
+        if (!c || c.racer.out !== undefined || c.racer.finishMs !== null) return;
+        c.racer.out = e.ms;
+        this.takeOut(e.slot);
+      })),
       online.on('room', (room: RoomView) => {
         // Whoever left the race disappears from the road.
-        for (const c of this.field) if (c.remote) c.gone = !room.seats.some((s) => s.slot === c.entrant.slot && s.racing);
+        for (const c of this.field) if (c.remote) c.gone = c.racer.out !== undefined || !room.seats.some((s) => s.slot === c.entrant.slot && s.racing);
       }),
       online.on('result', (e) => {
         if (e.race !== race || this.done) return;
@@ -244,58 +296,36 @@ export class Game {
     );
   }
 
-  /** The player has changed the graphics setting. */
-  watch(governor: Governor): void {
-    this.governor = governor;
-  }
-
   get online(): boolean {
     return this.setup.net !== undefined;
   }
 
-  /** Solo only: the server's clock waits for nobody. */
-  set pause(on: boolean) {
-    this.paused = on && !this.online;
-    this.loop.reset();
-    this.governor.pause();
-    if (this.paused) this.sound.drive(null, false);
+  /** Until everybody has loaded. */
+  protected override get waiting(): boolean {
+    return super.waiting || (this.online && this.startAt === null);
   }
 
-  frame(now: number, ms: number): void {
+  override frame(now: number, ms: number): void {
     if (this.startAt !== null) this.now = this.setup.net!.online.now() - this.startAt;
-    if (this.paused || (this.online && this.startAt === null)) {
-      this.loop.reset();
-      this.draw(0);
-    } else {
-      this.loop.frame(now);
-      const step = this.governor.frame(ms);
-      if (step !== null) this.stage.setStep(step);
-    }
-    // That was the end of the race, and the street is gone: drawing it now would load it all again, for good.
-    if (this.dropped) return;
-    this.render();
-  }
-
-  private render(): void {
-    const { stage, fleet, car } = this;
-    fleet.shadows(stage.renderer, car);
-    stage.renderer.render(this.scene, stage.camera);
+    super.frame(now, ms);
   }
 
   // --- simulation, up to 120 times a second and more ------------------------------------------------------------------------
 
-  private step(dt: number, left: number): void {
+  protected step(dt: number, left: number): void {
     this.raceMs = this.startAt === null ? this.raceMs + dt * 1000 : this.now - left * 1000;
     const { car, own } = this;
-    const finished = own.racer.finishMs !== null;
+    const { ended } = this;
+    const finished = ended !== null;
     if (finished) homeward(car, this.track, this.ownIndex, this.controls);
     else this.obey();
     car.step(dt, this.controls, this.raceMs);
-    if (!finished || this.raceMs < own.racer.finishMs! + ENCORE_MS) this.recorder.note(car, this.raceMs);
+    if (!finished || this.raceMs < ended + ENCORE_MS) this.recorder.note(car, this.raceMs);
     this.bumpT -= dt;
     if (this.raceMs > 0) this.touch();
     own.racer.progress = car.progress;
     if (!finished && car.progress >= this.setup.laps) this.finish(dt);
+    for (const p of this.plays) p.step?.(dt);
   }
 
   private finish(dt: number): void {
@@ -355,8 +385,8 @@ export class Game {
 
   // --- once per frame -----------------------------------------------------------------------------------------------------
 
-  private draw(dt: number): void {
-    const { car, field, fleet, tags, raceMs, ownIndex, race } = this;
+  protected draw(dt: number): void {
+    const { car, field, fleet, tags, bubbles, raceMs, ownIndex, race } = this;
     this.seconds += dt;
     if (dt > 0) {
       Bot.spread(this.bots, dt, raceMs > 0 ? car : undefined);
@@ -371,27 +401,34 @@ export class Game {
     }
     if (this.setup.rival) this.haunt(this.setup.rival.run.ms);
     fleet.begin(dt);
-    const eye = this.stage.camera.position;
+    bubbles.begin(dt);
     for (let n = 0; n < field.length; n++) {
       const c = field[n];
       c.racer.progress = c.body.progress;
       if (c.gone || (n !== ownIndex && this.blocksView(c.body))) {
         fleet.hide(n);
         tags.hide(n);
+        bubbles.place(n, 0, 0, 0, false);
         continue;
       }
-      fleet.place(n, c.body, dt, this.spotOf(c.body), Math.hypot(c.body.x - eye.x, c.body.y - eye.y, c.body.z - eye.z));
-      if (n !== ownIndex) tags.place(n, c.body.x, c.body.y + (FRAMES[carOf(c.entrant.look).model].two ? 2.1 : 1.8), c.body.z);
+      fleet.place(n, c.body, dt, this.spotOf(c.body), this.far(c.body));
+      const top = c.body.y + (FRAMES[carOf(c.entrant.look).model].two ? 2.1 : 1.8);
+      if (n !== ownIndex) tags.place(n, c.body.x, top, c.body.z);
+      bubbles.place(n, c.body.x, top + 0.45, c.body.z);
     }
     fleet.commit();
     race.update(raceMs);
+    for (const p of this.plays) p.frame(dt);
+    // Not in the crush at the start.
+    const word = raceMs > 6000 && this.ended === null ? this.banter?.step(dt, race.order) : null;
+    if (word) this.emote(word.slot, word.n);
 
     this.happen(dt);
-    const home = this.own.racer.finishMs === null ? 0 : smoothstep(0, 2500, raceMs - this.own.racer.finishMs);
-    this.chase.update(dt, car, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : 1 - home * 0.55);
-    this.effects.update(dt, this.stage.pixels, this.stage.camera.fov);
-    this.lines.update(dt, this.calm ? 0 : car.nitroT > 0 ? 1 : car.boostT > 0 ? 0.55 : 0);
-    this.street.update(this.seconds, this.stage.camera.position, STEPS[this.stage.step].far);
+    const { ended } = this;
+    const home = ended === null ? 0 : smoothstep(0, 2500, raceMs - ended);
+    const { watched } = this;
+    this.chase.update(dt, watched.body, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : watched === this.own ? 1 - home * 0.55 : 1);
+    this.scenery(dt, watched.body);
     if (dt > 0) this.sound.drive(car, this.controls.gas);
     this.show();
     if (this.startAt !== null && raceMs > -500 && raceMs - this.sentAt >= SEND_MS) this.send();
@@ -410,12 +447,17 @@ export class Game {
     }
   }
 
+  /** Points, for those ways to play that have them. */
+  get points(): number | undefined {
+    return this.plays.find((p) => p.points !== undefined)?.points;
+  }
+
   /** The own race for others to race against, once it is finished. */
   get run(): Run | null {
     const { own, recorder, setup, track } = this;
     if (own.racer.finishMs === null || recorder.full) return null;
     const { name, look } = own.entrant;
-    return { map: setup.map, laps: setup.laps, ms: own.racer.finishMs, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()) };
+    return { map: setup.map, laps: setup.laps, ms: own.racer.finishMs, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()), points: this.points };
   }
 
   /** The own vehicle from the front, square. Moves the camera, so it is for the end of a race. */
@@ -448,21 +490,6 @@ export class Game {
     return picture;
   }
 
-  /** What a vehicle has around it, for the reflections on its paint. */
-  private spotOf(b: Pose): Spot {
-    const { track, spot, street } = this;
-    // Everyone but remote cars knows where on the lap it is.
-    const at = b as Pose & { s?: number; d?: number; i?: number };
-    const s = at.s ?? 0;
-    const i = at.i ?? sample(track, Math.floor(s / track.ds));
-    spot.s = s;
-    spot.d = at.d ?? 0;
-    spot.tx = track.tx[i];
-    spot.tz = track.tz[i];
-    spot.wall = street.wall(i);
-    return spot;
-  }
-
   /** A car right in front of the lens would fill the screen. */
   private blocksView(b: Pose): boolean {
     const { position } = this.stage.camera;
@@ -480,7 +507,7 @@ export class Game {
     const { car, sound, hud, raceMs, race, setup } = this;
     const e = car.events;
     car.events = 0;
-    if (this.own.racer.finishMs === null) {
+    if (this.ended === null) {
       const { tally, coach } = this;
       if (car.drifting) tally.drift += dt;
       if (e & EV.NITRO) tally.nitros++;
@@ -502,25 +529,21 @@ export class Game {
       sound.play(e & EV.WALL ? 'wall' : 'land');
       this.chase.shake(0.7);
     }
-    if (e & EV.WALL) {
-      const { tx, tz } = this.track;
-      const side = Math.sign(car.d) * 0.95;
-      const [vx, vz] = [Math.sin(car.dir) * car.speed * 0.5, Math.cos(car.dir) * car.speed * 0.5];
-      this.effects.particles.sparks(car.x - tz[car.i] * side, car.y + 0.3, car.z + tx[car.i] * side, vx, vz, 12);
-    }
+    if (e & EV.WALL) this.scrape(car);
 
     if (hud.countdown(raceMs >= -3000 && raceMs < 900 ? Math.max(0, Math.ceil(-raceMs / 1000)) : null)) {
       if (raceMs < 0 && raceMs >= -3000) sound.play('tick');
       else if (raceMs >= 0 && raceMs < 500) sound.play('go');
     }
 
-    const { finishMs } = this.own.racer;
-    if (finishMs !== null) {
+    if (this.ended !== null) {
       if (this.rollOut === 0) {
         hud.driver.rest();
         sound.play('finish');
         const rank = race.rank(this.own.entrant.slot);
-        hud.say(rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`, ROLL_OUT_MS);
+        const { out } = this.own.racer;
+        const verdict = this.plays.find((p) => p.verdict)?.verdict?.();
+        hud.say(verdict ?? (out !== undefined ? `Bị loại, hạng ${rank}` : rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`), ROLL_OUT_MS);
       }
       this.rollOut += dt * 1000 + 1e-6;
       if (!this.online && this.rollOut > ROLL_OUT_MS && !this.done) {
@@ -555,9 +578,9 @@ export class Game {
 
   private show(): void {
     const { hud, car, race, field, frames, raceMs } = this;
-    const { finishMs } = this.own.racer;
+    const { ended } = this;
     const close = this.closeAt > 0 && this.startAt !== null ? this.closeAt - this.startAt - raceMs : 0;
-    hud.update(finishMs ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, finishMs === null && car.miniWindow > 0, close);
+    hud.update(ended ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, ended === null && car.miniWindow > 0, close);
     hud.wheel.set(car.steer);
     if (frames % 6 === 0) hud.standings(race.order, this.own.entrant.slot);
     if (frames % 3 !== 0) return;
@@ -577,14 +600,15 @@ export class Game {
     for (let i = 0; i < 60 * 240 && !this.race.over; i++) {
       ms += 1000 / 60;
       for (const c of this.field) {
-        if (!c.bot || c.racer.finishMs !== null) continue;
+        if (!c.bot || c.racer.finishMs !== null || c.racer.out !== undefined) continue;
         c.bot.step(1 / 60, ms, c.bot.progress);
         c.racer.progress = c.bot.progress;
       }
       this.race.update(ms);
+      for (const p of this.plays) p.settle?.(ms);
     }
     return this.race.order.map((r) => ({
-      slot: r.slot, name: this.field.find((c) => c.entrant.slot === r.slot)!.entrant.name, ms: r.finishMs, progress: Math.min(laps, r.progress),
+      slot: r.slot, name: this.field.find((c) => c.entrant.slot === r.slot)!.entrant.name, ms: r.finishMs, progress: Math.min(laps, r.progress), out: r.out !== undefined,
     }));
   }
 
@@ -593,20 +617,15 @@ export class Game {
     this.car.autoMini = on;
   }
 
-  dispose(): void {
-    // At once, because the camera and the line are shared with the next race.
-    for (const off of this.unsubscribe.splice(0)) off();
-    this.stage.camera.remove(this.lines.mesh);
-    this.sound.drive(null, false);
-    this.hud.el.remove();
-    // three.js trips over materials that vanish while it waits for their shaders; warmUp() comes back here.
-    this.dropped = true;
-    if (this.warming) return;
-    this.lines.mesh.geometry.dispose();
-    this.lines.mesh.material.dispose();
+  protected clear(): void {
+    for (const p of this.plays) p.dispose?.();
     this.tags.dispose();
-    this.effects.dispose();
-    this.fleet.dispose();
-    this.street.dispose();
+    this.bubbles.dispose();
+  }
+
+  override dispose(): void {
+    // At once, because the line is shared with the next race.
+    for (const off of this.unsubscribe.splice(0)) off();
+    super.dispose();
   }
 }

@@ -378,9 +378,24 @@ button:disabled {
   justify-self: stretch;
 }
 
-.home > .plate {
+.starts {
   grid-area: plate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.starts .plate {
   max-width: min(100%, 22rem);
+}
+
+.starts .btn.go {
+  padding-inline: 28px;
+  font-size: clamp(20px, 3.6vmin, 28px);
+  font-weight: 900;
 }
 
 .top .gear {
@@ -400,8 +415,10 @@ button:disabled {
 .gantry {
   grid-area: nav;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  width: min(100%, 60rem);
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  justify-content: space-between;
+  width: min(100%, 72rem);
   padding: 10px 8px;
 }
 
@@ -409,8 +426,8 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 0.6em;
-  padding: 18px 24px 14px;
-  font-size: clamp(27px, 5.2vmin, 42px);
+  padding: 18px 20px 14px;
+  font-size: clamp(25px, 4.6vmin, 38px);
   font-weight: 900;
   line-height: 1.1;
   text-align: left;
@@ -627,6 +644,50 @@ button:disabled {
 
 .stone .best {
   margin-top: 7px;
+}
+
+/* A medal on its ribbon, worn on the shoulder of the stone. */
+.medal {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background: #0c1b33;
+  color: var(--metal);
+  font-size: 1.35rem;
+}
+
+.medal .icon {
+  margin: 0;
+}
+
+.m1 {
+  --metal: #e09a5f;
+}
+
+.m2 {
+  --metal: #dfe6ee;
+}
+
+.m3 {
+  --metal: #ffc526;
+}
+
+.m4 {
+  --metal: #7ee8ff;
+}
+
+.stone .medal {
+  position: absolute;
+  top: calc(var(--head) - 0.5em);
+  left: 5px;
+  font-size: 1.15rem;
+}
+
+.pay > .medal {
+  justify-self: center;
+  font-size: 2.4rem;
 }
 
 .streets {
@@ -975,6 +1036,113 @@ button:disabled {
 
 .tag.away {
   opacity: 0.55;
+}
+
+/* Faces for the others. */
+.emote {
+  position: relative;
+}
+
+.emote > .thumb {
+  --size: 48px;
+  padding: 5px;
+}
+
+.emote canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.faces {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 76px);
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--sign);
+  box-shadow: inset 0 0 0 3px var(--sign), inset 0 0 0 5px #fff, 0 6px 18px rgb(12 27 51 / 40%);
+  color: #fff;
+}
+
+.faces[hidden] {
+  display: none;
+}
+
+.faces button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  touch-action: manipulation;
+}
+
+.faces button:hover {
+  background: rgb(255 255 255 / 18%);
+}
+
+.faces canvas {
+  width: 42px;
+  height: 42px;
+}
+
+.faces small {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.faces kbd {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  font-size: 11px;
+}
+
+.touch .emote {
+  position: absolute;
+  top: calc(var(--top) + 58px);
+  left: calc(var(--left) + 56px);
+  pointer-events: auto;
+}
+
+.touch .faces {
+  top: -56px;
+  right: auto;
+  left: calc(100% + 8px);
+}
+
+.said {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 5px;
+  border-radius: 30px;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--ink);
+  color: var(--ink);
+  transform: translateX(-50%);
+  animation: said 0.2s ease-out;
+}
+
+.said canvas {
+  width: 1.7em;
+  height: 1.7em;
+}
+
+@keyframes said {
+  from {
+    transform: translateX(-50%) scale(0.3);
+  }
 }
 
 .code {
@@ -1711,9 +1879,61 @@ button:disabled {
   text-align: center;
 }
 
+/* Ways to play, one under the other. */
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 8px;
+}
+
+.modes button {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 14px 8px;
+  border: 3px solid rgb(255 255 255 / 45%);
+  border-radius: 10px;
+  text-align: left;
+}
+
+.modes b {
+  font-size: 1.15rem;
+}
+
+.modes small {
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.modes [aria-checked='true'] {
+  border-color: var(--warn);
+  background: rgb(12 27 51 / 40%);
+}
+
+.field.sky {
+  flex-wrap: wrap;
+  justify-content: start;
+  margin-top: 12px;
+  white-space: normal;
+}
+
+/* Blue on a blue sign would look like a hole. */
+.dialog .choices [aria-checked='true'] {
+  background: var(--warn);
+  color: var(--ink);
+}
+
+.sky small {
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
 .loading {
   grid-template-rows: minmax(0, 1fr) auto;
   justify-items: center;
+  /* A tap anywhere goes straight on the road. */
+  pointer-events: auto;
 }
 
 .loading:not(:has(.stand)) {
@@ -1855,6 +2075,17 @@ button:disabled {
 .time {
   font: 700 clamp(28px, 5.4vmin, 40px) / 1 var(--plate);
   font-variant-numeric: tabular-nums;
+}
+
+/* What there is to do right now. */
+.task {
+  margin-top: 6px;
+  font-size: clamp(16px, 2.8vmin, 22px);
+  font-weight: 800;
+}
+
+.task.alarm {
+  color: #ff5a4d;
 }
 
 .minimap {
@@ -2029,6 +2260,284 @@ button:disabled {
   background: var(--cap);
   -webkit-text-stroke: 0;
   transform: translateX(-50%);
+}
+
+/* --- rides ---------------------------------------------------------------------------------------------------------------------- */
+
+.hud.ride .place,
+.hud.ride .lap,
+.hud.guest .wheel,
+.hud.guest .driver,
+.hud.guest .gauge {
+  display: none;
+}
+
+.hud.lone .place {
+  display: none;
+}
+
+/* Drift points: safe ones where the place is otherwise, the chain over the road. */
+.total {
+  top: var(--top);
+  left: calc(var(--left) + 60px);
+  font: 700 clamp(18px, 3.4vmin, 24px) / 1 var(--plate);
+}
+
+.total b {
+  font-size: 1.9em;
+}
+
+.chain {
+  top: max(19%, 82px);
+  left: 50%;
+  width: 230px;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(-50%) scale(0.86);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+
+.chain.on {
+  opacity: 1;
+  transform: translateX(-50%);
+}
+
+.chain p {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  justify-content: center;
+  font: 700 clamp(26px, 5.4vmin, 40px) / 1.1 var(--plate);
+}
+
+.chain span {
+  color: var(--warn);
+  font-size: 1.15em;
+}
+
+.chain[data-times='4'] span,
+.chain[data-times='5'] span {
+  color: #ff7a3d;
+}
+
+.chain .wait i {
+  transition: none;
+}
+
+/* Everything goes dark while the vehicle is set down somewhere else. */
+.hud .veil {
+  inset: 0;
+  background: #05080f;
+  opacity: 0;
+  transition: opacity 0.28s;
+}
+
+.hud .veil.on {
+  opacity: 1;
+}
+
+.board-app {
+  top: calc(var(--top) + 62px);
+  left: var(--left);
+}
+
+/* Next to what the thumbs press. */
+.hud:has(+ .touch) .board-app {
+  top: var(--top);
+  left: calc(var(--left) + 116px);
+}
+
+.hud:has(+ .touch) .phone {
+  gap: 4px;
+  width: 196px;
+  padding: 7px 9px;
+  font-size: 14px;
+}
+
+.hud:has(+ .touch) .phone .row {
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.hud:has(+ .touch) .phone .btn {
+  min-height: 44px;
+  padding: 4px 2px 2px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.rides .gantry {
+  grid-auto-columns: 1fr;
+}
+
+/* The app on the phone: a white sheet with the blue bar of a road sign. */
+.phone {
+  display: grid;
+  gap: 6px;
+  width: clamp(220px, 25cqw, 300px);
+  padding: 12px 14px;
+  border-top: 8px solid var(--sign);
+  border-radius: 14px;
+  background: var(--enamel);
+  color: var(--ink);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  pointer-events: auto;
+}
+
+.phone.offer,
+.phone.receipt {
+  border-color: var(--go);
+}
+
+.phone h2 {
+  font-size: 1.35em;
+  font-weight: 900;
+}
+
+.phone .caller .icon {
+  margin-left: 0.25em;
+  color: #d99300;
+}
+
+.from-to {
+  display: grid;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.from-to span {
+  position: relative;
+  padding-left: 1.4em;
+}
+
+.from-to span::before {
+  position: absolute;
+  top: 0.22em;
+  left: 0.15em;
+  width: 0.72em;
+  height: 0.72em;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 0 2px var(--ink);
+  content: '';
+}
+
+.from-to .to::before {
+  border-radius: 2px;
+  background: #2ee06a;
+}
+
+.fare b {
+  font: 700 1.7em/1 var(--plate);
+}
+
+.wait {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #cfd7e0;
+}
+
+.wait i {
+  display: block;
+  height: 100%;
+  background: var(--go);
+  transform-origin: left;
+}
+
+.phone .row {
+  display: flex;
+  gap: 8px;
+  justify-content: stretch;
+  margin-top: 4px;
+}
+
+.phone .btn {
+  flex: 1;
+  min-height: 48px;
+  padding: 6px 10px 3px;
+  font-size: 1.05em;
+  line-height: 1.1;
+}
+
+.phone kbd {
+  font-size: 0.7em;
+}
+
+.hud:has(+ .touch) .phone kbd {
+  display: none;
+}
+
+.stars {
+  display: flex;
+  gap: 2px;
+  font-size: 1.4em;
+}
+
+.stars .icon {
+  color: #c3ccd6;
+}
+
+.stars .icon.on {
+  color: #f0a500;
+}
+
+.radar {
+  width: 44px;
+  height: 44px;
+  border: 4px solid var(--sign);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.give {
+  display: flex;
+  justify-content: space-between;
+}
+
+.give button {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  color: #b8c2cd;
+  font-size: 40px;
+}
+
+.give button.on {
+  color: #f0a500;
+}
+
+.options select {
+  width: 100%;
+  min-width: 11em;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: 700 1.05rem var(--text, inherit);
+}
+
+.options label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.94rem;
+  font-weight: 700;
 }
 
 /* Traffic light with a countdown, as on every big crossing. */
@@ -2761,14 +3270,42 @@ button:disabled {
     line-height: 1.2;
   }
 
+  .options select {
+    width: 9.4em;
+    min-width: 0;
+    padding: 0 6px;
+    font-size: 0.95rem;
+  }
+
+  .booking .options {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .booking .choices button {
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+
+  .booking .options > .btn {
+    min-width: 0;
+  }
+
   .gantry {
+    grid-auto-flow: row;
     align-self: center;
-    grid-template-columns: 1fr;
+    justify-content: stretch;
     padding: 4px 8px;
   }
 
   .gantry > button {
-    padding: 12px 18px 8px;
+    padding: 9px 18px 6px;
+    font-size: 24px;
+  }
+
+  .gantry small {
+    margin-top: 1px;
+    font-size: 0.9rem;
   }
 
   .gantry > button + button {
@@ -2950,5 +3487,227 @@ button:disabled {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Half a title says nothing, and the stones below say it all. */
+@container screen (max-width: 740px) {
+  .maps > .top h1 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+
+/* --- a stroll, and the camera --------------------------------------------------------------------------------------------------- */
+
+.hud.stroll .lap,
+.hud.stroll .time {
+  display: none;
+}
+
+.hud .snap {
+  top: var(--top);
+  left: calc(var(--left) + 58px);
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: var(--warn);
+  box-shadow: inset 0 0 0 3px var(--warn), inset 0 0 0 5px var(--ink);
+  color: var(--ink);
+  font-size: 22px;
+  pointer-events: auto;
+}
+
+.shooting > .hud,
+.shooting > .touch {
+  visibility: hidden;
+}
+
+/* On the picture itself: a filter on the glass over it covers only half of a page that lies on its side. */
+#screen:has(.camera) #view {
+  filter: var(--look);
+}
+
+.camera,
+.camera .glass {
+  position: absolute;
+  inset: 0;
+}
+
+.camera .glass {
+  cursor: grab;
+  touch-action: none;
+}
+
+.camera .glass:active {
+  cursor: grabbing;
+}
+
+.camera .back {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+}
+
+.camera .tip {
+  position: absolute;
+  top: calc(var(--top) + 0.8em);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  text-shadow: 0 0 6px var(--ink), 0 1px 2px var(--ink);
+  pointer-events: none;
+}
+
+.camera .tray {
+  position: absolute;
+  right: 0;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  pointer-events: none;
+}
+
+.camera .tray > * {
+  pointer-events: auto;
+}
+
+.shutter {
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  flex: none;
+  border: 5px solid #fff;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 2px 0 rgb(12 27 51 / 45%);
+  color: var(--ink);
+  font-size: 30px;
+}
+
+.brag.shot {
+  width: auto;
+  max-width: 100%;
+  max-height: calc(100cqh - 190px);
+}
+
+/* --- a race with items ---------------------------------------------------------------------------------------------------------- */
+
+.hud.items .gauge {
+  display: none;
+}
+
+.pocket {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 76px;
+  height: 76px;
+  margin-top: 8px;
+  padding: 4px 12px 4px 6px;
+  border-radius: 14px;
+  background: rgb(12 27 51 / 62%);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 45%);
+  font-size: 18px;
+}
+
+.pocket canvas {
+  width: 64px;
+  height: 64px;
+  animation: got 0.35s ease-out;
+}
+
+.pocket span {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+}
+
+.pocket kbd {
+  -webkit-text-stroke: 0;
+  font-size: 13px;
+}
+
+.pocket .none {
+  width: 64px;
+  color: rgb(255 255 255 / 40%);
+  font-size: 34px;
+  text-align: center;
+  justify-items: center;
+}
+
+.hud.loaded .pocket {
+  background: var(--sign);
+  box-shadow: inset 0 0 0 3px var(--warn);
+}
+
+.hud.loaded + .touch .nitro {
+  background: var(--warn);
+  color: var(--ink);
+}
+
+.hud.items:not(.loaded) + .touch .nitro {
+  opacity: 0.55;
+}
+
+@keyframes got {
+  from {
+    transform: scale(0.2) rotate(-40deg);
+  }
+
+  70% {
+    transform: scale(1.15) rotate(6deg);
+  }
+}
+
+.hud:has(+ .touch) .pocket {
+  min-width: 56px;
+  height: 56px;
+  margin-top: 0;
+  padding: 3px 10px 3px 4px;
+  font-size: 15px;
+}
+
+.hud:has(+ .touch) .pocket canvas,
+.hud:has(+ .touch) .pocket .none {
+  width: 48px;
+  height: 48px;
+}
+
+.hud:has(+ .touch) .pocket kbd {
+  display: none;
+}
+
+.haze {
+  inset: 0;
+  background:
+    radial-gradient(circle at 28% 40%, rgb(196 202 212 / 96%), transparent 38%),
+    radial-gradient(circle at 70% 34%, rgb(178 186 198 / 96%), transparent 40%),
+    radial-gradient(circle at 50% 66%, rgb(208 213 221 / 94%), transparent 44%),
+    rgb(150 158 170 / 62%);
+  animation: haze 3s ease-in both;
+}
+
+@keyframes haze {
+  0% {
+    opacity: 0;
+  }
+
+  8%,
+  55% {
+    opacity: 0.94;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
   }
 }

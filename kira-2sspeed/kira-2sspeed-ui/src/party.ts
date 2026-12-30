@@ -1,6 +1,7 @@
 import type { RoomView, SeatView } from './net/online';
-import { CARS, ITEMS, KINDS, type Kind, type Look } from './shop/catalog';
+import { CARS, ITEMS, KINDS, listOf, type Kind, type Look } from './shop/catalog';
 import { MAPS } from './sim/maps';
+import { modeOf, type Mode } from './sim/modes';
 
 /** In place of a map number: the street is drawn by lot when the race begins. */
 export const RANDOM = -1;
@@ -39,11 +40,26 @@ export interface PartyView {
   busy: boolean;
   map: number;
   laps: number;
+  mode: Mode;
+  rain: boolean;
 }
 
+const anyOf = <T>(random: () => number, list: readonly T[]): T => list[Math.floor(random() * list.length)];
+
 export function drawMap(random: () => number, before: number | null): number {
-  const maps = [...MAPS.keys()].filter((i) => i !== before);
-  return maps[Math.floor(random() * maps.length)];
+  return anyOf(random, [...MAPS.keys()].filter((i) => i !== before));
+}
+
+/** One that is driven in a few minutes, for a race that starts at once. */
+export function drawShort(random: () => number, before: number | null): number {
+  return anyOf(random, [...MAPS.keys()].filter((i) => i !== before && MAPS[i].city !== 'long'));
+}
+
+/** Somebody who has never been seen before, with a vehicle on that many wheels. */
+export function stranger(random: () => number, except: string, wheels: 2 | 4): { name: string; look: Look } {
+  const look = KINDS.map((k) => (random() < (TASTE[k] ?? 0.5) ? Math.floor(random() * listOf(k).length) : 0)) as Look;
+  look[0] = anyOf(random, [...CARS.keys()].filter((i) => CARS[i].wheels === wheels));
+  return { name: anyOf(random, NAMES.filter((n) => n.toLowerCase() !== except.toLowerCase())), look };
 }
 
 /**
@@ -86,7 +102,7 @@ export class Party {
     const waiting = others.filter((m) => !m.ready && !m.away);
     return {
       code: room?.code ?? null, members: [own, ...others], host, hostName: seats.find((s) => s.slot === room?.host)?.name ?? me.name,
-      alone, waiting, settled: !busy && waiting.length === 0, busy, map: room?.map ?? RANDOM, laps: room?.laps ?? 2,
+      alone, waiting, settled: !busy && waiting.length === 0, busy, map: room?.map ?? RANDOM, laps: room?.laps ?? 2, mode: modeOf(room?.mode).id, rain: room?.rain ?? false,
     };
   }
 }

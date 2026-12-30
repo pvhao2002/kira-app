@@ -2,6 +2,7 @@ import type { ResultRow } from '../net/online';
 import { MAPS } from '../sim/maps';
 import type { Screen } from './app';
 import { count, h, raceTime } from './dom';
+import { medal } from './parts';
 
 export interface Result {
   map: number;
@@ -10,6 +11,11 @@ export interface Result {
   coins: number;
   purse: number;
   record: boolean;
+  /** Drift points; then the time does not matter. */
+  points?: number;
+  /** A medal that was not there before, 1 for bronze, 0 for none; and what the next one asks for. */
+  medal: number;
+  goal?: string;
   /** Lines about this race, the most important first. */
   news: string[];
   /** Place in the table of the week, 0 for none; it comes later than the page. */
@@ -35,7 +41,7 @@ export function resultPage(r: Result): Screen {
   const line = (row: ResultRow, i: number): HTMLElement =>
     h('tr', { class: row.slot === r.slot ? 'own' : undefined },
       h('td', {}, i + 1), h('th', { scope: 'row' }, row.name),
-      h('td', {}, row.ms === null ? 'Chưa về đích' : i === 0 || best === null ? raceTime(row.ms) : `+${((row.ms - best) / 1000).toFixed(3).replace('.', ',')} giây`));
+      h('td', {}, row.out ? 'Bị loại' : row.ms === null ? 'Chưa về đích' : i === 0 || best === null ? raceTime(row.ms) : `+${((row.ms - best) / 1000).toFixed(3).replace('.', ',')} giây`));
   const week = h('p', { class: 'record', role: 'status', hidden: true });
   void r.week?.then((place) => {
     if (!place) return;
@@ -45,13 +51,15 @@ export function resultPage(r: Result): Screen {
   return {
     el: h('main', { class: 'page result' },
       h('section', { class: 'sign board' },
-        h('h1', {}, own?.ms == null ? 'Chưa về đích' : (TITLES[at] ?? `Về thứ ${at + 1}`)),
+        h('h1', {}, r.points !== undefined && own?.ms != null ? `${count(r.points)} điểm` : own?.ms == null && !own?.out ? 'Chưa về đích' : own.out ? `Bị loại, hạng ${at + 1}` : (TITLES[at] ?? `Về thứ ${at + 1}`)),
         h('p', {}, MAPS[r.map].name, own?.ms == null ? '' : `, ${raceTime(own.ms)}`),
-        h('table', {}, h('caption', {}, 'Kết quả'), h('tbody', {}, r.rows.map(line))),
+        r.rows.length > 1 ? h('table', {}, h('caption', {}, 'Kết quả'), h('tbody', {}, r.rows.map(line))) : null,
       ),
       h('div', { class: 'sheet pay' },
+        medal(r.medal),
         r.news.map((line) => h('p', { class: 'record' }, line)),
         r.record ? h('p', { class: 'record' }, 'Kỷ lục mới của bạn trên đường này') : null,
+        r.goal ? h('p', { class: 'help' }, r.goal) : null,
         week,
         h('p', { class: 'coins' }, h('b', {}, `+${count(r.coins)}`), ' xu'),
         h('p', { class: 'help' }, `Trong ví có ${count(r.purse)} xu`),

@@ -1,4 +1,4 @@
-import type { Profile, QualityChoice } from '../shop/profile';
+import type { Profile, QualityChoice, Settings } from '../shop/profile';
 import { canTakeScreen, takeScreen } from '../screen';
 import { h, type Child } from './dom';
 import { choices, iphoneHint } from './parts';
@@ -23,6 +23,7 @@ const QUALITY: { value: QualityChoice; label: string }[] = [
   { value: 'auto', label: 'Tự động' }, { value: 'thap', label: 'Thấp' }, { value: 'vua', label: 'Vừa' }, { value: 'cao', label: 'Cao' },
 ];
 
+const TET: { value: Settings['tet']; label: string }[] = [{ value: 'auto', label: 'Theo mùa' }, { value: 'on', label: 'Luôn có' }, { value: 'off', label: 'Tắt' }];
 const STEERING = [{ value: false, label: 'Nút ← →' }, { value: true, label: 'Vô lăng' }];
 
 export interface SettingsHooks {
@@ -53,6 +54,10 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       settings.wheel = wheel;
       hooks.changed();
     })) : null,
+    h('div', { class: 'field' }, 'Trang trí Tết', choices('Trang trí Tết', TET, settings.tet, (tet) => {
+      settings.tet = tet;
+      hooks.changed();
+    })),
     h('label', { class: 'field' }, 'Hiện số khung hình', h('input', {
       type: 'checkbox', checked: settings.fps,
       onchange: (e: Event) => {
@@ -61,7 +66,7 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       },
     })),
     iphoneHint(),
-    h('p', { class: 'help' }, 'Mười đường đua mới đo theo bản đồ thật, dữ liệu © OpenStreetMap contributors (ODbL).'),
+    h('p', { class: 'help' }, 'Mười một đường đua mới đo theo bản đồ thật, dữ liệu © OpenStreetMap contributors (ODbL).'),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn', onclick: hooks.help }, 'Cách chơi'),
       canTakeScreen() ? h('button', { type: 'button', class: 'btn', onclick: () => void (document.fullscreenElement ? document.exitFullscreen() : takeScreen()) }, 'Toàn màn hình') : null,
@@ -72,17 +77,18 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
 const KEYS: [keys: string[], what: string][] = [
   [['↑', '↓', '←', '→'], 'Ga, phanh, lái'],
   [['Shift', '←', '→'], 'Giữ để drift, bình N2O sẽ đầy dần'],
-  [['Ctrl'], 'Xả N2O (phím cách cũng được)'],
+  [['Ctrl'], 'Xả N2O (phím cách cũng được), hoặc xài món đồ khi đua đạo cụ'],
   [['↑'], 'Nhấn lại ngay khi hết drift: phun nhỏ'],
   [['↑'], 'Nhấn đúng lúc đèn xanh: xuất phát nhanh'],
   [['R'], 'Đưa xe về giữa đường'],
+  [['1', '…', '8'], 'Thả biểu cảm cho mọi người thấy'],
   [['F5'], 'Sẵn sàng, chọn map, bắt đầu khi đang trong phòng'],
   [['Backspace'], 'Quay lại'],
   [['Esc'], 'Tạm dừng'],
 ];
 const THUMBS: [name: string, what: string][] = [
   ['Drift', 'Vừa rẽ vừa giữ: bình N2O đầy dần, thả ra là phun nhỏ'],
-  ['Bình', 'Xả N2O khi bình đã đầy'],
+  ['Bình', 'Xả N2O khi bình đã đầy. Đua đạo cụ thì đây là nút Xài'],
   ['Phanh', 'Giữ để chậm lại hoặc lùi'],
 ];
 const WHEEL: (typeof THUMBS)[number] = ['Vô lăng', 'Đặt ngón cái lên, càng xa giữa càng cua gắt'];
@@ -96,33 +102,39 @@ export function openHelp(by: 'keys' | 'arrows' | 'wheel', closed: () => void = (
     touch
       ? h('dl', { class: 'keys' }, [by === 'wheel' ? WHEEL : ARROWS, ...THUMBS].flatMap(([name, what]) => [h('dt', {}, name), h('dd', {}, what)]))
       : h('dl', { class: 'keys' }, KEYS.flatMap(([keys, what]) => [h('dt', {}, keys.map((k) => h('kbd', {}, k))), h('dd', {}, what)])),
+    h('p', {}, 'Muốn đua loại trực tiếp, đua đạo cụ, tính điểm drift, dạo phố hay chạy trong mưa thì bấm nút kiểu chơi ở đầu trang chọn map.'),
     touch ? null : h('p', { class: 'help' }, 'Windows hiện bảng Sticky Keys khi nhấn Shift liên tục? Chọn No, rồi tắt phím tắt đó trong Cài đặt, mục Trợ năng, Bàn phím.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đã hiểu')),
   ], closed);
 }
 
 export interface PauseHooks {
+  /** On a ride, which is no race. */
+  ride?: boolean;
   online: boolean;
   resume(): void;
-  restart(): void;
+  restart?(): void;
+  /** Alone only: a picture of something that stands still. */
+  photograph?(): void;
   settings(): void;
   quit(): void;
 }
 
 export function openPause(hooks: PauseHooks): void {
   let next = hooks.resume;
-  openSign(hooks.online ? 'Đang đua online' : 'Tạm dừng', (close) => {
+  openSign(!hooks.online ? 'Tạm dừng' : hooks.ride ? 'Đang trên đường' : 'Đang đua online', (close) => {
     const then = (fn: () => void) => (): void => {
       next = fn;
       close();
     };
     return [
-      h('p', {}, hooks.online ? 'Trận đua không dừng lại trong lúc này.' : 'Đua tiếp lúc nào cũng được.'),
+      h('p', {}, hooks.online ? (hooks.ride ? 'Chuyến xe không dừng lại trong lúc này.' : 'Trận đua không dừng lại trong lúc này.') : hooks.ride ? 'Đi tiếp lúc nào cũng được.' : 'Đua tiếp lúc nào cũng được.'),
       h('div', { class: 'column' },
-        h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đua tiếp'),
-        ...(hooks.online ? [] : [h('button', { type: 'button', class: 'btn', onclick: then(hooks.restart) }, 'Đua lại từ đầu')]),
+        h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, hooks.ride ? 'Đi tiếp' : 'Đua tiếp'),
+        ...(!hooks.restart ? [] : [h('button', { type: 'button', class: 'btn', onclick: then(hooks.restart) }, 'Đua lại từ đầu')]),
+        ...(!hooks.photograph ? [] : [h('button', { type: 'button', class: 'btn', onclick: then(hooks.photograph) }, 'Chụp ảnh')]),
         h('button', { type: 'button', class: 'btn', onclick: then(hooks.settings) }, 'Cài đặt'),
-        h('button', { type: 'button', class: 'btn', onclick: then(hooks.quit) }, hooks.online ? 'Rời phòng' : 'Bỏ cuộc')),
+        h('button', { type: 'button', class: 'btn', onclick: then(hooks.quit) }, hooks.ride ? 'Nghỉ, về trang chính' : hooks.online ? 'Rời phòng' : 'Bỏ cuộc')),
     ];
   }, () => next());
 }

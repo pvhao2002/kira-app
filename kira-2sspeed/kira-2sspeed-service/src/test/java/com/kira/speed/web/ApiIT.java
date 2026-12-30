@@ -116,6 +116,17 @@ class ApiIT {
     }
 
     @Test
+    void driftPointsHaveATableOfTheirOwn() throws Exception {
+        String ann = "rider-ann-0000001";
+        assertEquals(1, JSON.readTree(post("/api/top/drift", JSON.writeValueAsString(Runway.drift("Ann", 4, 90_000, 4_000)), "X-Rider", ann).body()).path("rank").asInt());
+        JsonNode rows = JSON.readTree(get("/api/top/drift/4").body()).path("rows");
+        assertEquals(4_000, rows.get(0).path("points").asInt());
+        assertEquals(0, JSON.readTree(get("/api/top/4").body()).path("rows").size());
+        assertEquals(400, post("/api/top/drift", JSON.writeValueAsString(Runway.drift("Ann", 4, 90_000, 4_000_000)), "X-Rider", ann).statusCode());
+        assertEquals(404, get("/api/top/drift/99").statusCode());
+    }
+
+    @Test
     void countsWithoutAskingWho() throws Exception {
         assertEquals(204, post("/api/count/race", "").statusCode());
         assertEquals(204, post("/api/count/unsinn", "").statusCode());

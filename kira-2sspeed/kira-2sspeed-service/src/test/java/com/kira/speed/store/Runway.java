@@ -17,6 +17,15 @@ public final class Runway {
         return new Run(map, laps, ms, name, List.of(5, 0, 0, 0, 0, 0, 1), 1332, path(ms, laps * Streets.ALL.get(map).metres() * 1.0 / ms));
     }
 
+    /** Sideways all the way, half a right angle, for so many points. */
+    public static Run drift(String name, int map, int ms, int points) {
+        Run run = run(name, map, ms);
+        byte[] path = Base64.getDecoder().decode(run.path());
+        ByteBuffer b = ByteBuffer.wrap(path).order(ByteOrder.LITTLE_ENDIAN);
+        for (int at = 12; at < path.length; at += 10) b.putShort(at + 6, (short) (Math.PI / 4 * 10_000)).put(at + 8, (byte) 1);
+        return new Run(map, run.laps(), ms, name, run.look(), run.road(), Base64.getEncoder().encodeToString(path), points);
+    }
+
     /** {@code pace}: metres in a millisecond. */
     static String path(int ms, double pace) {
         int n = ms / 100 + 20;

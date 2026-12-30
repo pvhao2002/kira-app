@@ -1,4 +1,5 @@
 import type { Look } from '../shop/catalog';
+import type { Mode } from '../sim/modes';
 
 export interface SeatView {
   slot: number;
@@ -14,6 +15,8 @@ export interface RoomView {
   open: boolean;
   map: number;
   laps: number;
+  mode: Mode;
+  rain: boolean;
   phase: 'LOBBY' | 'LOADING' | 'RACING';
   host: number;
   seats: SeatView[];
@@ -24,6 +27,8 @@ export interface ResultRow {
   name: string;
   ms: number | null;
   progress: number;
+  /** Taken out before the finish. */
+  out?: boolean;
 }
 
 export type Status = 'connecting' | 'open' | 'retrying' | 'closed';
@@ -32,10 +37,25 @@ export interface Events {
   status: Status;
   joined: { room: string; slot: number; key: string };
   room: RoomView;
-  load: { race: number; map: number; laps: number; grid: number[] };
+  load: { race: number; map: number; laps: number; mode: Mode; rain: boolean; grid: number[] };
   go: { race: number; startAt: number };
   fin: { race: number; slot: number; ms: number; closeAt: number };
   result: { race: number; map: number; laps: number; rows: ResultRow[] };
+  /** Somebody was the last one at a mark, or has left a knockout. */
+  out: { race: number; slot: number; ms: number };
+  /** Somebody else uses an item, `to`: against which seat, -1 for nobody. */
+  use: { race: number; slot: number; item: number; to: number; s: number; d: number };
+  /** Somebody else shows a face. */
+  emote: { slot: number; n: number };
+  /** Rides: `net/rides.ts` knows what they mean. */
+  'ride-offer': { id: number; name: string; look: Look; from: number; to: number };
+  'ride-gone': { id: number };
+  'ride-ask': object;
+  'ride-go': { name: string; look: Look; startAt: number };
+  'ride-step': { n: number };
+  'ride-say': { n: number };
+  'ride-rate': { stars: number };
+  'ride-end': object;
   /** Out of the room: `left`, `idle`, `replaced` or `gone`. */
   left: { reason: string };
   err: { code: string };
@@ -229,7 +249,18 @@ export class Online {
       case 'load':
       case 'go':
       case 'fin':
+      case 'out':
+      case 'use':
+      case 'emote':
       case 'result':
+      case 'ride-offer':
+      case 'ride-gone':
+      case 'ride-ask':
+      case 'ride-go':
+      case 'ride-step':
+      case 'ride-say':
+      case 'ride-rate':
+      case 'ride-end':
         return this.emit(m.t, m as never);
     }
   }
@@ -259,8 +290,8 @@ export class Online {
     this.send({ t: 'quick' });
   }
 
-  create(map: number, laps: number): void {
-    this.send({ t: 'create', map, laps });
+  create(map: number, laps: number, mode: Mode, rain: boolean): void {
+    this.send({ t: 'create', map, laps, mode, rain });
   }
 
   join(room: string): void {
@@ -272,8 +303,8 @@ export class Online {
     this.send({ t: 'leave' });
   }
 
-  choose(map: number, laps: number): void {
-    this.send({ t: 'choose', map, laps });
+  choose(map: number, laps: number, mode: Mode, rain: boolean): void {
+    this.send({ t: 'choose', map, laps, mode, rain });
   }
 
   ready(on: boolean): void {
@@ -284,12 +315,27 @@ export class Online {
     this.send({ t: 'start' });
   }
 
+  /** One that cannot go out right now would come too late. */
+  emote(n: number): void {
+    if (this.connected) this.send({ t: 'emote', n });
+  }
+
+  /** Tells the others what has been thrown or dropped, at `s` along the lap and `d` to the right. */
+  use(race: number, item: number, to: number, s: number, d: number): void {
+    if (this.connected) this.send({ t: 'use', race, item, to, s, d });
+  }
+
   loaded(race: number): void {
     this.send({ t: 'loaded', race });
   }
 
   finish(race: number, ms: number): void {
     this.send({ t: 'fin', race, ms: Math.round(ms) });
+  }
+
+  /** Everything about rides. Nothing of it is worth anything later. */
+  ride(kind: 'on' | 'want' | 'take' | 'step' | 'say' | 'rate' | 'off', more: object = {}): void {
+    if (this.connected) this.send({ t: `ride-${kind}`, ...more });
   }
 
   /** Newest car state; dropped when the line is clogged, because the next one is better anyway. */

@@ -2,14 +2,14 @@ import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type Material, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
-import type { VehicleArt } from '../art/load';
+import type { VehicleArt, Who } from '../art/load';
 import type { Look } from '../shop/catalog';
 import type { Pose } from '../sim/car';
 import { clamp, damp, rng, wrapAngle } from '../sim/math';
 import type { Air } from './air';
 import type { Effects } from './effects';
 import { blot, ShadowPicture } from './shadow';
-import { carOf, FRAMES, geometryOf, riderOf, shadowMaterial, vehicleMaterial, VehicleUniforms, wornBy, type Frame, type VehicleGeometry } from './vehicle';
+import { carOf, FRAMES, geometryOf, personOf, riderOf, shadowMaterial, vehicleMaterial, VehicleUniforms, wornBy, type Frame, type VehicleGeometry } from './vehicle';
 
 const random = rng(17);
 const m = new Matrix4();
@@ -44,7 +44,21 @@ export interface Spot {
   wall: number;
 }
 
+/** Somebody who is taken along. */
+interface Guest {
+  u: VehicleUniforms;
+  /** A man and a woman, with their shadows. */
+  seats: Record<Who, Mesh>;
+  shades: Record<Who, Mesh>;
+  /** From the driver's place to theirs. */
+  shift: Matrix4;
+  who: Who | null;
+  /** Which way they look, 0 straight ahead. */
+  look: number;
+}
+
 interface Unit {
+  guest: Guest | null;
   frame: Frame;
   look: Look;
   u: VehicleUniforms;
@@ -63,6 +77,8 @@ interface Unit {
   lastSpeed: number;
   lastDir: number;
   puff: number;
+  /** The same for water off the wheels. */
+  spray: number;
 }
 
 /** Turns `out` about an axis through a point. */
@@ -97,11 +113,14 @@ export class Fleet {
   private readonly own: { dispose(): void }[] = [];
   private readonly picture: ShadowPicture;
   private time = 0;
+  /** Where shadows are drawn: seen from above. */
+  readonly above: Scene;
 
-  constructor(riders: readonly Rider[], garage: Garage, detail: number, air: Air, private readonly night: boolean, spot: Texture, private readonly effects: Effects | null, street = true) {
+  constructor(riders: readonly Rider[], private readonly garage: Garage, private readonly detail: number, private readonly air: Air, private readonly night: boolean, spot: Texture, private readonly effects: Effects | null, street = true) {
     this.picture = new ShadowPicture(air, [512, 768, 1024][detail], MASK);
     this.own.push(this.picture);
-    const above = this.picture.scene;
+    const { scene: above } = this.picture;
+    this.above = above;
     const shapes = new Map<string, VehicleGeometry>();
     const shapeOf = (look: Look, level: 'hi' | 'lo'): VehicleGeometry | null => {
       const { model } = carOf(look);
@@ -148,7 +167,7 @@ export class Fleet {
       shadow.matrixAutoUpdate = false;
       above.add(shadow);
       this.group.add(group);
-      return { frame: FRAMES[carOf(look).model], look, u, group, far, lo, hi, shadow, floor, pitch: 0, roll: 0, squat: 0, spin: 0, steer: 0, turn: 0, lastSpeed: 0, lastDir: 0, puff: 0 };
+      return { guest: null, frame: FRAMES[carOf(look).model], look, u, group, far, lo, hi, shadow, floor, pitch: 0, roll: 0, squat: 0, spin: 0, steer: 0, turn: 0, lastSpeed: 0, lastDir: 0, puff: 0, spray: 0 };
     });
 
     const n = riders.length;
@@ -177,8 +196,63 @@ export class Fleet {
     this.time += dt;
   }
 
+  /** Somebody gets on behind the driver, or beside them in a car; null gets off again. */
+  board(n: number, rider: Rider | null): void {
+    const unit = this.units[n];
+    if (!unit.guest && rider) unit.guest = this.seat(unit);
+    const { guest } = unit;
+    if (!guest) return;
+    guest.who = rider && riderOf(rider.look);
+    guest.look = 0;
+    if (rider) guest.u.wear(rider.look, rider.name);
+    for (const who of ['nam', 'nu'] as const) guest.seats[who].visible = guest.shades[who].visible = who === guest.who;
+  }
+
+  /** Whoever is taken along turns their head. */
+  glance(n: number, angle: number): void {
+    const { guest } = this.units[n];
+    if (guest) guest.look = clamp(angle, -1.1, 1.1);
+  }
+
+  private seat(unit: Unit): Guest {
+    const { model } = carOf(unit.look);
+    const art = (this.garage.hi.get(model) ?? this.garage.lo.get(model))!;
+    const u = new VehicleUniforms(undefined, unit.u);
+    const solid = vehicleMaterial(this.air, u, { night: this.night, fine: this.detail > 0, street: true });
+    const dark = shadowMaterial(u, this.air.uSun, unit.floor);
+    const shapes = { nam: personOf(art, 'nam'), nu: personOf(art, 'nu') };
+    this.own.push(solid, dark, shapes.nam, shapes.nu);
+    const sit = (who: Who): Mesh => {
+      const mesh = new Mesh(shapes[who], solid);
+      unit.group.add(mesh);
+      return mesh;
+    };
+    const shade = (who: Who): Mesh => {
+      const mesh = new Mesh(shapes[who], dark);
+      mesh.frustumCulled = mesh.matrixAutoUpdate = false;
+      this.above.add(mesh);
+      return mesh;
+    };
+    return {
+      u, who: null, look: 0, seats: { nam: sit('nam'), nu: sit('nu') }, shades: { nam: shade('nam'), nu: shade('nu') },
+      shift: unit.frame.two ? new Matrix4().makeTranslation(0, 0.06, -0.37) : new Matrix4().makeTranslation(-2 * unit.frame.hip[0], 0, 0),
+    };
+  }
+
+  /** The passenger leans with the driver, and looks around as they like. */
+  private ride(guest: Guest, unit: Unit, own: Matrix4): void {
+    const { u, shift, look } = guest;
+    const { neck } = unit.frame;
+    u.parts[5].multiplyMatrices(own, shift);
+    u.parts[6].copy(u.parts[5]).multiply(around(t, neck[0], neck[1], neck[2], Y, look));
+    const shade = guest.shades[guest.who!];
+    shade.matrix.copy(unit.group.matrix);
+    shade.matrixWorldNeedsUpdate = true;
+  }
+
   hide(n: number): void {
     const unit = this.units[n];
+    if (unit.guest?.who) unit.guest.shades[unit.guest.who].visible = false;
     unit.group.visible = unit.shadow.visible = false;
     for (let k = 0; k < 2; k++) this.flames.setMatrixAt(n * 2 + k, NONE);
     this.glows.setMatrixAt(n, NONE);
@@ -249,6 +323,10 @@ export class Fleet {
     around(parts[6], f.neck[0], f.neck[1], f.neck[2], Y, clamp(unit.steer * 0.8 + unit.turn * 0.16, -0.6, 0.6));
     parts[6].premultiply(around(t, f.neck[0], f.neck[1], f.neck[2], Z, two ? -unit.roll * 0.45 : 0)).premultiply(parts[5]);
     u.braking = push < -0.14 && p.speed > 1;
+    if (unit.guest?.who) {
+      unit.guest.shades[unit.guest.who].visible = true;
+      this.ride(unit.guest, unit, parts[5]);
+    }
 
     const air = clamp((p.y - p.road) / 5, 0, 1);
     u.at.set(spot.s, spot.d, p.y - p.road);
@@ -325,7 +403,7 @@ export class Fleet {
     const cos = Math.cos(p.yaw);
     for (let side = 0; side < (f.two ? 1 : 2); side++) {
       const s = f.two ? 0 : side ? f.track : -f.track;
-      effects.skids.draw(n, side, p.x - cos * s + sin * f.rear, p.road, p.z + sin * s + cos * f.rear, !sliding);
+      effects.skids.draw(n, side, p.x - cos * s + sin * f.rear, p.road, p.z + sin * s + cos * f.rear, !sliding || effects.wet);
     }
     unit.puff += sliding ? dt * (30 + slip * 50) * (f.two ? 0.7 : 1) : 0;
     while (unit.puff > 1) {
@@ -337,6 +415,19 @@ export class Fleet {
         Math.sin(p.dir) * p.speed * 0.72 + (random() - 0.5) * 4, 0.7 + random() * 1.8, Math.cos(p.dir) * p.speed * 0.72 + (random() - 0.5) * 4,
         0.55 + random() * 0.45, (f.two ? 0.7 : 1.0) + random() * 0.7, 3.0, this.smoke(n),
       );
+    }
+    // Water off the wheels: a low veil behind everything that moves.
+    if (effects.wet && !p.airborne && p.speed > 7) {
+      unit.spray += dt * Math.min(26, p.speed * 0.6);
+      while (unit.spray > 1) {
+        unit.spray--;
+        const s = f.two ? 0 : random() < 0.5 ? f.track : -f.track;
+        effects.particles.emit(
+          p.x - cos * s + sin * f.rear, p.road + 0.12, p.z + sin * s + cos * f.rear,
+          Math.sin(p.dir) * p.speed * 0.6 + (random() - 0.5) * 2.4, 1 + random() * (0.6 + p.speed * 0.035), Math.cos(p.dir) * p.speed * 0.6 + (random() - 0.5) * 2.4,
+          0.3 + random() * 0.25, f.two ? 0.35 : 0.5, 2.6, 0xaebbc6,
+        );
+      }
     }
     if (heat === 1 && random() < dt * 30) {
       const at = f.exhausts[0];

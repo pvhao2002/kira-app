@@ -1,4 +1,5 @@
 import { MAPS } from '../sim/maps';
+import { bonusFor, medalOf } from '../sim/medals';
 import { clamp } from '../sim/math';
 import { newDaily, type Daily } from './daily';
 import { KINDS, listOf, type Kind, type Look } from './catalog';
@@ -15,6 +16,8 @@ export interface Settings {
   fps: boolean;
   /** A thumb turns the wheel on the screen; otherwise it presses one of two buttons. */
   wheel: boolean;
+  /** Tết decorations: in their season, always or never. */
+  tet: 'auto' | 'on' | 'off';
 }
 
 export interface Profile {
@@ -25,6 +28,8 @@ export interface Profile {
   look: Look;
   /** Best race time in ms at the map's usual number of laps, by map id. */
   best: Record<string, number>;
+  /** Most drift points, likewise. */
+  drift: Record<string, number>;
   daily: Daily;
   /** Races finished so far. */
   races: number;
@@ -46,11 +51,12 @@ const blank = (): Profile => ({
   owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], wear: [0], who: [0, 1] },
   look: [0, 0, 0, 0, 0, 0, 0],
   best: {},
+  drift: {},
   daily: newDaily(),
   races: 0,
   seen: 0,
   rider: newRider(),
-  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, tet: 'auto' },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -92,10 +98,12 @@ export function loadProfile(store: Store | null): Profile {
       if (p.owned[kind].includes(look[i] as number)) p.look[i] = look[i] as number;
     });
   }
-  if (isObject(raw.best)) {
+  for (const key of ['best', 'drift'] as const) {
+    const list = raw[key];
+    if (!isObject(list)) continue;
     for (const { id } of MAPS) {
-      const ms = raw.best[id];
-      if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0) p.best[id] = ms;
+      const v = list[id];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) p[key][id] = v;
     }
   }
   const natural = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
@@ -107,11 +115,12 @@ export function loadProfile(store: Store | null): Profile {
   p.seen = natural(raw.seen);
   if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
-    const { quality, sound, fps, wheel } = raw.settings;
+    const { quality, sound, fps, wheel, tet } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
     p.settings.wheel = wheel === true;
+    if (tet === 'on' || tet === 'off') p.settings.tet = tet;
   }
   return p;
 }
@@ -169,10 +178,26 @@ export function reward(o: Outcome): number {
   return Math.round(Math.round(base) * (o.online ? 1.5 : 1));
 }
 
-/** Pays for a race; `ms` is the time over the usual distance, null when it does not count for a best time. */
-export function award(p: Profile, mapId: string, coins: number, ms: number | null): { record: boolean } {
+/** What drift points pay: always something, and not more than a race won on the hardest street. */
+export const forPoints = (points: number): number => 20 + Math.min(380, Math.round(points / 25));
+
+/** Whether these are the most points somebody has had on a map. They are kept then. */
+export function outdrifts(p: Profile, mapId: string, points: number): boolean {
+  if (points <= (p.drift[mapId] ?? 0)) return false;
+  p.drift[mapId] = points;
+  return true;
+}
+
+/**
+ * Pays for a race; `ms` is the time over the usual distance, null when it does not count for a best time. `medal`: a better one than
+ * before, 0 for none; its `bonus` is paid on top.
+ */
+export function award(p: Profile, mapId: string, coins: number, ms: number | null): { record: boolean; medal: number; bonus: number } {
   p.coins += coins;
-  const record = ms !== null && ms < (p.best[mapId] ?? Infinity);
-  if (record) p.best[mapId] = ms;
-  return { record };
+  const before = p.best[mapId] as number | undefined;
+  if (ms === null || ms >= (before ?? Infinity)) return { record: false, medal: 0, bonus: 0 };
+  const bonus = bonusFor(mapId, before, ms);
+  p.best[mapId] = ms;
+  p.coins += bonus;
+  return { record: true, medal: bonus > 0 ? medalOf(mapId, ms) : 0, bonus };
 }

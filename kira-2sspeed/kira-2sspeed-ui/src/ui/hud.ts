@@ -2,8 +2,11 @@ import { clamp } from '../sim/math';
 import type { Racer } from '../sim/race';
 import type { Track } from '../sim/track';
 import { Minimap } from '../view/minimap';
-import { h, icon, raceTime } from './dom';
+import { count, h, icon, raceTime } from './dom';
+import { BANK, CHAIN } from '../sim/score';
 import { DriverFrame } from './driver';
+import { itemPicture } from '../gear';
+import { ITEMS } from '../sim/items';
 import { Wheel } from './wheel';
 
 export interface Rider {
@@ -32,6 +35,7 @@ export class Hud {
   private readonly names = new Map<number, Rider>();
   private readonly list = h('ol', { class: 'order', 'aria-label': 'Thứ hạng' });
   private readonly lap = document.createTextNode('1');
+  private readonly task = h('p', { class: 'task', hidden: true });
   private readonly time = document.createTextNode('0:00.0');
   private readonly speed = document.createTextNode('0');
   private readonly bars: HTMLElement[] = [];
@@ -42,6 +46,12 @@ export class Hud {
   private readonly light = h('div', { class: 'light', hidden: true });
   private readonly segments: HTMLElement[] = [];
   private readonly close = h('p', { class: 'close-in', hidden: true });
+  /** Only there in a drive for points. */
+  private points: { total: Text; chain: HTMLElement; sum: Text; times: Text; bar: HTMLElement } | null = null;
+
+  /** Only there in a race with items. */
+  private pocket: HTMLElement | null = null;
+  private haze: HTMLElement | null = null;
 
   private shownRank = 0;
   private shownLap = 0;
@@ -72,13 +82,13 @@ export class Hud {
     for (let i = 0; i < CHEVRONS; i++) this.bars.push(h('i'));
     for (let i = 0; i < 7; i++) this.segments.push(h('i'));
     this.light.append(h('span', { class: 'lamp red' }), h('span', { class: 'lamp amber' }), h('span', { class: 'lamp green' }), h('span', { class: 'led' }, this.segments));
-    this.el = h('div', { class: 'hud' },
+    this.el = h('div', { class: riders.length > 1 ? 'hud' : 'hud lone' },
       h('div', { class: 'place' },
         h('p', { class: 'rank' }, this.rank, `/${riders.length}`),
         this.list,
       ),
       h('div', { class: 'clock' },
-        h('p', { class: 'lap' }, track.open ? ['Còn ', this.lap, ' km'] : ['Vòng ', this.lap, `/${laps}`]), h('p', { class: 'time' }, this.time)),
+        h('p', { class: 'lap' }, track.open ? ['Còn ', this.lap, ' km'] : ['Vòng ', this.lap, `/${laps}`]), h('p', { class: 'time' }, this.time), this.task),
       this.map.canvas,
       this.driver.el, this.wheel.el,
       h('button', { class: 'pause', type: 'button', 'aria-label': 'Tạm dừng', onclick: onPause }, icon('pause')),
@@ -97,6 +107,56 @@ export class Hud {
     void this.note.offsetWidth; // restarts the animation
     this.note.classList.add('pop');
     this.noteUntil = performance.now() + ms;
+  }
+
+  /** What there is to do right now, under the clock; null for nothing. `alarm`: in red. */
+  brief(text: string | null, alarm = false): void {
+    if ((this.task.textContent || null) !== text) this.task.textContent = text ?? '';
+    this.task.hidden = text === null;
+    this.task.classList.toggle('alarm', alarm);
+  }
+
+  /** In place of the clock, for a drive that is not timed. */
+  dial(text: string): void {
+    if (this.time.data !== text) this.time.data = text;
+  }
+
+  /** Drift points: what is safe, and the chain that is not yet. `left`: seconds until it is. */
+  score(total: number, chain: number, times: number, left: number): void {
+    if (!this.points) {
+      const [all, sum, by, bar] = [document.createTextNode(''), document.createTextNode(''), document.createTextNode(''), h('i')];
+      const el = h('div', { class: 'chain' }, h('p', {}, h('b', {}, '+', sum), h('span', {}, '×', by)), h('div', { class: 'wait' }, bar));
+      this.points = { total: all, chain: el, sum, times: by, bar };
+      this.el.append(h('p', { class: 'total' }, h('b', {}, all), ' điểm'), el);
+    }
+    const { points: p } = this;
+    const set = (t: Text, v: string): void => {
+      if (t.data !== v) t.data = v;
+    };
+    set(p.total, count(total));
+    p.chain.classList.toggle('on', chain > 0);
+    if (chain <= 0) return;
+    set(p.sum, count(chain));
+    set(p.times, String(times));
+    p.chain.dataset.times = String(Math.min(CHAIN, times));
+    p.bar.style.transform = `scaleX(${Math.max(0, left / BANK).toFixed(2)})`;
+  }
+
+  /** What the player has in their pocket, as a place in `ITEMS`, or -1; it takes the place of the N2O. */
+  item(n: number): void {
+    if (!this.pocket) {
+      this.pocket = h('div', { class: 'pocket', role: 'status' });
+      this.el.classList.add('items');
+      this.el.querySelector('.dash')!.append(this.pocket);
+    }
+    this.el.classList.toggle('loaded', n >= 0);
+    this.pocket.replaceChildren(...(n < 0 ? [h('span', { class: 'none' }, '?')] : [itemPicture(n), h('span', {}, h('b', {}, ITEMS[n].name), h('kbd', {}, 'Ctrl'))]));
+  }
+
+  /** Smoke in the player's eyes; it clears by itself. */
+  smoke(): void {
+    this.haze?.remove();
+    this.el.prepend((this.haze = h('div', { class: 'haze', 'aria-hidden': 'true' })));
   }
 
   /** What the coach says, until it says something else. */

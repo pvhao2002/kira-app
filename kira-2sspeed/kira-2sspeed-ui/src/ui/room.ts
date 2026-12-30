@@ -1,13 +1,16 @@
 import type { Status } from '../net/online';
 import { RANDOM, type Member, type PartyView } from '../party';
+import { EMOTE_MS } from '../emotes';
 import { KINDS } from '../shop/catalog';
 import { courseText, MAPS } from '../sim/maps';
 import type { Act } from '../art/motion';
 import type { App, Screen } from './app';
 import { h, icon } from './dom';
 import { driverPage, face } from './drivers';
+import { emoteBubble, emoteButton } from './emotes';
 import { mapPage } from './menu';
 import { coins, topBar } from './parts';
+import { rulesText } from './rules';
 import { openSign } from './settings';
 
 /** Room codes as the service makes them: no letters or digits that look alike. */
@@ -48,7 +51,8 @@ const list = (members: Member[]): string => {
 };
 
 /** What the race will be on, in words. */
-const course = (v: PartyView): string => (v.map === RANDOM ? `Đường ngẫu nhiên, ${v.laps} vòng` : `${MAPS[v.map].name}, ${courseText(MAPS[v.map], v.laps)}`);
+const course = (v: PartyView): string => (v.map === RANDOM ? `Đường ngẫu nhiên, ${v.laps} vòng` : `${MAPS[v.map].name}, ${courseText(MAPS[v.map], v.laps)}`)
+  + (v.mode === 'race' && !v.rain ? '' : `. ${rulesText(v.mode, v.rain)}`);
 
 /** Everybody stands in the workshop with their name above their head, until all are ready. */
 export function roomPage(app: App, notice = ''): Screen {
@@ -57,7 +61,8 @@ export function roomPage(app: App, notice = ''): Screen {
   const tags = Array.from({ length: 8 }, () => {
     const name = document.createTextNode('');
     const role = h('small');
-    return { el: h('li', { class: 'tag', hidden: true }, h('i', { class: 'lamp' }), h('span', {}, name), role), name, role };
+    const said = h('div');
+    return { el: h('li', { class: 'tag', hidden: true }, h('i', { class: 'lamp' }), h('span', {}, name), role, said), name, role, said };
   });
   const line = h('p', { class: 'help', role: 'status' });
   const code = h('p', { class: 'plate code', hidden: true });
@@ -113,6 +118,15 @@ export function roomPage(app: App, notice = ''): Screen {
             : members[0].ready ? `Đợi ${view.hostName} chọn map. Đang chọn: ${course(view)}` : `${view.hostName} đang đợi bạn. ${course(view)}`);
   };
 
+  const emote = (slot: number, n: number): void => {
+    const at = view.members.findIndex((m) => m.slot === slot);
+    if (at < 0) return;
+    const bubble = emoteBubble(n);
+    tags[at].said.replaceChildren(bubble);
+    app.sound.play('pop');
+    setTimeout(() => bubble.remove(), EMOTE_MS);
+  };
+
   const other = (): void => openRooms(app);
   const who = app.profile.look[KINDS.indexOf('who')];
   const swap = h('button', {
@@ -138,7 +152,7 @@ export function roomPage(app: App, notice = ''): Screen {
   draw();
   return {
     el: h('main', { class: 'page room' },
-      topBar('Phòng chờ', () => app.leaveRoom(), code, coins(app), swap),
+      topBar('Phòng chờ', () => app.leaveRoom(), code, coins(app), emoteButton(app.emote, !matchMedia('(pointer: coarse)').matches), swap),
       stand,
       h('ul', { class: 'tags', 'aria-label': 'Người trong phòng' }, tags.map((t) => t.el)),
       h('div', { class: 'sheet line' }, line,
@@ -146,7 +160,7 @@ export function roomPage(app: App, notice = ''): Screen {
           h('button', { type: 'button', class: 'btn', onclick: () => app.invite() }, 'Mời bạn'),
           h('button', { type: 'button', class: 'btn', onclick: other }, 'Phòng khác'),
           main))),
-    mode: 'room', stand, focus: main, back: () => app.leaveRoom(), ready: next, refresh: draw,
+    mode: 'room', stand, focus: main, back: () => app.leaveRoom(), ready: next, refresh: draw, emote,
     leave() {
       off.forEach((fn) => fn());
       clearInterval(pulse);

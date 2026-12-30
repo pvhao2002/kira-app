@@ -4,10 +4,14 @@ import { KINDS, listOf, type Look } from '../shop/catalog';
 import { SKILLS } from '../sim/bot';
 import { RANDOM } from '../party';
 import { MAPS } from '../sim/maps';
+import { ALL_MEDALS, medalsIn } from '../sim/medals';
 import type { App, Screen } from './app';
 import { h, icon, type Icon } from './dom';
 import { driverPage, preload } from './drivers';
-import { choices, coins, iphoneHint, lengthOf, stepper, stones, topBar } from './parts';
+import { choices, coins, iphoneHint, lengthOf, nextGoal, stepper, stones, topBar } from './parts';
+import { ridePage } from './ride';
+import { counts, modeOf } from '../sim/modes';
+import { openRules, pours, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
 import { topPage } from './top';
@@ -68,29 +72,34 @@ export function namePage(app: App, next: () => void): Screen {
   };
 }
 
-/** Three ways on: what today has to offer, a race, or the shop. */
+/** Straight into a race, or one of four ways on: what today has to offer, a race with others, a ride, the shop. */
 export function homePage(app: App): Screen {
   const race = (): void => app.show(driverPage(app, () => app.meet(), () => app.home()));
   const shop = (): void => app.show(garagePage(app));
+  const rides = (): void => app.show(ridePage(app));
   const lane = (arrow: Icon, title: string, note: string, go: () => void): HTMLButtonElement =>
     h('button', { type: 'button', onclick: go }, icon(arrow), h('span', {}, title, h('small', {}, note)));
   const day = dayOf(Date.now());
   const today = (): void => app.show(todayPage(app));
-  const first = lane('up', 'Đua', 'Với bạn hoặc với máy', race);
+  const now = h('button', { type: 'button', class: 'btn go', onclick: () => app.quick() }, icon('chevron'), 'Đua ngay');
   const stand = h('div', { class: 'stand' });
+  const won = medalsIn(app.profile.best);
   preload();
-  const keys: Record<string, () => void> = { ArrowUp: race, ArrowLeft: today, ArrowRight: shop, ArrowDown: () => app.settings() };
+  const keys: Record<string, () => void> = { ArrowUp: race, ArrowLeft: today, ArrowRight: shop, ArrowDown: rides };
   return {
     el: h('main', { class: 'page home' },
       h('header', { class: 'top' }, logo(), coins(app),
         h('button', { type: 'button', class: 'btn gear', 'aria-label': 'Cài đặt', title: 'Cài đặt', onclick: () => app.settings() }, icon('gear'))),
       stand,
-      h('button', { type: 'button', class: 'plate', title: 'Đổi tên, đổi tay đua', onclick: () => app.show(namePage(app, () => app.home())) },
-        h('small', {}, 'KIRA 2S'), h('span', {}, app.profile.name)),
+      h('div', { class: 'starts' },
+        h('button', { type: 'button', class: 'plate', title: 'Đổi tên, đổi tay đua', onclick: () => app.show(namePage(app, () => app.home())) },
+          h('small', {}, 'KIRA 2S'), h('span', {}, app.profile.name)),
+        now),
       h('nav', { class: 'sign gantry', 'aria-label': 'Chọn lối đi' },
-        lane('left', 'Hôm nay', `${doneOn(app.profile.daily, day).filter((n, i) => n >= tasksOf(day)[i].goal).length}/3 nhiệm vụ`, today), first, lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
+        lane('left', 'Hôm nay', `${doneOn(app.profile.daily, day).filter((n, i) => n >= tasksOf(day)[i].goal).length}/3 nhiệm vụ`, today), lane('up', 'Đua', won ? `${won}/${ALL_MEDALS} huy chương` : 'Với bạn hoặc với máy', race),
+        lane('down', 'Gọi xe', 'Làm khách hoặc tài xế', rides), lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
     ),
-    stand, focus: first,
+    stand, focus: now,
     key(e) {
       const go = keys[e.key];
       if (!go) return;
@@ -106,7 +115,8 @@ let level = 1;
 /** The host picks a street, or leaves it to chance, and starts. */
 export function mapPage(app: App): Screen {
   const { online } = app;
-  let { map, laps } = app.party();
+  const { alone } = app.party();
+  let { map, laps, mode, rain } = app.party();
   const about = h('p', { class: 'about', 'aria-live': 'polite' });
   const lapBox = h('div');
   const start = h('button', { type: 'button', class: 'btn go', onclick: () => go() }, 'Bắt đầu', h('kbd', {}, 'F5'));
@@ -115,11 +125,16 @@ export function mapPage(app: App): Screen {
   };
   const draw = (): void => {
     const { settled, waiting } = app.party();
-    about.textContent = settled ? (map === RANDOM ? 'Lên xe mới biết chạy phố nào' : MAPS[map].note) : `Đợi ${waiting.map((m) => m.name).join(', ')} sẵn sàng`;
+    // Medals are for the usual distance.
+    const goal = counts(mode) && !rain && map !== RANDOM && laps === MAPS[map].laps ? ` ${nextGoal(MAPS[map].id, app.profile.best[MAPS[map].id])}.` : '';
+    about.textContent = settled ? (map === RANDOM ? 'Lên xe mới biết chạy phố nào' : `${MAPS[map].note}.${goal}`) : `Đợi ${waiting.map((m) => m.name).join(', ')} sẵn sàng`;
   };
   const drawLaps = (): void => lapBox.replaceChildren(map !== RANDOM && MAPS[map].open
     ? h('p', { class: 'course' }, `Một chặng, ${lengthOf(map)}`)
-    : stepper('Số vòng', 'vòng', laps, 1, 5, (n) => app.choose(map, (laps = n))));
+    : stepper('Số vòng', 'vòng', laps, 1, 5, (n) => {
+      app.choose(map, (laps = n));
+      draw();
+    }));
   const row = stones(map, app.profile.best, (next) => {
     map = next;
     laps = map === RANDOM ? 2 : MAPS[map].laps;
@@ -130,20 +145,35 @@ export function mapPage(app: App): Screen {
   const back = (): void => app.meet();
   const off = online.on('room', () => {
     // Somebody took over, or the friends have started without this page.
-    if (!app.party().host) back();
-    else draw();
+    const now = app.party();
+    if (!now.host) return back();
+    // A friend has come in, or the last one has left: other things can be chosen.
+    if (now.alone !== alone) return app.show(mapPage(app));
+    ({ mode, rain } = now);
+    drawRules();
   });
   drawLaps();
-  draw();
-  const { alone } = app.party();
   const week = h('button', { type: 'button', class: 'btn', onclick: () => app.show(topPage(app, map === RANDOM ? undefined : map, () => app.show(mapPage(app)))) }, 'Bảng tuần');
+  const rules = h('button', { type: 'button', class: 'btn', onclick: () => openRules(mode, rain, (next, wet) => {
+    app.rules((mode = next), (rain = wet));
+    drawRules();
+  }, !alone) });
+  const drawRules = (): void => {
+    draw();
+    if (skills) skills.hidden = !modeOf(mode).rivals;
+    way.hidden = mode === 'stroll';
+    rules.setAttribute('aria-label', `Kiểu chơi: ${rulesText(mode, rain)}`);
+    rules.replaceChildren(modeOf(mode).name, ...(pours(mode, rain) ? [icon('rain')] : []), icon('gear'));
+  };
+  const skills = alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null;
+  const way = h('div', {}, h('h2', {}, 'Quãng đường'), lapBox);
+  drawRules();
   return {
     el: h('main', { class: 'page maps' },
-      topBar('Chọn map', back, alone ? week : null, coins(app)),
+      topBar('Chọn map', back, alone ? [rules, week] : rules, coins(app)),
       row.el,
       h('div', { class: 'sheet options' }, about,
-        alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null,
-        h('div', {}, h('h2', {}, 'Quãng đường'), lapBox),
+        skills, way,
         start,
       )),
     mode: 'room', back, focus: start, ready: go, leave: off,
