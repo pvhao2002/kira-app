@@ -171,7 +171,7 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `Shift` + `←` / `→` | Drift, làm đầy bình N2O (giữ tối đa 2 bình) |
 | `Ctrl` (hoặc phím cách) | Xả N2O, hoặc xài món đồ khi đua đạo cụ |
 | `1` … `8` | Thả biểu cảm |
-| `↑` ngay sau cú drift | Phun nhỏ |
+| `W` ngay sau cú drift | Phun nhỏ. Lúc đó đừng giữ `Ctrl`, vì `Ctrl` + `W` là phím đóng tab; xả N2O bằng `Space` thì khỏi lo |
 | `↑` đúng lúc đèn xanh | Xuất phát nhanh |
 | `R` | Đưa xe về giữa đường |
 | `F5` | Sẵn sàng, chọn map, bắt đầu (trong phòng) |

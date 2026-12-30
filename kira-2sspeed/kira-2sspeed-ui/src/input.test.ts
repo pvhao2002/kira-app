@@ -69,8 +69,28 @@ describe('driving keys', () => {
     expect(down('KeyR', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
   });
 
-  it('leaves W A S D and other browser shortcuts alone', () => {
-    for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyT', 'Tab', 'F12']) expect(down(code, { ctrlKey: true }).defaultPrevented, code).toBe(false);
+  it('fires the small boost with W, and leaves the throttle to the arrow', () => {
+    down('ArrowUp');
+    expect(keys.input).toMatchObject({ gas: true, mini: false });
+    down('KeyW');
+    expect(keys.input).toMatchObject({ gas: true, mini: true });
+  });
+
+  it('asks before Ctrl + W closes the tab during a race, and only then', () => {
+    const leave = (): boolean => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+    down('ControlLeft');
+    expect(leave()).toBe(true);
+    keys.mode = 'menu';
+    expect(leave()).toBe(false);
+  });
+
+  it('leaves A S D and other browser shortcuts alone', () => {
+    for (const code of ['KeyA', 'KeyS', 'KeyD', 'KeyT', 'Tab', 'F12']) expect(down(code, { ctrlKey: true }).defaultPrevented, code).toBe(false);
     expect(Object.values(keys.input).some(Boolean)).toBe(false);
   });
 

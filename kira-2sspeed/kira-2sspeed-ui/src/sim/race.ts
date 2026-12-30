@@ -31,7 +31,7 @@ export function homeward(car: Car, track: Track, place: number, keys: Input): vo
   keys.right = off < -0.04 && car.speed > 1;
   keys.gas = car.speed < pace;
   keys.brake = car.speed > pace + (pace < 20 ? 0.6 : 4);
-  keys.drift = keys.nitro = keys.reset = false;
+  keys.drift = keys.nitro = keys.mini = keys.reset = false;
 }
 
 /** Finishers by time, then everyone else by distance, then those who are out, the last one first. */

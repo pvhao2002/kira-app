@@ -41,7 +41,7 @@ export class Hud {
   private readonly bars: HTMLElement[] = [];
   private readonly bottles = [h('span', { class: 'bottle' }, icon('bottle')), h('span', { class: 'bottle' }, icon('bottle'))];
   private readonly note = h('p', { class: 'note', role: 'status' });
-  private readonly cue = h('p', { class: 'cue', hidden: true }, icon('up'), 'Phun nhỏ');
+  private readonly cue = h('p', { class: 'cue', hidden: true }, h('kbd', {}, 'W'), 'Phun nhỏ');
   private readonly hint = h('p', { class: 'coach', role: 'status', hidden: true });
   private readonly light = h('div', { class: 'light', hidden: true });
   private readonly segments: HTMLElement[] = [];

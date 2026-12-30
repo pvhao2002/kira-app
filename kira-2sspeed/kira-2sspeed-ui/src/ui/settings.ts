@@ -78,7 +78,7 @@ const KEYS: [keys: string[], what: string][] = [
   [['↑', '↓', '←', '→'], 'Ga, phanh, lái'],
   [['Shift', '←', '→'], 'Giữ để drift, bình N2O sẽ đầy dần'],
   [['Ctrl'], 'Xả N2O (phím cách cũng được), hoặc xài món đồ khi đua đạo cụ'],
-  [['↑'], 'Nhấn lại ngay khi hết drift: phun nhỏ'],
+  [['W'], 'Nhấn ngay khi hết drift: phun nhỏ'],
   [['↑'], 'Nhấn đúng lúc đèn xanh: xuất phát nhanh'],
   [['R'], 'Đưa xe về giữa đường'],
   [['1', '…', '8'], 'Thả biểu cảm cho mọi người thấy'],
