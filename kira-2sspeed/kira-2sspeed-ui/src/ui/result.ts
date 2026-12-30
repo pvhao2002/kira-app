@@ -39,7 +39,7 @@ export function resultPage(r: Result): Screen {
   const line = (row: ResultRow, i: number): HTMLElement =>
     h('tr', { class: row.slot === r.slot ? 'own' : undefined },
       h('td', {}, i + 1), h('th', { scope: 'row' }, row.name),
-      h('td', {}, row.ms === null ? 'Chưa về đích' : i === 0 || best === null ? raceTime(row.ms) : `+${((row.ms - best) / 1000).toFixed(3).replace('.', ',')} giây`));
+      h('td', {}, row.out ? 'Bị loại' : row.ms === null ? 'Chưa về đích' : i === 0 || best === null ? raceTime(row.ms) : `+${((row.ms - best) / 1000).toFixed(3).replace('.', ',')} giây`));
   const week = h('p', { class: 'record', role: 'status', hidden: true });
   void r.week?.then((place) => {
     if (!place) return;
@@ -49,7 +49,7 @@ export function resultPage(r: Result): Screen {
   return {
     el: h('main', { class: 'page result' },
       h('section', { class: 'sign board' },
-        h('h1', {}, own?.ms == null ? 'Chưa về đích' : (TITLES[at] ?? `Về thứ ${at + 1}`)),
+        h('h1', {}, own?.ms == null && !own?.out ? 'Chưa về đích' : own.out ? `Bị loại, hạng ${at + 1}` : (TITLES[at] ?? `Về thứ ${at + 1}`)),
         h('p', {}, MAPS[r.map].name, own?.ms == null ? '' : `, ${raceTime(own.ms)}`),
         h('table', {}, h('caption', {}, 'Kết quả'), h('tbody', {}, r.rows.map(line))),
       ),

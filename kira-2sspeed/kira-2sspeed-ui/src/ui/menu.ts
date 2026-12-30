@@ -9,6 +9,7 @@ import type { App, Screen } from './app';
 import { h, icon, type Icon } from './dom';
 import { driverPage, preload } from './drivers';
 import { choices, coins, iphoneHint, lengthOf, nextGoal, stepper, stones, topBar } from './parts';
+import { openRules, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
 import { topPage } from './top';
@@ -110,7 +111,7 @@ let level = 1;
 /** The host picks a street, or leaves it to chance, and starts. */
 export function mapPage(app: App): Screen {
   const { online } = app;
-  let { map, laps } = app.party();
+  let { map, laps, mode } = app.party();
   const about = h('p', { class: 'about', 'aria-live': 'polite' });
   const lapBox = h('div');
   const start = h('button', { type: 'button', class: 'btn go', onclick: () => go() }, 'Bắt đầu', h('kbd', {}, 'F5'));
@@ -146,9 +147,15 @@ export function mapPage(app: App): Screen {
   draw();
   const { alone } = app.party();
   const week = h('button', { type: 'button', class: 'btn', onclick: () => app.show(topPage(app, map === RANDOM ? undefined : map, () => app.show(mapPage(app)))) }, 'Bảng tuần');
+  const rules = h('button', { type: 'button', class: 'btn', 'aria-label': 'Kiểu chơi', onclick: () => openRules(mode, (next) => {
+    app.rules((mode = next));
+    drawRules();
+  }) });
+  const drawRules = (): void => rules.replaceChildren(rulesText(mode), icon('gear'));
+  drawRules();
   return {
     el: h('main', { class: 'page maps' },
-      topBar('Chọn map', back, alone ? week : null, coins(app)),
+      topBar('Chọn map', back, alone ? [rules, week] : null, coins(app)),
       row.el,
       h('div', { class: 'sheet options' }, about,
         alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null,

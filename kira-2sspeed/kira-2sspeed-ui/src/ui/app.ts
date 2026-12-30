@@ -1,6 +1,7 @@
 import type { Mode } from '../input';
 import type { Online } from '../net/online';
 import type { PartyView } from '../party';
+import type { Mode as GameMode } from '../sim/modes';
 import type { Profile } from '../shop/profile';
 import type { Sound } from '../sound';
 import type { Garage } from '../view/garage';
@@ -49,6 +50,8 @@ export interface App {
   leaveRoom(): void;
   /** The host's choice; `RANDOM` leaves the street to chance. */
   choose(map: number, laps: number): void;
+  /** The host's choice of how it is played. */
+  rules(mode: GameMode): void;
   /** `skill` of the computer drivers, 0 to 1. */
   start(skill: number): void;
   /** Straight into a race against computer drivers, on a short street drawn by lot. */

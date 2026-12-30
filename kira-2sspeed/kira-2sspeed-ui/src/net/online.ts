@@ -24,6 +24,8 @@ export interface ResultRow {
   name: string;
   ms: number | null;
   progress: number;
+  /** Taken out before the finish. */
+  out?: boolean;
 }
 
 export type Status = 'connecting' | 'open' | 'retrying' | 'closed';

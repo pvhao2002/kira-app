@@ -32,6 +32,7 @@ export class Hud {
   private readonly names = new Map<number, Rider>();
   private readonly list = h('ol', { class: 'order', 'aria-label': 'Thứ hạng' });
   private readonly lap = document.createTextNode('1');
+  private readonly task = h('p', { class: 'task', hidden: true });
   private readonly time = document.createTextNode('0:00.0');
   private readonly speed = document.createTextNode('0');
   private readonly bars: HTMLElement[] = [];
@@ -78,7 +79,7 @@ export class Hud {
         this.list,
       ),
       h('div', { class: 'clock' },
-        h('p', { class: 'lap' }, track.open ? ['Còn ', this.lap, ' km'] : ['Vòng ', this.lap, `/${laps}`]), h('p', { class: 'time' }, this.time)),
+        h('p', { class: 'lap' }, track.open ? ['Còn ', this.lap, ' km'] : ['Vòng ', this.lap, `/${laps}`]), h('p', { class: 'time' }, this.time), this.task),
       this.map.canvas,
       this.driver.el, this.wheel.el,
       h('button', { class: 'pause', type: 'button', 'aria-label': 'Tạm dừng', onclick: onPause }, icon('pause')),
@@ -97,6 +98,13 @@ export class Hud {
     void this.note.offsetWidth; // restarts the animation
     this.note.classList.add('pop');
     this.noteUntil = performance.now() + ms;
+  }
+
+  /** What there is to do right now, under the clock; null for nothing. `alarm`: in red. */
+  brief(text: string | null, alarm = false): void {
+    if ((this.task.textContent || null) !== text) this.task.textContent = text ?? '';
+    this.task.hidden = text === null;
+    this.task.classList.toggle('alarm', alarm);
   }
 
   /** What the coach says, until it says something else. */

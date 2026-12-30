@@ -9,7 +9,7 @@ import { count, h, icon, raceTime, shape, type Child } from './dom';
 
 export const coins = (app: App): HTMLElement => h('p', { class: 'coins' }, h('b', {}, count(app.profile.coins)), ' xu');
 
-export function topBar(title: string, back: () => void, ...right: Child[]): HTMLElement {
+export function topBar(title: string, back: () => void, ...right: (Child | Child[])[]): HTMLElement {
   return h('header', { class: 'top' },
     h('button', { type: 'button', class: 'btn back', onclick: back }, icon('back'), 'Quay lại'),
     h('h1', {}, title),

@@ -15,8 +15,8 @@ chỉ thêm ở cuối, chữ tiếng Việt, `h()` chứ không `innerHTML`, WA
       Kiểm tra: bốc thăm chỉ ra đường không phải `long`; trang chính có nút, Enter bấm nó.
 - [x] 2. **Huy chương.** `sim/medals.ts`: `MEDALS`, `goalsOf(map): number[4]`, `medalOf(map, ms): 0..4`, `earned(map, before, after)`.
       Kiểm tra: mốc giảm dần, người lái thử đạt kim cương ở mọi đường. `award` trả thêm `medal`, `bonus`.
-- [ ] 3. **Khung kiểu chơi.** `sim/modes.ts`, `mode` trong `RaceSetup`, chọn kiểu ở `mapPage`, kết quả theo kiểu.
-- [ ] 4. **Loại trực tiếp.** `sim/knockout.ts` `Knockout.update(order) → Racer | null`; `Racer.out`; bảng trên HUD.
+- [x] 3. **Khung kiểu chơi.** `sim/modes.ts`, `mode` trong `RaceSetup`, chọn kiểu ở `mapPage`, kết quả theo kiểu.
+- [x] 4. **Loại trực tiếp.** `sim/knockout.ts` `Knockout.update(order) → Racer | null`; `Racer.out`; bảng trên HUD.
 - [ ] 5. **Biểu cảm.** `emotes.ts` (hình, chữ), `view/bubbles.ts`, `ui/emotes.ts`; `emote` trong `online.ts`, `Messages.java`, `Room`.
 - [ ] 6. **Tết.** `sim/season.ts` `tetOn(day)`, `sim/pickups.ts`, `view/tet.ts`; cài đặt; xu.
 - [ ] 7. **Gọi xe** (spec riêng: `specs/2026-12-31-kira-2sspeed-goi-xe-design.md`), thay cho "chạy xe ôm":

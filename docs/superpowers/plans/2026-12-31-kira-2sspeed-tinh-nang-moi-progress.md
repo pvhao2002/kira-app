@@ -19,10 +19,12 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
 
 - Thiết kế, kế hoạch.
 - Mục 1 (Đua ngay), 2 (huy chương, `src/sim/medals.ts`).
+- Mục 3: `src/sim/modes.ts`, mỗi kiểu chơi là một lớp `Play` ở `src/play/` do `Game` gọi, trang chọn kiểu `src/ui/rules.ts`. Mục 4:
+  `src/sim/knockout.ts`, `src/play/knock.ts`. Trong phòng có bạn thì chưa có (mục 12).
 
 ## Việc kế tiếp
 
-- Mục 3 (khung kiểu chơi) và 4 (loại trực tiếp).
+- Mục 5 (biểu cảm).
 
 ## Quyết định đã tự chọn
 
