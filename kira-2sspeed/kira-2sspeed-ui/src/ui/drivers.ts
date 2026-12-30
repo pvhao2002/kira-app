@@ -18,7 +18,7 @@ export const face = (who: number): HTMLImageElement => picture(who, '.face', 192
 export const preload = (): void => Object.values(PICTURES).forEach((src) => (new Image().src = src));
 
 /** Alex or Elena, before the race: who sits in the vehicle also decides how it runs. */
-export function driverPage(app: App, next: () => void, back: () => void): Screen {
+export function driverPage(app: App, next: () => void, back: () => void, on = 'Vào phòng'): Screen {
   const { profile } = app;
   const pick = (who: number): void => {
     if (who === profile.look[WHO] || !DRIVERS[who]) return;
@@ -42,7 +42,7 @@ export function driverPage(app: App, next: () => void, back: () => void): Screen
           return [h('span', {}, label), bar, h('span', {}, stats[key])];
         })))))));
   const draw = (): void => cards.forEach((card, who) => card.setAttribute('aria-checked', String(who === profile.look[WHO])));
-  const go = h('button', { type: 'button', class: 'btn go', onclick: next }, 'Vào phòng', h('kbd', {}, 'F5'));
+  const go = h('button', { type: 'button', class: 'btn go', onclick: next }, on, h('kbd', {}, 'F5'));
   draw();
   return {
     el: h('main', { class: 'page drivers' },

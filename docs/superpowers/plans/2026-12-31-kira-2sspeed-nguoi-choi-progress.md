@@ -18,6 +18,10 @@ tuần, hướng dẫn trong trận đầu, bộ đếm ẩn danh. Không làm: 
 
 - Thiết kế, kế hoạch.
 
+## Đã xong
+
+- Mục 1–3 (thách đấu bằng link, ảnh xem trước). `src/net/ghost.ts` thay cho `src/sim/ghost.ts` trong kế hoạch. Kiểm tra: `e2e/challenge.mjs`.
+
 ## Việc kế tiếp
 
-- Mục 1 của kế hoạch.
+- Mục 4 (ảnh khoe), rồi 5, 6, 7, 8. Tài liệu (README, AGENTS, protocol, deployment) để ở mục 9.

@@ -10,6 +10,10 @@ export interface Result {
   coins: number;
   purse: number;
   record: boolean;
+  /** Lines about this race, the most important first. */
+  news: string[];
+  /** Set when others can race against this run. */
+  challenge?: () => void;
   /** Main button and the way out; online the first one leads back to the room. */
   again: { label: string; go: () => void };
   out: { label: string; go: () => void };
@@ -35,9 +39,11 @@ export function resultPage(r: Result): Screen {
         h('table', {}, h('caption', {}, 'Kết quả'), h('tbody', {}, r.rows.map(line))),
       ),
       h('div', { class: 'sheet pay' },
+        r.news.map((line) => h('p', { class: 'record' }, line)),
         r.record ? h('p', { class: 'record' }, 'Kỷ lục mới của bạn trên đường này') : null,
         h('p', { class: 'coins' }, h('b', {}, `+${count(r.coins)}`), ' xu'),
         h('p', { class: 'help' }, `Trong ví có ${count(r.purse)} xu`),
+        r.challenge ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: r.challenge }, 'Thách bạn bè')) : null,
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: r.out.go }, r.out.label), again),
       )),
     mode: r.ready ? 'room' : 'menu', focus: again, back: r.out.go, ready: r.ready,

@@ -1,14 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { courseText, lapsOn, MAPS, SHOWN, trackOf } from './maps';
-import { crossingsOf, lanesOn, paintOf } from '../view/roadmarks';
 import type { MapDef } from './track';
+import { crossingsOf, lanesOn, paintOf } from '../view/roadmarks';
 
-it('has the long roads where the service expects them', () => {
-  // `Rooms.ONE_WAY` and `Rooms.LONG` know them by number.
-  const which = (is: (m: MapDef) => boolean): number[] => [...MAPS.keys()].filter((i) => is(MAPS[i]));
-  expect(which((m) => m.open === true)).toEqual([11, 12, 17, 18, 19]);
-  expect(which((m) => m.laps === 1)).toEqual([10, 11, 12, 15, 16, 17, 18, 19, 20]);
-  expect(which((m) => m.city === 'long')).toEqual([10, 11, 12, 16, 17, 18, 19, 20]);
+it('is what the service knows about it', () => {
+  // `Streets.java` checks rooms, runs and the table of the week, and writes the previews of links.
+  const java = readFileSync('../kira-2sspeed-service/src/main/java/com/kira/speed/race/Streets.java', 'utf8');
+  const rows = [...java.matchAll(/new Street\("([^"]+)", "([^"]+)", (\d+), ([\d_]+), (true|false)\)/g)];
+  expect(rows.map(([, id, name, laps, , oneWay]) => [id, name, Number(laps), oneWay === 'true']))
+    .toEqual(MAPS.map((m) => [m.id, m.name, m.laps, m.open === true]));
+  rows.forEach(([, , , , metres], i) => expect(Math.abs(Number(metres.replaceAll('_', '')) - trackOf(i).span)).toBeLessThanOrEqual(1));
   expect(MAPS).toHaveLength(21);
 });
 

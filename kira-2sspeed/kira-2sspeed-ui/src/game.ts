@@ -1,7 +1,9 @@
 import { type Mesh, type Object3D, type Scene } from 'three';
 import type { Keys } from './input';
 import { Loop } from './loop';
+import { pack, unpack, type Run } from './net/api';
 import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
+import { Ghost, Recorder } from './net/ghost';
 import type { Online, ResultRow, RoomView } from './net/online';
 import { RemoteCar } from './net/remote';
 import { KINDS, type Look } from './shop/catalog';
@@ -29,7 +31,8 @@ export interface Entrant {
   slot: number;
   name: string;
   look: Look;
-  kind: 'own' | 'bot' | 'remote';
+  /** `ghost` repeats the run of `RaceSetup.rival`. */
+  kind: 'own' | 'bot' | 'remote' | 'ghost';
 }
 
 export interface RaceSetup {
@@ -43,11 +46,13 @@ export interface RaceSetup {
   art: { street: StreetArt; garage: Garage };
   /** Set when the server owns the clock and the result. */
   net?: { online: Online; race: number };
+  /** Somebody's earlier run to beat; checked with `usable`. */
+  rival?: { run: Run };
 }
 
 export interface GameHooks {
   /** The order is final. */
-  over(rows: ResultRow[]): void;
+  over(rows: ResultRow[], run: Run | null): void;
   pause(): void;
 }
 
@@ -57,6 +62,7 @@ interface Contender {
   body: Pose & { progress: number };
   bot: Bot | null;
   remote: RemoteCar | null;
+  ghost: Ghost | null;
   color: string;
   /** For bumping into each other a vehicle is two circles: how far from its middle, and how wide. */
   axle: number;
@@ -69,6 +75,8 @@ const INTRO_MS = 4200;
 /** Solo: how long the car rolls on before the result. */
 const ROLL_OUT_MS = 2400;
 const SEND_MS = 50;
+/** What is written down after the finish, so a ghost does not vanish on the line. */
+const ENCORE_MS = 2500;
 /** Metres before the end of a road that has one. */
 const LAST_STRETCH = 500;
 
@@ -98,6 +106,7 @@ export class Game {
   /** What the car is told to do: the player's keys, or the way home after the finish. */
   private readonly controls = noInput();
   private readonly unsubscribe: (() => void)[] = [];
+  private readonly recorder = new Recorder();
   private readonly packet = new DataView(new ArrayBuffer(STATE_BYTES));
 
   /** Server time of GO; null when the race keeps its own time, or while others are still loading. */
@@ -132,13 +141,16 @@ export class Game {
     this.street = buildStreet(setup.art.street, MAPS[setup.map], this.track, detail, stage.sharp, stage.smooth);
     this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
     this.effects = new Effects(entrants.length, detail, stage);
-    this.fleet = new Fleet(entrants, setup.art.garage, detail, this.street.air, night, spot, this.effects);
+    this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
     this.scene.add(this.street.group, this.effects.group, this.fleet.group, this.tags.mesh);
     camera.add(this.lines.mesh);
 
+    const rival = setup.rival ? Ghost.of(this.track, unpack(setup.rival.run.path)) : null;
     this.field = entrants.map((entrant, i): Contender => {
-      const { s, d } = gridSpot(i);
+      // Beside the ghost, not inside of it.
+      const { s, d } = gridSpot(rival && entrant.kind === 'own' && Math.abs(rival.d - gridSpot(i).d) < 2 ? i + 1 : i);
+      const ghost = entrant.kind === 'ghost' ? rival : null;
       const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8) : null;
       const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
       const placed = new Car(this.track, specOf(entrant.look));
@@ -148,9 +160,9 @@ export class Game {
       bot?.place(s, d);
       remote?.place(placed.x, placed.y, placed.z, placed.yaw, placed.progress);
       return {
-        entrant, bot, remote,
-        body: bot ?? remote ?? placed,
-        racer: { slot: entrant.slot, progress: placed.progress, finishMs: null, remote: remote !== null },
+        entrant, bot, remote, ghost,
+        body: bot ?? remote ?? ghost ?? placed,
+        racer: { slot: entrant.slot, progress: placed.progress, finishMs: null, remote: remote !== null || ghost !== null },
         color: css(paintOf(entrant.look)),
         axle: two ? 0.55 : 1.45, radius: two ? 0.42 : 1,
         gone: false,
@@ -220,7 +232,7 @@ export class Game {
       online.on('result', (e) => {
         if (e.race !== race || this.done) return;
         this.done = true;
-        this.hooks.over(e.rows);
+        this.hooks.over(e.rows, this.run);
       }),
     );
   }
@@ -272,6 +284,7 @@ export class Game {
     if (finished) homeward(car, this.track, this.ownIndex, this.controls);
     else this.obey();
     car.step(dt, this.controls, this.raceMs);
+    if (!finished || this.raceMs < own.racer.finishMs! + ENCORE_MS) this.recorder.note(car, this.raceMs);
     this.bumpT -= dt;
     if (this.raceMs > 0) this.touch();
     own.racer.progress = car.progress;
@@ -306,7 +319,7 @@ export class Game {
     const { car, own, field, ownIndex, track } = this;
     for (let n = 0; n < field.length; n++) {
       const other = field[n];
-      if (n === ownIndex || other.gone) continue;
+      if (n === ownIndex || other.gone || other.ghost) continue;
       const b = other.body;
       if (Math.abs(b.x - car.x) > 5 || Math.abs(b.z - car.z) > 5 || Math.abs(b.y - car.y) > 1.6) continue;
       const touching = own.radius + other.radius;
@@ -349,6 +362,7 @@ export class Game {
         }
       }
     }
+    if (this.setup.rival) this.haunt(this.setup.rival.run.ms);
     fleet.begin(dt);
     const eye = this.stage.camera.position;
     for (let n = 0; n < field.length; n++) {
@@ -375,6 +389,26 @@ export class Game {
     this.show();
     if (this.startAt !== null && raceMs > -500 && raceMs - this.sentAt >= SEND_MS) this.send();
     this.frames++;
+  }
+
+  /** The ghost is where it was at this moment of its own race. */
+  private haunt(finishMs: number): void {
+    for (const c of this.field) {
+      if (!c.ghost) continue;
+      c.ghost.step(this.raceMs);
+      c.gone = c.ghost.over;
+      if (c.racer.finishMs !== null || this.raceMs < finishMs) continue;
+      c.racer.finishMs = finishMs;
+      if (this.own.racer.finishMs === null) this.hud.say(`${c.entrant.name} đã về đích`);
+    }
+  }
+
+  /** The own race for others to race against, once it is finished. */
+  get run(): Run | null {
+    const { own, recorder, setup, track } = this;
+    if (own.racer.finishMs === null || recorder.full) return null;
+    const { name, look } = own.entrant;
+    return { map: setup.map, laps: setup.laps, ms: own.racer.finishMs, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()) };
   }
 
   /** What a vehicle has around it, for the reflections on its paint. */
@@ -441,7 +475,7 @@ export class Game {
       this.rollOut += dt * 1000 + 1e-6;
       if (!this.online && this.rollOut > ROLL_OUT_MS && !this.done) {
         this.done = true;
-        this.hooks.over(this.soloResult());
+        this.hooks.over(this.soloResult(), this.run);
       }
       return;
     }
@@ -489,6 +523,7 @@ export class Game {
   private soloResult(): ResultRow[] {
     const { laps } = this.setup;
     let ms = this.raceMs;
+    for (const c of this.field) if (c.ghost) c.racer.finishMs = this.setup.rival!.run.ms;
     for (let i = 0; i < 60 * 240 && !this.race.over; i++) {
       ms += 1000 / 60;
       for (const c of this.field) {

@@ -3,6 +3,7 @@ import './styles.css';
 import { loadStreet, loadVehicle, type VehicleArt } from './art/load';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Keys } from './input';
+import { count, getRun, postRun, runId, usable, type Run } from './net/api';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
 import type { Look } from './shop/catalog';
 import { award, loadProfile, reward, saveProfile, STORE_KEY } from './shop/profile';
@@ -11,7 +12,8 @@ import { display, freeScreen, takeScreen } from './screen';
 import { lapsOn, MAPS } from './sim/maps';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
-import { h } from './ui/dom';
+import { challengePage, openSend, runLink, verdict, waitPage } from './ui/challenge';
+import { h, raceTime } from './ui/dom';
 import { driverPage } from './ui/drivers';
 import { homePage, namePage } from './ui/menu';
 import { CITIES } from './ui/parts';
@@ -118,6 +120,7 @@ function start(): void {
 
   const home = (): void => {
     leaveSeat();
+    forgetLink();
     online.close();
     party = null;
     show(homePage(app));
@@ -137,12 +140,13 @@ function start(): void {
     return room ? v : { ...v, ...choice };
   };
 
-  const share = async (code: string): Promise<void> => {
-    const url = roomLink(code);
+  const share = (code: string): Promise<void> => hand(roomLink(code), `Vào phòng ${code} đua với tôi`, `Đã chép link phòng ${code}`);
+
+  const hand = async (url: string, text: string, copied: string): Promise<void> => {
     // Phones have a proper share sheet; elsewhere the clipboard is quicker.
     if (matchMedia('(pointer: coarse)').matches && navigator.share) {
       try {
-        await navigator.share({ title: 'Kira 2S Speed', text: `Vào phòng ${code} đua với tôi`, url });
+        await navigator.share({ title: 'Kira 2S Speed', text, url });
         return;
       } catch (e) {
         if (e instanceof Error && e.name === 'AbortError') return; // closed without sending
@@ -150,7 +154,7 @@ function start(): void {
     }
     try {
       await navigator.clipboard.writeText(url);
-      toast(`Đã chép link phòng ${code}`);
+      toast(copied);
     } catch {
       toast(url);
     }
@@ -259,12 +263,14 @@ function start(): void {
   /** What is needed to set up a race; its pictures and models are fetched on the way. */
   type Plan = Omit<RaceSetup, 'art'>;
 
+  /** Out of a race and what belongs to it. */
+  const leave = (plan: Plan): void => (plan.net || plan.rival ? home() : meet());
+
   const race = (setup: Plan): void => {
     void build(setup).catch((e: unknown) => {
       console.error(e);
       hush();
-      if (setup.net) home();
-      else meet();
+      leave(setup);
       toast('Không tải được đường đua. Kiểm tra mạng rồi thử lại.');
     });
   };
@@ -333,7 +339,7 @@ function start(): void {
     hush();
     garage.leave();
     const setup: RaceSetup = { ...plan, art };
-    const next = new Game(stage, keys, sound, setup, { over: (rows) => over(plan, rows), pause: () => pause(plan) }, governor);
+    const next = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, rows, run), pause: () => pause(plan) }, governor);
     game = next;
     next.thumbs = touch;
     await next.warmUp();
@@ -368,8 +374,7 @@ function start(): void {
       settings: () => settings(resume),
       quit: () => {
         paused = false;
-        if (setup.net) home();
-        else meet();
+        leave(setup);
       },
     });
   };
@@ -386,7 +391,21 @@ function start(): void {
     toast('Mất mạng hơi lâu nên trận vừa rồi không tính cho bạn.');
   };
 
-  const over = (setup: Plan, rows: ResultRow[]): void => {
+  /** Hands the run out for others to race against; it is stored once, however often that is asked for. */
+  const challenge = (run: Run): (() => void) => {
+    let stored: Promise<string> | null = null;
+    const make = (): Promise<string> => {
+      stored ??= postRun(run).then((id) => {
+        count('challenge');
+        return runLink(id);
+      });
+      stored.catch(() => (stored = null));
+      return stored;
+    };
+    return () => openSend(make, (url) => hand(url, `Tôi chạy ${MAPS[run.map].name} hết ${raceTime(run.ms)}. Nhanh hơn được không?`, 'Đã chép link thách đấu'));
+  };
+
+  const over = (setup: Plan, rows: ResultRow[], run: Run | null): void => {
     const slot = setup.entrants.find((e) => e.kind === 'own')!.slot;
     const at = rows.findIndex((r) => r.slot === slot);
     if (at < 0) return missed();
@@ -399,8 +418,10 @@ function start(): void {
     const toRoom = (): void => meet();
     show(resultPage({
       map: setup.map, rows, slot, coins, purse: profile.coins, record,
+      news: setup.rival ? [verdict(ms, setup.rival.run)] : [],
+      challenge: run ? challenge(run) : undefined,
       again: setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => race(setup) },
-      out: setup.net ? { label: 'Rời phòng', go: home } : { label: 'Về phòng', go: toRoom },
+      out: setup.net ? { label: 'Rời phòng', go: home } : setup.rival ? { label: 'Trang chính', go: home } : { label: 'Về phòng', go: toRoom },
       ready: setup.net && (() => {
         toRoom();
         if (!view().host) online.ready(true);
@@ -461,7 +482,47 @@ function start(): void {
     meet(REASONS[reason] ?? '');
   });
 
+  /** Somebody's run, sent as a link: first who asks for what, then the name and the driver. */
+  const duel = async (id: string): Promise<void> => {
+    clearSigns();
+    leaveSeat();
+    const waiting = waitPage('Đang mở lời thách đấu…');
+    show(waiting);
+    const gone = (text: string): void => {
+      if (screen !== waiting) return;
+      if (profile.name) home();
+      else show(namePage(app, home));
+      toast(text);
+    };
+    let run: Run | null;
+    try {
+      run = await getRun(id);
+    } catch {
+      return gone('Không nối được máy chủ nên chưa mở được lời thách đấu. Thử lại sau nhé.');
+    }
+    if (!run) return gone('Lời thách đấu này không còn nữa.');
+    if (!usable(run)) return gone('Đường này vừa được sửa nên lượt chạy cũ không dùng được nữa.');
+    if (screen === waiting) meetRival(run);
+  };
+
+  const meetRival = (run: Run): void => {
+    const ask = (): void => show(challengePage(run, () => (profile.name ? choose() : show(namePage(app, choose))), home));
+    const choose = (): void => show(driverPage(app, () => {
+      count('accept');
+      race({
+        map: run.map, laps: run.laps, skill: 0, rival: { run },
+        entrants: [{ slot: 0, name: profile.name, look: [...profile.look] as Look, kind: 'own' }, { slot: 1, name: run.name, look: run.look, kind: 'ghost' }],
+      });
+    }, ask, 'Vào đua'));
+    ask();
+  };
+
   const joinFromLink = (): boolean => {
+    const run = location.hash.startsWith('#/thach-dau/') ? runId(location.hash) : null;
+    if (run) {
+      void duel(run);
+      return true;
+    }
     const code = location.hash.startsWith('#/phong/') ? codeFrom(location.hash) : null;
     if (!code || seat?.room === code) return false;
     leaveSeat();
@@ -573,9 +634,11 @@ function start(): void {
   };
 
   const enter = (): void => {
-    if (!joinFromLink()) home();
+    if (joinFromLink()) return;
+    if (profile.name) home();
+    else show(namePage(app, home));
   };
-  if (profile.name) {
+  if (profile.name || location.hash.startsWith('#/thach-dau/')) {
     garage.show(profile);
     enter();
   } else {

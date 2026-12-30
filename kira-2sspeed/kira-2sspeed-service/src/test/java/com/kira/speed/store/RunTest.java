@@ -1,0 +1,54 @@
+package com.kira.speed.store;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.Base64;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+class RunTest {
+    private static final Run GOOD = Runway.run("Hào", 0, 60_000);
+
+    private static Run with(int map, int laps, int ms, String name, List<Integer> look, String path) {
+        return new Run(map, laps, ms, name, look, 1332, path);
+    }
+
+    @Test
+    void keepsAGoodRunAndCleansTheName() {
+        Run clean = with(0, 2, 60_000, "  Bảo\u202e Trâm ", GOOD.look(), GOOD.path()).clean();
+        assertNotNull(clean);
+        assertEquals("Bảo Trâm", clean.name());
+        assertEquals(GOOD.path(), clean.path());
+    }
+
+    @Test
+    void refusesWhatNoRaceCanBe() {
+        String path = GOOD.path();
+        assertNull(with(-1, 2, 60_000, "Hào", GOOD.look(), path).clean());
+        assertNull(with(99, 2, 60_000, "Hào", GOOD.look(), path).clean());
+        assertNull(with(0, 0, 60_000, "Hào", GOOD.look(), path).clean());
+        assertNull(with(0, 6, 60_000, "Hào", GOOD.look(), path).clean());
+        assertNull(with(11, 2, 200_000, "Hào", GOOD.look(), Runway.path(200_000, 0.05)).clean(), "a one-way road is driven once");
+        assertNull(with(0, 2, 60_000, " ", GOOD.look(), path).clean());
+        assertNull(with(0, 2, 60_000, null, GOOD.look(), path).clean());
+        assertNull(with(0, 2, 60_000, "Hào", GOOD.look(), null).clean());
+        assertNull(with(0, 2, 60_000, "Hào", GOOD.look(), "kh\u00f4ng ph\u1ea3i").clean());
+        assertNull(with(0, 2, 60_000, "Hào", GOOD.look(), Base64.getEncoder().encodeToString(new byte[15])).clean());
+        assertNull(new Run(0, 2, 60_000, "Hào", GOOD.look(), 0, path).clean());
+    }
+
+    @Test
+    void refusesATimeThePathDoesNotShow() {
+        assertNull(with(0, 2, 20_000, "Hào", GOOD.look(), GOOD.path()).clean(), "the path goes on for much longer");
+        assertNull(with(0, 2, 60_000, "Hào", GOOD.look(), Runway.path(60_000, 0.02)).clean(), "less than half of the way");
+        assertNull(with(0, 2, 16_000, "Hào", GOOD.look(), Runway.path(16_000, 0.17)).clean(), "faster than anything in the game");
+    }
+
+    @Test
+    void anUnknownLookBecomesTheFreeOne() {
+        assertEquals(List.of(0, 0, 0, 0, 0, 0, 0), with(0, 2, 60_000, "Hào", List.of(900), GOOD.path()).clean().look());
+    }
+}

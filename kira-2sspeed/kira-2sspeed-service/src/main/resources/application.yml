@@ -16,3 +16,7 @@ management.endpoints.web.exposure.include: health
 app:
   # Pages that may open the game socket. The nginx in front serves the app from the same host.
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://*.kira.id.vn}
+  # Runs to race against, the table of the week, the numbers of the day.
+  data-dir: ${DATA_DIR:./target/data}
+  # Address of the game as others see it, for the pictures of a preview.
+  site: ${SITE_URL:https://speed.kira.id.vn}

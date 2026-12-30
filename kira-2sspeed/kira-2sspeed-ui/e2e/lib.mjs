@@ -50,6 +50,16 @@ export const autopilot = (page) =>
     };
   });
 
+/** The rest of a race against bots or a ghost, many pictures at once and none of them drawn. */
+export const hurry = (page) =>
+  page.evaluate(() => {
+    const { game } = window.kira;
+    let now = performance.now();
+    game.frame = () => {
+      for (let i = 0; i < 25 && !game.dropped; i++) game.loop.frame((now += 1000 / 60));
+    };
+  });
+
 export function check(ok, what) {
   console.log(ok ? 'ok   ' : 'FAIL ', what);
   if (!ok) process.exitCode = 1;

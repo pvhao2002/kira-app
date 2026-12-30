@@ -192,10 +192,10 @@ export const PLACE = /* glsl */ `
 `;
 
 /** Paint, metal, glass, cloth and skin of vehicles and riders. Mirrors the street it drives through. */
-export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: boolean; glass?: boolean; fine: boolean; street: boolean }): ShaderMaterial {
+export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: boolean; glass?: boolean; fine: boolean; street: boolean; ghost?: boolean }): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { ...air, uParts: { value: u.parts }, uBase: { value: u.base }, uKind: { value: u.kind }, uAt: { value: u.at }, uWay: { value: u.way }, uWall: u.wall },
-    defines: { PIECES: u.parts.length, ...(options.night ? { NIGHT: 1 } : {}), ...(options.glass ? { GLASS: 1 } : {}), ...(options.fine ? { FINE: 1 } : {}), ...(options.street ? { STREET: 1 } : {}) },
+    defines: { PIECES: u.parts.length, ...(options.night ? { NIGHT: 1 } : {}), ...(options.glass ? { GLASS: 1 } : {}), ...(options.fine ? { FINE: 1 } : {}), ...(options.street ? { STREET: 1 } : {}), ...(options.ghost ? { GHOST: 1 } : {}) },
     transparent: options.glass === true,
     depthWrite: options.glass !== true,
     vertexShader: /* glsl */ `
@@ -235,6 +235,10 @@ export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: 
         #endif
       }
       void main() {
+        #ifdef GHOST
+          // Every other pixel or so is left out: see-through without sorting anything.
+          if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > 0.55) discard;
+        #endif
         vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
         #ifndef GLASS
           if (!gl_FrontFacing) n = -n;
@@ -279,6 +283,9 @@ export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: 
           c += sun * coat * pow(nh, 1100.0) * 7.0 * shade * still;
           c += vBase * glow * 1.6;
           gl_FragColor = film(haze(c, vP));
+        #endif
+        #ifdef GHOST
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.42, 0.86, 1.0), 0.28 + 0.6 * fres);
         #endif
       }`,
   });

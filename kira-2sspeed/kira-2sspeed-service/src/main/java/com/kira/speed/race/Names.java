@@ -4,7 +4,7 @@ import java.text.Normalizer;
 import java.util.regex.Pattern;
 
 /** Player names as everyone else will see them. Same rules as {@code cleanName} in the client. */
-final class Names {
+public final class Names {
     private static final int MAX_GRAPHEMES = 16;
     private static final int MAX_CHARS = 48;
     private static final Pattern SPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
@@ -17,7 +17,7 @@ final class Names {
     }
 
     /** The cleaned name, or null when nothing usable is left. */
-    static String clean(String raw) {
+    public static String clean(String raw) {
         if (raw == null || raw.length() > 256) return null;
         String name = SPACE.matcher(Normalizer.normalize(raw, Normalizer.Form.NFC)).replaceAll(" ");
         name = INVISIBLE.matcher(name).replaceAll("").strip();

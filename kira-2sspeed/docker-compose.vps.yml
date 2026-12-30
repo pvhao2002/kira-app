@@ -1,5 +1,5 @@
 # Production on the shared Oracle Cloud VPS (ARM64), next to MatchMind. Built from source on the server (no amd64
-# images there). There is no database and no secret. Host nginx terminates TLS for speed.kira.id.vn and proxies to
+# images there). There is no database and no secret; runs and tables are files in a volume. Host nginx terminates TLS for speed.kira.id.vn and proxies to
 # 127.0.0.1:4212. See docs/deployment.md.
 name: kira-2sspeed
 
@@ -10,6 +10,9 @@ services:
     environment:
       # Pages that may open the game socket.
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://*.kira.id.vn}
+    # Challenges, the table of the week, the numbers of the day. It outlives every deploy.
+    volumes:
+      - data:/data
     # The host is shared: cap each container so one app cannot starve the others. Heap = 70% of this (Dockerfile).
     mem_limit: 512m
 
@@ -22,3 +25,6 @@ services:
     ports:
       - "127.0.0.1:${UI_PORT:-4212}:80"
     mem_limit: 96m
+
+volumes:
+  data:

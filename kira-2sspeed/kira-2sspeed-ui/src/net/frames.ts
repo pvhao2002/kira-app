@@ -24,13 +24,14 @@ export interface CarState {
   progress: number;
 }
 
+export const flagsOf = (car: Pose): number =>
+  (car.drifting ? FLAG.DRIFT : 0) | (car.drifting && car.driftSide > 0 ? FLAG.LEFT : 0) |
+  (car.nitroT > 0 ? FLAG.NITRO : 0) | (car.boostT > 0 ? FLAG.BOOST : 0) | (car.airborne ? FLAG.AIR : 0);
+
 /** Writes into the caller's buffer: this runs 20 times a second. */
 export function encodeState(view: DataView, car: Pose & { progress: number }, raceMs: number): void {
-  const flags =
-    (car.drifting ? FLAG.DRIFT : 0) | (car.drifting && car.driftSide > 0 ? FLAG.LEFT : 0) |
-    (car.nitroT > 0 ? FLAG.NITRO : 0) | (car.boostT > 0 ? FLAG.BOOST : 0) | (car.airborne ? FLAG.AIR : 0);
   view.setUint8(0, STATE);
-  view.setUint8(1, flags);
+  view.setUint8(1, flagsOf(car));
   view.setInt8(2, Math.round(clamp(car.steer, -1, 1) * 100));
   view.setUint8(3, 0);
   view.setFloat32(4, raceMs, true);
