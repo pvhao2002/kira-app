@@ -28,11 +28,17 @@ public final class Rooms {
     private final LongSupplier clock;
     private final RandomGenerator random;
     private final Map<String, Room> rooms = new HashMap<>();
+    private final Dispatch rides;
 
     /** Production passes a secure generator: it also makes the keys that protect seats. */
     public Rooms(LongSupplier clock, RandomGenerator random) {
         this.clock = clock;
         this.random = random;
+        rides = new Dispatch(this, clock);
+    }
+
+    public Dispatch rides() {
+        return rides;
     }
 
     static boolean validRace(int map, int laps) {
@@ -104,6 +110,7 @@ public final class Rooms {
 
     private void sit(Player p, Room room) {
         leave(p);
+        rides.off(p);
         room.sit(p, text(24), clock.getAsLong());
     }
 
@@ -140,6 +147,7 @@ public final class Rooms {
     }
 
     public void disconnect(Player p) {
+        rides.off(p);
         if (p.seat == null) return;
         Seat seat = p.seat;
         p.seat = null;
@@ -168,6 +176,7 @@ public final class Rooms {
 
     public void state(Player p, byte[] frame) {
         if (p.seat != null) p.seat.room.state(p.seat, frame, clock.getAsLong());
+        else rides.state(p, frame);
     }
 
     public void finish(Player p, int race, int ms) {
@@ -181,6 +190,7 @@ public final class Rooms {
     /** The heartbeat of every race, 20 times a second. */
     public void tick() {
         long now = clock.getAsLong();
+        rides.tick();
         for (Room room : List.copyOf(rooms.values())) {
             room.tick(now);
             if (room.taken() == 0) rooms.remove(room.code);

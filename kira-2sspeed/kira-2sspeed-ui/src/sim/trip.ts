@@ -39,7 +39,9 @@ export function ahead(t: Track, s: number, stop: Stop): number {
 export const stands = (t: Track, car: { s: number; d: number; speed: number }, stop: Stop): boolean =>
   Math.abs(ahead(t, car.s, stop)) < LONG && Math.abs(car.d - stop.d) < WIDE && Math.abs(car.speed) < SLOW;
 
-export type Phase = 'coming' | 'boarding' | 'riding' | 'leaving' | 'done';
+/** In this order, also as numbers on the line to somebody else. */
+export const PHASES = ['coming', 'boarding', 'riding', 'leaving', 'done'] as const;
+export type Phase = (typeof PHASES)[number];
 
 /** Seconds to put on a helmet and get on, and to get off. */
 export const BOARD = 2.6;
@@ -83,12 +85,17 @@ export class Trip {
     return phase;
   }
 
+  /** Lets time go by. All there is to do when somebody else tells the next phase. */
+  pass(dt: number): void {
+    this.since += dt;
+    if (this.phase === 'riding') this.seconds += dt;
+  }
+
   /** Tells when the next phase begins. */
   step(dt: number, car: { s: number; d: number; speed: number }): Phase | null {
-    this.since += dt;
+    this.pass(dt);
     const { target } = this;
     const there = target !== null && stands(this.track, car, target);
-    if (this.phase === 'riding') this.seconds += dt;
     switch (this.phase) {
       case 'coming': return there ? this.go('boarding') : null;
       case 'boarding': return this.since >= BOARD ? this.go('riding') : null;

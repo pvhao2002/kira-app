@@ -196,6 +196,30 @@ class RaceSocketIT {
     }
 
     @Test
+    void aPassengerIsDrivenByAnotherPlayer() throws Exception {
+        Tab driver = new Tab("Hào");
+        Tab guest = new Tab("Trâm");
+        driver.say("{\"t\":\"ride-on\",\"map\":2,\"wheels\":2}");
+        guest.say("{\"t\":\"ride-want\",\"map\":2,\"wheels\":2,\"from\":0,\"to\":1}");
+        JsonNode offer = driver.hear("ride-offer");
+        assertEquals("Trâm", offer.get("name").asText());
+        guest.hear("ride-ask");
+        driver.say("{\"t\":\"ride-take\",\"id\":" + offer.get("id") + ",\"yes\":true}");
+        assertEquals("Hào", guest.hear("ride-go").get("name").asText());
+        assertEquals("Trâm", driver.hear("ride-go").get("name").asText());
+        driver.drive(0.1);
+        assertEquals(40, guest.frames.poll(15, TimeUnit.SECONDS).remaining());
+        guest.say("{\"t\":\"ride-say\",\"n\":8}");
+        assertEquals(8, driver.hear("ride-say").get("n").asInt());
+        for (int n = 1; n <= 4; n++) {
+            driver.say("{\"t\":\"ride-step\",\"n\":" + n + "}");
+            assertEquals(n, guest.hear("ride-step").get("n").asInt());
+        }
+        guest.say("{\"t\":\"ride-rate\",\"stars\":5}");
+        assertEquals(5, driver.hear("ride-rate").get("stars").asInt());
+    }
+
+    @Test
     void nonsenseDoesNotDisturbAnyone() throws Exception {
         Tab a = new Tab("Hào");
         for (String bad : List.of("", "{", "[]", "null", "7", "{}", "{\"t\":5}", "{\"t\":\"rm -rf\"}", "{\"t\":\"create\"}",

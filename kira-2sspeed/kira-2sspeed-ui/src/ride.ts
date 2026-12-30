@@ -1,6 +1,8 @@
 import { Quaternion, Vector3 } from 'three';
 import type { PeopleArt, StreetArt, Who } from './art/load';
 import type { Keys } from './input';
+import { RemoteCar } from './net/remote';
+import { FASTER, SLOWER, type Hears, type RideLine } from './net/rides';
 import { stranger } from './party';
 import { Road } from './road';
 import { KINDS } from './shop/catalog';
@@ -10,7 +12,7 @@ import { Car, EV, noInput, type Pose } from './sim/car';
 import { price, starsFor, tipFor } from './sim/fares';
 import { clamp, damp, lerp, smoothstep } from './sim/math';
 import { distance, PLACES, someTrip } from './sim/places';
-import { ahead, stopAt, Trip, type Stop } from './sim/trip';
+import { ahead, PHASES, stopAt, Trip, type Stop } from './sim/trip';
 import type { Sound } from './sound';
 import { Board, km, type Offer } from './ui/board';
 import { Hud } from './ui/hud';
@@ -30,6 +32,8 @@ export interface RideSetup {
   /** What a passenger has ordered; without it the player drives. */
   order?: Order;
   tet: boolean;
+  /** To real passengers and drivers. */
+  line(hears: Hears): RideLine;
   art: { street: StreetArt; garage: Garage; people: Record<Who, PeopleArt> };
 }
 
@@ -46,11 +50,13 @@ export interface Bill {
   to: number;
   metres: number;
   fare: number;
+  /** Driven by another player, who waits for stars. */
+  real: boolean;
 }
 
 export interface RideHooks {
-  /** The driver has been paid. */
-  earned(coins: number): void;
+  /** The driver has been paid, or got something on top of it. */
+  earned(coins: number, tip?: boolean): void;
   /** The passenger has got off. */
   arrived(bill: Bill): void;
   /** The passenger does not want to any more. */
@@ -72,6 +78,10 @@ const [RUN_UP, AGAIN] = [300, 60];
 /** Metres past a stop that are a miss, and that nobody would come back from. */
 const [MISSED, LOST] = [12, 250];
 const FADE = 0.32;
+/** Seconds until a computer driver takes it: when real ones may be there, when one is thinking about it, when there is no service. At most so many in all. */
+const [SEARCH, THINKING, ALONE, LONGEST] = [15, 18, 3, 60];
+/** What the receipt stays, and how long a real passenger may think about the stars. */
+const [READ, STARS_BY] = [4.5, 12];
 /** What a computer driver drives at, m/s, and what a word from behind changes. */
 const [PACE, STEP, SLOWEST, FASTEST] = [17, 4, 9, 29];
 
@@ -88,6 +98,9 @@ export class Ride extends Road {
   /** What the player does with their own hands; null when somebody else drives. */
   private readonly car: Car | null;
   private bot: Bot | null = null;
+  /** Another player who drives. */
+  private remote: RemoteCar | null = null;
+  private heard = false;
   private body: Pose & { s: number; d: number };
   /** Whoever drives, and whoever is taken along. */
   private driver: Rider;
@@ -97,7 +110,9 @@ export class Ride extends Road {
   private to = 0;
   private fare = 0;
 
-  private readonly walker: Walker;
+  private walker!: Walker;
+  private readonly spares: { dispose(): void }[] = [];
+  private readonly line: RideLine;
   private readonly marker = new Marker();
   /** 0 the driver, 1 the passenger. */
   private readonly bubbles = new Bubbles(2);
@@ -107,7 +122,13 @@ export class Ride extends Road {
   private raceMs = LONG_AGO;
   /** Until the next passenger calls, or the next driver answers. */
   private wait = 5;
+  /** A driver has taken the order. */
+  private found = false;
   private asked: Offer | null = null;
+  /** Said yes to it; the service has not. */
+  private taken: Offer | null = null;
+  /** The passenger of this trip is another player. */
+  private live = false;
   private leap: { t: number; go: (() => void) | null } | null = null;
   /** From the camera beside the road to the one behind the vehicle. */
   private near = 0;
@@ -122,15 +143,13 @@ export class Ride extends Road {
 
   constructor(stage: Stage, private readonly keys: Keys, sound: Sound, readonly setup: RideSetup, private readonly hooks: RideHooks, governor: Governor) {
     super(stage, sound, setup.map, setup.art.street, 1, setup.tet, governor);
-    const { map, me, order, art } = setup;
+    const { map, me, order } = setup;
     const { track, scene } = this;
-    const { night } = art.street.pack.head;
     this.driver = order ? stranger(Math.random, me.name, order.wheels) : me;
     this.guest = order ? me : stranger(Math.random, me.name, 2);
     const { wheels } = carOf(this.driver.look);
-    this.fleet = new Fleet([this.driver], art.garage, stage.detail, this.street.air, night, stage.spot, this.effects);
-    this.walker = new Walker(this.street.air, art.people, (art.garage.hi.get(carOf(this.driver.look).model) ?? art.garage.lo.get(carOf(this.driver.look).model))!, this.fleet.above, stage.detail > 0, stage.smooth, night);
-    scene.add(this.fleet.group, this.walker.group, this.marker.group, this.bubbles.mesh);
+    this.fleet = this.cast();
+    scene.add(this.marker.group, this.bubbles.mesh);
     this.chase = new ChaseCamera(stage.camera, this.calm, wheels === 2);
     this.board = new Board(map);
 
@@ -141,7 +160,7 @@ export class Ride extends Road {
       this.plan(order.from, order.to);
       this.fare = price(this.trip!.metres, wheels);
       bot.place(-track.start, 0);
-      this.wait = 4;
+      this.wait = SEARCH;
       this.stand(this.trip!.pick);
       this.board.searching(this.fare, hooks.cancelled);
     } else {
@@ -156,10 +175,51 @@ export class Ride extends Road {
     this.hud.el.classList.add('ride', order ? 'guest' : 'driving');
     this.hud.el.append(this.board.el);
     this.hud.el.prepend(this.board.veil);
+    this.line = setup.line({
+      offer: (o) => {
+        const metres = distance(track, PLACES[map][o.from]?.s ?? NaN, PLACES[map][o.to]?.s ?? NaN);
+        if (this.paused || this.trip || !(metres > 0)) this.line.take(false);
+        else this.ask({ ...o, metres, fare: price(metres, wheels) });
+      },
+      gone: () => this.withdrawn(),
+      asked: () => {
+        if (this.found || this.seconds > LONGEST) return;
+        this.wait = Math.max(this.wait, THINKING);
+        this.hud.say('Có tài xế đang xem cuốc của bạn', 2200);
+      },
+      found: (name, look) => this.meet({ name, look }),
+      step: (n) => {
+        if (this.trip && this.remote) this.turn(this.trip.go(PHASES[n]));
+      },
+      said: (n) => this.hear(n),
+      rated: (stars) => this.rated(stars),
+      lost: () => (this.car ? this.deserted() : this.relieve()),
+      state: (s, clock) => {
+        this.remote?.receive(s, clock);
+        this.heard = true;
+      },
+    });
+    if (order) this.line.order(order.from, order.to);
   }
 
+  /** Vehicle and passenger for whoever drives. */
+  private cast(): Fleet {
+    const { setup: { art }, stage, street: { air }, scene } = this;
+    const { night } = art.street.pack.head;
+    const { model } = carOf(this.driver.look);
+    const fleet = new Fleet([this.driver], art.garage, stage.detail, air, night, stage.spot, this.effects);
+    this.walker = new Walker(air, art.people, (art.garage.hi.get(model) ?? art.garage.lo.get(model))!, fleet.above, stage.detail > 0, stage.smooth, night);
+    scene.add(fleet.group, this.walker.group);
+    return fleet;
+  }
+
+  /** With another player nothing can stand still. */
   get online(): boolean {
-    return false;
+    return this.line.real;
+  }
+
+  private get two(): boolean {
+    return FRAMES[carOf(this.driver.look).model].two;
   }
 
   protected get middle(): Pose {
@@ -172,6 +232,7 @@ export class Ride extends Road {
 
   face(n: number): void {
     this.speak(this.setup.order ? 1 : 0, n);
+    this.line.say(n);
   }
 
   /** Enter and Backspace. */
@@ -235,13 +296,11 @@ export class Ride extends Road {
       if (car.events & (EV.WALL | EV.LAND) && trip?.phase === 'riding') this.jolt();
     }
     if (!trip || (!car && !this.found) || this.leap?.go) return;
+    if (this.remote) return trip.pass(dt);
     const next = trip.step(dt, this.body);
-    if (next) this.turn(next);
-  }
-
-  /** A driver has taken the order. */
-  private get found(): boolean {
-    return this.setup.order === undefined || this.wait <= 0;
+    if (!next) return;
+    this.line.step(PHASES.indexOf(next));
+    this.turn(next);
   }
 
   private obey(car: Car, dt: number): void {
@@ -282,7 +341,8 @@ export class Ride extends Road {
 
   private jolt(): void {
     this.trip!.bump();
-    if (this.quiet > 0) return;
+    // A real one says so themselves.
+    if (this.quiet > 0 || this.live) return;
     this.quiet = 2.5;
     this.speak(1, 5);
     this.hud.say(`${this.guest.name}: ${anyOf(['Ối, từ từ thôi!', 'Trời ơi, cái mông tôi!', 'Chạy cẩn thận giùm!'])}`, 1800);
@@ -296,19 +356,19 @@ export class Ride extends Road {
     if (phase === 'boarding') {
       walker.do('ready');
       this.marker.show(null);
-      walker.helmet(true);
+      walker.helmet(this.two);
       sound.play('land');
-      hud.brief(car ? `${this.guest.name} đang đội nón, leo xe` : 'Đội nón rồi leo lên xe');
-      if (!car) this.board.driver(this.driver.name, this.driver.look, this.rating, null);
+      hud.brief(car ? `${this.guest.name} đang ${this.two ? 'đội nón, leo xe' : 'lên xe'}` : this.two ? 'Đội nón rồi leo lên xe' : 'Lên xe, nhớ thắt dây an toàn');
+      if (!car) this.card();
     } else if (phase === 'riding') {
       this.marker.show(trip!.drop, DROP);
       sound.play('go');
       bot?.call(trip!.drop, this.pace);
-      if (car) hud.say(`Đi ${PLACES[map][this.to].name} nha!`, 2200);
-      else this.board.driver(this.driver.name, this.driver.look, this.rating, null, (by) => this.urge(by));
+      if (car) hud.say(this.live ? `Chở ${this.guest.name} tới ${PLACES[map][this.to].name} thôi!` : `Đi ${PLACES[map][this.to].name} nha!`, 2200);
+      else this.card();
     } else if (phase === 'leaving') {
       hud.brief('Tới nơi rồi');
-      if (!car) this.board.driver(this.driver.name, this.driver.look, this.rating, null);
+      if (!car) this.card();
       this.marker.show(null);
       sound.play('lap');
     } else if (phase === 'done') {
@@ -328,6 +388,11 @@ export class Ride extends Road {
   /** The passenger wants it faster or slower. */
   private urge(by: 1 | -1): void {
     if (this.trip?.phase !== 'riding' || !this.bot) return;
+    if (this.remote) {
+      this.line.say(by > 0 ? FASTER : SLOWER);
+      this.speak(1, by > 0 ? 1 : 0);
+      return this.hud.say(by > 0 ? 'Bạn: Nhanh lên bác tài ơi!' : 'Bạn: Từ từ thôi bác tài!', 1800);
+    }
     const next = clamp(this.pace + by * STEP, SLOWEST, FASTEST);
     const { name } = this.driver;
     this.hud.say(next === this.pace ? `${name}: ${by > 0 ? 'Hết ga rồi đó!' : 'Chậm nữa là đi bộ luôn á!'}` : `${name}: ${by > 0 ? 'Ôm chắc nha!' : 'Ok, đi từ từ ngắm phố'}`, 1800);
@@ -339,33 +404,132 @@ export class Ride extends Road {
   /** Paid, and free for the next one. */
   private settle(): void {
     const { trip, hud, guest, fare } = this;
-    const stars = starsFor(trip!);
-    const tip = tipFor(fare, stars);
-    this.board.receipt(guest.name, fare, stars, tip);
-    this.sound.play('coin');
-    this.hooks.earned(fare + tip);
-    this.speak(1, stars === 5 ? 4 : stars >= 3 ? 0 : 2);
-    this.walker.do(stars === 5 ? 'dance' : 'idle');
-    this.paid = 4.5;
+    this.hooks.earned(fare);
+    if (this.live) {
+      this.board.receipt(guest.name, fare, null, 0);
+      this.sound.play('coin');
+      this.walker.do('idle');
+      this.paid = STARS_BY;
+    } else this.judged(starsFor(trip!));
     this.trip = null;
     this.wait = 6 + Math.random() * 6;
     hud.brief(null);
   }
 
+  private judged(stars: number): void {
+    const { guest, fare } = this;
+    const tip = tipFor(fare, stars);
+    if (tip) this.hooks.earned(tip, true);
+    this.board.receipt(guest.name, fare, stars, tip);
+    this.sound.play('coin');
+    if (!this.live) this.speak(1, stars === 5 ? 4 : stars >= 3 ? 0 : 2);
+    this.walker.do(stars === 5 ? 'dance' : 'idle');
+    this.live = false;
+    this.paid = READ;
+  }
+
   private leave(): void {
     const { driver, trip, fare } = this;
-    this.hooks.arrived({ driver, from: this.from, to: this.to, metres: trip!.metres, fare });
+    this.hooks.arrived({ driver, from: this.from, to: this.to, metres: trip!.metres, fare, real: this.remote !== null });
+  }
+
+  // --- with another player ------------------------------------------------------------------------------------------------
+
+  /** The passenger has made up their mind, unless the next ride has begun. */
+  private rated(stars: number): void {
+    if (this.live && !this.trip && this.paid > 0) this.judged(stars);
+  }
+
+  private hear(n: number): void {
+    const other = this.car ? 1 : 0;
+    if (n < FASTER) return this.speak(other, n);
+    this.speak(other, n === FASTER ? 1 : 0);
+    this.hud.say(`${this.guest.name}: ${n === FASTER ? 'Nhanh lên bác tài ơi!' : 'Từ từ thôi bác tài!'}`, 1800);
+  }
+
+  private withdrawn(): void {
+    if (!this.asked?.id && !this.taken) return;
+    this.asked = this.taken = null;
+    this.board.clear();
+    this.hud.say('Khách không đợi nữa', 1800);
+  }
+
+  /** The service has brought the two together. */
+  private meet(other: Rider): void {
+    // What stood still for a pause goes on now.
+    this.pause = false;
+    if (this.car) {
+      const { taken } = this;
+      this.taken = null;
+      if (!taken) return;
+      this.live = true;
+      return this.begin({ ...taken, ...other });
+    }
+    const { track, trip, scene } = this;
+    const { pick } = trip!;
+    scene.remove(this.fleet.group, this.walker.group);
+    this.spares.push(this.fleet, this.walker);
+    this.driver = other;
+    this.fleet = this.cast();
+    this.stand(pick);
+    const remote = (this.remote = new RemoteCar(track));
+    remote.place(pick.x, pick.y, pick.z, pick.yaw, ((track.open ? Math.max(3, pick.s - RUN_UP) : pick.s - RUN_UP) - track.start) / track.span);
+    remote.step(0, 0);
+    this.body = remote;
+    this.accepted();
+  }
+
+  /** The passenger has gone away. Whoever has driven them part of the way is paid all the same. */
+  private deserted(): void {
+    const { trip, guest, hud, fare } = this;
+    if (!trip) return;
+    const due = trip.phase === 'riding' || trip.phase === 'leaving';
+    hud.say(due ? `${guest.name} rớt mạng, app vẫn trả bạn ${fare} xu` : `${guest.name} hủy chuyến rồi`, 3000);
+    if (due) this.hooks.earned(fare);
+    this.trip = null;
+    this.live = this.seated = false;
+    this.marker.show(null);
+    this.fleet.board(0, null);
+    this.walker.hide();
+    this.wait = 5;
+  }
+
+  /** The driver has gone away: a computer driver goes on from there. */
+  private relieve(): void {
+    const { track, trip, body, hud, bot } = this;
+    if (!trip || trip.phase === 'done') return;
+    const before = this.driver.name;
+    this.driver = { ...this.driver, name: stranger(Math.random, before, 2).name };
+    if (this.heard) bot!.place(body.s - track.start, body.d, body.speed);
+    else this.approach();
+    bot!.call(trip.target, trip.phase === 'coming' ? 15 : this.pace);
+    this.body = bot!;
+    this.remote = null;
+    hud.say(`${before} rớt mạng, ${this.driver.name} chở tiếp`, 3000);
+    this.card();
+  }
+
+  /** Who drives, with what one can do about it just now. */
+  private card(): void {
+    const { board, driver, trip, hooks } = this;
+    const { phase } = trip!;
+    board.driver(driver.name, driver.look, this.rating, phase === 'coming' ? hooks.cancelled : null, phase === 'riding' ? (by) => this.urge(by) : undefined);
   }
 
   /** Whoever drives waits for somebody who calls. */
   private idle(dt: number): void {
     const { car, track, setup: { map }, board } = this;
-    if (this.paid > 0 && (this.paid -= dt) <= 0) board.clear();
+    if (this.paid > 0 && (this.paid -= dt) <= 0) {
+      board.clear();
+      this.live = false;
+    }
     // A road with an end begins again.
     if (track.open && car!.s > track.start + track.span - 130 && !this.leap) this.jump(() => this.before({ ...stopAt(track, PLACES[map][0].s), s: PLACES[map][0].s + 60 }, 0));
-    if (this.asked) return board.step(dt);
     this.wait -= dt;
-    if (this.wait > 0 || this.leap || this.paid > 0) return;
+    if (this.paid > 0 || this.taken) return;
+    this.line.free();
+    if (this.asked) return board.step(dt);
+    if (this.wait > 0 || this.leap) return;
     const { from: a, to: b } = someTrip(map, Math.random);
     const metres = distance(track, PLACES[map][a].s, PLACES[map][b].s);
     this.ask({ id: 0, ...stranger(Math.random, this.driver.name, 2), from: a, to: b, metres, fare: price(metres, carOf(this.driver.look).wheels) });
@@ -383,7 +547,17 @@ export class Ride extends Road {
     this.asked = null;
     this.board.clear();
     this.wait = 5 + Math.random() * 5;
+    if (o.id) {
+      this.line.take(yes);
+      if (yes) this.taken = o;
+      return;
+    }
     if (!yes) return;
+    this.line.busy();
+    this.begin(o);
+  }
+
+  private begin(o: Offer): void {
     this.sound.play('click');
     this.guest = { name: o.name, look: o.look };
     this.fare = o.fare;
@@ -397,31 +571,44 @@ export class Ride extends Road {
   /** The passenger waits for a driver, then for the vehicle. */
   private search(dt: number): void {
     if (this.found) return;
-    this.wait -= dt;
-    if (!this.found) return;
-    const { bot, track, trip, driver, hud } = this;
+    if (this.line.down) this.wait = Math.min(this.wait, ALONE);
+    if ((this.wait -= dt) > 0) return;
+    this.line.busy();
+    this.approach();
+    this.accepted();
+  }
+
+  /** The computer driver sets out. */
+  private approach(): void {
+    const { bot, track, trip } = this;
     const { pick } = trip!;
     bot!.place((track.open ? Math.max(3, pick.s - SET_OUT) : pick.s - SET_OUT) - track.start, 0);
     bot!.call(pick, 15);
-    this.board.driver(driver.name, driver.look, this.rating, this.hooks.cancelled);
-    hud.say(`${driver.name} đã nhận cuốc`, 2200);
+  }
+
+  private accepted(): void {
+    this.found = true;
+    this.card();
+    this.hud.say(`${this.driver.name} đã nhận cuốc`, 2200);
     this.sound.play('lap');
   }
 
   // --- once per frame -----------------------------------------------------------------------------------------------------
 
   protected draw(dt: number): void {
-    const { car, bot, body, fleet, trip, walker, marker, board } = this;
+    const { car, bot, remote, body, fleet, trip, walker, marker, board } = this;
     this.seconds += dt;
     this.quiet -= dt;
     if (dt > 0) {
       if (this.leap) this.fall(this.leap, dt);
-      if (bot && this.found) bot.step(dt, this.raceMs, bot.progress);
+      this.line.tick(dt, car ?? undefined);
+      if (remote) remote.step(dt, this.line.clock);
+      else if (bot && this.found) bot.step(dt, this.raceMs, bot.progress);
       if (car && !trip) this.idle(dt);
       else if (!car) this.search(dt);
       this.ends();
     }
-    const there = car !== null || this.found;
+    const there = car !== null || (this.found && (!remote || this.heard));
     fleet.begin(dt);
     this.bubbles.begin(dt);
     if (there) fleet.place(0, body, dt, this.spotOf(body), this.far(body));
@@ -460,22 +647,20 @@ export class Ride extends Road {
   /** Getting on and off. */
   private ends(): void {
     const { trip, walker, fleet, guest } = this;
-    if (trip?.phase === 'boarding') {
+    if (trip?.phase === 'riding' && !this.seated) {
+      this.sitDown();
+    } else if (trip?.phase === 'boarding') {
       if (this.seated) return;
       const q = clamp((trip.since - HOP) / (SEATED - HOP), 0, 1);
       if (q > 0) this.putDown(trip.pick, 1 - q);
-      if (q < 1) return;
-      this.seated = true;
-      walker.hide();
-      fleet.board(0, guest);
-      this.sound.play('land');
+      if (q === 1) this.sitDown();
     } else if (trip?.phase === 'leaving') {
       const q = clamp((trip.since - OFF) / (DOWN - OFF), 0, 1);
       if (q > 0 && this.seated) {
         this.seated = false;
         fleet.board(0, null);
         walker.dress(guest.look, guest.name);
-        walker.helmet(true);
+        walker.helmet(this.two);
       }
       if (q > 0) this.putDown(trip.drop, q);
       if (q === 1) walker.helmet(false);
@@ -484,6 +669,13 @@ export class Ride extends Road {
       const { position: p } = walker.group;
       if (Math.hypot(p.x - this.body.x, p.z - this.body.z) > 60) walker.hide();
     }
+  }
+
+  private sitDown(): void {
+    this.seated = true;
+    this.walker.hide();
+    this.fleet.board(0, this.guest);
+    this.sound.play('land');
   }
 
   /** Beside the road while the passenger waits, behind the vehicle once it goes. */
@@ -565,17 +757,19 @@ export class Ride extends Road {
     const target = trip?.target;
     if (!target || (order && !this.found)) {
       hud.dial('');
-      return hud.brief(order ? `Đón ở ${PLACES[map][this.from].name}` : this.asked ? null : this.paid > 0 ? null : 'Đang đợi cuốc, cứ chạy dạo');
+      return hud.brief(order ? `Đón ở ${PLACES[map][this.from].name}` : this.asked || this.taken || this.paid > 0 ? null : 'Đang đợi cuốc, cứ chạy dạo');
     }
     const m = ahead(track, body.s, target);
     if (trip!.phase === 'boarding' || trip!.phase === 'leaving') return hud.dial('');
     const past = !order && m < -MISSED;
     hud.dial(past ? 'Lố rồi!' : m < 12 ? 'Dừng lại' : km(m));
     const place = PLACES[map][trip!.phase === 'coming' ? this.from : this.to].name;
-    hud.brief(past ? 'Nhấn R để vòng lại' : trip!.phase === 'coming' ? (order ? `${driver.name} đang tới` : `Đón ${guest.name} ở ${place}`) : `Tới ${place}`, past);
+    hud.brief(past ? (this.car?.autoMini ? 'Bấm nút vòng tròn để quay lại' : 'Nhấn R để quay lại') : trip!.phase === 'coming' ? (order ? `${driver.name} đang tới` : `Đón ${guest.name} ở ${place}`) : `Tới ${place}`, past);
   }
 
   protected clear(): void {
+    this.line.close();
+    for (const spare of this.spares) spare.dispose();
     this.walker.dispose();
     this.marker.dispose();
     this.bubbles.dispose();

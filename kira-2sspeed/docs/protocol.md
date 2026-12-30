@@ -1,7 +1,7 @@
 # kira-2sspeed protocol
 
 One WebSocket, `GET /ws`, for playing together, and a few HTTP calls, described at the end. Text frames are JSON objects with a type in `t`; binary frames carry car states. The service
-(`race/Messages.java`, `race/Frames.java`), the client (`src/net/online.ts`, `src/net/frames.ts`) and this file change
+(`race/Messages.java`, `race/Frames.java`), the client (`src/net/online.ts`, `src/net/rides.ts`, `src/net/frames.ts`) and this file change
 together.
 
 Seats (`slot`) are 0–7 and stay the same while a player is in the room. Times are milliseconds. `look` is seven indexes
@@ -30,6 +30,13 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `start` | | Host only, in the lobby, at least 2 players present |
 | `loaded` | `race` | The map is built, ready for the countdown |
 | `fin` | `race`, `ms` | Finished after `ms` of race time. Send a last state frame first |
+| `ride-on` | `map`, `wheels` | Drives a vehicle with 2 or 4 wheels there and takes passengers. Leaves the room, if there is one |
+| `ride-want` | `map`, `wheels`, `from`, `to` | Wants to be driven between two places of the map (indexes into `PLACES`, `src/sim/places.ts`). Leaves the room |
+| `ride-take` | `id`, `yes` | The answer of a driver to an offer |
+| `ride-step` | `n` | Driver only, one after the other: 1 stands at the pick-up, 2 drives off, 3 has arrived, 4 was left |
+| `ride-say` | `n` | To the other one: a face 0–7, 8 faster, 9 slower; every 0.9 s at most |
+| `ride-rate` | `stars` | Passenger only, once, after step 4: 1–5 |
+| `ride-off` | | Neither drives nor waits any more, also in the middle of a ride |
 | `ping` | `c` | Any number; answered with `pong` |
 
 ## Server → client
@@ -43,6 +50,12 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `fin` | `race`, `slot`, `ms`, `closeAt` | Someone finished. The race closes at `closeAt` (server clock) |
 | `result` | `race`, `map`, `laps`, `rows` | Final order: `{slot, name, ms, progress}`, `ms` null when not finished |
 | `emote` | `slot`, `n` | Somebody else shows a face |
+| `ride-offer` | `id`, `name`, `look`, `from`, `to` | To a driver: somebody wants to be driven |
+| `ride-gone` | `id` | That offer does not stand any more |
+| `ride-ask` | | To a passenger: a driver is thinking about it |
+| `ride-go` | `name`, `look`, `startAt` | The two are together; this is the other one. Their states count from `startAt` (server clock) |
+| `ride-step`, `ride-say`, `ride-rate` | as above | From the other one |
+| `ride-end` | | The other one has left before step 4 |
 | `left` | `reason` | You are out of the room: `left`, `idle` |
 | `err` | `code` | `name`, `not-found`, `full`, `gone` (seat or room lost), `alone` (needs 2 players), `crowded` (no more rooms) |
 | `pong` | `c`, `s` | `s` is the server clock |
@@ -56,6 +69,18 @@ ways, 20 per second → the first `fin` gives the others 30 s → `result` → `
 A finish is ignored when it is faster than 15 s per lap, more than 3 s away from the server clock, or when the states
 sent so far do not add up to the distance. A dropped racer has 15 s to come back; the seat itself is kept for 2 minutes.
 A race that nobody finishes is over after 10 minutes, or after 4 minutes for every lap if that is longer.
+
+## Rides
+
+`race/Dispatch.java`. Drivers and passengers wait in two lists, matched by map and number of wheels. A passenger is offered to the
+driver who has waited longest. After a no, or 17 s without an answer (the driver sees 15), the next one is asked, and nobody
+twice for the same order. During the ride the driver sends the same state frames as in a race, and the service passes them on to
+the passenger as snapshots with one car in slot 0.
+
+The service knows only real players. A passenger whom nobody has taken after 15 s sends `ride-off` and is driven by the computer on
+their own machine; a driver whom nobody has called gets computer passengers there and is off the list while one is on board. The
+same happens without a service, and when the other one leaves half-way. Fares and stars are play money between two browsers:
+the service neither checks nor keeps them.
 
 ## Binary frames (little-endian)
 

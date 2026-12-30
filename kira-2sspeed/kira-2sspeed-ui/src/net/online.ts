@@ -40,6 +40,15 @@ export interface Events {
   result: { race: number; map: number; laps: number; rows: ResultRow[] };
   /** Somebody else shows a face. */
   emote: { slot: number; n: number };
+  /** Rides: `net/rides.ts` knows what they mean. */
+  'ride-offer': { id: number; name: string; look: Look; from: number; to: number };
+  'ride-gone': { id: number };
+  'ride-ask': object;
+  'ride-go': { name: string; look: Look; startAt: number };
+  'ride-step': { n: number };
+  'ride-say': { n: number };
+  'ride-rate': { stars: number };
+  'ride-end': object;
   /** Out of the room: `left`, `idle`, `replaced` or `gone`. */
   left: { reason: string };
   err: { code: string };
@@ -235,6 +244,14 @@ export class Online {
       case 'fin':
       case 'emote':
       case 'result':
+      case 'ride-offer':
+      case 'ride-gone':
+      case 'ride-ask':
+      case 'ride-go':
+      case 'ride-step':
+      case 'ride-say':
+      case 'ride-rate':
+      case 'ride-end':
         return this.emit(m.t, m as never);
     }
   }
@@ -300,6 +317,11 @@ export class Online {
 
   finish(race: number, ms: number): void {
     this.send({ t: 'fin', race, ms: Math.round(ms) });
+  }
+
+  /** Everything about rides. Nothing of it is worth anything later. */
+  ride(kind: 'on' | 'want' | 'take' | 'step' | 'say' | 'rate' | 'off', more: object = {}): void {
+    if (this.connected) this.send({ t: `ride-${kind}`, ...more });
   }
 
   /** Newest car state; dropped when the line is clogged, because the next one is better anyway. */

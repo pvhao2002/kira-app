@@ -57,6 +57,59 @@ public final class Messages {
         }
     }
 
+    /** A passenger wants to be driven: from one place of the street to another. */
+    public record RideOffer(String t, int id, String name, List<Integer> look, int from, int to) {
+        RideOffer(int id, String name, List<Integer> look, int from, int to) {
+            this("ride-offer", id, name, look, from, to);
+        }
+    }
+
+    /** That offer does not stand any more. */
+    public record RideGone(String t, int id) {
+        RideGone(int id) {
+            this("ride-gone", id);
+        }
+    }
+
+    /** To a passenger: a driver is thinking about it. */
+    public record RideAsk(String t) {
+        RideAsk() {
+            this("ride-ask");
+        }
+    }
+
+    /** The two have found each other; this is the other one. Their clock starts at {@code startAt}. */
+    public record RideGo(String t, String name, List<Integer> look, long startAt) {
+        RideGo(String name, List<Integer> look, long startAt) {
+            this("ride-go", name, look, startAt);
+        }
+    }
+
+    public record RideStep(String t, int n) {
+        RideStep(int n) {
+            this("ride-step", n);
+        }
+    }
+
+    public record RideSay(String t, int n) {
+        RideSay(int n) {
+            this("ride-say", n);
+        }
+    }
+
+    public record RideRate(String t, int stars) {
+        RideRate(int stars) {
+            this("ride-rate", stars);
+        }
+    }
+
+    /** The other one has left. */
+    public record RideEnd(String t) {
+        RideEnd() {
+            this("ride-end");
+        }
+    }
+
     public record Left(String t, String reason) {
         Left(String reason) {
             this("left", reason);

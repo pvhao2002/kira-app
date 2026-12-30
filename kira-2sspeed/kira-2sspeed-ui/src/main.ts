@@ -32,6 +32,7 @@ import { resultPage } from './ui/result';
 import { codeFrom, REASONS, roomLink, roomPage } from './ui/room';
 import { openHelp, openPause, openSettings } from './ui/settings';
 import { bookPage, paidPage } from './ui/ride';
+import { RideLine } from './net/rides';
 import { topPage } from './ui/top';
 import { emoteButton } from './ui/emotes';
 import { touchControls } from './ui/touch';
@@ -435,10 +436,13 @@ function start(): void {
       home();
       if (rides) toast(`Chạy ${rides} cuốc, được ${digits(earned)} xu`);
     };
-    travel(map, [{ slot: 0, name, look, kind: 'own' }], fetch, (art) => new Ride(stage, keys, sound, { map, me: { name, look }, order, tet: festive(), art }, {
-      earned(coins) {
+    travel(map, [{ slot: 0, name, look, kind: 'own' }], fetch, (art) => new Ride(stage, keys, sound, {
+      map, me: { name, look }, order, tet: festive(), art,
+      line: (hears) => new RideLine(online, dial, map, order?.wheels ?? CARS[look[0]].wheels, hears),
+    }, {
+      earned(coins, tip) {
         earned += coins;
-        rides++;
+        if (!tip) rides++;
         profile.coins += coins;
         app.save();
       },
@@ -453,7 +457,7 @@ function start(): void {
     profile.coins -= paid;
     app.save();
     clearSigns();
-    show(paidPage(app, map, bill, paid, () => {}, () => show(bookPage(app))));
+    show(paidPage(app, map, bill, paid, (stars) => bill.real && online.ride('rate', { stars }), () => show(bookPage(app))));
     sound.play('coin');
   };
 

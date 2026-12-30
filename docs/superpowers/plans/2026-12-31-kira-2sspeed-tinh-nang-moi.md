@@ -19,14 +19,14 @@ chỉ thêm ở cuối, chữ tiếng Việt, `h()` chứ không `innerHTML`, WA
 - [x] 4. **Loại trực tiếp.** `sim/knockout.ts` `Knockout.update(order) → Racer | null`; `Racer.out`; bảng trên HUD.
 - [x] 5. **Biểu cảm.** `emotes.ts` (hình, chữ), `view/bubbles.ts`, `ui/emotes.ts`; `emote` trong `online.ts`, `Messages.java`, `Room`.
 - [x] 6. **Tết.** `sim/season.ts` `tetOn(day)`, `sim/pickups.ts`, `view/tet.ts`; cài đặt; xu.
-- [ ] 7. **Gọi xe** (spec riêng: `specs/2026-12-31-kira-2sspeed-goi-xe-design.md`), thay cho "chạy xe ôm":
-  - [ ] 7a. `sim/places.ts` (điểm có tên của 21 map), `sim/fares.ts` (`distance`, `price`, `Trip` với các bước, vòng dừng, thưởng).
+- [x] 7. **Gọi xe** (spec riêng: `specs/2026-12-31-kira-2sspeed-goi-xe-design.md`), thay cho "chạy xe ôm":
+  - [x] 7a. `sim/places.ts` (điểm có tên của 21 map), `sim/fares.ts` (`distance`, `price`, `Trip` với các bước, vòng dừng, thưởng).
         Kiểm tra: mọi điểm nằm trên đường, mỗi map có ít nhất hai cặp điểm 300 m–3 km, giá tăng theo quãng đường.
-  - [ ] 7b. Tài xế với khách máy: `ride.ts` (màn chơi), thẻ cuốc, vòng sáng (`view/marker.ts`), khách đứng đợi, người ngồi sau.
-  - [ ] 7c. Khách với tài xế máy: trang đặt xe, tìm xe, đứng đợi, đội nón, ngồi sau nhìn quanh, trả xu, chấm sao.
-  - [ ] 7d. Máy chủ `ride/Dispatch.java`, tin `ride-*` ở `RaceSocket`, `Messages`, `docs/protocol.md`; `net/online.ts`. Kiểm tra:
+  - [x] 7b. Tài xế với khách máy: `ride.ts` (màn chơi), thẻ cuốc, vòng sáng (`view/marker.ts`), khách đứng đợi, người ngồi sau.
+  - [x] 7c. Khách với tài xế máy: trang đặt xe, tìm xe, đứng đợi, đội nón, ngồi sau nhìn quanh, trả xu, chấm sao.
+  - [x] 7d. Máy chủ `ride/Dispatch.java`, tin `ride-*` ở `RaceSocket`, `Messages`, `docs/protocol.md`; `net/online.ts`. Kiểm tra:
         người rảnh lâu nhất được trước, từ chối thì sang người kế, hết 15 giây, một bên rời đi, thứ tự các bước.
-  - [ ] 7e. Người thật với người thật, `e2e/ride.mjs` hai trình duyệt.
+  - [x] 7e. Người thật với người thật, `e2e/ride.mjs` hai trình duyệt.
 - [ ] 8. **Điểm drift.** `sim/score.ts`; máy chủ: `points` trong `Run`, bảng riêng trong `Tops`, `/api/top/drift`.
 - [ ] 9. **Mưa.** `Car.wet`, `Bot` nhận `wet`; `uRain` trong `air.ts`, `view/rain.ts`, tiếng mưa.
 - [ ] 10. **Dạo phố, chụp ảnh.** `view/orbit.ts`, `ui/camera.ts`; nút trong `openPause`.

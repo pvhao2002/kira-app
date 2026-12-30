@@ -24,9 +24,12 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
 - Mục 5: `src/emotes.ts`, `src/view/bubbles.ts`, `src/ui/emotes.ts`, `src/sim/banter.ts`; tin nhắn `emote` ở máy chủ.
 - Mục 6: `src/sim/season.ts`, `src/sim/pickups.ts` (dùng lại cho hộp quà đạo cụ), `src/view/{tet,flurry,goods}.ts`, `src/play/tet.ts`.
 
+- Mục 7 (gọi xe): `src/road.ts` (phần chung của trận đua và chuyến xe), `src/ride.ts`, `src/sim/{places,fares,trip}.ts`,
+  `src/net/rides.ts`, `src/view/{marker,walker}.ts`, `src/ui/{ride,board}.ts`; máy chủ `race/Dispatch.java`; `e2e/ride.mjs`.
+
 ## Việc kế tiếp
 
-- Mục 7 (gọi xe), theo spec riêng.
+- Mục 8 (điểm drift).
 
 ## Quyết định đã tự chọn
 

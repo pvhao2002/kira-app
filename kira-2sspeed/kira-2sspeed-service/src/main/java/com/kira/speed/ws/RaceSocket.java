@@ -124,6 +124,13 @@ class RaceSocket extends AbstractWebSocketHandler {
             case "start" -> loop.run(rooms -> rooms.start(link.player));
             case "loaded" -> loop.run(rooms -> rooms.loaded(link.player, number(m, "race")));
             case "fin" -> loop.run(rooms -> rooms.finish(link.player, number(m, "race"), number(m, "ms")));
+            case "ride-on" -> loop.run(rooms -> rooms.rides().on(link.player, number(m, "map"), number(m, "wheels")));
+            case "ride-want" -> loop.run(rooms -> rooms.rides().want(link.player, number(m, "map"), number(m, "from"), number(m, "to"), number(m, "wheels")));
+            case "ride-take" -> loop.run(rooms -> rooms.rides().answer(link.player, number(m, "id"), m.path("yes").asBoolean()));
+            case "ride-step" -> loop.run(rooms -> rooms.rides().step(link.player, number(m, "n")));
+            case "ride-say" -> loop.run(rooms -> rooms.rides().say(link.player, number(m, "n")));
+            case "ride-rate" -> loop.run(rooms -> rooms.rides().rate(link.player, number(m, "stars")));
+            case "ride-off" -> loop.run(rooms -> rooms.rides().off(link.player));
             case "ping" -> loop.run(rooms -> rooms.ping(link.player, m.path("c").asDouble()));
             default -> {
                 // from a newer client, or noise

@@ -287,6 +287,18 @@ describe('walls and reset', () => {
   });
 });
 
+describe('being set down', () => {
+  it('works on every metre of a lap, the last one before the line included', () => {
+    const car = new Car(street, base);
+    for (const s of [street.length - 1.5, street.length - 0.3, street.length - 0.01, 0, 0.4]) {
+      car.place(s - street.start, 0);
+      const off = Math.abs(car.s - s);
+      expect(Math.min(off, street.length - off), String(s)).toBeLessThan(0.1);
+      expect(Math.abs(car.d)).toBeLessThan(0.1);
+    }
+  });
+});
+
 describe('progress', () => {
   it('starts below zero on the grid and grows by one per lap', () => {
     const car = new Car(street, base);

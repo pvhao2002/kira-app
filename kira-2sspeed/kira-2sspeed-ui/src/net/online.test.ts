@@ -102,6 +102,18 @@ describe('Online', () => {
     expect(online.rtt).toBeLessThan(100);
   });
 
+  it('passes on what is said about rides, and says nothing of them into a dead line', () => {
+    const offers: unknown[] = [];
+    online.on('ride-offer', (e) => offers.push(e));
+    online.ride('on', { map: 1, wheels: 2 });
+    socket().open();
+    expect(socket().said('ride-on')).toEqual([]);
+    online.ride('on', { map: 1, wheels: 2 });
+    expect(socket().sent.at(-1)).toEqual({ t: 'ride-on', map: 1, wheels: 2 });
+    socket().hear({ t: 'ride-offer', id: 3 });
+    expect(offers).toEqual([{ t: 'ride-offer', id: 3 }]);
+  });
+
   it('hands messages to whoever listens and survives nonsense', () => {
     const rooms: unknown[] = [];
     online.on('room', (r) => rooms.push(r.code));

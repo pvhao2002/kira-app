@@ -127,18 +127,31 @@ export function workPage(app: App): Screen {
 /** Got off: pay, and say how it was. `paid`: what was in the purse for it. */
 export function paidPage(app: App, on: number, bill: Bill, paid: number, rate: (stars: number) => void, again: () => void): Screen {
   let given = 0;
+  let told = false;
+  /** Once, and not before the fingers are done with it. */
+  const tell = (): void => {
+    clearTimeout(timer);
+    if (given && !told) rate(given);
+    told ||= given > 0;
+  };
+  let timer = 0;
   const words = ['', 'Chuyến này hơi mệt', 'Cần chạy êm hơn', 'Tạm được', 'Đi ổn, cảm ơn', 'Năm sao, quá đã'];
   const said = h('p', { class: 'help', role: 'status' }, 'Chấm sao cho tài xế nhé');
   const buttons = Array.from({ length: STARS }, (_, i) =>
     h('button', {
       type: 'button', 'aria-label': `${i + 1} sao`, onclick: () => {
-        if (!given) rate(i + 1);
         given = i + 1;
+        clearTimeout(timer);
+        timer = window.setTimeout(tell, 1500);
         buttons.forEach((b, k) => b.classList.toggle('on', k <= i));
         said.textContent = words[i + 1];
       },
     }, icon('star')));
-  const more = h('button', { type: 'button', class: 'btn go', onclick: again }, 'Đi chuyến nữa');
+  const then = (go: () => void) => (): void => {
+    tell();
+    go();
+  };
+  const more = h('button', { type: 'button', class: 'btn go', onclick: then(again) }, 'Đi chuyến nữa');
   const { fare, driver } = bill;
   return {
     el: h('main', { class: 'page result' },
@@ -150,7 +163,7 @@ export function paidPage(app: App, on: number, bill: Bill, paid: number, rate: (
         h('p', { class: 'help' }, `Trong ví còn ${count(app.profile.coins)} xu`),
         h('p', { class: 'rated' }, `${driver.name} chở bạn`),
         h('div', { class: 'give', role: 'group', 'aria-label': 'Chấm sao' }, buttons), said,
-        h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => app.home() }, 'Trang chính'), more))),
-    focus: more, back: () => app.home(),
+        h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: then(() => app.home()) }, 'Trang chính'), more))),
+    focus: more, back: then(() => app.home()),
   };
 }

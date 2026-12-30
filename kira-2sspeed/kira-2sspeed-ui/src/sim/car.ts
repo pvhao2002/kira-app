@@ -158,8 +158,9 @@ export class Car implements Pose {
   place(s: number, d: number): void {
     const t = this.track;
     const at = metres(t, t.start + s);
-    this.i = sample(t, Math.round(at / t.ds));
-    const along = at - this.i * t.ds;
+    const nearest = Math.round(at / t.ds);
+    this.i = sample(t, nearest);
+    const along = at - nearest * t.ds;
     this.x = t.x[this.i] + t.tx[this.i] * along - t.tz[this.i] * d;
     this.z = t.z[this.i] + t.tz[this.i] * along + t.tx[this.i] * d;
     this.progress = s / t.span;
