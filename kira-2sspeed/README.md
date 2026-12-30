@@ -38,9 +38,9 @@ xe hơi, đua với máy hoặc với bạn bè. Gõ tên, chọn tay đua Alex 
 |---|---|---|
 | ![Thái Văn Lung](docs/images/thai-van-lung.jpg) | ![Trần Duy Hưng](docs/images/tran-duy-hung.jpg) | ![Hồ Tây](docs/images/ho-tay.jpg) |
 
-| Hà Giang: Mã Pí Lèng | Chân núi Chứa Chan | UIT – KTX | Đèo Prenn |
+| Vòng Hà Giang: lên Cổng Trời Quản Bạ | Chân núi Chứa Chan | UIT – KTX | Đèo Prenn |
 |---|---|---|---|
-| ![Mã Pí Lèng](docs/images/ha-giang.jpg) | ![Chứa Chan](docs/images/chua-chan.jpg) | ![UIT](docs/images/uit.jpg) | ![Đèo Prenn](docs/images/prenn.jpg) |
+| ![Hà Giang](docs/images/ha-giang.jpg) | ![Chứa Chan](docs/images/chua-chan.jpg) | ![UIT](docs/images/uit.jpg) | ![Đèo Prenn](docs/images/prenn.jpg) |
 
 Mười phố đầu được nối thành vòng để đua nên không khớp bản đồ thật. Mười đường thêm sau đi theo đường thật: thứ tự các
 khúc cua, bên trái và bên phải có gì, đâu là cầu, đâu là hồ, đâu là vực. Chiều dài thu nhỏ lại cho vừa một trận đua, công
