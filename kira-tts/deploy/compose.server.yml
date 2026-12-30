@@ -1,0 +1,32 @@
+# The server on kira-24gb. nginx (deploy/nginx.conf) puts it on https://tts.kira.id.vn.
+#
+# server.env (mode 600, never in git):
+#   HF_REPO       owner/name of the private dataset
+#   HF_TOKEN      token that can write to that dataset only
+#   WORKER_KEYS   name=key,name=key   one key per machine: openssl rand -hex 24
+name: kira-tts
+
+networks:
+  tts:
+    name: kira-tts
+
+volumes:
+  data:
+
+services:
+  server:
+    build: { context: .., target: server }
+    image: kira-tts-server:local
+    container_name: kira-tts-server
+    init: true
+    env_file: server.env
+    networks: [tts]
+    ports: ["127.0.0.1:8095:8095"]
+    volumes: ["data:/data"]
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    restart: unless-stopped

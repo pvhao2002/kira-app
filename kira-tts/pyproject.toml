@@ -1,0 +1,29 @@
+[project]
+name = "kira-tts"
+version = "0.1.0"
+description = "Text to speech page: a queue on one server, readers on three"
+requires-python = ">=3.12,<3.13"
+dependencies = ["httpx>=0.28", "soundfile>=0.13", "numpy>=2"]
+
+[project.optional-dependencies]
+server = ["fastapi>=0.115", "uvicorn>=0.34", "huggingface_hub>=1.0"]
+worker = ["vieneu==3.9.2"]
+
+[dependency-groups]
+dev = ["pytest>=8", "kira-tts[server]"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/kira_tts"]
+
+[tool.uv.sources]
+kira-tts = { workspace = true }
+
+[tool.uv.workspace]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

@@ -1,0 +1,208 @@
+"""The queue: jobs and their segments in SQLite. Every rule about who reads what, and until when, is here."""
+import secrets
+import sqlite3
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .text import slugify, split_text
+
+LEASE_SECONDS = 120
+MAX_READ_ERRORS = 3
+MAX_EXPIRIES = 10
+PUSH_WAITS = (60, 300, 1800)
+DELETE_WAIT = 60
+VIETNAM = timezone(timedelta(hours=7))
+
+SCHEMA = """
+create table if not exists jobs (
+  id text primary key, title text not null, voice text not null, text text not null, hub_path text not null,
+  created_at real not null, seconds real, error text,
+  failed integer not null default 0, push_started integer not null default 0, pushed integer not null default 0,
+  deleting integer not null default 0, attempts integer not null default 0, next_at real not null default 0);
+create table if not exists segments (
+  id integer primary key autoincrement,  -- never reused: a late worker must not hit another job's segment
+  job_id text not null references jobs on delete cascade, idx integer not null, text text not null, gap real not null,
+  done integer not null default 0, lease text, until real,
+  errors integer not null default 0, expiries integer not null default 0, unique (job_id, idx));
+create table if not exists workers (name text primary key, seen real not null);
+"""
+
+
+@dataclass(frozen=True)
+class Claim:
+    segment_id: int
+    lease: str
+    voice: str
+    text: str
+
+
+class Store:
+    # ponytail: one connection behind one lock; fine for one owner and seven readers.
+    def __init__(self, path: Path, clock: Callable[[], float] = time.time):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._db = sqlite3.connect(path, check_same_thread=False)
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("pragma journal_mode = wal")
+        self._db.execute("pragma foreign_keys = on")
+        self._db.executescript(SCHEMA)
+
+    def _run(self, sql: str, *args) -> list[sqlite3.Row]:
+        with self._lock, self._db:
+            return self._db.execute(sql, args).fetchall()
+
+    # The page
+
+    def create_job(self, title: str, voice: str, text: str) -> str:
+        job_id, now = secrets.token_hex(4), self._clock()
+        month = datetime.fromtimestamp(now, VIETNAM).strftime("%Y/%m")
+        # The path is fixed here, so pushing twice overwrites instead of leaving two copies.
+        hub_path = f"audio/{month}/{job_id}-{slugify(title)}.mp3"
+        with self._lock, self._db:
+            self._db.execute("insert into jobs (id, title, voice, text, hub_path, created_at) values (?,?,?,?,?,?)",
+                             (job_id, title, voice, text, hub_path, now))
+            self._db.executemany("insert into segments (job_id, idx, text, gap) values (?,?,?,?)",
+                                 [(job_id, i, s.text, s.gap_after) for i, s in enumerate(split_text(text))])
+        return job_id
+
+    def list_jobs(self, page: int, size: int = 20) -> tuple[list[dict], int]:
+        rows = self._run("""
+            select j.*, count(*) as total, sum(s.done) as finished, count(s.lease) as leased
+            from jobs j join segments s on s.job_id = j.id
+            group by j.id order by j.created_at desc, j.rowid desc limit ? offset ?""", size, page * size)
+        jobs = [{"id": r["id"], "title": r["title"], "voice": r["voice"], "state": _state(r), "done": r["finished"],
+                 "total": r["total"], "error": r["error"], "seconds": r["seconds"], "created_at": r["created_at"]}
+                for r in rows]
+        return jobs, self._run("select count(*) from jobs")[0][0]
+
+    def pushed_path(self, job_id: str) -> str | None:
+        rows = self._run("select hub_path from jobs where id = ? and pushed = 1 and deleting = 0", job_id)
+        return rows[0]["hub_path"] if rows else None
+
+    def retry(self, job_id: str) -> bool:
+        with self._lock, self._db:
+            changed = self._db.execute("""update jobs set failed = 0, error = null, attempts = 0, next_at = 0
+                                          where id = ? and failed = 1 and deleting = 0""", (job_id,)).rowcount
+            if changed:
+                self._db.execute("update segments set errors = 0, expiries = 0 where job_id = ? and done = 0", (job_id,))
+        return bool(changed)
+
+    def request_delete(self, job_id: str) -> bool:
+        return bool(self._run("update jobs set deleting = 1, next_at = 0, error = null where id = ? returning id", job_id))
+
+    # The workers
+
+    def claim(self, worker: str) -> Claim | None:
+        self.expire_leases()  # here too, because the background round can be busy with a slow push
+        rows = self._run("""
+            update segments set lease = ?, until = ? where id = (
+              select s.id from segments s join jobs j on j.id = s.job_id
+              where s.done = 0 and s.lease is null and j.failed = 0 and j.deleting = 0
+              order by j.created_at, j.rowid, s.idx limit 1)
+            returning id, lease, text, (select voice from jobs where id = job_id) as voice""",
+                         f"{worker}:{secrets.token_hex(8)}", self._clock() + LEASE_SECONDS)
+        return Claim(rows[0]["id"], rows[0]["lease"], rows[0]["voice"], rows[0]["text"]) if rows else None
+
+    def heartbeat(self, segment_id: int, lease: str) -> bool:
+        return bool(self._run("""update segments set until = ? where id = ? and lease = ? and done = 0
+                                 and job_id in (select id from jobs where deleting = 0) returning id""",
+                              self._clock() + LEASE_SECONDS, segment_id, lease))
+
+    def segment_path(self, segment_id: int) -> tuple[str, int] | None:
+        """Where the audio belongs, or None when it is no longer wanted. The lease does not matter: a late result is good too."""
+        rows = self._run("""select s.job_id, s.idx from segments s join jobs j on j.id = s.job_id
+                            where s.id = ? and s.done = 0 and j.deleting = 0""", segment_id)
+        return (rows[0]["job_id"], rows[0]["idx"]) if rows else None
+
+    def complete(self, segment_id: int) -> None:
+        self._run("update segments set done = 1, lease = null where id = ?", segment_id)
+
+    def fail(self, segment_id: int, lease: str, reason: str) -> None:
+        with self._lock, self._db:
+            row = self._db.execute("""update segments set errors = errors + 1, lease = null
+                                      where id = ? and lease = ? and done = 0 returning job_id, idx, errors""",
+                                   (segment_id, lease)).fetchall()
+            if row and row[0]["errors"] >= MAX_READ_ERRORS:
+                self._db.execute("update jobs set failed = 1, error = ? where id = ?",
+                                 (f"Đọc đoạn {row[0]['idx'] + 1} bị lỗi: {reason[:200]}", row[0]["job_id"]))
+
+    def expire_leases(self) -> None:
+        with self._lock, self._db:
+            self._db.execute("""update segments set lease = null, expiries = expiries + 1
+                                where lease is not null and until < ?""", (self._clock(),))
+            self._db.execute("""update jobs set failed = 1, error = 'Máy đọc liên tục mất kết nối.' where failed = 0
+                                and id in (select job_id from segments where done = 0 and expiries >= ?)""",
+                             (MAX_EXPIRIES,))
+
+    def extend_leases(self) -> None:
+        """At start-up: the workers could not reach this server while it was down, which is not their fault."""
+        self._run("update segments set until = ? where lease is not null", self._clock() + LEASE_SECONDS)
+
+    def seen(self, worker: str) -> None:
+        self._run("insert into workers values (?, ?) on conflict (name) do update set seen = excluded.seen",
+                  worker, self._clock())
+
+    def last_seen(self) -> dict[str, float]:
+        return {r["name"]: r["seen"] for r in self._run("select * from workers")}
+
+    # The publisher
+
+    def to_push(self) -> list[dict]:
+        rows = self._run("""
+            select id, title, text, hub_path, seconds from jobs
+            where failed = 0 and pushed = 0 and deleting = 0 and next_at <= ?
+              and not exists (select 1 from segments where job_id = jobs.id and done = 0)
+            order by created_at""", self._clock())
+        return [dict(r) | {"gaps": [s["gap"] for s in self._run(
+            "select gap from segments where job_id = ? order by idx", r["id"])]} for r in rows]
+
+    def read_again(self, job_id: str, indexes: list[int]) -> None:
+        for index in indexes:
+            self._run("update segments set done = 0 where job_id = ? and idx = ?", job_id, index)
+
+    def set_seconds(self, job_id: str, seconds: float) -> None:
+        self._run("update jobs set seconds = ? where id = ?", seconds, job_id)
+
+    def push_started(self, ids: list[str]) -> None:
+        for job_id in ids:
+            self._run("update jobs set push_started = 1 where id = ?", job_id)
+
+    def push_done(self, ids: list[str]) -> None:
+        for job_id in ids:
+            self._run("update jobs set pushed = 1, error = null where id = ?", job_id)
+
+    def push_failed(self, ids: list[str], reason: str, permanent: bool) -> None:
+        for job_id in ids:
+            attempts = self._run("update jobs set attempts = attempts + 1, error = ? where id = ? returning attempts",
+                                 reason, job_id)[0]["attempts"]
+            if permanent or attempts > len(PUSH_WAITS):
+                self._run("update jobs set failed = 1 where id = ?", job_id)
+            else:
+                self._run("update jobs set next_at = ? where id = ? and deleting = 0",
+                          self._clock() + PUSH_WAITS[attempts - 1], job_id)
+
+    def to_delete(self) -> list[dict]:
+        return [{"id": r["id"], "hub_path": r["hub_path"] if r["push_started"] else None} for r in self._run(
+            "select id, hub_path, push_started from jobs where deleting = 1 and next_at <= ?", self._clock())]
+
+    def delete_failed(self, job_id: str, reason: str) -> None:
+        self._run("update jobs set next_at = ?, error = ? where id = ?", self._clock() + DELETE_WAIT, reason, job_id)
+
+    def remove(self, job_id: str) -> None:
+        self._run("delete from jobs where id = ?", job_id)
+
+
+def _state(row: sqlite3.Row) -> str:
+    if row["deleting"]:
+        return "deleting"
+    if row["failed"]:
+        return "error"
+    if row["pushed"]:
+        return "done"
+    if row["finished"] == row["total"]:
+        return "pushing"
+    return "reading" if row["finished"] or row["leased"] else "waiting"

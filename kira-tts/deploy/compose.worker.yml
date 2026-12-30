@@ -1,0 +1,27 @@
+# One worker per machine. Opens no port: it asks the server for work.
+#
+# worker.env (mode 600, never in git):
+#   SERVER_URL    https://tts.kira.id.vn, or http://kira-tts-server:8095 on kira-24gb (with compose.worker.local.yml)
+#   WORKER_KEY    this machine's key from WORKER_KEYS
+#   READERS       segments read at the same time, one CPU core each; also the CPU limit
+name: kira-tts-worker
+
+services:
+  worker:
+    build: { context: .., target: worker }
+    image: kira-tts-worker:local
+    container_name: kira-tts-worker
+    init: true
+    environment:
+      SERVER_URL: ${SERVER_URL:?}
+      WORKER_KEY: ${WORKER_KEY:?}
+      READERS: ${READERS:?}
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: ${READERS:?}
+    cpu_shares: 128  # everything else on the machine goes first
+    mem_limit: 3g
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    restart: unless-stopped

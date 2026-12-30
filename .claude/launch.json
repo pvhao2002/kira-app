@@ -81,6 +81,15 @@
         "cd kira-2sspeed/kira-2sspeed-ui && npm run dev"
       ],
       "port": 4212
+    },
+    {
+      "name": "kira-tts",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd kira-tts && .venv\\Scripts\\python tests\\demo.py"
+      ],
+      "port": 8095
     }
   ]
 }
