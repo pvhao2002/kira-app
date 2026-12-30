@@ -1,4 +1,5 @@
 /* One player finishes a race and sends the link; a friend who was never here takes it on. Needs the service on port 8092. */
+import { writeFileSync } from 'node:fs';
 import { autopilot, check, hurry, launch, racing, visit } from './lib.mjs';
 
 const browser = await launch();
@@ -52,6 +53,14 @@ check(/^(Nhanh|Chậm) hơn Hào \d+,\d{3} giây$|^Hòa/.test(news), `the result
 check((await guest.locator('.board tbody tr').count()) === 2 && !(await guest.locator('.board').innerText()).includes('Chưa'), 'both have a time');
 check((await guest.locator('.btn', { hasText: 'Thách bạn bè' }).count()) === 1, 'one can answer with a challenge of one\'s own');
 if (process.env.SHOTS) await guest.screenshot({ path: `${process.env.SHOTS}/duel-result.jpg`, type: 'jpeg' });
+
+await guest.locator('.btn', { hasText: 'Ảnh khoe' }).click();
+const photo = await guest.locator('canvas.brag').evaluate((c) => c.toDataURL('image/jpeg', 0.9));
+check(photo.length > 60_000, `there is a picture to show off with (${(photo.length / 1366).toFixed(0)} KB)`);
+if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/brag.jpg`, Buffer.from(photo.split(',')[1], 'base64'));
+if (process.env.SHOTS) await guest.screenshot({ path: `${process.env.SHOTS}/brag-sign.jpg`, type: 'jpeg' });
+const [saved] = await Promise.all([guest.waitForEvent('download'), guest.locator('.dialog .btn.go').click()]);
+check(saved.suggestedFilename() === 'kira-2s-speed-nguyen-hue.jpg', 'it can be saved');
 
 const late = await visit(browser, 'desktop', { name: 'Tí' }, link.replace(/.{8}$/, 'ZZZZZZZZ'));
 await late.locator('#toast', { hasText: 'không còn nữa' }).waitFor();

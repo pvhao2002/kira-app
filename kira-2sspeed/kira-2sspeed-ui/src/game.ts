@@ -411,6 +411,36 @@ export class Game {
     return { map: setup.map, laps: setup.laps, ms: own.racer.finishMs, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()) };
   }
 
+  /** The own vehicle from the front, square. Moves the camera, so it is for the end of a race. */
+  photo(): HTMLCanvasElement {
+    const { car, stage, fleet, tags, lines } = this;
+    const { camera } = stage;
+    const two = FRAMES[carOf(this.own.entrant.look).model].two;
+    const [fx, fz, reach] = [Math.sin(car.yaw), Math.cos(car.yaw), two ? 3.1 : 6];
+    // From the middle of the road, not from the pavement.
+    const side = (car.d > 0 ? -1 : 1) * reach * 0.42;
+    camera.position.set(car.x + fx * reach - fz * side, car.y + (two ? 1.35 : 1.3), car.z + fz * reach + fx * side);
+    camera.fov = 48;
+    // The words cover the lower third.
+    camera.lookAt(car.x, car.y + (two ? 0.45 : 0.05), car.z);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    this.field.forEach((c, n) => {
+      if (n !== this.ownIndex && this.blocksView(c.body)) fleet.hide(n);
+    });
+    fleet.commit();
+    tags.mesh.visible = lines.mesh.visible = false;
+    this.street.update(this.seconds, camera.position, STEPS[stage.step].far);
+    this.render();
+    tags.mesh.visible = lines.mesh.visible = true;
+    const picture = document.createElement('canvas');
+    picture.width = picture.height = 1080;
+    const from = stage.renderer.domElement;
+    const size = Math.min(from.width, from.height);
+    picture.getContext('2d')!.drawImage(from, (from.width - size) / 2, (from.height - size) / 2, size, size, 0, 0, 1080, 1080);
+    return picture;
+  }
+
   /** What a vehicle has around it, for the reflections on its paint. */
   private spotOf(b: Pose): Spot {
     const { track, spot, street } = this;

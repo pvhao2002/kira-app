@@ -5,13 +5,14 @@ import { Game, type Entrant, type RaceSetup } from './game';
 import { Keys } from './input';
 import { count, getRun, postRun, runId, usable, type Run } from './net/api';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
-import type { Look } from './shop/catalog';
+import { CARS, type Look } from './shop/catalog';
 import { award, loadProfile, reward, saveProfile, STORE_KEY } from './shop/profile';
 import { drawMap, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
 import { lapsOn, MAPS } from './sim/maps';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
+import { openBrag } from './ui/brag';
 import { challengePage, openSend, runLink, verdict, waitPage } from './ui/challenge';
 import { h, raceTime } from './ui/dom';
 import { driverPage } from './ui/drivers';
@@ -410,6 +411,7 @@ function start(): void {
     const at = rows.findIndex((r) => r.slot === slot);
     if (at < 0) return missed();
     const { ms } = rows[at];
+    const photo = ms === null ? null : game!.photo();
     const def = MAPS[setup.map];
     const coins = reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: ms !== null });
     const { record } = award(profile, def.id, coins, setup.laps === def.laps ? ms : null);
@@ -420,6 +422,9 @@ function start(): void {
       map: setup.map, rows, slot, coins, purse: profile.coins, record,
       news: setup.rival ? [verdict(ms, setup.rival.run)] : [],
       challenge: run ? challenge(run) : undefined,
+      brag: ms === null || !photo ? undefined : () => void openBrag(photo, {
+        name: profile.name, map: setup.map, laps: setup.laps, ms, rank: at + 1, field: rows.length, vehicle: CARS[profile.look[0]].name, record,
+      }, toast),
       again: setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => race(setup) },
       out: setup.net ? { label: 'Rời phòng', go: home } : setup.rival ? { label: 'Trang chính', go: home } : { label: 'Về phòng', go: toRoom },
       ready: setup.net && (() => {

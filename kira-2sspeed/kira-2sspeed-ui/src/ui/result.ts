@@ -14,6 +14,8 @@ export interface Result {
   news: string[];
   /** Set when others can race against this run. */
   challenge?: () => void;
+  /** Set when there is a time to show off with. */
+  brag?: () => void;
   /** Main button and the way out; online the first one leads back to the room. */
   again: { label: string; go: () => void };
   out: { label: string; go: () => void };
@@ -43,7 +45,9 @@ export function resultPage(r: Result): Screen {
         r.record ? h('p', { class: 'record' }, 'Kỷ lục mới của bạn trên đường này') : null,
         h('p', { class: 'coins' }, h('b', {}, `+${count(r.coins)}`), ' xu'),
         h('p', { class: 'help' }, `Trong ví có ${count(r.purse)} xu`),
-        r.challenge ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: r.challenge }, 'Thách bạn bè')) : null,
+        r.challenge || r.brag ? h('div', { class: 'row' },
+          r.challenge ? h('button', { type: 'button', class: 'btn', onclick: r.challenge }, 'Thách bạn bè') : null,
+          r.brag ? h('button', { type: 'button', class: 'btn', onclick: r.brag }, 'Ảnh khoe') : null) : null,
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: r.out.go }, r.out.label), again),
       )),
     mode: r.ready ? 'room' : 'menu', focus: again, back: r.out.go, ready: r.ready,
