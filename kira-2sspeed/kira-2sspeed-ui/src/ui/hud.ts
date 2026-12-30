@@ -38,6 +38,7 @@ export class Hud {
   private readonly bottles = [h('span', { class: 'bottle' }, icon('bottle')), h('span', { class: 'bottle' }, icon('bottle'))];
   private readonly note = h('p', { class: 'note', role: 'status' });
   private readonly cue = h('p', { class: 'cue', hidden: true }, icon('up'), 'Phun nhỏ');
+  private readonly hint = h('p', { class: 'coach', role: 'status', hidden: true });
   private readonly light = h('div', { class: 'light', hidden: true });
   private readonly segments: HTMLElement[] = [];
   private readonly close = h('p', { class: 'close-in', hidden: true });
@@ -85,7 +86,7 @@ export class Hud {
         h('p', { class: 'speed' }, this.speed, h('small', {}, 'km/h')),
         h('div', { class: 'gauge', role: 'img', 'aria-label': 'Bình N2O' }, h('span', { class: 'bars' }, this.bars), this.bottles),
       ),
-      this.light, this.note, this.cue, this.close,
+      this.hint, this.light, this.note, this.cue, this.close,
     );
   }
 
@@ -96,6 +97,13 @@ export class Hud {
     void this.note.offsetWidth; // restarts the animation
     this.note.classList.add('pop');
     this.noteUntil = performance.now() + ms;
+  }
+
+  /** What the coach says, until it says something else. */
+  teach(text: string | null): void {
+    if ((this.hint.textContent || null) === text) return;
+    this.hint.textContent = text ?? '';
+    this.hint.hidden = text === null;
   }
 
   /** 3, 2, 1 before the start, 0 at GO, null when it is put away. Returns true when it has changed. */

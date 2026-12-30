@@ -101,7 +101,7 @@ await page.locator('.stone', { hasText: 'Hồ Gươm' }).click();
 
 // A street that cannot be fetched leads back to the room, and the choice is kept.
 await page.route(/ho-guom\.bin/, (r) => (r.request().resourceType() === 'script' ? r.continue() : r.abort()));
-await page.locator('.options > .btn').click();
+await page.locator('.options > .btn.go').click();
 await page.waitForSelector('.room', { timeout: 20_000 });
 check((await page.locator('#toast').innerText()).includes('Không tải được'), 'a street that does not arrive is explained');
 await page.waitForTimeout(700);
@@ -114,7 +114,7 @@ check((await page.locator('.stone', { hasText: 'Hồ Gươm' }).getAttribute('ar
 
 // Everybody dances while the street is loaded.
 const began = Date.now();
-await page.locator('.options > .btn').click();
+await page.locator('.options > .btn.go').click();
 check((await page.locator('.loading .sign').innerText()).includes('Hồ Gươm'), 'the sign says where we go');
 check(await read(() => window.kira.garage.crew.units.every((u) => u.act === 'dance')), 'all eight dance');
 await racing(page);
@@ -181,7 +181,7 @@ await page.waitForFunction(() => document.querySelectorAll('.tag.ready').length 
 await page.keyboard.press('F5');
 await page.locator('.streets button', { hasText: 'Đường dài' }).click();
 await page.locator('.stone', { hasText: 'Quận 7' }).click();
-await page.locator('.options > .btn').click();
+await page.locator('.options > .btn.go').click();
 await racing(page);
 const left = await page.locator('.hud .lap').innerText();
 check(/^Còn 5,[0-9] km$/i.test(left.replace(/\s+/g, ' ')), `it tells how far the finish is (${left})`);

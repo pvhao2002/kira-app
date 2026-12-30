@@ -167,7 +167,7 @@ describe('saving', () => {
   });
 
   it('starts over from damaged data', () => {
-    for (const bad of ['{', 'null', '[]', '"x"', '12']) expect(stored(bad)).toEqual(fresh());
+    for (const bad of ['{', 'null', '[]', '"x"', '12']) expect(stored(bad)).toEqual({ ...fresh(), rider: expect.stringMatching(/^[a-z0-9]{24}$/) });
   });
 
   it('repairs what it can', () => {
@@ -185,14 +185,25 @@ describe('saving', () => {
     expect(p.settings).toEqual({ quality: 'auto', sound: 1, fps: false, wheel: false });
   });
 
+  it('keeps the day, the streak and the number of the rider', () => {
+    const daily = { day: 20_000, done: [1, 7.5, 0], streak: 3, last: 20_000 };
+    const rider = 'a1'.repeat(12);
+    expect(stored({ daily, races: 5, seen: 20_000, rider })).toMatchObject({ daily, races: 5, seen: 20_000, rider });
+    const odd = stored({ daily: { day: 'x', done: [1, 'x', null, 4], streak: -3 }, races: 1.5, rider: 'x y' });
+    expect(odd.daily).toEqual({ day: 0, done: [1, 0, 0], streak: 0, last: 0 });
+    expect(odd.races).toBe(0);
+    expect(odd.rider).toMatch(/^[a-z0-9]{24}$/);
+    expect(fresh().rider).not.toBe(fresh().rider);
+  });
+
   it('plays on without storage', () => {
     const broken = {
       getItem: (): string => { throw new Error('blocked'); },
       setItem: (): void => { throw new Error('blocked'); },
     };
     const p = loadProfile(broken);
-    expect(p).toEqual(fresh());
+    expect(p).toEqual({ ...fresh(), rider: expect.any(String) });
     expect(saveProfile(broken, p)).toBe(false);
-    expect(loadProfile(null)).toEqual(fresh());
+    expect(loadProfile(null)).toEqual({ ...fresh(), rider: expect.any(String) });
   });
 });

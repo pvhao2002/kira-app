@@ -1,6 +1,7 @@
 /*
  * Takes the picture of every street for the map page: node e2e/photos.mjs [map id ...]
- * Needs what e2e/lib.mjs needs, without the service. Writes src/art/maps/<id>.webp.
+ * With PREVIEW=1 the wide ones that chat apps show beside a link instead, and `game`, the one of the whole game.
+ * Needs what e2e/lib.mjs needs, without the service. Writes src/art/maps/<id>.webp or public/xem-truoc/<id>.jpg.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { launch, racing, visit } from './lib.mjs';
@@ -29,26 +30,31 @@ const SPOTS = {
   prenn: [0.531, -2, 2.4, 29, 5, 48],
   'lang-dai-hoc': [0.0028, 4, 2.4, -36, 4, 54],
 };
-const [W, H] = [480, 300];
+const preview = !!process.env.PREVIEW;
+// In front of the start, looking back at the field.
+if (preview) SPOTS.game = [0.0085, 0, 1.7, 178, 5, 42];
+const [W, H, scale, type, ending] = preview ? [1200, 630, 1, 'image/jpeg', 'jpg'] : [480, 300, 2, 'image/webp', 'webp'];
 
-const out = new URL('../src/art/maps/', import.meta.url);
+const out = new URL(preview ? '../public/xem-truoc/' : '../src/art/maps/', import.meta.url);
 mkdirSync(out, { recursive: true });
 const browser = await launch();
 for (const id of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(SPOTS)) {
   const page = await visit(browser, 'desktop', { name: 'Hào', settings: { quality: 'cao', sound: 0 } });
-  await page.setViewportSize({ width: W * 2, height: H * 2 });
+  await page.setViewportSize({ width: W * scale, height: H * scale });
   await page.evaluate(async (id) => {
     const { MAPS } = await import('/src/sim/maps.ts');
-    const entrants = window.kira.app.party().members.slice(0, 1).map(({ slot, name, look }) => ({ slot, name, look, kind: 'own' }));
-    window.kira.race({ map: MAPS.findIndex((m) => m.id === id), laps: 1, skill: 0, entrants });
+    const members = window.kira.app.party().members.slice(0, id === 'game' ? 8 : 1);
+    const entrants = members.map(({ slot, name, look }, i) => ({ slot, name, look, kind: i === 0 ? 'own' : 'bot' }));
+    window.kira.race({ map: Math.max(0, MAPS.findIndex((m) => m.id === id)), laps: 1, skill: 0, entrants });
   }, id);
   await racing(page);
-  const url = await page.evaluate(async ([[at, d, h, left, up, lens], W, H]) => {
+  const url = await page.evaluate(async ([[at, d, h, left, up, lens], W, H, type, field]) => {
     const { game, stage } = window.kira;
     game.frame = () => {}; // time stands still
     const { track: t, street, scene, fleet, tags, lines } = game;
-    fleet.group.visible = tags.mesh.visible = lines.mesh.visible = false;
-    for (const o of fleet.picture.scene.children) o.visible = false;
+    fleet.group.visible = field;
+    tags.mesh.visible = lines.mesh.visible = false;
+    for (const o of fleet.picture.scene.children) o.visible = field && o.visible;
     fleet.shadows(stage.renderer, game.car);
     const i = Math.round(at * t.n) % t.n;
     const c = stage.camera;
@@ -66,15 +72,15 @@ for (const id of process.argv.length > 2 ? process.argv.slice(2) : Object.keys(S
     const pen = canvas.getContext('2d');
     pen.imageSmoothingQuality = 'high';
     pen.drawImage(stage.renderer.domElement, 0, 0, W, H);
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 });
+    const blob = await canvas.convertToBlob({ type, quality: 0.8 });
     return new Promise((done) => {
       const reader = new FileReader();
       reader.onload = () => done(reader.result);
       reader.readAsDataURL(blob);
     });
-  }, [SPOTS[id], W, H]);
+  }, [SPOTS[id], W, H, type, id === 'game']);
   const file = Buffer.from(url.split(',')[1], 'base64');
-  writeFileSync(new URL(`${id}.webp`, out), file);
+  writeFileSync(new URL(`${id}.${ending}`, out), file);
   console.log(id, `${(file.length / 1024).toFixed(0)} KB`, page.problems.join(' | '));
   await page.context().close();
 }

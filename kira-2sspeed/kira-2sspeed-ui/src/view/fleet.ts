@@ -82,6 +82,8 @@ const Z = new Vector3(0, 0, 1);
 export interface Rider {
   look: Look;
   name: string;
+  /** Repeats an earlier run: see-through. */
+  ghost?: boolean;
 }
 
 /** Everybody on the road, with their shadows, lights and flames. */
@@ -115,11 +117,11 @@ export class Fleet {
       }
       return g;
     };
-    this.units = riders.map(({ look, name }) => {
+    this.units = riders.map(({ look, name, ghost }) => {
       const u = new VehicleUniforms();
       u.wear(look, name);
-      const solid = vehicleMaterial(air, u, { night, fine: detail > 0, street });
-      const glass = vehicleMaterial(air, u, { night, glass: true, fine: true, street });
+      const solid = vehicleMaterial(air, u, { night, fine: detail > 0, street, ghost });
+      const glass = vehicleMaterial(air, u, { night, glass: true, fine: true, street, ghost });
       const floor = { value: 0 };
       const dark = shadowMaterial(u, air.uSun, floor);
       this.own.push(solid, glass, dark);

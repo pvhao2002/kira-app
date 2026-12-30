@@ -26,7 +26,7 @@ public final class Player {
     }
 
     /** Seven catalog indexes, or the free look when they make no sense. */
-    static List<Integer> cleanLook(int[] raw) {
+    public static List<Integer> cleanLook(int[] raw) {
         if (raw == null || raw.length != FREE_LOOK.size()) return FREE_LOOK;
         for (int index : raw) if (index < 0 || index > 63) return FREE_LOOK;
         return Arrays.stream(raw).boxed().toList();

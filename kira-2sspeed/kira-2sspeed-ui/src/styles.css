@@ -400,8 +400,8 @@ button:disabled {
 .gantry {
   grid-area: nav;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  width: min(100%, 48rem);
+  grid-template-columns: repeat(3, 1fr);
+  width: min(100%, 60rem);
   padding: 10px 8px;
 }
 
@@ -1240,6 +1240,304 @@ button:disabled {
   margin-left: 0;
 }
 
+/* --- today, and the table of the week ---------------------------------------------------------------------------------------------- */
+
+.today {
+  grid-template: 'top top' auto 'street tasks' minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+  justify-content: center;
+}
+
+.today > .top,
+.top-page > .top {
+  grid-column: 1 / -1;
+}
+
+.today > section {
+  align-self: center;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.street {
+  justify-self: end;
+  width: min(100%, 34rem);
+  padding: 16px 18px;
+}
+
+.street img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.street h2 {
+  margin-top: 12px;
+  font-size: clamp(24px, 5vmin, 36px);
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.street .row {
+  margin-top: 14px;
+}
+
+.street .btn.go {
+  flex: 1;
+}
+
+.tasks {
+  width: min(100%, 32rem);
+}
+
+.tasks h2 {
+  font-size: 1.25rem;
+  font-weight: 900;
+}
+
+.tasks ul + .help {
+  margin-bottom: 14px;
+}
+
+.tasks ul li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 8px 0 6px;
+  border-bottom: 2px solid rgb(12 27 51 / 12%);
+  font-weight: 700;
+}
+
+.tasks .pays {
+  color: var(--sign);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tasks .full .pays {
+  color: var(--go);
+}
+
+.tasks progress {
+  width: 100%;
+  height: 10px;
+  border: 0;
+  border-radius: 5px;
+  background: rgb(12 27 51 / 14%);
+  overflow: hidden;
+  appearance: none;
+}
+
+.tasks progress::-webkit-progress-bar {
+  background: none;
+}
+
+.tasks progress::-webkit-progress-value {
+  background: var(--warn);
+}
+
+.tasks progress::-moz-progress-bar {
+  background: var(--warn);
+}
+
+.tasks .full progress::-webkit-progress-value {
+  background: var(--go);
+}
+
+.tasks .full progress::-moz-progress-bar {
+  background: var(--go);
+}
+
+.tasks small {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.streak {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  margin: 8px 0;
+}
+
+.streak li {
+  padding: 7px 0 4px;
+  border-radius: 6px;
+  background: rgb(12 27 51 / 10%);
+  font: 700 1.05rem/1 var(--plate);
+  text-align: center;
+}
+
+.streak .on {
+  background: var(--warn);
+}
+
+.top-page {
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: center;
+}
+
+.top-page > .top {
+  justify-self: stretch;
+}
+
+.week {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 8px;
+  align-self: start;
+  width: min(100%, 44rem);
+  max-height: 100%;
+}
+
+.week select {
+  flex: 1;
+  min-height: 44px;
+  max-width: 24rem;
+  padding: 6px 10px 3px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.week .rows {
+  min-height: 6rem;
+  overflow-y: auto;
+}
+
+.week table {
+  width: 100%;
+  border-collapse: collapse;
+  font-weight: 700;
+}
+
+.week caption {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.week th,
+.week td {
+  padding: 5px 8px;
+  border-top: 2px solid rgb(12 27 51 / 12%);
+  text-align: left;
+}
+
+.week th {
+  width: 99%;
+  overflow-wrap: anywhere;
+}
+
+.week th small {
+  display: block;
+  font-weight: 500;
+}
+
+.week td:first-child {
+  font: 700 1.4em/1 var(--plate);
+}
+
+.week td:nth-child(3) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.week .own {
+  background: var(--warn);
+}
+
+.btn.small {
+  min-height: 44px;
+  padding: 4px 14px 1px;
+}
+
+.link {
+  color: var(--sign);
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+/* --- a challenge ------------------------------------------------------------------------------------------------------------------ */
+
+.duel {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+}
+
+.duel .top {
+  justify-self: stretch;
+}
+
+.duel .card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  align-self: center;
+  gap: 24px;
+  width: min(58rem, 100%);
+  max-height: 100%;
+  padding: 18px;
+  overflow-y: auto;
+}
+
+.duel .view img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.duel h2 {
+  font-size: clamp(24px, 5.4vmin, 38px);
+  font-weight: 800;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.duel h2 b {
+  color: var(--warn);
+}
+
+.duel p {
+  margin-top: 8px;
+  font-weight: 700;
+}
+
+.duel .mark {
+  font: 700 clamp(44px, 11vmin, 76px)/1 var(--plate);
+  font-variant-numeric: tabular-nums;
+}
+
+.duel .help {
+  font-weight: 500;
+}
+
+.duel > .btn {
+  min-width: 14rem;
+}
+
+.brag {
+  display: block;
+  width: min(100%, 100cqh - 190px);
+  height: auto;
+  margin: 10px auto 0;
+  border-radius: 8px;
+}
+
+.dialog input[type="text"] {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--rim);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 14%);
+  color: inherit;
+  font: inherit;
+}
+
 /* --- result and dialogs --------------------------------------------------------------------------------------------------------- */
 
 .result {
@@ -1298,7 +1596,9 @@ button:disabled {
 .pay {
   display: grid;
   gap: 8px;
-  align-content: center;
+  align-content: start;
+  max-height: 100%;
+  overflow-y: auto;
 }
 
 .pay .coins {
@@ -1686,6 +1986,24 @@ button:disabled {
     transform: translateX(-50%) scale(1.35);
     opacity: 0;
   }
+}
+
+.coach {
+  top: 19%;
+  left: 50%;
+  width: max-content;
+  max-width: min(calc(100cqw - 32px), 34rem);
+  padding: 0.55em 1em 0.35em;
+  border: 3px solid #fff;
+  border-radius: 10px;
+  background: var(--sign);
+  -webkit-text-stroke: 0;
+  font-size: clamp(17px, 3.2vmin, 24px);
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+  transform: translateX(-50%);
 }
 
 .cue {
@@ -2224,6 +2542,21 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .duel .card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .today {
+    grid-template: 'top' auto 'street' auto 'tasks' auto / minmax(0, 1fr);
+    align-content: start;
+    overflow-y: auto;
+  }
+
+  .today > section {
+    justify-self: center;
+    max-height: none;
+  }
+
   .hud:has(+ .touch) .dash {
     right: auto;
     bottom: calc(var(--bottom) + var(--wheel) + 14px);
@@ -2358,6 +2691,74 @@ button:disabled {
 
   .home {
     grid-template: 'top top' auto 'stand nav' minmax(0, 1fr) 'plate nav' auto / 1fr minmax(300px, 24rem);
+  }
+
+  .street img {
+    height: calc(100cqh - 236px);
+    object-fit: cover;
+  }
+
+  .duel .view img {
+    height: calc(100cqh - 184px);
+    object-fit: cover;
+  }
+
+  .street h2 {
+    margin-top: 8px;
+    font-size: 1.5rem;
+  }
+
+  .street .row {
+    margin-top: 8px;
+  }
+
+  .tasks {
+    padding: 14px 18px;
+  }
+
+  .tasks ul li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding: 5px 0 3px;
+  }
+
+  .tasks progress {
+    grid-area: 2 / 1 / auto / 4;
+    height: 7px;
+  }
+
+  .tasks small {
+    grid-area: 1 / 2;
+  }
+
+  .tasks ul + .help {
+    margin-bottom: 4px;
+  }
+
+  .streak {
+    margin: 4px 0;
+  }
+
+  .pay {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 12px;
+    align-items: center;
+    padding: 14px 18px;
+  }
+
+  .pay > :not(.coins, .coins + .help) {
+    grid-column: 1 / -1;
+  }
+
+  .pay .coins {
+    font-size: 1.6rem;
+  }
+
+  .pay .row {
+    margin-top: 4px;
+  }
+
+  .record {
+    line-height: 1.2;
   }
 
   .gantry {

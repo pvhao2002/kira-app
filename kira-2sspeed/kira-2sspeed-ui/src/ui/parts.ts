@@ -67,6 +67,7 @@ export interface Stones {
 /** A look down each street, taken in the game (art/README.md). */
 const PHOTOS = import.meta.glob<string>('../art/maps/*.webp', { eager: true, query: '?url', import: 'default' });
 const photoOf = (map: number): string | undefined => PHOTOS[`../art/maps/${MAPS[map].id}.webp`];
+export const photo = (map: number): Child => (photoOf(map) ? h('img', { src: photoOf(map), alt: '', width: 480, height: 300, decoding: 'async' }) : null);
 
 export const CITIES: Record<City, string> = { sg: 'Sài Gòn', hn: 'Hà Nội', long: 'Đường dài' };
 
@@ -86,13 +87,12 @@ function linesOf(name: string): Child[] {
 export function stones(selected: number, best: Record<string, number>, change: (map: number) => void): Stones {
   let map = selected;
   let city: City = map === RANDOM ? 'sg' : MAPS[map].city;
-  const picture = (i: number): Child => (photoOf(i) ? h('img', { src: photoOf(i), alt: '', width: 480, height: 300, decoding: 'async' }) : null);
   const stone = (i: number, cap: string, ...rest: Child[]): HTMLButtonElement =>
     h('button', { type: 'button', class: i === RANDOM ? 'stone lot' : 'stone', role: 'radio', onclick: () => pick(i) }, h('span', { class: 'cap' }, cap), rest);
   const lot = stone(RANDOM, '?',
-    h('span', { class: 'photo' }, [1, 5, 3, 9].map(picture)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} đường`));
+    h('span', { class: 'photo' }, [1, 5, 3, 9].map(photo)), h('span', { class: 'name' }, 'Ngẫu nhiên'), h('span', { class: 'level' }, `1 trong ${MAPS.length} đường`));
   const list = MAPS.map((def, i) => stone(i, lengthOf(i),
-    h('span', { class: 'photo' }, picture(i), shape(outline(i), '0 0 100 100', 'lapline')),
+    h('span', { class: 'photo' }, photo(i), shape(outline(i), '0 0 100 100', 'lapline')),
     h('span', { class: 'name' }, linesOf(def.name)),
     h('span', { class: 'level', role: 'img', 'aria-label': `Độ khó: ${LEVELS[def.level]}`, title: LEVELS[def.level] },
       Array.from({ length: 5 }, (_, k) => icon('chevron', k < def.level ? 'icon on' : 'icon'))),

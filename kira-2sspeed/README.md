@@ -79,6 +79,30 @@ Xe chỉ hơn kém nhau vài phần trăm, lái giỏi vẫn thắng.
 Trong trận, chân dung tay đua nằm ở góc trái dưới: viền sáng lên và có lời gọi radio khi drift, ăn đệm tăng tốc hoặc
 chạm tốc độ tối đa.
 
+## Thách bạn bè
+
+| Lời thách đấu | Đuổi xe mờ | Ảnh khoe |
+|---|---|---|
+| ![Lời thách đấu](docs/images/thach-dau.jpg) | ![Đuổi theo lượt chạy của bạn](docs/images/duoi.jpg) | ![Ảnh khoe](docs/images/anh-khoe.jpg) |
+
+Đua xong bấm **Thách bạn bè** để lấy link. Ai mở link cũng đua được với đúng lượt chạy đó, không cần hai người cùng online:
+xe của bạn hiện mờ mờ trên đường, không va chạm. Dán link vào Zalo hay Messenger thì hiện ảnh con đường và thời gian cần
+vượt. **Ảnh khoe** ghép xe, tên và thời gian thành một tấm vuông để đăng; ảnh chỉ rời máy khi bạn bấm gửi.
+
+## Hôm nay và bảng tuần
+
+| Hôm nay | Bảng tuần |
+|---|---|
+| ![Hôm nay](docs/images/hom-nay.jpg) | ![Bảng tuần](docs/images/bang-tuan.jpg) |
+
+- **Đường của ngày:** mỗi ngày một đường, xu thưởng nhân đôi.
+- **Nhiệm vụ:** mỗi ngày ba việc, 150 xu một việc, xong cả ba thêm 300 xu.
+- **Chuỗi ngày:** ngày nào cũng xong ít nhất một nhiệm vụ thì thưởng tăng dần, từ 50 tới 350 xu.
+- **Bảng tuần:** mỗi đường một bảng, tự ghi lần nhanh nhất của bạn khi chạy đủ số vòng thường lệ. Sáng thứ hai làm lại từ
+  đầu. Bấm **Đua** ở một dòng để đuổi theo lượt chạy đó. Tên trên bảng ai cũng thấy.
+
+Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
+
 ## Cách chơi
 
 | Phím | Tác dụng |
@@ -109,13 +133,13 @@ Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 | Phanh | Giữ để chậm lại hoặc lùi |
 
 Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Mục Áo mũ cho xem người mặc thử (áo của Alex,
-các mảng màu trên bộ đồ đua của Elena), mục Tay đua cho nhìn gần khuôn mặt, kéo để xoay. Xu, xe và kỷ lục lưu trong
+các mảng màu trên bộ đồ đua của Elena), mục Tay đua cho nhìn gần khuôn mặt, kéo để xoay. Xu, xe, nhiệm vụ và kỷ lục lưu trong
 trình duyệt, đổi máy hoặc xóa dữ liệu trang là mất.
 
 ## Chạy trên máy
 
 ```bash
-cd kira-2sspeed-service && mvn spring-boot:run     # cổng 8092, chỉ cần khi chơi online
+cd kira-2sspeed-service && mvn spring-boot:run     # cổng 8092, cần khi chơi online, thách đấu, xem bảng tuần
 cd kira-2sspeed-ui && npm install && npm run dev   # http://localhost:4212
 ```
 
@@ -125,7 +149,7 @@ Muốn thử online một mình: mở hai cửa sổ, một cửa sổ ẩn danh
 
 - `AGENTS.override.md`: luật của module và lệnh kiểm tra
 - `art/README.md`: dựng lại xe, người, phố
-- `docs/protocol.md`: giao thức WebSocket giữa trình duyệt và máy chủ
-- `docs/deployment.md`: đưa lên VPS
+- `docs/protocol.md`: giao thức giữa trình duyệt và máy chủ
+- `docs/deployment.md`: đưa lên VPS, xem mỗi ngày có bao nhiêu người chơi
 - `docs/superpowers/specs/2026-12-24-kira-2sspeed-design.md`, `…-kira-2sspeed-streets-design.md` và
-  `2026-12-25-kira-2sspeed-roads-design.md` (ở gốc repo): thiết kế
+  `2026-12-25-kira-2sspeed-roads-design.md`, `2026-12-31-kira-2sspeed-nguoi-choi-design.md` (ở gốc repo): thiết kế

@@ -28,7 +28,10 @@ ENV JAVA_TOOL_OPTIONS="-XX:-UseBASE64Intrinsics"
 RUN apt-get update \
     && apt-get install -y --no-install-recommends wget ca-certificates libstdc++6 zlib1g \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 kira
+    && useradd --system --uid 10001 kira \
+    && install -d -o 10001 /data
+ENV DATA_DIR=/data
+VOLUME /data
 WORKDIR /app
 COPY --from=build /workspace/target/kira-2sspeed-service-*.jar app.jar
 USER 10001
