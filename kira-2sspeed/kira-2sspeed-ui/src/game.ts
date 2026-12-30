@@ -217,7 +217,16 @@ export class Game extends Road {
   }
 
   protected get middle(): Pose {
-    return this.car;
+    return this.watched.body;
+  }
+
+  /** Whom the camera follows: whoever is out while friends race on sees the one in front. */
+  get watched(): Contender {
+    const { own, field, race } = this;
+    const { out } = own.racer;
+    if (!this.online || out === undefined || this.raceMs < out + ROLL_OUT_MS) return own;
+    for (const r of race.order) for (const c of field) if (c.racer === r && !c.gone && c !== own) return c;
+    return own;
   }
 
   face(n: number): void {
@@ -268,9 +277,16 @@ export class Game extends Road {
         c.racer.finishMs = e.ms;
         this.hud.say(`${c.entrant.name} đã về đích`);
       })),
+      online.on('out', current((e: { race: number; slot: number; ms: number }) => {
+        const c = this.field.find((f) => f.entrant.slot === e.slot);
+        // After a lost line the service says it once more.
+        if (!c || c.racer.out !== undefined || c.racer.finishMs !== null) return;
+        c.racer.out = e.ms;
+        this.takeOut(e.slot);
+      })),
       online.on('room', (room: RoomView) => {
         // Whoever left the race disappears from the road.
-        for (const c of this.field) if (c.remote) c.gone = !room.seats.some((s) => s.slot === c.entrant.slot && s.racing);
+        for (const c of this.field) if (c.remote) c.gone = c.racer.out !== undefined || !room.seats.some((s) => s.slot === c.entrant.slot && s.racing);
       }),
       online.on('result', (e) => {
         if (e.race !== race || this.done) return;
@@ -410,8 +426,9 @@ export class Game extends Road {
     this.happen(dt);
     const { ended } = this;
     const home = ended === null ? 0 : smoothstep(0, 2500, raceMs - ended);
-    this.chase.update(dt, car, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : 1 - home * 0.55);
-    this.scenery(dt, car);
+    const { watched } = this;
+    this.chase.update(dt, watched.body, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : watched === this.own ? 1 - home * 0.55 : 1);
+    this.scenery(dt, watched.body);
     if (dt > 0) this.sound.drive(car, this.controls.gas);
     this.show();
     if (this.startAt !== null && raceMs > -500 && raceMs - this.sentAt >= SEND_MS) this.send();

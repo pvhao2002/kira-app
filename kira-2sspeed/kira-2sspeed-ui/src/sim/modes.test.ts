@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { counts, modeOf, MODES } from './modes';
 
@@ -22,5 +23,11 @@ describe('ways to play', () => {
 
   it('are for a room only when there is somebody to race against', () => {
     for (const m of MODES) if (m.room) expect(m.rivals, m.id).toBe(true);
+  });
+
+  it('are the same in rooms for the service', () => {
+    const java = readFileSync('../kira-2sspeed-service/src/main/java/com/kira/speed/race/Rooms.java', 'utf8');
+    const known = /MODES = Set\.of\(([^)]*)\)/.exec(java)![1].match(/[a-z]+/g);
+    expect(known).toEqual(MODES.filter((m) => m.room).map((m) => m.id));
   });
 });

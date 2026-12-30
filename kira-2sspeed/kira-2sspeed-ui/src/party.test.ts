@@ -8,7 +8,7 @@ import { rng } from './sim/math';
 const LOOK: Look = [1, 2, 0, 0, 0, 3, 1];
 const me = { name: 'Hào', look: LOOK };
 const seat = (slot: number, name: string, over: Partial<SeatView> = {}): SeatView => ({ slot, name, look: [0, 0, 0, 0, 0, 0, 0], ready: false, racing: false, away: false, ...over });
-const room = (seats: SeatView[], over: Partial<RoomView> = {}): RoomView => ({ code: 'K7QXZ', open: false, map: RANDOM, laps: 2, phase: 'LOBBY', host: seats[0].slot, seats, ...over });
+const room = (seats: SeatView[], over: Partial<RoomView> = {}): RoomView => ({ code: 'K7QXZ', open: false, map: RANDOM, laps: 2, mode: 'race', rain: false, phase: 'LOBBY', host: seats[0].slot, seats, ...over });
 
 describe('a room of your own', () => {
   it('is full of computer drivers, each with a name of its own, and every kind of vehicle is there', () => {
@@ -54,6 +54,11 @@ describe('a room of your own', () => {
 });
 
 describe('a room others can enter', () => {
+  it('is played the way the host has chosen', () => {
+    const v = new Party(rng(1), 0).view(me, room([seat(0, 'Tâm'), seat(1, 'Hào')], { mode: 'knock', rain: true }), 1, 9000);
+    expect(v).toMatchObject({ mode: 'knock', rain: true });
+  });
+
   it('still has the computer drivers while nobody has come', () => {
     const v = new Party(rng(1), 0).view(me, room([seat(4, 'Hào')]), 4, 9000);
     expect(v.code).toBe('K7QXZ');

@@ -115,6 +115,7 @@ let level = 1;
 /** The host picks a street, or leaves it to chance, and starts. */
 export function mapPage(app: App): Screen {
   const { online } = app;
+  const { alone } = app.party();
   let { map, laps, mode, rain } = app.party();
   const about = h('p', { class: 'about', 'aria-live': 'polite' });
   const lapBox = h('div');
@@ -144,17 +145,19 @@ export function mapPage(app: App): Screen {
   const back = (): void => app.meet();
   const off = online.on('room', () => {
     // Somebody took over, or the friends have started without this page.
-    if (!app.party().host) back();
-    else draw();
+    const now = app.party();
+    if (!now.host) return back();
+    // A friend has come in, or the last one has left: other things can be chosen.
+    if (now.alone !== alone) return app.show(mapPage(app));
+    ({ mode, rain } = now);
+    drawRules();
   });
   drawLaps();
-  draw();
-  const { alone } = app.party();
   const week = h('button', { type: 'button', class: 'btn', onclick: () => app.show(topPage(app, map === RANDOM ? undefined : map, () => app.show(mapPage(app)))) }, 'Bảng tuần');
   const rules = h('button', { type: 'button', class: 'btn', onclick: () => openRules(mode, rain, (next, wet) => {
     app.rules((mode = next), (rain = wet));
     drawRules();
-  }) });
+  }, !alone) });
   const drawRules = (): void => {
     draw();
     if (skills) skills.hidden = !modeOf(mode).rivals;
@@ -167,7 +170,7 @@ export function mapPage(app: App): Screen {
   drawRules();
   return {
     el: h('main', { class: 'page maps' },
-      topBar('Chọn map', back, alone ? [rules, week] : null, coins(app)),
+      topBar('Chọn map', back, alone ? [rules, week] : rules, coins(app)),
       row.el,
       h('div', { class: 'sheet options' }, about,
         skills, way,

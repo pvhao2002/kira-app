@@ -18,12 +18,15 @@ final class Seat {
     long lastAction;
     boolean ready;
     long lastEmote = Long.MIN_VALUE / 2;
+    long lastUse = Long.MIN_VALUE / 2;
 
     // --- the current race ---
     boolean racing;
     boolean loaded;
     double progress;
     Integer finishMs;
+    /** Race time at which they were taken out of a race with marks. */
+    Integer outMs;
     /** Newest state, and whether it still has to go out. */
     byte[] state;
     boolean fresh;

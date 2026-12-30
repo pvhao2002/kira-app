@@ -20,15 +20,16 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `hello` | `name`, `look` | Must come first. The name is cleaned; an unusable one is answered with `err` `name` |
 | `look` | `look` | New look, shown to the room. Ignored while racing |
 | `quick` | | Joins the fullest open room that is waiting, or opens a new one |
-| `create` | `map`, `laps` | New private room; laps 1–5 |
+| `create` | `map`, `laps`, `mode`, `rain` | New private room; laps 1–5. `mode` is `race`, `knock` or `items` (`src/sim/modes.ts` with `room`), `race` when it is left out; `rain` a boolean |
 | `join` | `room` | Joins by code, open or private |
 | `back` | `room`, `key` | Takes the own seat again after a dropped connection |
 | `leave` | | Leaves the room, also in the middle of a race |
-| `choose` | `map`, `laps` | Host only, in the lobby |
+| `choose` | `map`, `laps`, `mode`, `rain` | Host only, in the lobby |
 | `ready` | `on` | In the lobby |
 | `emote` | `n` | Shows face 0–7 (`src/emotes.ts`) to everyone else in the room, once a second at most |
 | `start` | | Host only, in the lobby, at least 2 players present |
 | `loaded` | `race` | The map is built, ready for the countdown |
+| `use` | `race`, `item`, `to`, `s`, `d` | In `items`: uses item 0–5 (`src/sim/items.ts`) at `s` metres along the lap and `d` to the right, against slot `to` or nobody (−1); every 0.5 s at most |
 | `fin` | `race`, `ms` | Finished after `ms` of race time. Send a last state frame first |
 | `ride-on` | `map`, `wheels` | Drives a vehicle with 2 or 4 wheels there and takes passengers. Leaves the room, if there is one |
 | `ride-want` | `map`, `wheels`, `from`, `to` | Wants to be driven between two places of the map (indexes into `PLACES`, `src/sim/places.ts`). Leaves the room |
@@ -44,11 +45,13 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `t` | Fields | Meaning |
 |---|---|---|
 | `joined` | `room`, `slot`, `key` | You have a seat. `key` is the secret for `back` |
-| `room` | `code`, `open`, `map`, `laps`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away}` |
-| `load` | `race`, `map`, `laps`, `grid` | Build the map. `grid` lists the slots in starting order. `race` numbers the races of a room |
+| `room` | `code`, `open`, `map`, `laps`, `mode`, `rain`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away}` |
+| `load` | `race`, `map`, `laps`, `mode`, `rain`, `grid` | Build the map. `grid` lists the slots in starting order. `race` numbers the races of a room |
 | `go` | `race`, `startAt` | Everyone has loaded: GO is at `startAt` (server clock) |
 | `fin` | `race`, `slot`, `ms`, `closeAt` | Someone finished. The race closes at `closeAt` (server clock) |
-| `result` | `race`, `map`, `laps`, `rows` | Final order: `{slot, name, ms, progress}`, `ms` null when not finished |
+| `out` | `race`, `slot`, `ms` | In `knock`: this one is out since `ms`, also the receiver. Said once more to whoever comes back |
+| `use` | `race`, `slot`, `item`, `to`, `s`, `d` | Somebody else uses an item |
+| `result` | `race`, `map`, `laps`, `rows` | Final order: `{slot, name, ms, progress, out}`, `ms` null when not finished |
 | `emote` | `slot`, `n` | Somebody else shows a face |
 | `ride-offer` | `id`, `name`, `look`, `from`, `to` | To a driver: somebody wants to be driven |
 | `ride-gone` | `id` | That offer does not stand any more |
@@ -69,6 +72,18 @@ ways, 20 per second → the first `fin` gives the others 30 s → `result` → `
 A finish is ignored when it is faster than 15 s per lap, more than 3 s away from the server clock, or when the states
 sent so far do not add up to the distance. A dropped racer has 15 s to come back; the seat itself is kept for 2 minutes.
 A race that nobody finishes is over after 10 minutes, or after 4 minutes for every lap if that is longer.
+
+### Knockout
+
+The service is the referee, by the progress in the state frames. The marks lie evenly along the way, one for everyone but two
+(`Room.cut`, `src/sim/knockout.ts`): when all but the last one have passed the next mark, that one is out. Whoever leaves the
+race is out at once, and one mark less is left. Their states and their finish do not count any more, but they stay in the race
+to watch it. The last two race for the finish.
+
+### Items
+
+The service only passes on who uses what. Every client keeps its own picture of what lies and flies about, and decides alone
+whether its own vehicle is hit; what it shows of others being hit is for the eye. What a box holds is drawn by whoever opens it.
 
 ## Rides
 

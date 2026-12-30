@@ -36,6 +36,13 @@ describe('the way to play', () => {
     expect(picked).toHaveBeenLastCalledWith('race', true);
   });
 
+  it('is only what can be played together when friends are there', () => {
+    document.querySelectorAll('dialog').forEach((d) => d.remove());
+    openRules('race', false, vi.fn(), true);
+    const all = [...document.querySelectorAll('dialog .modes [role=radio] b')].map((b) => b.textContent);
+    expect(all).toEqual(['Đua thường', 'Loại trực tiếp', 'Đạo cụ']);
+  });
+
   it('is told in a few words', () => {
     expect(rulesText('knock', false)).toBe('Loại trực tiếp');
     expect(rulesText('race', true)).toBe('Đua thường, mưa');

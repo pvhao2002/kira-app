@@ -170,8 +170,11 @@ function start(): void {
 
   const view = (): PartyView => {
     const v = (party ??= new Party(Math.random, performance.now())).view({ name: profile.name, look: profile.look }, room, seat?.slot ?? null, performance.now());
-    return room ? v : { ...v, ...choice };
+    return v.alone ? { ...v, ...choice } : v;
   };
+
+  /** The choice as friends would get it: what only one can play becomes a plain race. */
+  const wanted = (): [number, number, Mode, boolean] => [choice.map, choice.laps, modeOf(choice.mode).room ? choice.mode : 'race', choice.rain];
 
   const share = (code: string): Promise<void> => hand(roomLink(code), `Vào phòng ${code} đua với tôi`, `Đã chép link phòng ${code}`);
 
@@ -235,7 +238,7 @@ function start(): void {
       if (seat) return void share(seat.room);
       inviting = true;
       dial();
-      online.create(choice.map, choice.laps);
+      online.create(...wanted());
     },
     enter(code) {
       dial();
@@ -245,7 +248,7 @@ function start(): void {
     leaveRoom: home,
     choose(map, laps) {
       choice = { ...choice, map, laps };
-      if (seat) online.choose(map, laps);
+      if (seat) online.choose(...wanted());
       else foreseeRoom();
     },
     emote(n) {
@@ -256,6 +259,7 @@ function start(): void {
     },
     rules(mode, rain) {
       choice = { ...choice, mode, rain };
+      if (seat) online.choose(...wanted());
     },
     start(skill) {
       const { alone, members, map, laps, mode, rain } = view();
@@ -626,6 +630,8 @@ function start(): void {
   online.on('room', (r) => {
     const before = room?.seats.length ?? 1;
     const moved = room?.map !== r.map;
+    // Somebody else's choice, or that of a room that was there before: this player goes on from it.
+    if (!room || r.host !== seat?.slot) choice = { map: r.map, laps: r.laps, mode: modeOf(r.mode).id, rain: r.rain };
     room = r;
     if (moved && !game && !dancing) foreseeRoom();
     const mine = r.seats.find((s) => s.slot === seat?.slot);
@@ -641,7 +647,7 @@ function start(): void {
       const s = seats.find((v) => v.slot === slot);
       return s ? [{ slot, name: s.name, look: s.look, kind: slot === own ? 'own' : 'remote' }] : [];
     });
-    if (entrants.some((v) => v.kind === 'own')) race({ map: e.map, laps: e.laps, skill: 0, mode: 'race', entrants, net: { online, race: e.race } });
+    if (entrants.some((v) => v.kind === 'own')) race({ map: e.map, laps: e.laps, skill: 0, mode: modeOf(e.mode).id, rain: e.rain, entrants, net: { online, race: e.race } });
   });
   online.on('left', ({ reason }) => {
     if (!seat) return;

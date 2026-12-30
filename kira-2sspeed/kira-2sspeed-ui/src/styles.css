@@ -1932,6 +1932,8 @@ button:disabled {
 .loading {
   grid-template-rows: minmax(0, 1fr) auto;
   justify-items: center;
+  /* A tap anywhere goes straight on the road. */
+  pointer-events: auto;
 }
 
 .loading:not(:has(.stand)) {

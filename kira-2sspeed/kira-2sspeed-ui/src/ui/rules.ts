@@ -8,10 +8,10 @@ export const pours = (mode: Mode, rain: boolean): boolean => rain && modeOf(mode
 
 export const rulesText = (mode: Mode, rain: boolean): string => modeOf(mode).name + (pours(mode, rain) ? ', mưa' : '');
 
-/** What kind of race it is going to be, and in what weather. */
-export function openRules(mode: Mode, rain: boolean, pick: (mode: Mode, rain: boolean) => void): void {
+/** What kind of race it is going to be, and in what weather. `together`: only what friends can play in a room. */
+export function openRules(mode: Mode, rain: boolean, pick: (mode: Mode, rain: boolean) => void, together = false): void {
   openSign('Kiểu chơi', (close) => [
-    h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Kiểu chơi' }, MODES.map((m) =>
+    h('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Kiểu chơi' }, MODES.filter((m) => m.room || !together).map((m) =>
       h('button', {
         type: 'button', role: 'radio', 'aria-checked': String(m.id === mode), autofocus: m.id === mode,
         onclick: () => {

@@ -28,6 +28,7 @@ export class ItemsPlay implements Play {
   private pressed = false;
   /** Whom the player has thrown at. */
   private aimed = -1;
+  private readonly deaf: () => void;
 
   constructor(private readonly game: Game) {
     const { track, setup, scene, field, car, hud } = game;
@@ -47,6 +48,11 @@ export class ItemsPlay implements Play {
     this.smoke = new Float32Array(field.length);
     scene.add(this.goods.mesh, ...this.view.meshes);
     hud.item(-1);
+    const { net } = setup;
+    this.deaf = net ? net.online.on('use', (e) => {
+      const i = field.findIndex((c) => c.entrant.slot === e.slot);
+      if (e.race === net.race && i >= 0) this.things.use(i, e.item, field.findIndex((c) => c.entrant.slot === e.to), e.s, e.d, game.raceMs);
+    }) : () => {};
   }
 
   step(): void {
@@ -62,6 +68,8 @@ export class ItemsPlay implements Play {
     this.aimed = item === DEP ? to : -1;
     if (item === DEP || item === CHUOI) game.sound.play('throw');
     this.use(own, item, to);
+    const { net } = game.setup;
+    net?.online.use(net.race, item, to < 0 ? -1 : game.field[to].entrant.slot, car.s, car.d);
     game.hud.item(-1);
   }
 
@@ -189,6 +197,7 @@ export class ItemsPlay implements Play {
   }
 
   dispose(): void {
+    this.deaf();
     this.goods.dispose();
     this.view.dispose();
   }

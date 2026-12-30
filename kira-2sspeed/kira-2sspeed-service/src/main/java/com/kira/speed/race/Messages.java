@@ -16,16 +16,17 @@ public final class Messages {
     public record SeatView(int slot, String name, List<Integer> look, boolean ready, boolean racing, boolean away) {
     }
 
-    public record RoomView(String t, String code, boolean open, int map, int laps, String phase, int host,
-                           List<SeatView> seats) {
-        RoomView(String code, boolean open, int map, int laps, String phase, int host, List<SeatView> seats) {
-            this("room", code, open, map, laps, phase, host, seats);
+    public record RoomView(String t, String code, boolean open, int map, int laps, String mode, boolean rain,
+                           String phase, int host, List<SeatView> seats) {
+        RoomView(String code, boolean open, int map, int laps, String mode, boolean rain, String phase, int host,
+                 List<SeatView> seats) {
+            this("room", code, open, map, laps, mode, rain, phase, host, seats);
         }
     }
 
-    public record Load(String t, int race, int map, int laps, List<Integer> grid) {
-        Load(int race, int map, int laps, List<Integer> grid) {
-            this("load", race, map, laps, grid);
+    public record Load(String t, int race, int map, int laps, String mode, boolean rain, List<Integer> grid) {
+        Load(int race, int map, int laps, String mode, boolean rain, List<Integer> grid) {
+            this("load", race, map, laps, mode, rain, grid);
         }
     }
 
@@ -41,7 +42,21 @@ public final class Messages {
         }
     }
 
-    public record Row(int slot, String name, Integer ms, double progress) {
+    /** Somebody was the last one at a mark, or has left a race with marks. */
+    public record Out(String t, int race, int slot, int ms) {
+        Out(int race, int slot, int ms) {
+            this("out", race, slot, ms);
+        }
+    }
+
+    /** Somebody else uses item {@code item} at that place of the road, against {@code to} or nobody (-1). */
+    public record Use(String t, int race, int slot, int item, int to, double s, double d) {
+        Use(int race, int slot, int item, int to, double s, double d) {
+            this("use", race, slot, item, to, s, d);
+        }
+    }
+
+    public record Row(int slot, String name, Integer ms, double progress, boolean out) {
     }
 
     public record Result(String t, int race, int map, int laps, List<Row> rows) {

@@ -13,12 +13,16 @@ export class KnockPlay implements Play {
   frame(): void {
     const { game, rules } = this;
     const { race, raceMs, hud, own } = game;
-    const out = rules.update(race.order, raceMs);
-    if (out) {
-      game.takeOut(out.slot);
-      race.update(raceMs);
+    // In a room the service is the referee, and `Game` hears it.
+    if (game.online) rules.follow(race.order);
+    else {
+      const out = rules.update(race.order, raceMs);
+      if (out) {
+        game.takeOut(out.slot);
+        race.update(raceMs);
+      }
     }
-    if (game.ended !== null) return hud.brief(null);
+    if (game.ended !== null) return hud.brief(game.watched === game.own ? null : `Đang xem ${game.watched.entrant.name}`);
     if (!game.often) return;
     const { next, marks, passed } = rules;
     const metres = Math.max(0, ((next ?? game.setup.laps) - own.racer.progress) * game.track.span);

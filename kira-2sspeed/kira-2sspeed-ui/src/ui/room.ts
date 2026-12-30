@@ -10,6 +10,7 @@ import { driverPage, face } from './drivers';
 import { emoteBubble, emoteButton } from './emotes';
 import { mapPage } from './menu';
 import { coins, topBar } from './parts';
+import { rulesText } from './rules';
 import { openSign } from './settings';
 
 /** Room codes as the service makes them: no letters or digits that look alike. */
@@ -50,7 +51,8 @@ const list = (members: Member[]): string => {
 };
 
 /** What the race will be on, in words. */
-const course = (v: PartyView): string => (v.map === RANDOM ? `Đường ngẫu nhiên, ${v.laps} vòng` : `${MAPS[v.map].name}, ${courseText(MAPS[v.map], v.laps)}`);
+const course = (v: PartyView): string => (v.map === RANDOM ? `Đường ngẫu nhiên, ${v.laps} vòng` : `${MAPS[v.map].name}, ${courseText(MAPS[v.map], v.laps)}`)
+  + (v.mode === 'race' && !v.rain ? '' : `. ${rulesText(v.mode, v.rain)}`);
 
 /** Everybody stands in the workshop with their name above their head, until all are ready. */
 export function roomPage(app: App, notice = ''): Screen {

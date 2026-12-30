@@ -20,6 +20,12 @@ export class Knockout {
     return this.at;
   }
 
+  /** Somebody else decides who is out: only counts them. */
+  follow(racers: readonly Racer[]): void {
+    this.at = 0;
+    for (const r of racers) if (r.out !== undefined) this.at++;
+  }
+
   /** `order`: best first, those who are out at the end. Returns who has just been taken out. */
   update(order: readonly Racer[], raceMs: number): Racer | null {
     const mark = this.next;

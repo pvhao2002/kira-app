@@ -51,6 +51,21 @@ describe('knockout', () => {
     expect(race.over).toBe(true);
   });
 
+  it('follows a referee somewhere else, who has also counted those who left', () => {
+    const cars = field(4);
+    const k = new Knockout(3, 4);
+    k.follow(cars);
+    expect(k.next).toBeCloseTo(1);
+    cars[2].out = 500;
+    k.follow(cars);
+    expect(k.passed).toBe(1);
+    expect(k.next).toBeCloseTo(2);
+    cars[0].out = 900;
+    cars[1].out = 950;
+    k.follow(cars);
+    expect(k.next).toBeNull();
+  });
+
   it('lets nobody finish who is out', () => {
     const cars = field(2);
     Object.assign(cars[0], { progress: 1.2, out: 500 });

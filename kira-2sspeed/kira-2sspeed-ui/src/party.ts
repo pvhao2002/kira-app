@@ -1,7 +1,7 @@
 import type { RoomView, SeatView } from './net/online';
 import { CARS, ITEMS, KINDS, listOf, type Kind, type Look } from './shop/catalog';
 import { MAPS } from './sim/maps';
-import type { Mode } from './sim/modes';
+import { modeOf, type Mode } from './sim/modes';
 
 /** In place of a map number: the street is drawn by lot when the race begins. */
 export const RANDOM = -1;
@@ -102,7 +102,7 @@ export class Party {
     const waiting = others.filter((m) => !m.ready && !m.away);
     return {
       code: room?.code ?? null, members: [own, ...others], host, hostName: seats.find((s) => s.slot === room?.host)?.name ?? me.name,
-      alone, waiting, settled: !busy && waiting.length === 0, busy, map: room?.map ?? RANDOM, laps: room?.laps ?? 2, mode: 'race', rain: false,
+      alone, waiting, settled: !busy && waiting.length === 0, busy, map: room?.map ?? RANDOM, laps: room?.laps ?? 2, mode: modeOf(room?.mode).id, rain: room?.rain ?? false,
     };
   }
 }

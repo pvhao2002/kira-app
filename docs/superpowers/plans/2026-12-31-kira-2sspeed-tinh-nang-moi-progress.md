@@ -35,10 +35,12 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
   `src/tint.ts`, `src/ui/picture.ts`.
 - Mục 11: `src/sim/items.ts` (`Skirmish`, `roll`), `Car.spin/shove/drink/tank`, `Bot.spin/shove/drink/dazed`, `src/play/items.ts`,
   `src/view/missiles.ts`, `src/gear.ts`, ô món đồ `Hud.item`.
+- Mục 12: `mode`, `rain` trong phòng; máy chủ làm trọng tài (`Room.cut`, `out`) và chuyển món đồ (`use`); ai bị loại thì xem xe dẫn đầu
+  (`Game.watched`); `e2e/rooms.mjs knock|items`, `e2e/modes.mjs`.
 
 ## Việc kế tiếp
 
-- Mục 12 (trong phòng).
+- Mục 13 (kết: tài liệu, chạy hết kiểm tra, rà soát).
 
 ## Quyết định đã tự chọn
 
