@@ -148,6 +148,12 @@ jobs:
           done
           curl -fsS -o /dev/null http://127.0.0.1:8088/ && echo "web: HTTP ok"
 
+          # Loki, Alloy and Grafana read configs bind-mounted from the tree, and compose does not recreate an unchanged
+          # service, so after the swap they would keep reading the backup's copies. Restart (not recreate: Alloy keeps
+          # its read positions in the container) the ones the monitoring profile runs.
+          mon=$(docker compose ps --services --status running | grep -xE 'loki|alloy|grafana' || true)
+          if [ -n "$mon" ]; then docker compose restart $mon; fi
+
           # Keep the 3 newest CI backups and drop dangling images from the rebuild.
           ls -1dt ~/matchmind.bak-ci-* 2>/dev/null | tail -n +4 | xargs -r rm -rf
           docker image prune -f >/dev/null

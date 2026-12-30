@@ -1,5 +1,6 @@
-// Ships the stdout/stderr of every container of compose project "matchmind" to Loki.
-// Labels: service (compose service: api, web, db, ...), container, level (from Spring Boot / nginx lines when present).
+// Ships the stdout/stderr of every container of compose projects "matchmind" and "kira-memory" to Loki.
+// Labels: service (compose service: api, web, db, ...), container, level (from Spring Boot / nginx lines when present),
+// and project="kira-memory" on kira-memory's streams.
 discovery.docker "matchmind" {
   host = "unix:///var/run/docker.sock"
   filter {
@@ -8,7 +9,7 @@ discovery.docker "matchmind" {
   }
 }
 
-discovery.relabel "matchmind" {
+discovery.relabel "compose" {
   targets = []
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
@@ -24,8 +25,40 @@ discovery.relabel "matchmind" {
 loki.source.docker "matchmind" {
   host          = "unix:///var/run/docker.sock"
   targets       = discovery.docker.matchmind.targets
-  relabel_rules = discovery.relabel.matchmind.rules
+  relabel_rules = discovery.relabel.compose.rules
   forward_to    = [loki.process.level.receiver]
+}
+
+// kira-memory runs on the same host (compose project "kira-memory") and shares this Loki and Grafana. Its streams
+// carry project="kira-memory"; MatchMind's keep the labels above, so their positions and streams do not change.
+discovery.docker "kira_memory" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=kira-memory"]
+  }
+}
+
+loki.source.docker "kira_memory" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.kira_memory.targets
+  labels        = { project = "kira-memory" }
+  relabel_rules = discovery.relabel.compose.rules
+  forward_to    = [loki.process.kira_memory_redact.receiver]
+}
+
+// Everyone who can open Grafana can read these lines. kira-memory media URLs are capability URLs (the signature
+// alone opens a private photo), and /api/cycle/<day> paths are health data: strip both before they leave the host.
+loki.process "kira_memory_redact" {
+  stage.replace {
+    expression = `/m/\d+/([A-Za-z0-9_-]+)/`
+    replace    = "redacted"
+  }
+  stage.replace {
+    expression = `/api/cycle/(\d{4}-\d{2}-\d{2})`
+    replace    = "redacted"
+  }
+  forward_to = [loki.process.level.receiver]
 }
 
 loki.process "level" {
