@@ -21,17 +21,17 @@
 
 ### Task 1: road and rules
 - [x] Tests in `maps.test.ts` first, then `MAPS[20]`.
-- [ ] `RoomsTest` first, then `Rooms.MAPS = 21`, `LONG` + 20; `docs/protocol.md`.
+- [x] `RoomsTest` first, then `Rooms.MAPS = 21`, `LONG` + 20; `docs/protocol.md`.
 
 ### Task 2: vendors (`art/vendors.py`)
-- [ ] One function per cart, 300 to 900 triangles, looking along +y; picture of all of them; repair.
-- [ ] `stands` of a plan: `(place, side, metres from the kerb, [kinds])` placed before the furniture, a vendor behind and buyers before each; self check for overlaps.
+- [x] One function per cart, 300 to 900 triangles, looking along +y; picture of all of them; repair.
+- [x] `stands` of a plan: `(place, side, metres from the kerb, [kinds])` placed before the furniture, a vendor behind and buyers before each; self check for overlaps.
 
 ### Task 3: people
-- [ ] Eight people with two poses; `DOWN = 11`; `crowd.ts` takes width and height of the picture; `unpack.test.ts` covers the table; photograph all, compare an old street.
+- [x] Eight people with two poses; `DOWN = 11`; `crowd.ts` takes width and height of the picture; `unpack.test.ts` covers the table; photograph all, compare an old street.
 
 ### Task 4: landmarks and plan of the street
-- [ ] Pictures of each front; plan with left, right, parts, marks, free; quick build; look along the whole lap; repair; full build.
+- [x] Pictures of each front; plan with left, right, parts, marks, free; quick build; look along the whole lap; repair; full build.
 
 ### Task 5: the rest
-- [ ] Texts that count roads, photo of the stone, picture for README, budgets, all checks, log to XONG, schedule off.
+- [x] Texts that count roads, photo of the stone, picture for README, budgets, all checks, log to XONG, schedule off.

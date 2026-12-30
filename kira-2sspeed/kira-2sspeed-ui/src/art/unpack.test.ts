@@ -329,7 +329,9 @@ describe('art files', () => {
       expect(poses, name).toBeGreaterThan(calm ? 0 : 1);
       next += poses * crowd.sides.length;
     }
-    expect(crowd.people.length).toBeGreaterThan(15);
+    expect(crowd.people.length).toBe(28);
+    // The streets know them by number: whoever was there first stays first.
+    expect([crowd.people[0].name, crowd.people[19].name, crowd.people[20].name]).toEqual(['phone', 'office woman', 'student']);
     expect(next).toBeLessThanOrEqual(crowd.across * crowd.down);
     expect([...crowd.sides].sort((a, b) => a - b)).toEqual(crowd.sides);
     /** Width and height, from the head of the file. */

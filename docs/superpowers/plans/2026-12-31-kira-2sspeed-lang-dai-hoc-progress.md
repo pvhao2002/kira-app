@@ -1,6 +1,6 @@
 # kira-2sspeed: map Làng Đại học TP. HCM, sổ tiến độ
 
-TRẠNG THÁI: ĐANG LÀM
+TRẠNG THÁI: XONG
 
 Đọc file này trước khi làm tiếp. Nhánh: `claude/eloquent-volta-vug9h9` (commit và push lên đây sau mỗi phần; không đụng
 `master`, không mở pull request). Mẫu để làm theo: thiết kế và kế hoạch `2026-12-30-kira-2sspeed-more-roads*`.
@@ -23,6 +23,7 @@ Map nối vào cuối `MAPS`: số 20, `lang-dai-hoc`. Trả lời bằng tiến
 - Thiết kế `docs/superpowers/specs/2026-12-31-kira-2sspeed-lang-dai-hoc-design.md`, kế hoạch cùng tên trong `plans/`.
 - Đường trong `sim/maps.ts` (5,3 km, một vòng), test qua.
 
-## Việc kế tiếp
+- Máy chủ: `Rooms.MAPS = 21`, `LONG` có 20.
+- Tám người mới (`art/crowd.py`), xe đẩy và hàng rong (`art/vendors.py`), trường, cổng, sân bóng và bản thiết kế (`art/langdaihoc.py`).
+- Chủ repo báo giữa chừng: drift quá mạnh, một phát là quẹo tung. Đã sửa trong `sim/car.ts` (commit riêng `fix(kira-2sspeed)`).
 
-Task 1 phần máy chủ, rồi Task 2 của kế hoạch.

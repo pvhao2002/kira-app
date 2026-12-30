@@ -67,7 +67,7 @@ export function gather(people: Onlooker[]): InstancedBufferGeometry {
 export function crowdMaterial(air: Air, map: Texture, relief: Texture, crowd: Crowd, night: boolean, smooth: boolean): ShaderMaterial {
   const m = new ShaderMaterial({
     uniforms: {
-      ...air, map: { value: map }, relief: { value: relief }, uTime: { value: 0 }, uTexels: { value: (map.image as ImageBitmap).height },
+      ...air, map: { value: map }, relief: { value: relief }, uTime: { value: 0 }, uTexels: { value: new Vector2((map.image as ImageBitmap).width, (map.image as ImageBitmap).height) },
       uCells: { value: new Vector4(crowd.across, crowd.down, crowd.wide, crowd.high) }, uFoot: { value: crowd.foot }, uTurning: { value: new Vector2(...turning(crowd)) },
     },
     defines: { ...(night ? { NIGHT: 1 } : {}), ...(smooth ? { SMOOTH: 1 } : {}) },
@@ -107,7 +107,7 @@ export function crowdMaterial(air: Air, map: Texture, relief: Texture, crowd: Cr
       }`,
     fragmentShader: /* glsl */ `
       ${AIR}
-      uniform sampler2D map, relief; uniform float uTexels;
+      uniform sampler2D map, relief; uniform vec2 uTexels;
       varying vec2 vUv, vLight; varying vec3 vP, vDyed, vRight, vTo;
       void main() {
         vec4 t = texture2D(map, vUv);

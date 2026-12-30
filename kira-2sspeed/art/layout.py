@@ -12,8 +12,9 @@ from pack import to_game
 
 # The people beside the road, by their number, and how often each of them comes by where a plan says nothing else (1 if it is not said here).
 WHO = [p['name'] for p in crowd.PEOPLE]
-SEATED = {'sitting', 'sitting lady'}
-CROWD = {'ao dai': 0.35, 'office man': 0.7, 'vendor': 0.6, 'fan': 0.8, 'flag girl': 0.8, 'sign': 0.35, 'tourist': 0.5, 'grandfather': 0.5, 'marshal': 0.2, 'office woman': 0.6}
+SEATED = {'sitting', 'sitting lady', 'guitar'}
+CROWD = {'ao dai': 0.35, 'office man': 0.7, 'vendor': 0.6, 'fan': 0.8, 'flag girl': 0.8, 'sign': 0.35, 'tourist': 0.5, 'grandfather': 0.5, 'marshal': 0.2, 'office woman': 0.6,
+         **dict.fromkeys(('student', 'student girl', 'volunteer', 'graduate', 'guard', 'cook', 'books', 'guitar'), 0.0)}      # only where a plan asks for them
 STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      # number in `cards`, metres long
 
 # What may lie behind the pavement. In a plan, `kinds` changes single entries of this table or adds kinds of its own.
@@ -27,13 +28,13 @@ STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      
 # and for the game, how the ground behind the pavement is drawn:
 #   land    up to three stretches one behind the other, (metres, what): 2 paved, 3.0 bare to 3.9 grown, 4 asphalt
 #   slope   1: where the road climbs, the land stays below and a bank leads down to it (else it climbs, too, as houses need it)
-#   wet, shore      water, `land` metres wide, and how many metres of rocky bank lead down to it (0: a quay wall); `cliff`: metres of rock round it
+#   wet, shore      water, `land` metres wide, and how many metres of rocky bank lead down to it (0: a quay wall); `cliff`: metres of rock round it, in pieces `block` metres long, `green` share of it overgrown
 #   tone            its colour
 # and in a plan with `hills` (see hills.py), where the four of the ground above and all water say nothing:
 #   rise    how the land goes on behind the pavement: [(metres, metres higher), ...]
 #   skin    what it looks like: single entries of hills.SKIN; `even` 1: every slope alike
 #   rail    what runs along the road there, instead of what the plan says for `fence`; '' for nothing
-PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, tone=0, below=0, rise=None, skin={}, rail=None, even=0, rows=None)
+PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, block=2.6, green=0, tone=0, below=0, rise=None, skin={}, rail=None, even=0, rows=None)
 KINDS = {k: {**PLAIN, **v} for k, v in {
     'houses': dict(fronts='houses'),
     'wall': dict(fronts='wall'),
@@ -187,7 +188,7 @@ class Street:
         s.blocked = []      # (centre, axis along the front, half width, metres in front, metres behind)
         s.views = []        # (centre, axis along the front, half width, metres in front, bend from, bend to, its outer side, which mark)
         s.taken = {}        # what stands on the pavements: (side, tenth metre) -> (along, across, half length, half width)
-        s.cliffs = {}       # walls of rock, by name: path relative to where they are put, away from the water, height, seed
+        s.cliffs = {}       # walls of rock, by name: path relative to where they are put, away from the water, height, seed, how green
         s.lines = []        # the metro: (side, from, to, nearest and farthest from the middle)
         # A plan tells places as shares of the road, or in pieces of its path.
         s.place = road.leg if plan.get('legs') else lambda x: x * road.L
@@ -702,7 +703,7 @@ class Street:
                     + [r.at(q1, side * d) for d in np.arange(near(q1) + 5, far(q1), 4.0)[::-1]]
                 line = np.array(line)[:, :2]
                 run = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
-                u = np.linspace(0, run[-1], max(8, int(run[-1] / 2.6)))
+                u = np.linspace(0, run[-1], max(8, int(run[-1] / g['block'])))
                 path = np.c_[np.interp(u, run, line[:, 0]), np.interp(u, run, line[:, 1])]
                 for _ in range(3):      # round corners
                     path[1:-1] = (path[:-2] + 2 * path[1:-1] + path[2:]) / 4
@@ -713,7 +714,7 @@ class Street:
                 high = g['cliff'] * (1 + 0.45 * waves) * np.clip(np.minimum(u, u[-1] - u) / 34, 0.14, 1)
                 c = path.mean(0)
                 name = f'vach da {len(s.cliffs) + 1}'
-                s.cliffs[name] = (path - c, away, high, int(rng.integers(1 << 30)))
+                s.cliffs[name] = (path - c, away, high, int(rng.integers(1 << 30)), g['green'])
                 s.free.append(dict(name=name, p=np.array([*c, 0.0]), a=0.0, s=(q0 + q1) / 2))
                 for i in range(3, len(u) - 3, 2):
                     if high[i] < 2 or rng.random() < 0.25:
@@ -731,10 +732,10 @@ class Street:
         y = -np.sign(d) * np.array([t[1], -t[0]]) if face is None else face
         s.props.append(dict(kind=kind, p=p, a=turn_to(y) + turn, k=k, tint=tint if tint is not None else 0xffffff, s=float(s.r.wrap(q))))
 
-    def somebody(s, q, d, turn, size=1.0, seated=False, along=None):
+    def somebody(s, q, d, turn, size=1.0, seated=False, along=None, who=None):
         """Puts a person there. Everybody comes by about as often as `CROWD` or the plan says."""
-        names = [n for n in WHO if (n in SEATED) == seated]
-        often = np.array([s.plan.get('crowd', {}).get(n, CROWD.get(n, 1.0)) for n in names])
+        names = [who] if who else [n for n in WHO if (n in SEATED) == seated]
+        often = np.array([s.plan.get('crowd', {}).get(n, CROWD.get(n, 1.0)) for n in names]) + bool(who)
         who = WHO.index(names[int(s.rng.choice(len(names), p=often / often.sum()))])
         p = s.r.at(q, d)
         t = s.r.dir(q)
@@ -916,6 +917,36 @@ class Street:
                         s.add(k, q, d, face=way * r.dir(q), tint=colour(k), turn=rng.normal(0, 0.02))
                     q += long + 0.5
                 q += rng.uniform(6, 16)
+
+    def place_stands(s):
+        """Those who sell, one beside the other where the plan says: (place, side, metres from the kerb to their middle, names). Somebody stands behind
+        every one of them and a few before it, looking at what there is. What finds no room is told."""
+        r, rng, left = s.r, s.rng, []
+        for x, side, off, names in s.plan.get('stands', []):
+            q = s.place(x)
+            for name in names:
+                if name is None:      # a gap
+                    q += 3.0
+                    continue
+                long, deep = s.plan['room'][name]
+                q += long + 0.25
+                d = side * (r.width(q) + off)
+                if not s.ground(side, q)['verge'] and s.claim(q, d, long, deep):      # on the pavement, also before a landmark or a lake
+                    s.add(name, q, d, tint=int(rng.choice([0xc62a20, 0x2f7a4a, 0x2c5a9a, 0xe08a1e, 0xd0447a])), turn=rng.normal(0, 0.05))
+                    away = side * np.array([r.dir(q)[1], -r.dir(q)[0]])      # from the road to the shop
+                    sells = s.plan.get('sells', {}).get(name, ('vendor', 'cook', 'sitting lady'))
+                    if sells:
+                        who = sells[int(rng.integers(len(sells)))]
+                        s.somebody(q + rng.uniform(-0.3, 0.3), d + side * (deep + 0.10), rng.normal(0, 0.3), rng.uniform(0.94, 1.02), who in SEATED, -away, who)
+                    for _ in range(int(rng.integers(1, 4)) if sells else 0):
+                        at, e = q + rng.uniform(-long, long), d - side * (deep + rng.uniform(0.25, 0.7))
+                        if side * e > r.width(at) + 0.5 and s.claim(at, e, 0.2, 0.2):
+                            s.somebody(at, e, rng.normal(0, 0.9), rng.uniform(0.95, 1.05), along=away if rng.random() < 0.6 else None)
+                else:
+                    left.append((name, round(x, 4)))
+                q += long + 0.25
+        if left:
+            print('no room for', left, flush=True)
 
     def place_furniture(s):
         """Along the houses: scooters, stools, carts, planters, benches."""
@@ -1112,6 +1143,7 @@ class Street:
         s.place_quays(sizes)
         s.place_signals()
         s.place_lamps()
+        s.place_stands()
         s.place_cars()
         s.place_trees()
         s.place_woods()

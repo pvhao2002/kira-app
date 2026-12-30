@@ -1,4 +1,4 @@
-"""The people beside the road: twenty of them, photographed in even light from three sides each, some in two poses that take turns.
+"""The people beside the road: twenty-eight of them, photographed in even light from three sides each, some in two poses that take turns.
 Writes streets/crowd.webp (their colours, cut out by alpha) and streets/crowd.relief.webp (red and green: which way every spot faces, alpha:
 what may be dyed). The kit says which cells are whose (`table`): after adding people or poses run `python street.py kit` too. The streets name
 people by their number: append new ones, never reorder or remove.
@@ -11,7 +11,7 @@ from folk import *
 from tools import CACHE, OUT
 
 # A cell of the picture: pixels wide and high, how many metres it is high; cells side by side.
-WIDE, HIGH, TALL, ACROSS, DOWN = 128, 256, 2.2, 16, 8
+WIDE, HIGH, TALL, ACROSS, DOWN = 128, 256, 2.2, 16, 11
 # From where each pose is seen: degrees from straight ahead, positive to the person's right.
 SIDES = (-36, 4, 44)
 # Metres of a cell below the soles.
@@ -160,12 +160,12 @@ def denim_skirt(b):
     skirt(b, denim(b, 0x5a7896), b.fork - 0.20 * b.k, flare=0.030, top=0.0, grow=0.02, stiff=2.0, folds=0.004)
 
 
-def sits(colour, legs=0x3a4454, feet='sandal', seat=0xc62a20):
+def sits(colour, legs=0x3a4454, feet='sandal', seat=0xc62a20, low=0.13, high=0.30):
     def wear(b):
         trousers(b, denim(b, legs), slack=0.018)
         shoes(b, feet, 0x4a3426 if feet == 'sandal' else 0xe6e4de, 0x33261d)
-        shirt(b, colour, low=0.13, sleeve=0.46, loose=0.016, dye=1.0)
-        stool(b, 0.30, seat)
+        shirt(b, colour, low=low, sleeve=0.46, loose=0.016, dye=1.0)
+        stool(b, high, seat)
     return wear
 
 
@@ -176,6 +176,56 @@ def office_woman(b):
     collar(b, 0xf0ede6, open_=0.034, dye=1.0)
 
 
+def student(colour, pack, jeans=0x34465f, **k):
+    def wear(b):
+        tee(colour, jeans, dye=1.0, **k)(b)
+        backpack(b, pack)
+    return wear
+
+
+def volunteer(b):
+    """The blue shirt of the green summer."""
+    trousers(b, 0x23262e, slack=0.017, flare=0.010)
+    shoes(b, 'sneaker', 0xe9e7e2)
+    shirt(b, seamed(b, 0x1f62b4, placket=True, pocket=True, deep=0), low=0.15, sleeve=0.93, loose=0.016, room=0.016, neck=(0.0, 0.012, 0.05))
+    collar(b, 0x1c589f)
+
+
+def gown(b):
+    """A graduate: black gown with wide sleeves, a hood of gold and red round the neck."""
+    black = 0x1d2030
+    trousers(b, 0x1a1b22, slack=0.012, flare=0.006)
+    shoes(b, 'leather', 0x1a1718, 0x120f10)
+    shirt(b, black, low=0.02, sleeve=0.90, loose=0.030, room=0.022, wide=0.030, neck=(0.004, 0.050, 0.075), stiff=0.4)
+    low = b.ankle + 0.20
+    skirt(b, black, low, flare=0.07, top=0.03, folds=0.016)
+    for x in (-1, 1):
+        for wide, c, gap in ((0.095, 0xb3202a, 0.012), (0.055, 0xe2b53a, 0.016)):
+            strap(b, np.array([(0.055 * x, -0.12, -0.06), (0.075 * x, -0.03, 0.02), (0.075 * x, 0.07, -0.05), (0.050 * x, 0.13, -0.18), (0.022 * x, 0.14, -0.31)]) * b.k + (0, b.mid, b.neck), wide * b.k, c, gap)
+
+
+def guard(b):
+    """Who sits at the gate."""
+    shirt(b, seamed(b, 0x9fb9d6, placket=True, pocket=True, deep=0), tucked=True, sleeve=0.46, loose=0.016, room=0.016, neck=(0.0, 0.014, 0.05))
+    trousers(b, 0x1f2738, slack=0.018, flare=0.010)
+    belt(b)
+    shoes(b, 'leather', 0x17171a, 0x101012)
+    collar(b, 0x93add0)
+
+
+def cook(b):
+    trousers(b, denim(b, 0x3a4250), slack=0.018)
+    shoes(b, 'sandal', 0x3a2d26, 0x2a2320)
+    shirt(b, 0xd9cdb4, low=0.14, sleeve=0.46, loose=0.016, dye=1.0)
+    apron(b)
+
+
+def cardigan(b):
+    shoes(b, 'sneaker', 0xf2f0ea, stripe=0xb8a8c8)
+    shirt(b, 0xb9c6a4, tucked=True, sleeve=0.96, loose=0.014, room=0.014, neck=(0.006, 0.050, 0.070), stiff=0.6, dye=1.0)
+    skirt(b, 0x6d5a4a, b.knee - 0.16 * b.k, flare=0.060, top=0.02, grow=0.06, folds=0.016)
+
+
 STAND = dict(apart=0.095)
 # What they wear in other colours. The first is the one they are photographed in.
 DYES = {
@@ -184,6 +234,8 @@ DYES = {
     'rider': (0x24426a, 0x2f6a4a, 0x8a2f2a, 0x3a3a40, 0xb8842a), 'sun jacket': (0xd8b7c4, 0xb9cbd8, 0xc8d4b0, 0xe0cba8), 'boy': (0x2f6f9a, 0xb8382e, 0x3a7a4a, 0xd8a030),
     'tourist': (0xb7c2a8, 0x9fb6c8, 0xd8c8a8, 0xc98a6a, 0xe8e4da), 'sign': (0x8a4a3a, 0x2f4a6a, 0x4a5a3a, 0x3a3a3f, 0xc9a24a), 'denim skirt': (0xe7c9b8, 0xf0eee8, 0x9fb8a8, 0x2a2c32, 0xc86a6a, 0xc9b8e0),
     'sitting': (0x6d7a5a, 0xd8d2c4, 0x3a4a62, 0x9a5a3a, 0x5a5a60), 'sitting lady': (0xb86a72, 0x5a7a9a, 0xd8b86a, 0x6a8a6a, 0xe0d8cc), 'office woman': (0xf0ede6, 0xe8c8cc, 0xbcd0de, 0x3a3f52),
+    'student': (0xd9dfe4, 0x2f4a6a, 0x3a3a3f, 0xb84a3a, 0x7a9a84, 0xe0c26a), 'student girl': (0xf2ccd2, 0xf4f1ea, 0xbfd3e2, 0xd8d0ea, 0xe8d8a8), 'cook': (0xd9cdb4, 0x4a6a8a, 0x3a3a3f, 0xb8c4a8),
+    'books': (0xb9c6a4, 0xd8b0a4, 0xa9bcd0, 0xe6dcc6), 'guitar': (0x8a3a34, 0x3a4a62, 0xd8d2c4, 0x4a5a3a),
 }
 PEOPLE = [
     person('phone', True, dict(tall=0.13, slim=0.35), {'head/head-oval': 0.4, 'nose/nose-width3-decr': 0.2, **SMILE}, 0xc99670, tee(0xeceae4, dye=1.0), [
@@ -248,6 +300,31 @@ PEOPLE = [
         pose_of(R='crossed over', L='crossed under', look=6, sway=-0.012, **STAND),
         pose_of(R='clap in', L='clap in', look=3, **STAND),
         pose_of(R='clap out', L='clap out', look=3, **STAND)], hair='half', cut='full'),
+    # The university village.
+    person('student', True, dict(tall=0.13, slim=0.30), {'head/head-oval': 0.3, 'nose/nose-width3-decr': 0.1, **SMILE}, 0xc89570, student(0xd9dfe4, 0x2a2f3a), [
+        pose_of(R='strap', L='down', look=8, sway=0.014, step=0.07),
+        pose_of((phone, 'R'), R='phone low', L='strap', look=-3, nod=12, sway=-0.010)], glasses=True, cut='full', calm=True),
+    person('student girl', False, dict(tall=0.13, slim=0.25), {'head/head-oval': 0.4, 'eyes/*-eye-scale-incr': 0.4, **SMILE}, 0xdcad8a, student(0xf2ccd2, 0xd9a24a, 0x6f8dab), [
+        pose_of((tea, 'R'), R='phone low', L='strap', look=6, sway=0.014, **STAND),
+        pose_of((tea, 'R'), R='hold', L='down', look=-6, sway=-0.010, step=0.06, **STAND)], hair='tail', cut='close', calm=True),
+    person('volunteer', True, dict(tall=0.15, fit=0.10), {'head/head-diamond': 0.2, **CHEER}, 0xb98460, volunteer, [
+        pose_of(R='wave out', L='hip', look=5, sway=0.012),
+        pose_of(R='wave in', L='hip', look=5, sway=0.012)], cut='crop', hat='boonie', hat_colour=0x1f62b4, brim=0x1f62b4),
+    person('graduate', False, dict(tall=0.16, slim=0.2), {'head/head-oval': 0.4, 'eyes/*-eye-scale-incr': 0.3, **CHEER}, 0xe0b08e, gown, [
+        pose_of((bouquet, 'L'), R='high out', L='hold', look=4, sway=0.010, **STAND),
+        pose_of((bouquet, 'L'), R='down', L='hold', look=-5, sway=-0.010, **STAND)], hair='long', cut='close', hat='mortar', hat_colour=0x1d2030, calm=True),
+    person('guard', True, dict(tall=0.12, heavy=0.2, age=0.3), {'head/head-square': 0.4, 'nose/nose-width3-incr': 0.3}, 0xa9744f, guard, [
+        pose_of(R='behind', L='behind', look=-12),
+        pose_of(R='crossed over', L='crossed under', look=10)], cut='crop', hat='cap', hat_colour=0x1f2738, calm=True),
+    person('cook', True, dict(tall=0.09, age=0.12, slim=0.1), {'head/head-round': 0.3, **SMILE}, 0xb07a55, cook, [
+        pose_of((skewers, 'R'), R='phone low', L='hip', look=4, nod=8),
+        pose_of((skewers, 'R'), R='hold', L='down', look=-4)], cut='short', calm=True),
+    person('books', False, dict(tall=0.12, slim=0.3), {'head/head-round': 0.3, 'eyes/*-eye-scale-incr': 0.3, **SMILE}, 0xe0b594, cardigan, [
+        pose_of((books,), R='crossed over', L='crossed under', look=6, sway=0.012, **STAND),
+        pose_of((books,), R='crossed over', L='crossed under', look=-14, sway=-0.012, step=0.06, **STAND)], hair='bob', cut='full', glasses=True, calm=True),
+    person('guitar', True, dict(tall=0.13, slim=0.25), {'head/head-oval': 0.2, **CHEER}, 0xc48e68, sits(0x8a3a34, 0x2e3a4e, 'sneaker', 0x2f6fc0, 0.03, 0.40), [
+        pose_of((guitar,), R='strum', L='fret', look=8, nod=6, lean=(8, 0, 0), sit=0.40, apart=0.17),
+        pose_of((guitar,), R='strum', L='fret', look=-10, nod=2, lean=(6, 0, 0), sit=0.40, apart=0.17)], cut='full', dyed=0x3a2418, calm=True, straight=True),
 ]
 
 
@@ -416,8 +493,8 @@ def main(names):
             d = np.where(wt[..., None] > 0.3, full / np.maximum(wt, 1e-3)[..., None], np.where(near[..., None] > 1e-3, grown / np.maximum(near, 1e-3)[..., None], (0.5, 0.5, 0)))
             y, x = y // 2, x // 2
             relief[y:y + HIGH // 2, x:x + WIDE // 2] = np.round(np.clip(np.dstack([d[..., :2], np.full(d.shape[:2], 0.5), d[..., 2]]), 0, 1) * 255)
-    Image.fromarray(colour).save(OUT / 'streets/crowd.webp', quality=80, alpha_quality=80, method=6, exact=True)
-    Image.fromarray(relief).save(OUT / 'streets/crowd.relief.webp', quality=78, alpha_quality=60, method=6, exact=True)
+    Image.fromarray(colour).save(OUT / 'streets/crowd.webp', quality=72, alpha_quality=72, method=6, exact=True)
+    Image.fromarray(relief).save(OUT / 'streets/crowd.relief.webp', quality=74, alpha_quality=60, method=6, exact=True)
     print(*(f'{f}: {(OUT / "streets" / f).stat().st_size // 1024} KB' for f in ('crowd.webp', 'crowd.relief.webp')), sep='\n')
 
 

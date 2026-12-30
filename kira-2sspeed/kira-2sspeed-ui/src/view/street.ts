@@ -295,7 +295,7 @@ export function buildStreet(art: StreetArt, map: MapDef, track: Track, detail: n
     else solid(batches[pieceOf(s)].solid, m, x, y, z, turn, 1, LACQUER, night ? 0 : 255, 245);
   }
 
-  const reach = Math.min(640, 1.9 / day.fogK) * [0.7, 0.9, 1][detail];
+  const reach = Math.min(day.seen ?? 640, 1.9 / day.fogK) * [0.7, 0.9, 1][detail];
   const pieces: Piece[] = [];
   const mesh = (g: BufferGeometry | null, m: Material, into: Mesh[]): void => {
     if (!g) return;
