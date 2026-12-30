@@ -1,32 +1,23 @@
 # Quy định API callback lưu data trận đấu
 
-Dành cho người hoặc AI viết crawler. Mọi crawler gửi data về hệ thống phải theo đúng file này.
-Code tương ứng: `CrawlCallbackController`, `OddsCrawlController` trong `kira-gateway`. Đổi API thì sửa file này cùng lúc.
-
 ## 1. Kết nối
 
-Có hai đường vào, cùng một API:
-
-| Crawler chạy ở đâu | `BASE` | Khoá |
-|---|---|---|
-| Máy trong mạng Tailscale | `http://<IP_TAILSCALE>:6868/gateway` (xem IP bằng `tailscale status`) | Không cần |
-| Bất kỳ đâu | `https://crawl.kira.id.vn/gateway` | Header `X-Crawl-Key` |
+| Crawler chạy ở đâu | `BASE` |
+|---|---|
+| Bất kỳ đâu | `https://crawl.kira.id.vn/gateway` |
 
 ```bash
-export BASE=https://crawl.kira.id.vn/gateway
-export CRAWL_KEY=...   # lấy từ biến môi trường hoặc kho mật khẩu
-curl -sS -X POST "$BASE/crawl/matches" -H "X-Crawl-Key: $CRAWL_KEY" -H 'Content-Type: application/json' -d '{"events":[]}'
+curl -sS -X POST "https://crawl.kira.id.vn/gateway/crawl/matches" -H 'Content-Type: application/json' -d '{"events":[]}'
 ```
 
 ```json
 {"data":{"eventIds":{},"skipped":[]},"status":"ok"}
 ```
 
-- Gọi qua domain thì **mọi request** phải có `X-Crawl-Key`, kể cả `GET`. Các curl bên dưới viết cho Tailscale, gọi qua domain thì thêm `-H "X-Crawl-Key: $CRAWL_KEY"`.
-- Có khoá là ghi và xoá được data. Không ghi khoá vào code, log hay git. Lộ khoá thì đổi khoá ngay.
-- Chỉ dùng `https`. Gọi `http` thì Cloudflare trả 301 và data không được lưu, mà khoá đã gửi đi không mã hoá.
+- Không cần khoá hay đăng nhập. Ai biết domain cũng ghi và xoá được data.
+- Chỉ dùng `https`. Gọi `http` thì Cloudflare trả 301 và data không được lưu.
 - Đi qua Cloudflare nên mỗi request phải xong trong khoảng 100 giây.
-- **Không mở cổng 6868 ra internet**: cổng này không kiểm tra khoá.
+- **Không mở cổng 6868 ra internet**: cổng này không có HTTPS.
 - Body là JSON UTF-8, header `Content-Type: application/json`, tối đa 100 MB.
 - Đặt timeout 60 giây, dùng lại kết nối (keep-alive).
 
@@ -48,7 +39,6 @@ curl -sS -X POST "$BASE/crawl/matches" -H "X-Crawl-Key: $CRAWL_KEY" -H 'Content-
 | 200 | Đã lưu | Đi tiếp |
 | 204 | Không có data (không có body) | Đi tiếp |
 | 400 | Sai định dạng hoặc thiếu field bắt buộc | Không gửi lại, sửa data |
-| 401 | Thiếu hoặc sai `X-Crawl-Key` (body là HTML) | Dừng crawler, kiểm tra khoá |
 | 301 | Gọi domain bằng `http` | Sửa `BASE` thành `https` |
 | 403 | Dùng sai method với `/events/...` | Không gửi lại |
 | 404 | Trận không tồn tại, hoặc API không được mở (body là HTML) | Không gửi lại |
@@ -90,7 +80,7 @@ Body khi lỗi 400, 404, 500:
 Gửi một ngày mỗi request. Response của `kira-crawl-java` `GET /crawl/date/{date}` gửi thẳng vào đây được.
 
 ```bash
-curl -sS -X POST "$BASE/crawl/matches" -H 'Content-Type: application/json' -d '{
+curl -sS -X POST "https://crawl.kira.id.vn/gateway/crawl/matches" -H 'Content-Type: application/json' -d '{
   "events": [{
     "league":   {"externalId": "ZZTEST-L", "leagueName": "V.League 1", "country": "Vietnam", "countryCodeShort": "VNM", "logoUrl": null, "hasStats": 1, "slug": "v-league-1", "sportId": 1, "color": null},
     "homeTeam": {"externalId": "ZZTEST-H", "teamName": "Hà Nội FC", "logoUrl": null, "sportId": 1},
@@ -127,7 +117,7 @@ Các field của `result`, mỗi field có bản hiệp 1 (`ht`) và cả trận
 ### 3.2 Lưu odds và lịch sử odds: `POST /crawl/odds/events/{eventId}/result`
 
 ```bash
-curl -sS -X POST "$BASE/crawl/odds/events/$EVENT_ID/result" -H 'Content-Type: application/json' -d '{
+curl -sS -X POST "https://crawl.kira.id.vn/gateway/crawl/odds/events/$EVENT_ID/result" -H 'Content-Type: application/json' -d '{
   "matchId": "ZZTEST-E",
   "event": {"status": "FT", "statusId": 8},
   "eventResult": {"ftResult": "H", "ftHomeGoal": 2, "ftAwayGoal": 1, "ftHomeYellowCard": 2, "ftAwayYellowCard": 4},
@@ -190,7 +180,7 @@ Dạng cũ `-0.5/1#+0.5/1` vẫn được nhận và tự đổi thành `-0.75`.
 ### 3.3 Lưu bàn thắng, thẻ: `POST /crawl/events/{eventId}/incidents`
 
 ```bash
-curl -sS -X POST "$BASE/crawl/events/$EVENT_ID/incidents" -H 'Content-Type: application/json' -d '{
+curl -sS -X POST "https://crawl.kira.id.vn/gateway/crawl/events/$EVENT_ID/incidents" -H 'Content-Type: application/json' -d '{
   "incidents": [
     {"type": "goal", "minute": 12, "minuteDisplay": "12", "period": "1st_half", "teamSide": "home", "playerName": "Nguyễn Văn A", "penalty": true, "ownGoal": false},
     {"type": "yellow_card", "minute": 45, "minuteDisplay": "45+2", "period": "1st_half", "teamSide": "away", "playerName": null, "penalty": false, "ownGoal": false}
@@ -218,8 +208,8 @@ Trận không tồn tại trả 404. Sai một phần tử thì trả 400 và kh
 Chỉ gọi khi **nguồn thật sự không có**, không gọi khi crawl lỗi. Không có body.
 
 ```bash
-curl -sS -X POST "$BASE/crawl/events/$EVENT_ID/no-odds"
-curl -sS -X POST "$BASE/crawl/events/$EVENT_ID/missing-stats"
+curl -sS -X POST "https://crawl.kira.id.vn/gateway/crawl/events/$EVENT_ID/no-odds"
+curl -sS -X POST "https://crawl.kira.id.vn/gateway/crawl/events/$EVENT_ID/missing-stats"
 ```
 
 ```json
@@ -229,9 +219,9 @@ curl -sS -X POST "$BASE/crawl/events/$EVENT_ID/missing-stats"
 ### 3.5 Báo crawl lỗi, xoá báo lỗi: `POST` và `DELETE /crawl/events/{eventId}/fail`
 
 ```bash
-curl -sS -X POST "$BASE/crawl/events/$EVENT_ID/fail" -H 'Content-Type: application/json' -d '{"type": "odds", "message": "timeout after 3 retries"}'
+curl -sS -X POST "https://crawl.kira.id.vn/gateway/crawl/events/$EVENT_ID/fail" -H 'Content-Type: application/json' -d '{"type": "odds", "message": "timeout after 3 retries"}'
 # Khi crawl lại thành công:
-curl -sS -X DELETE "$BASE/crawl/events/$EVENT_ID/fail"
+curl -sS -X DELETE "https://crawl.kira.id.vn/gateway/crawl/events/$EVENT_ID/fail"
 ```
 
 ```json
@@ -245,7 +235,7 @@ curl -sS -X DELETE "$BASE/crawl/events/$EVENT_ID/fail"
 ### 3.6 Cập nhật tiến độ ngày crawl: `PUT /crawl/dates/{yyyyMMdd}/status`
 
 ```bash
-curl -sS -X PUT "$BASE/crawl/dates/19990101/status" -H 'Content-Type: application/json' -d '{"status": "done", "totalEvents": 1, "message": null}'
+curl -sS -X PUT "https://crawl.kira.id.vn/gateway/crawl/dates/19990101/status" -H 'Content-Type: application/json' -d '{"status": "done", "totalEvents": 1, "message": null}'
 ```
 
 ```json
@@ -261,7 +251,7 @@ curl -sS -X PUT "$BASE/crawl/dates/19990101/status" -H 'Content-Type: applicatio
 ### 4.1 Xem một trận: `GET /events/{eventId}`
 
 ```bash
-curl -sS "$BASE/events/$EVENT_ID"
+curl -sS "https://crawl.kira.id.vn/gateway/events/$EVENT_ID"
 ```
 
 ```json
@@ -273,7 +263,7 @@ Không có trận: 204.
 ### 4.2 Xin một trận chưa có odds: `GET /crawl/odds/claim/next?instanceId=...`
 
 ```bash
-curl -sS -w '%{http_code}\n' "$BASE/crawl/odds/claim/next?instanceId=crawler-1"
+curl -sS -w '%{http_code}\n' "https://crawl.kira.id.vn/gateway/crawl/odds/claim/next?instanceId=crawler-1"
 ```
 
 ```json
@@ -288,7 +278,7 @@ Hết trận: 204. Thiếu tên crawler: 400. `eventDate` là giờ Việt Nam, 
 ### 4.3 Xoá odds của một trận: `DELETE /crawl/events/{eventId}/odds`
 
 ```bash
-curl -sS -X DELETE "$BASE/crawl/events/$EVENT_ID/odds"
+curl -sS -X DELETE "https://crawl.kira.id.vn/gateway/crawl/events/$EVENT_ID/odds"
 ```
 
 ```json

@@ -11,7 +11,7 @@
 # /gateway/crawl/** has no login: whoever reaches port 6868 can write and delete match data. It listens on this machine
 # only, and Tailscale passes it on to the owner's own machines:
 #   sudo tailscale serve --bg --tcp 6868 tcp://127.0.0.1:6868
-# Crawlers outside Tailscale come through https://crawl.kira.id.vn, which asks for a key: see nginx-crawl.conf.
+# Crawlers outside Tailscale come through https://crawl.kira.id.vn, also without a login: see nginx-crawl.conf.
 name: kira-gateway
 
 x-common: &common
