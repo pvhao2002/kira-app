@@ -39,7 +39,7 @@ export function challengePage(run: Run, accept: () => void, back: () => void): S
           h('p', { class: 'mark' }, raceTime(run.ms)),
           h('p', { class: 'help' }, `Lái ${CARS[run.look[0]]?.name ?? CARS[0].name}. Bạn chọn xe nào cũng được, xe của ${run.name} hiện mờ mờ trên đường để bạn đuổi.`))),
       go),
-    mode: 'room', back, focus: go, ready: accept,
+    mode: 'room', back, focus: go, ready: accept, street: run.map,
   };
 }
 

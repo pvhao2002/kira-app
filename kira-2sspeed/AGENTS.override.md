@@ -81,6 +81,9 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Coins, vehicles and records live in the browser (`localStorage`, key `kira-2sspeed:v2`) and can be edited there; that
   was accepted. Nothing of value may depend on them.
   The table of the week can be forged by whoever tries hard; nothing is paid for it.
+- Nobody waits for what could have come earlier: `art/ahead.ts` fetches the files of the next race while the player is in the
+  menus. A page that leads to one street says so with `Screen.street`; a race alone on a random street is drawn beforehand.
+  Nothing is fetched ahead during a race or for people who save data.
 - A ghost is an `Entrant` of its own kind: see-through (`GHOST` in `vehicleMaterial`), nobody bumps into it, and its time is the
   one of its run. After changing the road of a map, old runs on it are refused by their `road`: that is meant.
 - Rooms run on one thread (`GameLoop`). `Outbound` must never block, and a slow client must never delay the others.

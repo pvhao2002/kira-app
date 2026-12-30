@@ -21,6 +21,8 @@ export interface Screen {
   /** What gets the keyboard first. */
   focus?: HTMLElement;
   leave?: () => void;
+  /** The street it leads to, so that its files can come early. */
+  street?: number;
   /** Set on the page of the room, which follows every change by itself. */
   refresh?: () => void;
 }
