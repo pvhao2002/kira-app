@@ -34,7 +34,7 @@ export abstract class Road {
   private readonly spot: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 20 };
   private warming = false;
 
-  abstract readonly hud: Hud;
+  abstract readonly hud: Pick<Hud, 'el' | 'say'>;
   protected abstract readonly fleet: Fleet;
   /** What the picture is about: its shadow has to be in it. */
   protected abstract readonly middle: Pose;

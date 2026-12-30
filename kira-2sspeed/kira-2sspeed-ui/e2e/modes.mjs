@@ -21,7 +21,7 @@ const tour = async (screen) => {
       app.home();
       app.meet();
       app.choose(3, 1);
-      app.rules(mode, rain);
+      app.rules({ mode, rain, cup: 1 });
       app.start(0.65);
     }, [mode, rain]);
     await page.locator('.loading').click();

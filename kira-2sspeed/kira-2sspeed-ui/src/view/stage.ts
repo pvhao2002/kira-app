@@ -16,6 +16,7 @@ export class Stage {
   /** CSS pixels. */
   width = 1;
   height = 1;
+  private fixed: [width: number, height: number] | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement, step: number) {
     this.renderer = new WebGLRenderer({ canvas, antialias: STEPS[step].detail > 0, powerPreference: 'high-performance', stencil: false });
@@ -33,10 +34,15 @@ export class Stage {
     return scene;
   }
 
+  /** So many pixels, whatever the window is like; null follows the window again. */
+  fix(size: [width: number, height: number] | null): void {
+    this.fixed = size;
+    this.resize();
+  }
+
   resize(): void {
-    this.width = display.width;
-    this.height = display.height;
-    this.renderer.setPixelRatio(pixelRatio(this.width, this.height, window.devicePixelRatio || 1, this.step));
+    [this.width, this.height] = this.fixed ?? [display.width, display.height];
+    this.renderer.setPixelRatio(this.fixed ? 1 : pixelRatio(this.width, this.height, window.devicePixelRatio || 1, this.step));
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();

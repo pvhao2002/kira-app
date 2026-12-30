@@ -118,7 +118,7 @@ export async function getTop(map: number, rider: string, drift = false): Promise
   };
 }
 
-export type Thing = 'new' | 'visit' | 'back' | 'first' | 'race' | 'challenge' | 'accept';
+export type Thing = 'new' | 'visit' | 'back' | 'first' | 'race' | 'challenge' | 'accept' | 'clip';
 
 /** One more of this happened today. That is all the service gets to know, and nobody waits for it. */
 export const count = (thing: Thing): void => void ask(`count/${thing}`, { method: 'POST', keepalive: true }).catch(() => {});

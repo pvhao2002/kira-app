@@ -167,9 +167,9 @@ class StoreTest {
         days(1);
         new Counts(dir, () -> now).add("race");
         assertEquals("""
-                day,new,visit,back,first,race,challenge,accept
-                2026-12-30,1,0,0,0,2,0,0
-                2026-12-31,0,0,0,0,1,0,0
+                day,new,visit,back,first,race,challenge,accept,clip
+                2026-12-30,1,0,0,0,2,0,0,0
+                2026-12-31,0,0,0,0,1,0,0,0
                 """, Files.readString(dir.resolve("counts.csv")));
     }
 }

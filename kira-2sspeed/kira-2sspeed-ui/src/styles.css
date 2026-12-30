@@ -1695,6 +1695,34 @@ button:disabled {
   border-radius: 8px;
 }
 
+.result .row {
+  flex-wrap: wrap;
+}
+
+/* The clip while it is made, and to look at afterwards. */
+.filming {
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  justify-items: center;
+  background: #0a1526;
+}
+
+.filming > canvas,
+.filming > video {
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: 9 / 16;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.filming .sheet {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 34rem);
+}
+
 .dialog input[type="text"] {
   width: 100%;
   margin-top: 10px;
@@ -1759,6 +1787,25 @@ button:disabled {
 .board .own {
   background: var(--warn);
   color: var(--ink);
+}
+
+.board td small {
+  font-size: 0.86em;
+  opacity: 0.8;
+}
+
+/* The end of a cup: the winners on their steps, the table beside or below them. */
+.podium {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+  align-items: end;
+}
+
+.podium .stand {
+  align-self: stretch;
+}
+
+.podium .board .row {
+  margin-top: 12px;
 }
 
 .pay {
@@ -3049,6 +3096,10 @@ button:disabled {
 
   .result {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .podium {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   }
 
   .duel .card {

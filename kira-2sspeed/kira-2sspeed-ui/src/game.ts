@@ -1,3 +1,4 @@
+import { Highlights } from './clip/highlights';
 import type { Keys } from './input';
 import { pack, unpack, type Run } from './net/api';
 import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
@@ -59,6 +60,8 @@ export interface RaceSetup {
   net?: { online: Online; race: number };
   /** Somebody's earlier run to beat; checked with `usable`. */
   rival?: { run: Run };
+  /** The best moment is wanted for a film. */
+  film?: boolean;
   /** For those who are new: what they steer with, so that it can be explained. */
   coach?: Steering;
 }
@@ -121,6 +124,8 @@ export class Game extends Road {
   readonly tally = { drift: 0, nitros: 0, walls: 0, luck: 0 };
   private readonly coach: Coach | null;
   private readonly plays: Play[] = [];
+  /** Looks out for the best moment, where a film can be made of it. */
+  readonly highlights: Highlights | null = null;
   private readonly recorder = new Recorder();
   private readonly packet = new DataView(new ArrayBuffer(STATE_BYTES));
 
@@ -196,7 +201,11 @@ export class Game extends Road {
     const Rules = PLAYS[setup.mode];
     if (Rules) this.plays.push(new Rules(this));
     if (setup.tet) this.plays.push(new TetPlay(this));
-    if (setup.rain) this.plays.push(new RainPlay(this, detail));
+    if (setup.rain) this.plays.push(new RainPlay(this, detail, night));
+    if (setup.film) {
+      const { field } = this;
+      this.highlights = new Highlights(this.track, field.map((c) => c.body), this.ownIndex, (n) => field[n].gone, (n) => field[n].entrant.name);
+    }
     if (setup.net) this.listen(setup.net.online, setup.net.race);
   }
 
@@ -419,6 +428,7 @@ export class Game extends Road {
     fleet.commit();
     race.update(raceMs);
     for (const p of this.plays) p.frame(dt);
+    if (dt > 0 && raceMs > 0 && (this.ended === null || raceMs < this.ended + ENCORE_MS)) this.highlights?.note(raceMs, dt);
     // Not in the crush at the start.
     const word = raceMs > 6000 && this.ended === null ? this.banter?.step(dt, race.order) : null;
     if (word) this.emote(word.slot, word.n);
@@ -543,7 +553,9 @@ export class Game extends Road {
         const rank = race.rank(this.own.entrant.slot);
         const { out } = this.own.racer;
         const verdict = this.plays.find((p) => p.verdict)?.verdict?.();
-        hud.say(verdict ?? (out !== undefined ? `Bị loại, hạng ${rank}` : rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`), ROLL_OUT_MS);
+        const words = verdict ?? (out !== undefined ? `Bị loại, hạng ${rank}` : rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`);
+        hud.say(words, ROLL_OUT_MS);
+        this.highlights?.hit(rank === 1 ? 1.5 : 1.1, words);
       }
       this.rollOut += dt * 1000 + 1e-6;
       if (!this.online && this.rollOut > ROLL_OUT_MS && !this.done) {

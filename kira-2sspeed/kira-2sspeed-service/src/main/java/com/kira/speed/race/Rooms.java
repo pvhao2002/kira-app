@@ -26,6 +26,8 @@ public final class Rooms {
     private static final int MAX_LAPS = 5;
     /** The ways to play that {@code src/sim/modes.ts} has for rooms. */
     private static final Set<String> MODES = Set.of("race", "knock", "items");
+    /** Races of a cup; a single one is none. {@code src/sim/cup.ts} has the same. */
+    private static final Set<Integer> CUPS = Set.of(1, 3, 4, 5);
     /** No I, O, 0 or 1: codes are read out loud. */
     private static final String LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -45,8 +47,8 @@ public final class Rooms {
         return rides;
     }
 
-    static boolean validRace(int map, int laps, String mode) {
-        return (map == RANDOM || Streets.has(map)) && laps >= 1 && laps <= MAX_LAPS && MODES.contains(mode);
+    static boolean validRace(int map, int laps, String mode, int cup) {
+        return (map == RANDOM || Streets.has(map)) && laps >= 1 && laps <= MAX_LAPS && MODES.contains(mode) && CUPS.contains(cup);
     }
 
     /** What a race on a map comes to when {@code laps} were asked for. The client has the same rule: {@code lapsOn}. */
@@ -86,16 +88,16 @@ public final class Rooms {
                 .max(Comparator.comparingInt(Room::taken))
                 .orElse(null);
         if (room != null) sit(p, room);
-        else open(p, true, RANDOM, 2, RACE, false);
+        else open(p, true, RANDOM, 2, RACE, false, 1);
     }
 
     /** {@code mode} is null from pages that do not know about it yet. */
-    public void create(Player p, int map, int laps, String mode, boolean rain) {
+    public void create(Player p, int map, int laps, String mode, boolean rain, int cup) {
         String way = mode == null ? RACE : mode;
-        if (p.name != null && validRace(map, laps, way)) open(p, false, map, laps, way, rain);
+        if (p.name != null && validRace(map, laps, way, cup)) open(p, false, map, laps, way, rain, cup);
     }
 
-    private void open(Player p, boolean open, int map, int laps, String mode, boolean rain) {
+    private void open(Player p, boolean open, int map, int laps, String mode, boolean rain, int cup) {
         leave(p);
         if (rooms.size() >= MAX_ROOMS) {
             p.out.send(new Messages.Err("crowded"));
@@ -103,7 +105,7 @@ public final class Rooms {
         }
         String code;
         do code = text(5); while (rooms.containsKey(code));
-        Room room = new Room(code, open, map, laps, mode, rain, random);
+        Room room = new Room(code, open, map, laps, mode, rain, cup, random);
         rooms.put(code, room);
         sit(p, room);
     }
@@ -160,8 +162,8 @@ public final class Rooms {
         seat.room.drop(seat, clock.getAsLong());
     }
 
-    public void choose(Player p, int map, int laps, String mode, boolean rain) {
-        if (p.seat != null) p.seat.room.choose(p.seat, map, laps, mode == null ? RACE : mode, rain, clock.getAsLong());
+    public void choose(Player p, int map, int laps, String mode, boolean rain, int cup) {
+        if (p.seat != null) p.seat.room.choose(p.seat, map, laps, mode == null ? RACE : mode, rain, cup, clock.getAsLong());
     }
 
     public void ready(Player p, boolean on) {

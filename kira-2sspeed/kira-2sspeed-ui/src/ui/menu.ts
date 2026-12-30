@@ -11,7 +11,7 @@ import { driverPage, preload } from './drivers';
 import { choices, coins, iphoneHint, lengthOf, nextGoal, stepper, stones, topBar } from './parts';
 import { ridePage } from './ride';
 import { counts, modeOf } from '../sim/modes';
-import { openRules, pours, rulesText } from './rules';
+import { cupOf, openRules, pours, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
 import { topPage } from './top';
@@ -111,17 +111,19 @@ export function homePage(app: App): Screen {
 
 /** Remembered while the page is open. */
 let level = 1;
+/** Of the computer drivers, as it was picked last. */
+export const skill = (): number => SKILLS[level].skill;
 
 /** The host picks a street, or leaves it to chance, and starts. */
 export function mapPage(app: App): Screen {
   const { online } = app;
   const { alone } = app.party();
-  let { map, laps, mode, rain } = app.party();
+  let { map, laps, mode, rain, cup } = app.party();
   const about = h('p', { class: 'about', 'aria-live': 'polite' });
   const lapBox = h('div');
   const start = h('button', { type: 'button', class: 'btn go', onclick: () => go() }, 'Bắt đầu', h('kbd', {}, 'F5'));
   const go = (): void => {
-    if (!start.disabled) app.start(SKILLS[level].skill);
+    if (!start.disabled) app.start(skill());
   };
   const draw = (): void => {
     const { settled, waiting } = app.party();
@@ -149,21 +151,22 @@ export function mapPage(app: App): Screen {
     if (!now.host) return back();
     // A friend has come in, or the last one has left: other things can be chosen.
     if (now.alone !== alone) return app.show(mapPage(app));
-    ({ mode, rain } = now);
+    ({ mode, rain, cup } = now);
     drawRules();
   });
   drawLaps();
   const week = h('button', { type: 'button', class: 'btn', onclick: () => app.show(topPage(app, map === RANDOM ? undefined : map, () => app.show(mapPage(app)))) }, 'Bảng tuần');
-  const rules = h('button', { type: 'button', class: 'btn', onclick: () => openRules(mode, rain, (next, wet) => {
-    app.rules((mode = next), (rain = wet));
+  const rules = h('button', { type: 'button', class: 'btn', onclick: () => openRules({ mode, rain, cup }, (next) => {
+    ({ mode, rain, cup } = next);
+    app.rules(next);
     drawRules();
   }, !alone) });
   const drawRules = (): void => {
     draw();
     if (skills) skills.hidden = !modeOf(mode).rivals;
     way.hidden = mode === 'stroll';
-    rules.setAttribute('aria-label', `Kiểu chơi: ${rulesText(mode, rain)}`);
-    rules.replaceChildren(modeOf(mode).name, ...(pours(mode, rain) ? [icon('rain')] : []), icon('gear'));
+    rules.setAttribute('aria-label', `Kiểu chơi: ${rulesText({ mode, rain, cup })}`);
+    rules.replaceChildren(modeOf(mode).name, ...(pours(mode, rain) ? [icon('rain')] : []), ...(cupOf({ mode, rain, cup }) > 1 ? [icon('cup'), String(cup)] : []), icon('gear'));
   };
   const skills = alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null;
   const way = h('div', {}, h('h2', {}, 'Quãng đường'), lapBox);

@@ -16,7 +16,8 @@ export interface Member {
 }
 
 /** Where people stand, the first one in front: x to the left, z towards the camera. Two rows, everyone in a gap of the other row. */
-export const PLACES: readonly [x: number, z: number][] = [[0.36, 1.0], [-0.68, 1.0], [1.40, 1.0], [-1.72, 1.0], [0.88, -0.4], [-0.16, -0.4], [1.92, -0.4], [-1.20, -0.4]];
+export type Place = readonly [x: number, z: number, y?: number];
+export const PLACES: readonly Place[] = [[0.36, 1.0], [-0.68, 1.0], [1.40, 1.0], [-1.72, 1.0], [0.88, -0.4], [-0.16, -0.4], [1.92, -0.4], [-1.20, -0.4]];
 /** Metres that all eight need from side to side, arms and name plates included. */
 export const CREW_WIDE = 4.7;
 const HIPS = 0.92;
@@ -117,7 +118,7 @@ export class Crew {
   }
 
   /** Who stands there and what they do, all of them known. The order gives the place; with `turn` one person stands alone in the middle, turned that way. */
-  set(members: readonly Member[], turn: number | null = null): void {
+  set(members: readonly Member[], turn: number | null = null, places = PLACES): void {
     while (this.units.length > members.length) this.drop(this.units.pop()!);
     members.forEach((member, i) => {
       const who = riderOf(member.look);
@@ -134,8 +135,8 @@ export class Crew {
         unit.u.wear(member.look, member.name);
         unit.group.scale.setScalar(unit.u.tall);
       }
-      const [x, z] = turn === null ? PLACES[i] : [0, 0];
-      this.put(unit, x, z, turn ?? AHEAD - x * 0.10);
+      const [x, z, y = 0] = turn === null ? places[i] : [0, 0];
+      this.put(unit, x, z, turn ?? AHEAD - x * 0.10, y);
       if (unit.act !== member.act) {
         unit.before = unit.act;
         unit.act = member.act;
@@ -149,8 +150,8 @@ export class Crew {
     if (this.units.length === 1) this.put(this.units[0], 0, 0, angle);
   }
 
-  private put({ group, shadow }: Unit, x: number, z: number, angle: number): void {
-    group.position.set(x, 0, z);
+  private put({ group, shadow }: Unit, x: number, z: number, angle: number, y = 0): void {
+    group.position.set(x, y, z);
     group.rotation.y = angle;
     group.updateMatrixWorld();
     shadow.matrix.copy(group.matrix);

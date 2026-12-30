@@ -8,9 +8,9 @@ import type { App, Screen } from './app';
 import { h, icon } from './dom';
 import { driverPage, face } from './drivers';
 import { emoteBubble, emoteButton } from './emotes';
-import { mapPage } from './menu';
+import { mapPage, skill } from './menu';
 import { coins, topBar } from './parts';
-import { rulesText } from './rules';
+import { cupOf, rulesText } from './rules';
 import { openSign } from './settings';
 
 /** Room codes as the service makes them: no letters or digits that look alike. */
@@ -52,7 +52,10 @@ const list = (members: Member[]): string => {
 
 /** What the race will be on, in words. */
 const course = (v: PartyView): string => (v.map === RANDOM ? `Đường ngẫu nhiên, ${v.laps} vòng` : `${MAPS[v.map].name}, ${courseText(MAPS[v.map], v.laps)}`)
-  + (v.mode === 'race' && !v.rain ? '' : `. ${rulesText(v.mode, v.rain)}`);
+  + (v.mode === 'race' && !v.rain && cupOf(v) === 1 ? '' : `. ${rulesText(v)}`);
+
+/** The race of a cup that comes next, 0 before the first one. */
+const nextLeg = (v: PartyView): number => (cupOf(v) > 1 && v.leg > 0 ? v.leg + 1 : 0);
 
 /** Everybody stands in the workshop with their name above their head, until all are ready. */
 export function roomPage(app: App, notice = ''): Screen {
@@ -78,7 +81,7 @@ export function roomPage(app: App, notice = ''): Screen {
   const next = (): void => {
     if (view.busy) return;
     if (!view.host) online.ready(!view.members[0].ready);
-    else if (!main.disabled) app.show(mapPage(app));
+    else if (!main.disabled) nextLeg(view) ? app.start(skill()) : app.show(mapPage(app));
   };
 
   const act = (m: Member, now: number): Act => {
@@ -100,7 +103,7 @@ export function roomPage(app: App, notice = ''): Screen {
       el.hidden = !m;
       if (!m) return;
       if (name.data !== m.name) name.data = m.name;
-      const what = m.away ? 'Mất mạng' : m.host ? 'Chủ phòng' : '';
+      const what = m.away ? 'Mất mạng' : nextLeg(view) ? `${m.points} điểm` : m.host ? 'Chủ phòng' : '';
       if (role.textContent !== what) role.textContent = what;
       el.className = `tag${m.kind === 'own' ? ' own' : ''}${m.ready ? ' ready' : ''}${m.away ? ' away' : ''}`;
       el.setAttribute('aria-label', `${m.name}, ${m.ready ? 'sẵn sàng' : 'chưa sẵn sàng'}`);
@@ -109,11 +112,15 @@ export function roomPage(app: App, notice = ''): Screen {
     code.textContent = view.code ?? '';
     const bored = now - opened > PATIENCE_MS && waiting.length > 0;
     main.disabled = busy || (host && !settled && !bored);
-    label.data = host ? (bored && !settled ? 'Không đợi nữa, chọn map' : 'Chọn map') : members[0].ready ? 'Khoan đã' : 'Sẵn sàng';
+    const leg = nextLeg(view);
+    street.hidden = !leg || !host;
+    elsewhere.hidden = leg > 0;
+    label.data = host ? leg ? `Chạy chặng ${leg}` : (bored && !settled ? 'Không đợi nữa, chọn map' : 'Chọn map') : members[0].ready ? 'Khoan đã' : 'Sẵn sàng';
     main.classList.toggle('go', host || !members[0].ready);
     line.textContent = said || (line_ && LINE[line_]) || (
       busy ? 'Phòng đang đua. Bạn sẽ vào trận sau.'
         : waiting.length ? `Đang đợi ${list(waiting)}`
+          : leg ? `Chặng ${leg}/${view.cup}. ${host ? course(view) : `Đợi ${view.hostName} bấm chạy. ${course(view)}`}`
           : host ? (alone ? 'Đủ 8 tay đua, máy ngồi 7 chỗ. Có bạn vào thì máy nhường.' : 'Mọi người sẵn sàng rồi.')
             : members[0].ready ? `Đợi ${view.hostName} chọn map. Đang chọn: ${course(view)}` : `${view.hostName} đang đợi bạn. ${course(view)}`);
   };
@@ -127,7 +134,8 @@ export function roomPage(app: App, notice = ''): Screen {
     setTimeout(() => bubble.remove(), EMOTE_MS);
   };
 
-  const other = (): void => openRooms(app);
+  const elsewhere = h('button', { type: 'button', class: 'btn', onclick: () => openRooms(app) }, 'Phòng khác');
+  const street = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => app.show(mapPage(app)) }, 'Đổi đường');
   const who = app.profile.look[KINDS.indexOf('who')];
   const swap = h('button', {
     type: 'button', class: 'avatar', 'data-who': who, 'aria-label': 'Đổi tay đua', title: 'Đổi tay đua',
@@ -158,7 +166,7 @@ export function roomPage(app: App, notice = ''): Screen {
       h('div', { class: 'sheet line' }, line,
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn', onclick: () => app.invite() }, 'Mời bạn'),
-          h('button', { type: 'button', class: 'btn', onclick: other }, 'Phòng khác'),
+          elsewhere, street,
           main))),
     mode: 'room', stand, focus: main, back: () => app.leaveRoom(), ready: next, refresh: draw, emote,
     leave() {

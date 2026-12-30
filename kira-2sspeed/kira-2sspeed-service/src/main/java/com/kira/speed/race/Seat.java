@@ -20,6 +20,10 @@ final class Seat {
     long lastEmote = Long.MIN_VALUE / 2;
     long lastUse = Long.MIN_VALUE / 2;
 
+    /** Of the cup that is on, and what the last race of it was worth. */
+    int points;
+    int won;
+
     // --- the current race ---
     boolean racing;
     boolean loaded;
