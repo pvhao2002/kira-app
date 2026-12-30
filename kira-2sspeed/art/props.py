@@ -51,16 +51,16 @@ def fence():
     return out
 
 
-def parked(name='sen'):
+def parked(name='sen', detail=0.2, want=850):
     """One of the game's scooters, thinned out."""
     import scooters
     from palette import PALETTE
-    old, shape.DETAIL = shape.DETAIL, 0.2
+    old, shape.DETAIL = shape.DETAIL, detail
     ps = tidy(getattr(scooters, name)())
     shape.DETAIL = old
     t = np.radians(9)
     R = np.array([[np.cos(t), 0, -np.sin(t)], [0, 1, 0], [np.sin(t), 0, np.cos(t)]])
-    keep = coarse([p for p in ps if p.mat not in ('head', 'amber', 'zip') and len(p.f) > 6], 850)
+    keep = coarse([p for p in ps if p.mat not in ('head', 'amber', 'zip') and len(p.f) > 6], want)
     return [p.moved(R).copy(mat=TINT if p.mat == 'paint' else PALETTE[p.mat][0], part=0) for p in keep]
 
 

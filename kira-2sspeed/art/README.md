@@ -28,6 +28,11 @@ source .tools/venv/bin/activate
 | `python crowd.py` | `streets/crowd.webp`, `crowd.relief.webp`: the people beside the road, each from three sides | 13 min |
 | `python garage.py [quick]` | `garage/room.webp`, `garage/dome.webp` | 10 min |
 | `python guests.py [nam nu khoa akari]` | `people/<name>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) of the drivers, out of the models in `../glb` (Git LFS) | 3–4 min each |
+| `python walkers.py [name ...] [--again]` | `people/street.bin`, `.webp`, `.relief.webp`: the people of `crowd.py` in full 3D, for those who go on foot | 1 min each |
+| `python gait.py [nam nu khoa akari]` | `people/<name>.walk.bin`: how the drivers walk, run and jump | 10 s each |
+| `python still.py [name ...] [--again]` | `people/still.*`: who always stands at one place, out of the models in `../glb` | 1 min each |
+| `python near.py [id ...]` | `streets/<id>.near.webp`, `.near.bin`: the ground floors of a street three times as sharp, with the shops furnished (`inside.py`); after `street.py <id>` | 2–4 min each |
+| `python kit_near.py` | `streets/kit.near.bin`: stools, benches, scooters and trunks for whoever stands next to them | 10 s |
 | `python guests.py <name> --again [--quick]` | the same, reading the model anew; quick for a look | 1 min quick |
 
 After changing a road in `sim/maps.ts`: `npx tsx tracks.ts > .tools/tracks.json`, then `street.py` for that map.
@@ -75,7 +80,7 @@ other.
 ## Rules
 
 - Vehicles are our own designs, shops are invented, people are nobody.
-- The drivers are models by others, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed by us; the owner chose them and put them into `../glb`.
+- The drivers and the three regulars of the streets are models by others, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed by us; the owner chose them and put them into `../glb`.
   Their authors are named in `../README.md` and on the settings page: keep that.
 - Other outside sources, all only used while building: the course of the roads and the heights of buildings along the last ten maps were measured in
   [Overture Maps](https://overturemaps.org) data of December 2026, roads and buildings © OpenStreetMap contributors

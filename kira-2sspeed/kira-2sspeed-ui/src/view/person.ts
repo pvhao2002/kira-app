@@ -41,16 +41,20 @@ export class PersonUniforms {
  * the dye.
  * `relief`: folds (across, up) and how open a spot is to light.
  */
-export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief: Texture, options: { fine: boolean; smooth: boolean }): ShaderMaterial {
+export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief: Texture, options: { fine: boolean; smooth: boolean; night?: boolean }, road?: { value: Vector2 }): ShaderMaterial {
   const m = new ShaderMaterial({
     uniforms: {
       ...air, uParts: { value: u.parts }, uMap: { value: map }, uRelief: { value: relief },
       uJacket: { value: u.jacket }, uEdge: { value: u.edge },
-      uShut: { value: u.shut }, uEye: { value: new Vector4(...u.head.eye, u.head.lid) },
+      ...(road ? { uRoadAt: road } : {}), uShut: { value: u.shut }, uEye: { value: new Vector4(...u.head.eye, u.head.lid) },
     },
-    defines: { PIECES: u.parts.length, SKIN: 1, ...(options.fine ? { FINE: 1 } : {}), ...(options.smooth ? { SMOOTH: 1 } : {}) },
+    defines: { PIECES: u.parts.length, SKIN: 1, ...(options.fine ? { FINE: 1 } : {}), ...(options.smooth ? { SMOOTH: 1 } : {}), ...(road ? { ROAD: 1 } : {}), ...(options.night ? { NIGHT: 1 } : {}) },
     side: DoubleSide,
     vertexShader: /* glsl */ `
+      #ifdef ROAD
+        ${AIR}
+        uniform vec2 uRoadAt; flat varying vec3 vFall;
+      #endif
       ${JOINED}
       uniform vec2 uShut; uniform vec4 uEye;
       varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vLid; varying vec2 vLook; flat varying int vKind;
@@ -66,6 +70,9 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
         #define position lidded
         ${PLACE}
         #undef position
+        #ifdef ROAD
+          vFall = lightOn(uRoadAt, 1.5);
+        #endif
         vUv = uv;
         vN = mat3(modelMatrix) * (mat3(m) * normal);
         vP = w.xyz;
@@ -81,6 +88,9 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
       ${AIR}
       uniform sampler2D uMap, uRelief;
       uniform vec4 uJacket; uniform vec3 uEdge[2];
+      #ifdef ROAD
+        flat varying vec3 vFall;
+      #endif
       varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vLid; varying vec2 vLook; flat varying int vKind;
       /** The room as something dull mirrors it. */
       vec3 room(vec3 r, float lod) {
@@ -90,7 +100,11 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
       vec3 behind(vec3 n, float nv) {
         vec3 q = mat3(viewMatrix) * n;
         vec2 lit = max(vec2(-0.85, 0.85) * q.x + 0.25 * q.y - 0.45 * q.z, 0.0);
-        return (uEdge[0] * lit.x + uEdge[1] * lit.y) * pow(1.0 - nv, 2.2) * 1.4;
+        vec3 edge = (uEdge[0] * lit.x + uEdge[1] * lit.y) * pow(1.0 - nv, 2.2) * 1.4;
+        #if defined(ROAD) && !defined(NIGHT)
+          edge *= 0.12; // nobody has neon behind them at noon
+        #endif
+        return edge;
       }
       void main() {
         vec4 t = texture2D(uMap, vUv);
@@ -110,6 +124,16 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
         float nl = dot(n, uSun), nv = max(dot(n, v), 0.0), nh = max(dot(n, h), 0.0);
         float edge = pow(1.0 - nv, 5.0);
         vec3 amb = mix(mix(uSky * 0.72 + sun * 0.05, uSky, max(n.y, 0.0)), (uSky + sun * max(uSun.y, 0.0)) * 0.22, max(-n.y, 0.0));
+        #ifdef ROAD
+          // Under trees and awnings, between houses, by lamplight: as the ground they stand on.
+          #ifdef NIGHT
+            amb = mix(vFall * 0.55 + uSky, vFall * 1.05 + uSky, n.y * 0.5 + 0.5) + vec3(0.16, 0.115, 0.095);
+          #else
+            float bright = clamp((dot(vFall, vec3(0.333)) - dot(uSky, vec3(0.26))) / max(dot(uSunCol, vec3(0.333)) * max(uSun.y, 0.05), 0.01), 0.0, 1.0);
+            sun *= bright;
+            amb *= mix(0.62, 1.0, bright);
+          #endif
+        #endif
         float shade = smoothstep(0.04, 0.55, open);
         // What a spot itself is coloured; dark things catch a little of the light behind them too.
         vec3 c, own = vec3(0.0);

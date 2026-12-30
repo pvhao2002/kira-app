@@ -1,5 +1,6 @@
 import type { Mesh, Object3D, PerspectiveCamera, Scene } from 'three';
 import type { StreetArt } from './art/load';
+import type { Mode } from './input';
 import { Loop } from './loop';
 import type { Car, Pose } from './sim/car';
 import { MAPS, trackOf } from './sim/maps';
@@ -12,7 +13,7 @@ import type { Fleet, Spot } from './view/fleet';
 import { Orbit } from './view/orbit';
 import { STEPS, type Governor } from './view/quality';
 import { calm, type Stage } from './view/stage';
-import { buildStreet, type Street } from './view/street';
+import { buildStreet, type Afoot, type Street } from './view/street';
 
 /** A street with vehicles on it, drawn frame by frame: what a race and a ride have in common. */
 export abstract class Road {
@@ -35,13 +36,15 @@ export abstract class Road {
   private readonly spot: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 20 };
   private warming = false;
 
+  /** Whose keys count. */
+  readonly mode: Mode = 'race';
   abstract readonly hud: Pick<Hud, 'el' | 'say'>;
   protected abstract readonly fleet: Fleet;
   /** What the picture is about: its shadow has to be in it. */
   protected abstract readonly middle: Pose;
 
   /** `place`: the street, one of `MAPS`. `vehicles`: how many leave tracks. */
-  protected constructor(protected readonly stage: Stage, readonly sound: Sound, readonly place: number, art: StreetArt, vehicles: number, weather: { tet: boolean; rain?: boolean }, private governor: Governor) {
+  protected constructor(protected readonly stage: Stage, readonly sound: Sound, readonly place: number, art: StreetArt, vehicles: number, weather: { tet: boolean; rain?: boolean; afoot?: Afoot }, private governor: Governor) {
     const { detail } = stage;
     this.track = trackOf(place);
     const { light } = art.pack.head;

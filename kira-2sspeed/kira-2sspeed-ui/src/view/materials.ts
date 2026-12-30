@@ -2,16 +2,23 @@ import { CustomBlending, DoubleSide, FrontSide, OneFactor, ShaderMaterial, Vecto
 import type { Paving } from '../art/load';
 import { AIR, linear, type Air } from './air';
 
-/** Houses and landmarks: their picture, lit by how much sun and sky reaches each spot. */
-export function houses(air: Air, map: Texture, night: boolean): ShaderMaterial {
+/** Houses and landmarks: their picture, lit by how much sun and sky reaches each spot. `near`: a sharper picture of the ground floors, for somebody on foot. */
+export function houses(air: Air, map: Texture, night: boolean, near: Texture | null = null): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { ...air, map: { value: map } },
-    defines: night ? { NIGHT: 1 } : {},
+    uniforms: { ...air, map: { value: map }, ...(near ? { uNear: { value: near } } : {}) },
+    defines: { ...(night ? { NIGHT: 1 } : {}), ...(near ? { NEAR: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute vec4 light; attribute vec3 tint;
+      #ifdef NEAR
+        // Where the spot is in that picture, and how far below its upper edge: 1 at the foot of the house, below 0 where there is none.
+        attribute vec3 near; varying vec3 vNear;
+      #endif
       varying vec2 vUv; varying vec3 vN, vP, vTint; varying vec2 vLight;
       void main() {
         vUv = uv; vN = normal; vTint = tint; vLight = light.xy;
+        #ifdef NEAR
+          vNear = near;
+        #endif
         vec4 w = modelMatrix * vec4(position, 1.0);
         vP = w.xyz;
         gl_Position = projectionMatrix * viewMatrix * w;
@@ -19,9 +26,16 @@ export function houses(air: Air, map: Texture, night: boolean): ShaderMaterial {
     fragmentShader: /* glsl */ `
       ${AIR}
       uniform sampler2D map;
+      #ifdef NEAR
+        uniform sampler2D uNear; varying vec3 vNear;
+      #endif
       varying vec2 vUv; varying vec3 vN, vP, vTint; varying vec2 vLight;
       void main() {
         vec4 t = texture2D(map, vUv);
+        #ifdef NEAR
+          vec2 g1 = dFdx(vNear.xy), g2 = dFdy(vNear.xy);
+          if (vNear.z > 0.001) t = mix(t, textureGrad(uNear, vNear.xy, g1, g2), smoothstep(0.001, 0.03, vNear.z));
+        #endif
         vec3 n = normalize(vN);
         #ifdef NIGHT
           // The picture was taken at night: it is the light itself.
@@ -43,14 +57,18 @@ export function houses(air: Air, map: Texture, night: boolean): ShaderMaterial {
 }
 
 /** Furniture, trunks, wires, and everybody in the rush hour: one colour per corner. */
-export function solids(air: Air, night: boolean): ShaderMaterial {
+/** `afoot`: for somebody who stands next to it: trunks have bark (`light.w`), everything else is worn a little. */
+export function solids(air: Air, night: boolean, afoot = false): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { ...air },
-    defines: night ? { NIGHT: 1 } : {},
+    defines: { ...(night ? { NIGHT: 1 } : {}), ...(afoot ? { AFOOT: 1 } : {}) },
     vertexShader: /* glsl */ `
       ${AIR}
       attribute vec4 paint; attribute vec4 light;
       varying vec3 vC, vP;
+      #ifdef AFOOT
+        varying vec4 vRind;
+      #endif
       void main() {
         #ifdef USE_INSTANCING
           vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
@@ -62,6 +80,9 @@ export function solids(air: Air, night: boolean): ShaderMaterial {
           vec3 a = paint.rgb;
         #endif
         vP = w.xyz;
+        #ifdef AFOOT
+          vRind = vec4(facing, light.w);
+        #endif
         a *= a;
         vec3 sky = uSky * (0.42 + 0.58 * (facing.y * 0.5 + 0.5)) * light.y;
         #ifdef NIGHT
@@ -80,7 +101,45 @@ export function solids(air: Air, night: boolean): ShaderMaterial {
     fragmentShader: /* glsl */ `
       ${AIR}
       varying vec3 vC, vP;
-      void main() { gl_FragColor = film(haze(vC, vP)); }`,
+      #ifdef AFOOT
+        varying vec4 vRind;
+        float chance(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        float grain(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f *= f * (3.0 - 2.0 * f);
+          return mix(mix(mix(chance(i), chance(i + vec3(1, 0, 0)), f.x), mix(chance(i + vec3(0, 1, 0)), chance(i + vec3(1, 1, 0)), f.x), f.y),
+                     mix(mix(chance(i + vec3(0, 0, 1)), chance(i + vec3(1, 0, 1)), f.x), mix(chance(i + vec3(0, 1, 1)), chance(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+        }
+        // Cracks run up the trunk, plates lie between them.
+        float rind(vec3 p) {
+          float bend = grain(vec3(p.x, p.y * 0.5, p.z) * 1.7);
+          float crack = abs(grain(vec3(p.x * 2.1 + bend, p.y * 0.55, p.z * 2.1 + bend)) - 0.5) * 2.0;
+          return smoothstep(0.0, 0.45, crack) * 0.7 + 0.3 * grain(vec3(p.x * 5.0, p.y * 3.0, p.z * 5.0));
+        }
+      #endif
+      void main() {
+        vec3 c = vC;
+        #ifdef AFOOT
+          float far = distance(cameraPosition, vP);
+          float close = 1.0 - smoothstep(9.0, 26.0, far);
+          if (close > 0.0) {
+            if (vRind.w > 0.5) {
+              vec3 n = normalize(vRind.xyz);
+              vec3 at = vec3(vP.x * 8.5, vP.y * 5.0, vP.z * 8.5);
+              float h = rind(at);
+              // The side of a plate that looks to the light.
+              float lit = h - rind(at + vec3(n.z, 0.6, -n.x) * 0.16);
+              c *= mix(1.0, 0.5 + 0.72 * h + 0.9 * lit, close);
+              // Lichen, and green where it is damp.
+              c = mix(c, dot(c, vec3(0.4)) * vec3(0.92, 1.04, 0.74), close * smoothstep(0.5, 0.8, grain(at * vec3(0.8, 0.3, 0.8) + 9.0)) * 0.5);
+            } else {
+              float fine = grain(vP * 46.0) * 0.5 + grain(vP * 7.0) * 0.5;
+              c *= mix(1.0, 0.86 + 0.26 * fine, close * (1.0 - smoothstep(4.0, 12.0, far) * 0.5));
+            }
+          }
+        #endif
+        gl_FragColor = film(haze(c, vP));
+      }`,
   });
 }
 
@@ -205,14 +264,14 @@ export const FAR_FROM_CROSSING = 50;
 export const LANES = [7.4, 10.9] as const;
 
 /** Road, kerbs, pavement and land: small pictures repeated, wear and painted lines worked out on the spot, light from the baked picture. */
-export function ground(air: Air, made: Surfaces, look: { tint: number; night: boolean; litter: boolean; fine: boolean; paving: Paving; rain: boolean }): ShaderMaterial {
+export function ground(air: Air, made: Surfaces, look: { tint: number; night: boolean; litter: boolean; fine: boolean; paving: Paving; rain: boolean; afoot?: boolean }): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: {
       ...air, asphalt: { value: made.asphalt }, paving: { value: made.paving }, land: { value: made.land }, wear: { value: made.wear }, uSlab: { value: new Vector4(...SLABS[look.paving]) },
       uTint: { value: linear(look.tint).divideScalar(0.28) }, uTime: { value: 0 }, uPave: { value: 7 }, uEnds: { value: new Vector2() },
       uPads: { value: Array.from({ length: PADS }, () => new Vector4(-1e4, 0, 0, 0)) },
     },
-    defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.litter ? { LITTER: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}), ...(look.rain ? { RAIN: 1 } : {}) },
+    defines: { ...(look.night ? { NIGHT: 1 } : {}), ...(look.litter ? { LITTER: 1 } : {}), ...(look.fine ? { FINE: 1 } : {}), ...(look.rain ? { RAIN: 1 } : {}), ...(look.afoot ? { AFOOT: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute vec4 road; attribute vec4 way;
       varying vec4 vRoad; varying vec3 vP, vN; varying vec4 vWay;
@@ -319,6 +378,15 @@ export function ground(air: Air, made: Surfaces, look: { tint: number; night: bo
         } else {
           float green = (kind - 3.0) / 0.9;
           c = uTint * 0.154 * (0.8 + 0.4 * w.r);
+          #ifdef AFOOT
+            // Somebody stands on it: a yard of concrete slabs, stained and mended, instead of one colour.
+            vec2 q = vRoad.xy / vec2(1.6, 1.2);
+            float one = hash(floor(q)), sharp_ = exp(-max(e.x, e.y) * 4.0);
+            vec3 t0 = textureGrad(paving, vRoad.xy / 3.1, dx / 3.1, dy / 3.1).rgb;
+            c = mix(c, uTint * dot(t0, vec3(0.35)) * (0.72 + 0.5 * w.r) * (0.80 + 0.4 * w.g) * (1.0 + 0.24 * (one - 0.5) * sharp_), 0.85);
+            c *= 1.0 - 0.55 * max(joint(vRoad.x, 1.6, 0.009, e.x), joint(vRoad.y, 1.2, 0.009, e.y));
+            c *= 1.0 - 0.22 * smoothstep(0.55, 0.72, w.g) * smoothstep(0.4, 0.6, w.b);
+          #endif
           if (green > 0.02) {
             vec3 t = textureGrad(land, vRoad.xy / 4.0, dx / 4.0, dy / 4.0).rgb;
             float grown = smoothstep(0.40, 0.62, green + (w.g - 0.5) * 0.9 + (w.r - 0.5) * 0.6);

@@ -1,6 +1,7 @@
 import './fonts.css';
 import './styles.css';
-import { fetchAhead, loadPerson, loadStreet, loadTraffic, loadVehicle, stopAhead, WHO, type VehicleArt, type Who } from './art/load';
+import { Afoot } from './afoot';
+import { fetchAhead, loadClose, loadNear, loadPassers, loadPerson, loadRegulars, loadStreet, loadTraffic, loadVehicle, loadWalk, stopAhead, WHO, type VehicleArt, type Who } from './art/load';
 import type { Clip } from './clip/highlights';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Ride, type Bill, type Order } from './ride';
@@ -18,6 +19,7 @@ import { drawMap, drawShort, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
 import { SKILLS } from './sim/bot';
 import { lapsOn, MAPS } from './sim/maps';
+import { PROMENADES } from './sim/passers';
 import { Cup, prize, type Standing } from './sim/cup';
 import { MEDALS } from './sim/medals';
 import { counts, modeOf, type Mode, type Board } from './sim/modes';
@@ -43,7 +45,8 @@ import { bookPage, paidPage } from './ui/ride';
 import { RideLine } from './net/rides';
 import { topPage } from './ui/top';
 import { emoteButton } from './ui/emotes';
-import { touchControls } from './ui/touch';
+import { touchControls, walkControls } from './ui/touch';
+import { openPlaces } from './ui/walk';
 import { Garage } from './view/garage';
 import { Governor, startStep } from './view/quality';
 import { Stage } from './view/stage';
@@ -284,7 +287,7 @@ function start(): void {
     quick: () => solo(swift, SKILLS[profile.races === 0 ? 0 : 1].skill),
     today: () => solo(streetOf(dayOf(Date.now())), SKILLS[1].skill),
     duel: (id) => void duel(id),
-    ride,
+    ride, walk,
     ahead: foresee,
     settings: () => settings(),
     help: () => help(),
@@ -375,7 +378,7 @@ function start(): void {
     ui.querySelector('.touch')?.remove();
     if (!touch || game instanceof Film) return;
     const faces = emoteButton(app.emote, false);
-    ui.append(game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, game instanceof Game && game.setup.mode === 'items', faces));
+    ui.append(game instanceof Afoot ? walkControls(keys, faces) : game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, game instanceof Game && game.setup.mode === 'items', faces));
   };
 
   /** On to the street `map`, once it is loaded; until then `crew` dances. `make` puts everybody on the road, null when something else has begun. */
@@ -423,7 +426,7 @@ function start(): void {
     if (mine !== starts) return null;
     ui.replaceChildren(next.hud.el);
     thumbs();
-    keys.mode = 'race';
+    keys.mode = next.mode;
     keys.online = next.online;
     playing = true;
     return next;
@@ -502,6 +505,41 @@ function start(): void {
     }, governor)).catch((e: unknown) => lostWay(e, home));
   }
 
+  // --- on foot ----------------------------------------------------------------------------------------------------------
+
+  /** Told once a visit how to walk. */
+  let walked = false;
+
+  function walk(map: number, from: number): void {
+    leaveSeat();
+    const { name } = profile;
+    const look = [...profile.look] as Look;
+    const { id } = MAPS[map];
+    const { detail } = stage;
+    const who = riderOf(look);
+    const shrink = detail > 0 ? 0 : 1;
+    const fetch = async (progress: (share: number) => void) => {
+      const [street, near, close, passers, regulars, person, steps, traffic] = await Promise.all([
+        loadStreet(id, detail, progress), detail > 0 ? loadNear(id, detail === 2 ? 0 : 1) : null, detail > 0 ? loadClose() : null, loadPassers(shrink), loadRegulars(shrink), loadPerson(who, shrink), loadWalk(who), PROMENADES.has(id) ? null : loadTraffic()]);
+      return { street, near, close, passers, regulars, person, walk: steps, traffic };
+    };
+    travel(map, [{ slot: 0, name, look, kind: 'own' }], fetch, (art) => {
+      const next: Afoot = new Afoot(stage, keys, sound, { map, me: { name, look }, from, tet: festive(), touch, fresh: !walked, art }, {
+        pause: () => pause({ stroll: true, quit: home }), photograph: () => photograph(goOn), places: () => places(next),
+      }, governor);
+      walked = true;
+      return next;
+    }).catch((e: unknown) => lostWay(e, home));
+  }
+
+  const places = (there: Afoot): void => {
+    if (paused || game !== there) return;
+    paused = true;
+    there.pause = true;
+    keys.mode = 'menu';
+    openPlaces(there.place, there.been, (n) => there.go(n), goOn);
+  };
+
   const arrived = (map: number, bill: Bill): void => {
     const paid = Math.min(profile.coins, bill.fare);
     profile.coins -= paid;
@@ -523,7 +561,7 @@ function start(): void {
     paused = false;
     if (!game) return;
     game.pause = false;
-    keys.mode = 'race';
+    keys.mode = game.mode;
     keys.online = game.online;
   };
 
@@ -784,7 +822,12 @@ function start(): void {
   keys.onCommand = (command) => {
     if (document.querySelector('dialog')) return;
     if (command === 'pause') game instanceof Film ? game.quit() : halt();
-    else if (command === 'yes' || command === 'no') (game as Partial<Ride> | null)?.answer?.(command === 'yes');
+    else if (command === 'talk' || command === 'wave' || command === 'dance' || command === 'places') {
+      if (!(game instanceof Afoot) || !playing) return;
+      if (command === 'places') places(game);
+      else if (command === 'talk') game.talk();
+      else game.do(command);
+    } else if (command === 'yes' || command === 'no') (game as Partial<Ride> | null)?.answer?.(command === 'yes');
     else if (command === 'ready') screen?.ready?.();
     else screen?.back?.();
   };
@@ -840,19 +883,27 @@ function start(): void {
   });
 
   // Turn the car by hand while no page element is in the way.
-  let dragged: number | null = null;
+  let dragged: [number, number] | null = null;
   canvas.addEventListener('pointerdown', (e) => {
-    dragged = display.at(e.clientX, e.clientY)[0];
+    dragged = display.at(e.clientX, e.clientY);
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (dragged === null) return;
-    const x = display.at(e.clientX, e.clientY)[0];
-    if (!game) garage.drag(x - dragged);
-    else if (game instanceof Ride) game.look(x - dragged);
-    dragged = x;
+    const at = display.at(e.clientX, e.clientY);
+    const dx = at[0] - dragged[0];
+    if (!game) garage.drag(dx);
+    else if (game instanceof Ride) game.look(dx);
+    else if (game instanceof Afoot) game.look(dx, at[1] - dragged[1]);
+    dragged = at;
   });
   for (const type of ['pointerup', 'pointercancel'] as const) canvas.addEventListener(type, () => (dragged = null));
+
+  canvas.addEventListener('wheel', (e) => {
+    if (!(game instanceof Afoot)) return;
+    e.preventDefault();
+    game.zoom(Math.exp(Math.sign(e.deltaY) * 0.1));
+  }, { passive: false });
 
   canvas.addEventListener('webglcontextlost', () => {
     toast('Trình duyệt vừa ngắt đồ họa, đang tải lại…');

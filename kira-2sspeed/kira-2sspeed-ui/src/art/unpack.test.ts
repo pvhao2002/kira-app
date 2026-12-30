@@ -16,7 +16,7 @@ import { unpack } from './unpack';
 
 const dir = new URL('.', import.meta.url).pathname;
 const open = <H>(name: string) => unpack<H>(new Uint8Array(gunzipSync(readFileSync(dir + name))));
-const files = (sub: string) => readdirSync(dir + sub).filter((f) => f.endsWith('.bin'));
+const files = (sub: string) => readdirSync(dir + sub).filter((f) => f.endsWith('.bin') && !f.endsWith('.near.bin'));
 
 describe('art files', () => {
   it.each([...files('streets').map((f) => `streets/${f}`), ...files('vehicles').map((f) => `vehicles/${f}`)])('%s is whole', (name) => {

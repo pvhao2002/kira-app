@@ -1,6 +1,8 @@
 import type { ModelId } from '../shop/catalog';
 import { Ahead } from './ahead';
-import type { PeopleHead } from './motion';
+import type { PeopleHead, WalkHead } from './motion';
+
+export type { WalkHead } from './motion';
 import { unpack, type Pack } from './unpack';
 
 /** Every file gets a name with its hash from Vite, so browsers may keep it for good. */
@@ -112,6 +114,66 @@ export const loadPerson = (who: Who, shrink: number): Promise<PeopleArt> =>
       read<PeopleHead>(`people/${who}.bin`, () => {}), picture(`people/${who}.webp`, () => {}, shrink), picture(`people/${who}.relief.webp`, () => {}, shrink)]);
     return { pack, colour, relief };
   });
+
+/** How one of them moves on foot. */
+export const loadWalk = (who: Who): Promise<Pack<WalkHead>> => once(`walk.${who}`, () => read<WalkHead>(`people/${who}.walk.bin`, () => {}));
+
+/** Everybody one meets on foot: for person `i` the meshes `i:near` and `i:far` and one table for every clip, `i:name`. */
+export interface PassersHead {
+  joints: number;
+  people: {
+    name: string;
+    male: 0 | 1;
+    tall: number;
+    /** What they wear in other colours, first the one in the picture. */
+    dyes: number[];
+    /** Name, frames, frames a second, metres in one round. */
+    clips: [string, number, number, number][];
+  }[];
+}
+
+export interface PassersArt {
+  pack: Pack<PassersHead>;
+  /** Alpha: how much of a spot takes the dye. */
+  colour: ImageBitmap;
+  /** Folds across and up, how open a spot is to the sky. */
+  relief: ImageBitmap;
+}
+
+const crowd = (name: string) => (shrink: number): Promise<PassersArt> =>
+  once(`crowd.${name}`, async () => {
+    const [pack, colour, relief] = await Promise.all([
+      read<PassersHead>(`people/${name}.bin`, () => {}), picture(`people/${name}.webp`, () => {}, shrink), picture(`people/${name}.relief.webp`, () => {}, shrink)]);
+    return { pack, colour, relief };
+  });
+
+export const loadPassers = crowd('street');
+/** Those of `REGULARS`. */
+export const loadRegulars = crowd('still');
+
+/**
+ * The lowest metres of every front of a street once more, three times as sharp. One box a front: lower left corner and size in the
+ * picture of the street, the same of the whole front in this one (what is higher than the picture shows lies outside of it), metres high it goes, metres high the front is.
+ */
+export interface NearHead {
+  boxes: number[][];
+}
+
+export interface NearArt {
+  boxes: number[][];
+  picture: ImageBitmap;
+}
+
+/** Furniture and trunks for whoever stands next to them; each takes the place of the thing of that name in the kit. */
+export const loadClose = (): Promise<Pack<object>> => once('close', () => read<object>('streets/kit.near.bin', () => {}));
+
+/** Null where there are no houses to walk along. */
+export async function loadNear(id: string, shrink: number): Promise<NearArt | null> {
+  const s = `streets/${id}.near`;
+  if (!has(`${s}.webp`)) return null;
+  const [pack, image] = await Promise.all([read<NearHead>(`${s}.bin`, () => {}), picture(`${s}.webp`, () => {}, shrink)]);
+  return { boxes: pack.head.boxes, picture: image };
+}
 
 /** Granite slabs, terrazzo tiles, concrete bricks. */
 export type Paving = 'da' | 'terrazzo' | 'gach';
@@ -227,7 +289,7 @@ export function filesFor(id: string | null, detail: number): string[] {
   const names = Object.keys(FILES).map((path) => path.slice(2));
   const vehicles = (level: Level): string[] => names.filter((n) => n.startsWith('vehicles/') && n.endsWith(`.${level}.bin`));
   return [
-    ...(id ? [`streets/${id}.bin`, ...names.filter((n) => n.startsWith(`streets/${id}.`) && n.endsWith('.webp'))] : []),
+    ...(id ? [`streets/${id}.bin`, ...names.filter((n) => n.startsWith(`streets/${id}.`) && n.endsWith('.webp') && !n.includes('.near.'))] : []),
     'streets/kit.bin', ...SHARED.map((n) => `streets/${n}.webp`), ...vehicles('lo'),
     ...(id && detail === 2 ? vehicles('hi') : []),
   ];

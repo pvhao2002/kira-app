@@ -1,6 +1,7 @@
 """People in everyday clothes: how they stand, what they wear, their heads and what they hold. crowd.py says who there is and takes their
 pictures. Everything is made of parts with a colour per corner; cloth falls in Blender once and is kept in the cache."""
 import hashlib
+from functools import partial
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -16,12 +17,18 @@ from tools import CACHE
 # --- shapes with colours ---------------------------------------------------------------------------------------------------------
 
 class Part:
-    """Triangles with a colour per corner (sRGB, 0 to 1) and how far each may be dyed (0 or 1)."""
+    """Triangles with a colour per corner (sRGB, 0 to 1) and how far each may be dyed (0 or 1). name: what it is, where that matters;
+    rest, tone, tint: for pictures finer than the corners, places on the pattern and what colour and dye are there."""
 
-    def __init__(s, v, f, c, dye=0.0):
+    def __init__(s, v, f, c, dye=0.0, name='', rest=None, tone=None, tint=None):
+        s.name, s.rest, s.tone, s.tint = name, rest, tone, tint
         s.v, s.f = np.asarray(v, float), np.asarray(f, int)
         s.c = np.broadcast_to(np.asarray(c, float), s.v.shape).copy()
         s.dye = np.broadcast_to(np.asarray(dye, float), len(s.v)).copy()
+
+    def named(s, name):
+        s.name = name
+        return s
 
     def moved(s, R, t=(0, 0, 0)):
         return Part(s.v @ np.asarray(R, float).T + np.asarray(t, float), s.f, s.c, s.dye)
@@ -171,9 +178,9 @@ class Wearer(Body):
         if folds is not None:
             n = Piece(v, tris(q)).n
             v = v + n * (folds(r) * s.k)[:, None]
-        col = colour(r) if callable(colour) else cloth_tone(r, colour, len(s.parts) + 3)
-        d = dye(r) if callable(dye) else dye
-        s.parts.append(Part(v, tris(q), col, d))
+        tone = colour if callable(colour) else partial(cloth_tone, colour=colour, seed=len(s.parts) + 3)
+        tint = dye if callable(dye) else lambda r: np.full(len(r), float(dye))
+        s.parts.append(Part(v, tris(q), tone(r), tint(r), c.name, r, tone, tint))
         if over:
             p = Piece(v, tris(q))
             s.under = Piece(np.r_[s.under.v, p.v + p.n * 0.002], np.r_[s.under.f, p.f + len(s.under.v)], np.r_[s.under.n, p.n])
@@ -519,10 +526,11 @@ def bare_skin(b, who):
     q = q[~covered[q].all(1)]
     top = h.v[q][..., 2].mean(1) > b.neck + 0.035
     out = []
-    for part, steps in ((q[top], 2), (q[~top], 1)):
+    for part, steps, name in ((q[top], 2, 'head'), (q[~top], 1, 'skin')):
         used, inv = np.unique(part, return_inverse=True)
         f, d = finer(inv.reshape(-1, 4), np.c_[skin(h, M, used), h.v[used], lips[used]], steps)
-        out.append(Part(d[:, :3], tris(f), paint_skin(h, who, d[:, 3:6], d[:, 6])))
+        tone = lambda r: paint_skin(h, who, r[:, :3], r[:, 3])
+        out.append(Part(d[:, :3], tris(f), tone(d[:, 3:]), 0.0, name, d[:, 3:], tone))
     return out
 
 
@@ -532,10 +540,13 @@ def eyeball(h, s, M):
     r = h.v[used]
     c = r.mean(0)
     d = unit(r - c)
-    iris = smoothstep(0.62, 0.72, d[:, 1])
-    col = mix(np.tile(rgb(0xe9e4de), (len(r), 1)), np.array(rgb(0x1d110c)), iris)
+
+    def tone(d):
+        ahead = unit(d)[:, 1]
+        col = mix(np.tile(rgb(0xe9e4de), (len(d), 1)), np.array(rgb(0x1d110c)), smoothstep(0.62, 0.72, ahead))
+        return mix(col, np.array(rgb(0x4a2c1a)), smoothstep(0.76, 0.84, ahead) * smoothstep(0.965, 0.93, ahead) * 0.8)
     H = M[h.names.index('head')]
-    return Part((c + (r - c) * 0.985) @ H[:3, :3].T + H[:3, 3], tris(inv.reshape(-1, 4)), col)
+    return Part((c + (r - c) * 0.985) @ H[:3, :3].T + H[:3, 3], tris(inv.reshape(-1, 4)), tone(d), 0.0, 'eye', d, tone)
 
 
 # How thick hair lies in millimetres at the sides, on top and over the forehead.
@@ -1024,7 +1035,11 @@ def body(who):
 def figure(who, how):
     """All parts of a person in one pose, feet at the origin, facing +y."""
     h = body(who)
-    M = stance(h, who.get('sole', 0.020), **how['stance'])
+    return dressed(who, h, stance(h, who.get('sole', 0.020), **how['stance']), how.get('things', ())).parts
+
+
+def dressed(who, h, M, things=()):
+    """Body h in the pose M with all that this person wears and holds."""
     b = Wearer(h, M, who['male'])
     who['wear'](b)
     b.parts += bare_skin(b, who)
@@ -1032,13 +1047,13 @@ def figure(who, how):
     H = M[h.names.index('head')]
     for g, tone in (('helper-upper-teeth', 0xf0ebe2), ('helper-lower-teeth', 0xe6e0d6)):
         used, inv = np.unique(h.groups[g], return_inverse=True)
-        b.parts.append(Part(h.v[used] @ H[:3, :3].T + H[:3, 3], tris(inv.reshape(-1, 4)), rgb(tone)))
+        b.parts.append(Part(h.v[used] @ H[:3, :3].T + H[:3, 3], tris(inv.reshape(-1, 4)), rgb(tone), name='teeth'))
     if who.get('mask'):
-        b.parts += mask(b, who['mask'])
+        b.parts += [p.named('mask') for p in mask(b, who['mask'])]
     if who['hair']:
         b.parts += hair(b, who)
     if who.get('hat'):
         b.parts += hat(b, who)
-    for thing, *args in how.get('things', ()):
+    for thing, *args in things:
         thing(b, *args)
-    return b.parts
+    return b

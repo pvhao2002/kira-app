@@ -1,6 +1,6 @@
 import { columns, type Pack } from './unpack';
 
-export type Act = 'idle' | 'cool' | 'ready' | 'dance';
+export type Act = 'idle' | 'cool' | 'ready' | 'dance' | 'walk' | 'run' | 'leap' | 'wave' | 'bench';
 
 export interface PeopleHead {
   joints: number;
@@ -14,19 +14,32 @@ export interface PeopleHead {
   lid: number;
 }
 
+/** More of what somebody can do: name, frames, frames a second, metres the feet go in one round. */
+export interface WalkHead {
+  joints: number;
+  clips: [Act, number, number, number][];
+}
+
 /** Numbers per joint: a quaternion and metres. */
 const SIZE = 7;
 
 /** The movements of one figure. A pose is `joints` times quaternion and shift, from the pose the figure was modelled in. */
 export class Motion {
   readonly joints: number;
-  private readonly fps: number;
-  private readonly clips = new Map<Act, { frames: number; data: Int16Array }>();
+  private readonly clips = new Map<Act, { frames: number; fps: number; metres: number; data: Int16Array }>();
 
   constructor({ head, tables }: Pack<PeopleHead>) {
     this.joints = head.joints;
-    this.fps = head.fps;
-    for (const [name, frames] of head.clips) this.clips.set(name, { frames, data: columns(tables[name], frames) });
+    for (const [name, frames] of head.clips) this.clips.set(name, { frames, fps: head.fps, metres: 0, data: columns(tables[name], frames) });
+  }
+
+  extend({ head, tables }: Pack<WalkHead>): void {
+    for (const [name, frames, fps, metres] of head.clips) this.clips.set(name, { frames, fps, metres, data: columns(tables[name], frames) });
+  }
+
+  /** Metres until the same foot comes down again; 0 for what is done on the spot. */
+  stride(act: Act): number {
+    return this.clips.get(act)?.metres ?? 0;
   }
 
   pose(): Float32Array {
@@ -35,12 +48,13 @@ export class Motion {
 
   /** Seconds until the movement begins again. */
   length(act: Act): number {
-    return this.clips.get(act)!.frames / this.fps;
+    const { frames, fps } = this.clips.get(act)!;
+    return frames / fps;
   }
 
   sample(act: Act, seconds: number, out: Float32Array): void {
-    const { frames, data } = this.clips.get(act)!;
-    const f = (((seconds * this.fps) % frames) + frames) % frames;
+    const { frames, fps, data } = this.clips.get(act)!;
+    const f = (((seconds * fps) % frames) + frames) % frames;
     const i = Math.floor(f);
     const q = f - i;
     const row = this.joints * SIZE;

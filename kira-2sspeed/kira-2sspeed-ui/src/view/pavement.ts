@@ -20,9 +20,10 @@ export const inLane = (head: Pick<StreetHead, 'lanes'>, side: number, s: number)
 /** How much higher than the road the pavement is, s metres along. */
 export const footing = (head: Pick<StreetHead, 'lanes'>, side: number, s: number): number => (inLane(head, side, s) ? OPEN : PAVED);
 
+const spot: Spot = { i: 0, s: 0, d: 0, y: 0, slope: 0, over: 0 };
+
 /** How much higher than the road something stands that is at (x, z), about s metres along. */
 export function floorAt(t: Track, head: Pick<StreetHead, 'lanes' | 'pave'>, x: number, z: number, s: number): number {
-  const spot: Spot = { i: 0, s: 0, d: 0, y: 0, slope: 0, over: 0 };
   locate(t, x, z, sample(t, Math.round(s / t.ds)), spot);
   const past = Math.abs(spot.d) - t.hw[spot.i];
   return past < KERB ? 0 : past > head.pave + BEHIND ? LAND : footing(head, Math.sign(spot.d), spot.s);

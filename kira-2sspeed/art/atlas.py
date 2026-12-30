@@ -30,7 +30,7 @@ def layout(fronts, size, ppm):
     return out, y + shelf
 
 
-def node_material(kind, sheet, night):
+def node_material(kind, sheet, night, photos=None):
     m = bpy.data.materials.new(kind)
     m.use_nodes = True
     t, l = m.node_tree.nodes, m.node_tree.links
@@ -39,9 +39,9 @@ def node_material(kind, sheet, night):
     at = t.new('ShaderNodeVertexColor')
     at.layer_name = 'Col'
     col = at.outputs['Color']
-    if kind == 'sign':
+    if kind in ('sign', 'photo'):
         im = t.new('ShaderNodeTexImage')
-        im.image = sheet
+        im.image = sheet if kind == 'sign' else photos
         im.interpolation = 'Cubic'
         col = im.outputs['Color']
     if kind in ('plaster', 'tile', 'paint', 'metal2', 'sign', 'cloth'):
@@ -101,6 +101,13 @@ def node_material(kind, sheet, night):
         sh.inputs['Fac'].default_value = 0.16
         l.new(a.outputs[0], sh.inputs[1])
         l.new(b.outputs[0], sh.inputs[2])
+    elif kind == 'photo':      # something with an outline
+        a, b = t.new('ShaderNodeBsdfTransparent'), t.new('ShaderNodeBsdfDiffuse')
+        l.new(col, b.inputs['Color'])
+        sh = t.new('ShaderNodeMixShader')
+        l.new(im.outputs['Alpha'], sh.inputs['Fac'])
+        l.new(a.outputs[0], sh.inputs[1])
+        l.new(b.outputs[0], sh.inputs[2])
     else:
         sh = t.new('ShaderNodeBsdfDiffuse')
         l.new(col, sh.inputs['Color'])
@@ -125,8 +132,8 @@ def shoot(path, samples, size):
     return px.reshape(size, size, 4)[::-1, :, :3].copy()
 
 
-def bake(fronts, name, size=2048, ppm=44, night=False, samples=40, tmp='/tmp'):
-    """Returns the RGBA picture. relief.py cuts the game's boxes out of it."""
+def bake(fronts, name, size=2048, ppm=44, night=False, samples=40, tmp='/tmp', photos=None):
+    """photos: a square RGBA picture for quads of the material `photo`. Returns the RGBA picture. relief.py cuts the game's boxes out of it."""
     place, _ = layout(fronts, size, ppm)
     jobs, seen = [], {}
     for i, f in enumerate(fronts):
@@ -144,6 +151,11 @@ def bake(fronts, name, size=2048, ppm=44, night=False, samples=40, tmp='/tmp'):
     sc = bpy.context.scene
     im = bpy.data.images.new('signs', dim, dim)
     im.pixels.foreach_set(np.dstack([np.asarray(picture)[::-1] / 255.0, np.ones((dim, dim))]).astype(np.float32).ravel())
+    pasted = None
+    if photos is not None:
+        n = len(photos)
+        pasted = bpy.data.images.new('photos', n, n, alpha=True)
+        pasted.pixels.foreach_set((photos[::-1] / 255.0).astype(np.float32).ravel())
     span = size / ppm
 
     faces = {}
@@ -174,7 +186,7 @@ def bake(fronts, name, size=2048, ppm=44, night=False, samples=40, tmp='/tmp'):
         t = me.uv_layers.new(name='uv')
         t.data.foreach_set('uv', u.ravel())
         me.update(calc_edges=True)
-        mats[mat] = node_material(mat, im, night)
+        mats[mat] = node_material(mat, im, night, pasted)
         me.materials.append(mats[mat][0])
         sc.collection.objects.link(bpy.data.objects.new(mat, me))
 

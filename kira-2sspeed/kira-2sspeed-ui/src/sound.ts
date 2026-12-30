@@ -17,6 +17,11 @@ const EFFECTS = {
   nitro: { hiss: [[500, 6500, 0, 0.7, 0.5]], tones: [['sawtooth', 90, 420, 0, 0.5, 0.18]] },
   wall: { hiss: [[1600, 180, 0, 0.2, 0.7]], tones: [['sine', 130, 45, 0, 0.18, 0.6]] },
   land: { hiss: [[700, 140, 0, 0.16, 0.5]], tones: [['sine', 95, 40, 0, 0.16, 0.6]] },
+  step: { hiss: [[520, 170, 0, 0.07, 0.13]], tones: [['sine', 92, 58, 0, 0.06, 0.09]] },
+  jog: { hiss: [[760, 200, 0, 0.08, 0.24]], tones: [['sine', 112, 60, 0, 0.07, 0.16]] },
+  hop: { hiss: [[500, 1100, 0, 0.12, 0.12]] },
+  bird: { tones: [['sine', 3100, 4200, 0, 0.07, 0.035], ['sine', 4300, 3300, 0.1, 0.09, 0.035], ['sine', 3500, 4500, 0.26, 0.07, 0.03]] },
+  beep: { tones: [['square', 415, 415, 0, 0.09, 0.025], ['square', 415, 415, 0.16, 0.14, 0.025]] },
   shutter: { hiss: [[3600, 2400, 0, 0.035, 0.5], [2600, 1500, 0.09, 0.05, 0.45]] },
   throw: { hiss: [[900, 2600, 0, 0.16, 0.4]] },
   bonk: { hiss: [[2200, 300, 0, 0.12, 0.6]], tones: [['triangle', 520, 120, 0, 0.22, 0.5], ['sine', 900, 1500, 0.1, 0.3, 0.12]] },
@@ -58,6 +63,7 @@ export class Sound {
   private stage: GainNode | null = null;
   private band = 0;
   private shower: GainNode | null = null;
+  private town: { hum: GainNode; talk: GainNode } | null = null;
   private film: MediaStreamAudioDestinationNode | null = null;
   private level = 0.7;
 
@@ -208,6 +214,43 @@ export class Sound {
       }
     }
     this.shower.gain.setTargetAtTime(on ? 0.085 : 0, ctx.currentTime, 0.25);
+  }
+
+  /** What one hears on the pavement: engines, near or far, and people talking, each 0 to 1. Both 0 is silence. */
+  street(cars: number, people: number): void {
+    const { ctx, master, noise } = this;
+    if (!ctx || !master || !noise || ctx.state !== 'running') return;
+    if (!this.town) {
+      if (!cars && !people) return;
+      const layer = (type: BiquadFilterType, hz: number, q: number, rate: number, sway: number): GainNode => {
+        const out = ctx.createGain();
+        out.gain.value = 0;
+        out.connect(master);
+        const s = ctx.createBufferSource();
+        s.buffer = noise;
+        s.loop = true;
+        s.playbackRate.value = rate;
+        const f = ctx.createBiquadFilter();
+        f.type = type;
+        f.frequency.value = hz;
+        f.Q.value = q;
+        // Swells, as voices and engines do.
+        const swell = ctx.createGain();
+        swell.gain.value = 0.7;
+        const slow = ctx.createOscillator();
+        slow.frequency.value = sway;
+        const much = ctx.createGain();
+        much.gain.value = 0.3;
+        slow.connect(much).connect(swell.gain);
+        slow.start();
+        s.connect(f).connect(swell).connect(out);
+        s.start();
+        return out;
+      };
+      this.town = { hum: layer('lowpass', 190, 0.8, 0.45, 0.31), talk: layer('bandpass', 620, 1.6, 0.8, 3.7) };
+    }
+    this.town.hum.gain.setTargetAtTime(cars * 0.4, ctx.currentTime, 0.2);
+    this.town.talk.gain.setTargetAtTime(people * 0.05, ctx.currentTime, 0.4);
   }
 
   private startEngine(): Engine | null {

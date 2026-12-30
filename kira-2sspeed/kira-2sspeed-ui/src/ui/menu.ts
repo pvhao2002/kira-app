@@ -14,6 +14,7 @@ import { counts, modeOf } from '../sim/modes';
 import { cupOf, openRules, pours, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
+import { walkPage } from './walk';
 import { topPage } from './top';
 
 /** Place of the driver in a look. */
@@ -72,11 +73,12 @@ export function namePage(app: App, next: () => void): Screen {
   };
 }
 
-/** Straight into a race, or one of four ways on: what today has to offer, a race with others, a ride, the shop. */
+/** Straight into a race, or one of five ways on: what today has to offer, a race with others, a walk, a ride, the shop. */
 export function homePage(app: App): Screen {
   const race = (): void => app.show(driverPage(app, () => app.meet(), () => app.home()));
   const shop = (): void => app.show(garagePage(app));
   const rides = (): void => app.show(ridePage(app));
+  const walk = (): void => app.show(walkPage(app));
   const lane = (arrow: Icon, title: string, note: string, go: () => void): HTMLButtonElement =>
     h('button', { type: 'button', onclick: go }, icon(arrow), h('span', {}, title, h('small', {}, note)));
   const day = dayOf(Date.now());
@@ -97,6 +99,7 @@ export function homePage(app: App): Screen {
         now),
       h('nav', { class: 'sign gantry', 'aria-label': 'Chọn lối đi' },
         lane('left', 'Hôm nay', `${doneOn(app.profile.daily, day).filter((n, i) => n >= tasksOf(day)[i].goal).length}/3 nhiệm vụ`, today), lane('up', 'Đua', won ? `${won}/${ALL_MEDALS} huy chương` : 'Với bạn hoặc với máy', race),
+        lane('walk', 'Nhập vai', 'Đi bộ dạo phố', walk),
         lane('down', 'Gọi xe', 'Làm khách hoặc tài xế', rides), lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
     ),
     stand, focus: now,
