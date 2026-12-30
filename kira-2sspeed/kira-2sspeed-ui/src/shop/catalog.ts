@@ -97,10 +97,12 @@ export const ITEMS: Record<Exclude<Kind, 'car'>, ColorItem[]> = {
     { name: 'Áo trắng', price: 900, color: 0xe8e6e0, helmet: 0x15181d },
     { name: 'Áo da đen', price: 1600, color: 0x1a1b1e, helmet: 0x1a1b1e, leather: true },
   ],
-  // Him and her; what they are good at is in `drivers.ts`.
+  // In the order of `WHO` in `art/load.ts`; what they are good at is in `drivers.ts`.
   who: [
     { name: 'Alex', price: 0, color: null },
     { name: 'Elena', price: 0, color: null },
+    { name: 'Khoa', price: 0, color: null },
+    { name: 'Akari', price: 0, color: null },
   ],
 };
 

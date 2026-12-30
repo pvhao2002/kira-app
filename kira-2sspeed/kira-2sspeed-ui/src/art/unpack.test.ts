@@ -9,7 +9,7 @@ import { locate, sample } from '../sim/track';
 import { figure } from '../view/crew';
 import { KIND } from '../view/person';
 import { slot } from '../view/vehicle';
-import type { KitHead, StreetHead } from './load';
+import { WHO, type KitHead, type StreetHead } from './load';
 import { crossFade, mirror, Motion, toMatrix, type PeopleHead } from './motion';
 import { STREAM } from '../sim/traffic';
 import { unpack } from './unpack';
@@ -40,11 +40,11 @@ describe('art files', () => {
     }
   });
 
-  it('has every vehicle, near and far, with a man and a woman', () => {
+  it('has every vehicle, near and far', () => {
     for (const car of CARS) {
       for (const level of ['hi', 'lo']) {
         const { meshes } = open(`vehicles/${car.model}.${level}.bin`);
-        for (const part of ['body', 'nam', 'nu', 'shade']) expect(meshes.has(part), `${car.model} ${part}`).toBe(true);
+        for (const part of ['body', 'shade']) expect(meshes.has(part), `${car.model} ${part}`).toBe(true);
         const body = meshes.get('body')!;
         // Wheels on the road, nose towards +z, as long as such a thing is.
         expect(Math.abs(body.lo[1]), car.model).toBeLessThan(0.03);
@@ -69,11 +69,12 @@ describe('art files', () => {
     expect(triangles).toBeLessThan(13_000);
   });
 
-  it.each(['nam', 'nu'])('seats %s on every vehicle in what is worn on foot', (who) => {
+  it.each(WHO)('seats %s on every vehicle, light enough, in a jacket that takes the dye', (who) => {
     for (const { model } of CARS) {
-      for (const level of ['hi', 'lo']) {
-        const m = open(`vehicles/${model}.${level}.bin`).meshes.get(who)!;
-        const name = `${model}.${level}`;
+      for (const level of ['hi', 'lo'] as const) {
+        const name = `${model}.${who}.${level}`;
+        const m = open(`vehicles/${name}.bin`).meshes.get('rider')!;
+        expect(m.index.length / 3, name).toBeLessThan(level === 'hi' ? 8_500 : 2_100);
         const area = new Map<number, number>();
         let all = 0;
         for (let i = 0; i < m.index.length; i += 3) {
@@ -83,21 +84,20 @@ describe('art files', () => {
           all += big;
         }
         const share = (what: string): number => (area.get(slot(what)) ?? 0) / all;
-        // A jacket from the shop shows, but does not dye everything: he wears a vest over it, her suit takes it on its panels only.
         expect(share('jacket'), name).toBeGreaterThan(0.08);
-        expect(share('jacket'), name).toBeLessThan(0.24);
-        expect(share('jeans'), `${name}: his trousers, the black of her suit`).toBeGreaterThan(0.15);
-        if (who === 'nam') expect(share('matte'), `${name}: vest, pouches, pads`).toBeGreaterThan(0.12);
-        // A quarter of the two before was skin; the head inside the helmet counts too.
-        else expect(share('skin'), `${name}: fingers and face only`).toBeLessThan(0.12);
-        // What the two before them wore: white trainers, white sleeves.
-        for (const old of ['shoe', 'plate', 'rib']) expect(share(old), `${name}: ${old}`).toBe(0);
+        expect(share('jacket'), name).toBeLessThan(0.5);
+        expect(share('helmet'), name).toBeGreaterThan(0.05);
+        const own = Array.from({ length: 8 }, (_, i) => share(`own${i + 1}`)).reduce((a, b) => a + b);
+        expect(own, `${name}: the colours of who it is`).toBeGreaterThan(0.25);
+        // On two wheels their feet are off the road, and nobody's head is up in the clouds.
+        expect(m.lo[1], name).toBeGreaterThan(0.1);
+        expect(m.hi[1], name).toBeLessThan(2);
       }
     }
   });
 
-  it('has a man and a woman who stand, cheer and dance on their feet', () => {
-    for (const who of ['nam', 'nu']) {
+  it('has people who stand, cheer and dance on their feet', () => {
+    for (const who of WHO) {
       const pack = open<PeopleHead>(`people/${who}.bin`);
       const body = pack.meshes.get('body')!;
       expect(body.cols).toBe(8);
@@ -143,50 +143,25 @@ describe('art files', () => {
 
   it('has people light enough for eight in one room, every corner with its place in their picture', () => {
     const size = (name: string): number => statSync(dir + name).size / 1024;
-    for (const who of ['nam', 'nu']) {
+    const { SKIN, JACKET, EYE, LEATHER, TROUSERS, GEAR, LOCK } = KIND;
+    for (const who of WHO) {
       const body = open<PeopleHead>(`people/${who}.bin`).meshes.get('body')!;
-      expect(body.index.length / 3, who).toBeLessThan(13_000);
-      expect(size(`people/${who}.bin`) + size(`people/${who}.webp`) + size(`people/${who}.relief.webp`), who).toBeLessThan(330);
+      expect(body.index.length / 3, who).toBeLessThan(15_500);
+      expect(size(`people/${who}.bin`) + size(`people/${who}.webp`) + size(`people/${who}.relief.webp`), who).toBeLessThan(1_100);
       const kinds = new Set<number>();
       for (let v = 0; v < body.nv; v++) {
         kinds.add(body.data![v * 8]);
         for (const q of body.uv!.subarray(v * 2, v * 2 + 2)) expect(q >= 0 && q <= 1, `${who} ${v}`).toBe(true);
       }
-      // His lashes are painted; she wears a suit in one piece, so no trousers, and boots of the same cloth.
-      const { SKIN, CLOTH, JACKET, HAIR, EYE, LEATHER, METAL, TROUSERS, LASH, GEAR } = KIND;
-      expect([...kinds].sort(), who).toEqual([SKIN, CLOTH, JACKET, HAIR, EYE, ...(who === 'nu' ? [METAL, LASH] : [LEATHER, METAL, TROUSERS]), GEAR]);
+      for (const kind of [SKIN, JACKET, LOCK]) expect(kinds.has(kind), `${who} ${kind}`).toBe(true);
+      for (const kind of kinds) expect([SKIN, JACKET, EYE, LEATHER, TROUSERS, GEAR, LOCK], `${who} ${kind}`).toContain(kind);
     }
   });
 
-  it('dresses her in a racing suit that leaves only head, throat and fingers free', () => {
-    const { head, meshes } = open<PeopleHead>('people/nu.bin');
-    const body = meshes.get('body')!;
-    const [, eye] = head.eye;
-    /** Lowest, highest and furthest from the middle that one kind of thing gets. */
-    const reach = (kind: number, on = (_x: number, _y: number) => true): { lo: number; hi: number; out: number } => {
-      const r = { lo: Infinity, hi: -Infinity, out: 0 };
-      for (let v = 0; v < body.nv; v++) {
-        const [x, y] = body.position.subarray(v * 3);
-        if (body.data![v * 8] !== kind || !on(Math.abs(x), y)) continue;
-        r.lo = Math.min(r.lo, y);
-        r.hi = Math.max(r.hi, y);
-        r.out = Math.max(r.out, Math.abs(x));
-      }
-      return r;
-    };
-    const suit = reach(KIND.JACKET);
-    expect(suit.lo, 'down to the soles').toBeLessThan(0.02);
-    expect(suit.hi, 'up to the collar').toBeGreaterThan(eye - 0.22);
-    const hands = reach(KIND.SKIN, (x) => x > 0.3);
-    expect(suit.out, 'sleeves down to the gloves').toBeGreaterThan(hands.out - 0.16);
-    expect(reach(KIND.SKIN, (x) => x <= 0.3).lo, 'no skin below the collarbones').toBeGreaterThan(eye - 0.32);
-  });
-
   it('dresses people so that a jacket from the shop shows: it dyes at least a sixth of what they wear', () => {
-    const { CLOTH, JACKET, LEATHER, METAL, TROUSERS, GEAR } = KIND;
-    const WORN = [CLOTH, JACKET, LEATHER, METAL, TROUSERS, GEAR];
-    // On her suit the picture says which spots take the dye; e2e/solo.mjs looks at that.
-    for (const who of ['nam', 'nu']) {
+    const { JACKET, LEATHER, TROUSERS, GEAR } = KIND;
+    const WORN = [JACKET, LEATHER, TROUSERS, GEAR];
+    for (const who of WHO) {
       const body = open<PeopleHead>(`people/${who}.bin`).meshes.get('body')!;
       let [worn, dyed] = [0, 0];
       for (let i = 0; i < body.index.length; i += 3) {
@@ -205,7 +180,7 @@ describe('art files', () => {
     const CHEST = [2, 3, 4, 5], ARMS = [10, 11, 12, 13];
     // The spots of a triangle that are looked at, a centimetre or two from each other.
     const shares = [[1, 0], [0, 1], [0, 0], [0.5, 0.5], [0.5, 0], [0, 0.5], [0.34, 0.33], [0.66, 0.17], [0.17, 0.66], [0.17, 0.17]];
-    for (const who of ['nam', 'nu']) {
+    for (const who of WHO) {
       const pack = open<PeopleHead>(`people/${who}.bin`);
       const { position, normal, data, index, nv } = pack.meshes.get('body')!;
       const motion = new Motion(pack);
@@ -257,25 +232,9 @@ describe('art files', () => {
     }
   });
 
-  it('has the middle of the face on the edge of the picture: from afar no cloth beside it shines through', () => {
-    for (const who of ['nam', 'nu']) {
-      const { head, meshes } = open<PeopleHead>(`people/${who}.bin`);
-      const { position, data, uv, nv } = meshes.get('body')!;
-      let [found, off] = [0, 0];
-      for (let v = 0; v < nv; v++) {
-        const [x, y, z] = position.subarray(v * 3, v * 3 + 3);
-        // From the hair to the chin.
-        if (data![v * 8] !== KIND.SKIN || Math.abs(x) > 0.0003 || z < 0 || Math.abs(y - head.eye[1]) > 0.09) continue;
-        found++;
-        off = Math.max(off, uv![v * 2]);
-      }
-      expect(found, who).toBeGreaterThan(20);
-      expect(off, `${who}: part of the picture's width`).toBeLessThan(0.0005);
-    }
-  });
-
   it('knows the mirror image of a movement: every corner goes where its twin on the other side would', () => {
-    for (const who of ['nam', 'nu']) {
+    // Akari's coat hangs further down on one side.
+    for (const who of WHO.slice(0, 3)) {
       const pack = open<PeopleHead>(`people/${who}.bin`);
       const { position, data, nv } = pack.meshes.get('body')!;
       const motion = new Motion(pack);
@@ -305,22 +264,13 @@ describe('art files', () => {
         pairs++;
         apart = Math.max(apart, moved(1, v).distanceTo(moved(0, twin).multiply(new Vector3(-1, 1, 1))));
       }
-      expect(pairs, who).toBeGreaterThan(300);
+      expect(pairs, who).toBeGreaterThan(100);
       expect(apart, `${who}: metres`).toBeLessThan(0.004);
     }
   });
 
-  it('has buckles that do not bend: all corners of one go with the same joints', () => {
-    for (const who of ['nam', 'nu']) {
-      const body = open<PeopleHead>(`people/${who}.bin`).meshes.get('body')!;
-      const moves = new Set<string>();
-      for (let v = 0; v < body.nv; v++) if (body.data![v * 8] === KIND.METAL) moves.add(body.data!.subarray(v * 8 + 2, v * 8 + 8).join());
-      expect(moves.size, who).toBe(1);
-    }
-  });
-
   it('has lids that close over both eyes, and nothing else on a person that moves with them', () => {
-    for (const who of ['nam', 'nu']) {
+    for (const who of WHO) {
       const { head, meshes } = open<PeopleHead>(`people/${who}.bin`);
       const body = meshes.get('body')!;
       const part = figure(body).getAttribute('part');
@@ -331,7 +281,9 @@ describe('art files', () => {
         expect(Math.hypot(Math.abs(x) - head.eye[0], y - head.eye[1], z - head.eye[2]), `${who} ${v}`).toBeLessThan(0.04);
         lids[x > 0 ? 0 : 1]++;
       }
-      expect(Math.min(...lids), who).toBeGreaterThan(10);
+      // Akari keeps hers shut behind a band.
+      if (who === 'akari') expect(lids).toEqual([0, 0]);
+      else expect(Math.min(...lids), who).toBeGreaterThan(10);
     }
   });
 

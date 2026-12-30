@@ -16,7 +16,7 @@ source .tools/venv/bin/activate
 
 | Command | Writes | On two cores |
 |---|---|---|
-| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; run `python dancers.py` before, both ride in what that made | 1 min each |
+| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; and `vehicles/<name>.<person>.{hi,lo}.bin`, one for each driver, and `people/own.json`; run `python guests.py` before, everybody rides in what that made | 1 min each |
 | `python traffic.py` | `vehicles/traffic.bin`: everybody in the rush hour, light, colours in the corners | 100 s |
 | `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known; a road of five kilometres takes about twice that |
 | `python street.py <map id> quick` | the same, coarser | about half of that |
@@ -27,8 +27,8 @@ source .tools/venv/bin/activate
 | `python cutouts.py` | `streets/cutouts.webp`: leaves, and what runs along a road for miles (crowd barrier, guard rail, school fence, hedge, wild growth, bridge railing); then `street.py kit` | 5 min |
 | `python crowd.py` | `streets/crowd.webp`, `crowd.relief.webp`: the people beside the road, each from three sides | 13 min |
 | `python garage.py [quick]` | `garage/room.webp`, `garage/dome.webp` | 10 min |
-| `python dancers.py [nam nu]` | `people/<nam or nu>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) | 1–2 min each |
-| `python dancers.py [nam nu] --again` | the same, with the clothes falling anew; needed after changing a body, a pose or `outfit.py` | 5 min each |
+| `python guests.py [nam nu khoa akari]` | `people/<name>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) of the drivers, out of the models in `../glb` (Git LFS) | 3–4 min each |
+| `python guests.py <name> --again [--quick]` | the same, reading the model anew; quick for a look | 1 min quick |
 
 After changing a road in `sim/maps.ts`: `npx tsx tracks.ts > .tools/tracks.json`, then `street.py` for that map.
 House fronts are remembered in `.tools/cache`, so moving trees or landmarks does not photograph them again.
@@ -39,8 +39,9 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 |---|---|
 | `shape.py` | the modelling kit: solids from formulas, tubes, lathes, cutting and painting along formulas, simplifying |
 | `scooters.py`, `cars.py`, `palette.py` | the six vehicles and their materials |
-| `people.py` | riders, drivers and bystanders: body, pose, helmet; both riders wear what `dancers.py` made last, bent into the seat |
-| `dancers.py` | the drivers on foot: their 20 joints, how they stand, get ready and dance, and the files |
+| `people.py` | riders, drivers and bystanders: body, pose, helmet, seats and steering wheels |
+| `guests.py` | the drivers: takes a model with bones of its own, puts it on our 20 joints, makes the light one and its pictures, lets it stand, get ready and dance, bends it into the seat of a vehicle; `GUESTS` says who is made of what |
+| `dancers.py` | the 20 joints of a person on foot, how they stand, get ready and dance |
 | `figures.py` | puts such a person together in full detail and makes the light model of up to 13,000 triangles, for the vehicles with the panels of her suit cut out |
 | `face.py` | two builds and two invented faces, his like a real one, hers half way to a drawing: the free body bent into shape, skin, lips, brows, eyes and make-up painted |
 | `hair.py` | strips of hair combed over the skull or hung along lines, and the picture of strands on them |
@@ -74,7 +75,9 @@ other.
 ## Rules
 
 - Vehicles are our own designs, shops are invented, people are nobody.
-- Outside sources, all only used while building: the course of the roads and the heights of buildings along the last ten maps were measured in
+- The drivers are models by others, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed by us; the owner chose them and put them into `../glb`.
+  Their authors are named in `../README.md` and on the settings page: keep that.
+- Other outside sources, all only used while building: the course of the roads and the heights of buildings along the last ten maps were measured in
   [Overture Maps](https://overturemaps.org) data of December 2026, roads and buildings © OpenStreetMap contributors
   ([ODbL](https://opendatacommons.org/licenses/odbl/)); how high the last four climb was read off the
   [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS; the MakeHuman base body and rig

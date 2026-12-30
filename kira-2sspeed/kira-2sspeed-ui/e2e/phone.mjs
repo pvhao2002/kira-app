@@ -48,7 +48,7 @@ await page.locator('dialog .btn.go').tap();
 await page.setViewportSize({ width: 360, height: 640 });
 await page.locator('.gantry button', { hasText: 'Đua' }).tap();
 await page.locator('.racer').nth(1).tap();
-check((await inside('.racer, .drivers .btn')) && (await read(() => window.kira.app.profile.look[6] === 1)), 'both drivers are on the glass and a tap takes one');
+check((await inside('.racer, .drivers .btn')) && (await read(() => window.kira.app.profile.look[6] === 1)), 'all four drivers are on the glass and a tap takes one');
 await page.locator('.drivers .go').tap();
 await page.waitForFunction(() => document.querySelectorAll('.tag.ready').length === 8, null, { timeout: 20_000 });
 await page.locator('.room .btn.go').tap();

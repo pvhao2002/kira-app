@@ -17,7 +17,7 @@ export const face = (who: number): HTMLImageElement => picture(who, '.face', 192
 /** Fetches the pictures ahead of the page. */
 export const preload = (): void => Object.values(PICTURES).forEach((src) => (new Image().src = src));
 
-/** Alex or Elena, before the race: who sits in the vehicle also decides how it runs. */
+/** Before the race: who sits in the vehicle also decides how it runs. */
 export function driverPage(app: App, next: () => void, back: () => void, on = 'Vào phòng'): Screen {
   const { profile } = app;
   const pick = (who: number): void => {

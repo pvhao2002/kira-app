@@ -1,8 +1,11 @@
-"""Vehicles with their drivers -> src/art/vehicles/<name>.hi.bin (next to the camera) and .lo.bin (everyone else).
-Both wear what `python dancers.py` made last."""
+"""Vehicles -> src/art/vehicles/<name>.hi.bin (next to the camera) and .lo.bin (everyone else), and everybody who can drive them, each in a
+file of their own, so that a race loads only those who are in it -> <name>.<who>.hi.bin and .lo.bin.
+They wear what `python guests.py` made last."""
+import json
 import sys
 
 import cars
+import guests
 import people
 import scooters
 import shape
@@ -48,21 +51,27 @@ def build(name):
     drive = people.rider if two else people.driver
     for level, detail in (('hi', 1.0), ('lo', 0.32)):
         shape.DETAIL = detail
-        who = {'nam': drive(name, True), 'nu': drive(name, False)}
         body, glass = split(make())
         meshes = {'body': model(body)}
         if glass:
             meshes['glass'] = model(glass)
-        for k, ps in who.items():
-            meshes[k] = model(ps, body)
-        # Drawn once more from above, black, for the shadow on the road.
-        meshes['shade'] = model(coarse(body + glass + who['nam'], 1500))
-        data = pack(meshes)
+        files = {}
+        for who in guests.GUESTS:
+            ps = drive(name, who)
+            files[f'{name}.{who}.{level}'] = {'rider': model(ps, body)}
+            if who == 'nam':
+                # Drawn once more from above, black, for the shadow on the road, and by itself from far away: in the plainest of colours.
+                plain = [p if isinstance(p.mat, str) else p.copy(mat='jacket' if (p.mat == 'jacket').mean() > 0.5 else 'jeans') for p in ps]
+                meshes['shade'] = model(coarse(body + glass + plain, 1500))
+        files[f'{name}.{level}'] = meshes
         (OUT / 'vehicles').mkdir(parents=True, exist_ok=True)
-        (OUT / f'vehicles/{name}.{level}.bin').write_bytes(data)
-        print(f'{name}.{level}: {len(data) / 1024:.0f} KB,', {k: (len(m['v']), len(m['f'])) for k, m in meshes.items()}, flush=True)
+        for file, content in files.items():
+            data = pack(content)
+            (OUT / f'vehicles/{file}.bin').write_bytes(data)
+            print(f'{file}: {len(data) / 1024:.0f} KB,', {k: (len(m['v']), len(m['f'])) for k, m in content.items()}, flush=True)
 
 
 if __name__ == '__main__':
+    (OUT / 'people/own.json').write_text(json.dumps({who: guests.ridden(who)[1] for who in guests.GUESTS}) + '\n')
     for n in sys.argv[1:] or ['sen', 'loc', 'ha-long', 'thang-long', 'cuu-long', 'bao']:
         build(n)

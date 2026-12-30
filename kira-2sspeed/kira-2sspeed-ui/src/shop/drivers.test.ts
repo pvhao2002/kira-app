@@ -8,6 +8,7 @@ import { DRIVERS, driverOf, specOf, STATS } from './drivers';
 
 const ALEX: Look = [0, 0, 0, 0, 0, 0, 0];
 const ELENA: Look = [0, 0, 0, 0, 0, 0, 1];
+const ALL = DRIVERS.map((_, who): Look => [0, 0, 0, 0, 0, 0, who]);
 const DT = 1 / 120;
 /** Room to slide without meeting a wall. */
 const OPEN = buildTrack({ ...MAPS[0], id: 'thu', widths: [[0, 500]], heights: [[0, 0]], pads: [], path: '* L90@300 * L90@300 3000 L90@300 3000 L90@300' });
@@ -28,7 +29,7 @@ describe('the drivers', () => {
 
   it('are as good as each other added up', () => {
     const sum = (i: number): number => STATS.reduce((n, { key }) => n + DRIVERS[i].stats[key], 0);
-    expect(sum(1)).toBe(sum(0));
+    for (const i of DRIVERS.keys()) expect(sum(i), DRIVERS[i].name).toBe(sum(0));
   });
 });
 
@@ -49,7 +50,7 @@ describe('what a driver does to a vehicle', () => {
   it('is a few percent, on every vehicle, and leaves the vehicle in the shop as it was', () => {
     const before = structuredClone(CARS);
     CARS.forEach(({ spec }, car) => {
-      for (const who of [0, 1]) {
+      for (const who of DRIVERS.keys()) {
         const mine = specOf([car, 0, 0, 0, 0, 0, who]);
         for (const key of Object.keys(spec) as (keyof typeof spec)[]) {
           expect(mine[key] / spec[key], `${key} ${who}`).toBeGreaterThan(0.9);
@@ -81,7 +82,7 @@ describe('what a driver does to a vehicle', () => {
     expect(hers.nitroT).toBeGreaterThan(his.nitroT);
   });
 
-  it.each([['drifts', true], ['does not drift', false]])('is fair: for a player who %s neither is more than 1 % ahead', (_, drifts) => {
+  it.each([['drifts', true], ['does not drift', false]])('is fair: for a player who %s nobody is more than 1 % ahead', (_, drifts) => {
     /** Seconds for a race on every street, from eight places on the grid each: one run alone is mostly luck. */
     const tour = (look: Look): number => {
       let seconds = 0;
@@ -100,6 +101,7 @@ describe('what a driver does to a vehicle', () => {
       }
       return seconds;
     };
-    expect(Math.abs(tour(ELENA) / tour(ALEX) - 1)).toBeLessThan(0.01);
-  }, 20_000);
+    const times = ALL.map(tour);
+    expect(Math.max(...times) / Math.min(...times) - 1, times.map(Math.round).join()).toBeLessThan(0.01);
+  }, 40_000);
 });

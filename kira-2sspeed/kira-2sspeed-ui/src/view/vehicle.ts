@@ -1,12 +1,14 @@
 import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Matrix4, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
-import type { VehicleArt, Who } from '../art/load';
+import { WHO, type VehicleArt, type Who } from '../art/load';
+import own from '../art/people/own.json';
 import type { Raw } from '../art/unpack';
 import { CARS, ITEMS, KINDS, type ColorItem, type Look, type ModelId } from '../shop/catalog';
 import { AIR, linear, type Air } from './air';
-import { OWN, tasteOf } from './taste';
+import { OWN } from './taste';
 
 /** Materials in the order of `art/palette.py`: colour, roughness, metal, clear coat, glow. */
-const PALETTE: [name: string, color: number, rough: number, metal: number, coat: number, glow: number][] = [
+type Row = [name: string, color: number, rough: number, metal: number, coat: number, glow: number];
+const PALETTE: Row[] = [
   ['paint', 0xffffff, 0.35, 0.35, 1, 0], ['paint2', 0x24272c, 0.42, 0.3, 0.8, 0], ['black', 0x16171a, 0.55, 0, 0, 0],
   ['matte', 0x24262a, 0.85, 0, 0, 0], ['rubber', 0x17171a, 0.92, 0, 0, 0], ['chrome', 0xdfe3e8, 0.12, 1, 0, 0],
   ['alloy', 0x9aa0a8, 0.32, 1, 0, 0], ['steel', 0x6d727a, 0.45, 1, 0, 0], ['dark', 0x33363c, 0.4, 0.8, 0, 0],
@@ -18,6 +20,7 @@ const PALETTE: [name: string, color: number, rough: number, metal: number, coat:
   ['mask', 0x9fc0d8, 0.9, 0, 0, 0], ['visor', 0x15181c, 0.06, 0.1, 1, 0], ['zip', 0x3a3d42, 0.5, 0.5, 0, 0],
   ['inside', 0x0c0c0e, 0.95, 0, 0, 0], ['window', 0x0b0e12, 0.03, 0, 1, 0], ['rib', 0x808080, 0.95, 0, 0, 0],
   ['tips', 0x14100e, 0.66, 0, 0.04, 0],
+  ...Array.from({ length: 8 }, (_, i): Row => [`own${i + 1}`, 0x808080, 0.85, 0, 0, 0]),
 ];
 export const slot = (name: string): number => PALETTE.findIndex((p) => p[0] === name);
 const PAINT = slot('paint');
@@ -25,10 +28,9 @@ const JACKET = slot('jacket');
 const RIB = slot('rib');
 const HELMET = slot('helmet');
 const VISOR = slot('visor');
-const HAIR = slot('hair');
-const TIPS = slot('tips');
-const JEANS = slot('jeans');
-const SKIN = slot('skin');
+/** Eight colours whoever drives brings along, see `guests.py`. */
+const OWN1 = slot('own1');
+const OWNED: Record<Who, number[]> = own;
 const TAIL = slot('tail');
 
 /** Pieces that move on their own: 0 body, 1 front wheel (left on cars), 2 rear wheels, 3 handlebar or steering wheel, 4 right front wheel, 5 rider, 6 the rider's head. */
@@ -75,12 +77,12 @@ const item = (list: readonly ColorItem[], i: number): ColorItem => list[i] ?? li
 export const carOf = (look: Look) => CARS[look[0]] ?? CARS[0];
 export const wornBy = (look: Look, kind: Exclude<(typeof KINDS)[number], 'car'>): ColorItem => item(ITEMS[kind], look[KINDS.indexOf(kind)]);
 export const paintOf = (look: Look): number => wornBy(look, 'paint').color ?? carOf(look).color;
-export const riderOf = (look: Look): Who => (look[KINDS.indexOf('who')] === 1 ? 'nu' : 'nam');
+export const riderOf = (look: Look): Who => WHO[look[KINDS.indexOf('who')]] ?? WHO[0];
 /** Jacket and helmet: what was bought, or the driver's own. */
 export function dressOf(look: Look): { color: number; helmet: number; leather: boolean } {
-  const own = OWN[riderOf(look)];
-  const { color, helmet = own.helmet, leather = false } = wornBy(look, 'wear');
-  return { color: color ?? own.color, helmet, leather };
+  const first = OWN[riderOf(look)];
+  const { color, helmet = first.helmet, leather = false } = wornBy(look, 'wear');
+  return { color: color ?? first.color, helmet, leather };
 }
 
 /** Geometry of one or more parts of a vehicle file in a single buffer. */
@@ -110,20 +112,22 @@ function join(raws: Raw[]): BufferGeometry {
   return g;
 }
 
+const riderIn = (art: VehicleArt, who: Who): Raw => art.riders.get(who)!.meshes.get('rider')!;
+
 export interface VehicleGeometry {
   solid: BufferGeometry;
   glass: BufferGeometry | null;
   /** The whole of it in few triangles, for its shadow and from far away. */
   shade: BufferGeometry;
 }
-export function geometryOf(art: VehicleArt, who: 'nam' | 'nu'): VehicleGeometry {
+export function geometryOf(art: VehicleArt, who: Who): VehicleGeometry {
   const { meshes } = art.pack;
   const glass = meshes.get('glass');
-  return { solid: join([meshes.get('body')!, meshes.get(who)!]), glass: glass ? join([glass]) : null, shade: join([meshes.get('shade') ?? meshes.get('body')!]) };
+  return { solid: join([meshes.get('body')!, riderIn(art, who)]), glass: glass ? join([glass]) : null, shade: join([meshes.get('shade') ?? meshes.get('body')!]) };
 }
 
-/** Whoever is in the file as the driver, without the vehicle. */
-export const personOf = ({ pack }: VehicleArt, who: Who): BufferGeometry => join([pack.meshes.get(who)!]);
+/** Whoever drives, without the vehicle. */
+export const personOf = (art: VehicleArt, who: Who): BufferGeometry => join([riderIn(art, who)]);
 
 /** Only the helmet, and where the eyes of its owner are. */
 export function helmetOf(art: VehicleArt, who: Who): { shape: BufferGeometry; eye: Vector3 } {
@@ -167,7 +171,7 @@ export class VehicleUniforms {
     this.parts = Array.from({ length: pieces }, () => new Matrix4());
   }
 
-  wear(look: Look, name: string): void {
+  wear(look: Look): void {
     const set = (i: number, hex: number, share = 1): void => {
       const l = linear(hex);
       this.base[i].set(l.x * share, l.y * share, l.z * share, this.base[i].w);
@@ -182,13 +186,8 @@ export class VehicleUniforms {
     set(RIB, color, 0.4);
     set(HELMET, helmet);
     this.base[JACKET].w = leather ? 0.42 : 0.8;
-    // The rest as on foot.
-    const who = riderOf(look);
-    const { hair, tips, legs } = tasteOf(name, who);
-    set(HAIR, hair);
-    set(TIPS, tips);
-    set(JEANS, legs);
-    set(SKIN, who === 'nu' ? 0xe8bea4 : 0xc78f6b);
+    // The rest as in the picture of who it is.
+    OWNED[riderOf(look)].forEach((c, i) => set(OWN1 + i, c));
   }
 
   /** Lights up the tail when braking. */

@@ -488,7 +488,7 @@ def merge(pieces):
     v, n, f, mat, part, base = [], [], [], [], [], 0
     for p in pieces:
         v.append(p.v); n.append(p.n); f.append(p.f + base)
-        mat += [p.mat] * len(p.v); part += [p.part] * len(p.v)
+        mat += [p.mat] * len(p.v) if isinstance(p.mat, str) else list(p.mat); part += [p.part] * len(p.v)
         base += len(p.v)
     return np.concatenate(v), np.concatenate(f), np.concatenate(n), np.array(mat), np.array(part, np.uint8)
 

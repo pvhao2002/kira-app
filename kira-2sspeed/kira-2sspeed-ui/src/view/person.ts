@@ -3,24 +3,19 @@ import type { Who } from '../art/load';
 import type { PeopleHead } from '../art/motion';
 import type { Look } from '../shop/catalog';
 import { AIR, linear, type Air } from './air';
-import { tasteOf } from './taste';
+import { tallOf } from './taste';
 import { dressOf, JOINED, PLACE, riderOf } from './vehicle';
 
 /** What a corner is made of. The numbers are the ones of `KINDS` in `art/figures.py`. */
-export const KIND = { SKIN: 0, CLOTH: 1, JACKET: 2, HAIR: 3, EYE: 4, LEATHER: 5, METAL: 6, TROUSERS: 7, LASH: 8, GEAR: 9 };
+export const KIND = { SKIN: 0, CLOTH: 1, JACKET: 2, HAIR: 3, EYE: 4, LEATHER: 5, METAL: 6, TROUSERS: 7, LASH: 8, GEAR: 9, LOCK: 10 };
 
-/** The lights behind people, to the left and to the right of the picture: embers for him, neon for her. They belong to the person, not to the jacket. */
-const EDGE: Record<Who, readonly [left: number, right: number]> = { nam: [0xff6a1c, 0xc23a78], nu: [0x2f7bff, 0x9a45f5] };
+/** The lights behind people, to the left and to the right of the picture: embers, neon, morning sun, lanterns. They belong to the person, not to the jacket. */
+const EDGE: Record<Who, readonly [left: number, right: number]> = { nam: [0xff6a1c, 0xc23a78], nu: [0x2f7bff, 0x9a45f5], khoa: [0xffb347, 0x3fb8c8], akari: [0xe0402c, 0x4a5fd0] };
 
 /** Joints and colours of one person. */
 export class PersonUniforms {
   readonly parts: Matrix4[];
   readonly jacket = new Vector4(1, 1, 1, 0);
-  readonly tone = new Vector3(1, 1, 1);
-  readonly hair = new Vector3();
-  readonly tips = new Vector3();
-  readonly legs = new Vector4(1, 1, 1, 0);
-  readonly top = new Vector3(1, 1, 1);
   readonly edge = [new Vector3(), new Vector3()] as const;
   /** How far the left and the right eye are closed, 0 to 1. */
   readonly shut = new Vector2();
@@ -37,27 +32,20 @@ export class PersonUniforms {
     this.jacket.set(c.x, c.y, c.z, leather ? 1 : 0);
     const who = riderOf(look);
     EDGE[who].forEach((light, side) => this.edge[side].copy(linear(light)));
-    const { skin, hair, tips, legs, dyed, top, tall } = tasteOf(name, who);
-    this.tone.set(...skin);
-    this.hair.copy(linear(hair));
-    this.tips.copy(linear(tips));
-    const l = linear(legs);
-    this.legs.set(l.x, l.y, l.z, dyed);
-    this.top.copy(linear(top));
-    this.tall = tall;
+    this.tall = tallOf(name);
   }
 }
 
 /**
- * Skin, hair and cloth. `map`: colours, with alpha saying how much of a spot is skin and not short hair, or how much of a jacket takes
- * the dye; in the strands of hair how light each is, where it shines and whether it is there.
+ * Skin, hair and cloth. `map`: colours, with alpha saying whether a spot is there, or how much of a jacket takes
+ * the dye.
  * `relief`: folds (across, up) and how open a spot is to light.
  */
 export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief: Texture, options: { fine: boolean; smooth: boolean }): ShaderMaterial {
   const m = new ShaderMaterial({
     uniforms: {
       ...air, uParts: { value: u.parts }, uMap: { value: map }, uRelief: { value: relief },
-      uJacket: { value: u.jacket }, uTone: { value: u.tone }, uHair: { value: u.hair }, uTips: { value: u.tips }, uLegs: { value: u.legs }, uTop: { value: u.top }, uEdge: { value: u.edge },
+      uJacket: { value: u.jacket }, uEdge: { value: u.edge },
       uShut: { value: u.shut }, uEye: { value: new Vector4(...u.head.eye, u.head.lid) },
     },
     defines: { PIECES: u.parts.length, SKIN: 1, ...(options.fine ? { FINE: 1 } : {}), ...(options.smooth ? { SMOOTH: 1 } : {}) },
@@ -65,7 +53,7 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
     vertexShader: /* glsl */ `
       ${JOINED}
       uniform vec2 uShut; uniform vec4 uEye;
-      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vTip; varying vec2 vLook; flat varying int vKind;
+      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vLid; varying vec2 vLook; flat varying int vKind;
       /** Lids and lashes turn about the middle of the eye. */
       vec3 blink(vec3 p) {
         if (part.z < 0.5) return p;
@@ -85,15 +73,15 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
         // For skin: how much light from behind finds it. The middle of a face gets none, or it would glow on the sides of the nose.
         vOpen = vKind == ${KIND.SKIN} ? smoothstep(0.022, 0.050, abs(position.x)) : part.y / 255.0;
         vLook = normal.xy;
-        // Hair is dyed from the jaw down; a lid that closes comes out of the fold it lay in.
-        vTip = vKind == ${KIND.SKIN} ? part.z / 255.0 * (position.x > 0.0 ? uShut.x : uShut.y) : smoothstep(0.08, 0.34, uEye.y - position.y);
+        // A lid that closes comes out of the fold it lay in.
+        vLid = vKind == ${KIND.SKIN} ? part.z / 255.0 * (position.x > 0.0 ? uShut.x : uShut.y) : 0.0;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
       ${AIR}
       uniform sampler2D uMap, uRelief;
-      uniform vec4 uJacket, uLegs; uniform vec3 uTone, uHair, uTips, uTop, uEdge[2];
-      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vTip; varying vec2 vLook; flat varying int vKind;
+      uniform vec4 uJacket; uniform vec3 uEdge[2];
+      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vLid; varying vec2 vLook; flat varying int vKind;
       /** The room as something dull mirrors it. */
       vec3 room(vec3 r, float lod) {
         return dome(normalize(vec3(r.x, abs(r.y) + 0.08, r.z)), lod) * mix(0.25, 1.0, smoothstep(-0.45, 0.35, r.y));
@@ -117,7 +105,7 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
         vec3 relief = texture2D(uRelief, vUv).xyz;
         vec2 xy = (relief.xy * 255.0 - 127.5) / 127.5;
         vec3 n = normalize(across * k * xy.x + up * k * xy.y + flat_ * sqrt(max(0.05, 1.0 - dot(xy, xy))));
-        float open = vKind == ${KIND.SKIN} ? mix(relief.z, 1.0, vTip) : relief.z, alpha = 1.0;
+        float open = vKind == ${KIND.SKIN} ? mix(relief.z, 1.0, vLid) : relief.z, alpha = 1.0;
         vec3 sun = uSunCol, h = normalize(uSun + v);
         float nl = dot(n, uSun), nv = max(dot(n, v), 0.0), nh = max(dot(n, h), 0.0);
         float edge = pow(1.0 - nv, 5.0);
@@ -130,30 +118,22 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
           vec3 wrap = vec3(0.44, 0.20, 0.13);
           vec3 lit = clamp((nl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
           vec3 dim = pow(vec3(open), vec3(0.70, 0.95, 1.05));
-          own = mix(uHair * 1.25, t.rgb * uTone, t.a * t.a);
+          own = t.rgb;
           c = own * (amb * dim + sun * lit * mix(dim, vec3(1.0), 0.35) * shade);
           c += sun * (pow(nh, 18.0) * 0.045 + pow(nh, 80.0) * 0.10) * max(nl, 0.0) * shade * t.a;
           #ifdef FINE
             c += room(reflect(-v, n), 4.0) * (0.022 + 0.30 * edge) * open * open * t.a;
           #endif
-        } else if (vKind == ${KIND.HAIR}) {
-          open = vOpen;
-          vec3 strand = normalize(up);
-          vec3 base = mix(uHair, uTips, vTip) * (0.40 + 1.7 * t.r);
-          float shift = (t.b - 0.3) * 0.55, soft = clamp(dot(flat_, uSun) * 0.6 + 0.4, 0.0, 1.0);
-          float s1 = dot(normalize(strand + flat_ * (shift - 0.10)), h), s2 = dot(normalize(strand + flat_ * (shift + 0.20)), h);
-          own = base * 2.0;
-          c = base * (amb + sun * soft) * open;
-          c += sun * soft * open * (0.075 * pow(max(1.0 - s1 * s1, 0.0), 70.0) + base * 1.5 * pow(max(1.0 - s2 * s2, 0.0), 16.0));
+        } else if (vKind == ${KIND.LOCK}) {
+          // Hair that brings its own colour, as a closed shape: it shines along the head, in a band that follows the light.
+          own = t.rgb;
+          float soft = clamp(nl * 0.6 + 0.4, 0.0, 1.0), band = dot(normalize(vec3(0.0, 1.0, 0.0) - n * n.y + 0.0001), h);
+          c = own * (amb * open + sun * soft * shade);
+          c += sun * soft * shade * (0.05 + own * 0.8) * pow(max(1.0 - band * band, 0.0), 24.0) * max(nl, 0.0);
           #ifdef FINE
-            // Every strand mirrors the room at its own height: no lamp shows as one bright patch.
-            c += room(reflect(-v, normalize(flat_ + strand * (t.b - 0.5) * 1.3)), 5.5) * (0.02 + 0.10 * edge) * open * open;
+            c += room(reflect(-v, n), 5.0) * (0.02 + 0.10 * edge) * open * open;
           #endif
-          // Small versions of the picture lose their strands; lift them, so that hair stays full from afar.
-          alpha = t.a * (1.0 + 0.30 * max(0.0, log2(max(length(abs(u1) + abs(u2)) * 700.0, 1.0))));
-        } else if (vKind == ${KIND.LASH}) {
-          c = (vec3(0.012, 0.009, 0.008) + t.rgb) * (amb + sun * 0.3);
-          alpha = t.a * (1.0 + 0.30 * max(0.0, log2(max(length(abs(u1) + abs(u2)) * 700.0, 1.0))));
+          alpha = t.a;
         } else if (vKind == ${KIND.EYE}) {
           c = t.rgb * (amb + sun * max(nl, 0.0) * shade) * mix(open, 1.0, 0.25);
           // As drawn: a large light above the pupil and a small one across from it, on the same side of both eyes, wherever they look.
@@ -167,10 +147,8 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
             gloss = mix(12.0, 26.0, uJacket.w);
             shine = mix(0.030, 0.11, uJacket.w);
             mirror = uJacket.w * 0.07;
-          } else if (vKind == ${KIND.TROUSERS}) {
-            base = mix(base, uLegs.rgb * dot(base, vec3(2.6, 5.4, 2.0)), uLegs.w);
-          } else if (vKind == ${KIND.CLOTH}) {
-            base *= uTop;
+          } else if (vKind == ${KIND.TROUSERS} || vKind == ${KIND.CLOTH}) {
+            // As painted.
           } else if (vKind == ${KIND.GEAR}) {
             gloss = 20.0;
             shine = 0.05;
@@ -190,10 +168,10 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
             c += room(reflect(-v, n), 4.0) * mirror * (0.6 + edge) * open * open;
           #endif
         }
-        if (vKind != ${KIND.EYE} && vKind != ${KIND.LASH}) {
-          // Black cloth takes little of it, hair half, and next to nothing reaches the floor.
-          float much = (vKind == ${KIND.HAIR} ? 0.55 : vKind == ${KIND.SKIN} ? vOpen : 1.0) * (0.35 + 0.65 * smoothstep(0.0, 0.7, vP.y));
-          c += behind(vKind == ${KIND.HAIR} ? flat_ : n, nv) * (0.16 + 0.84 * clamp(own * 3.0, 0.0, 1.0)) * open * much;
+        if (vKind != ${KIND.EYE}) {
+          // Black cloth takes little of it, and next to nothing reaches the floor.
+          float much = (vKind == ${KIND.SKIN} ? vOpen : 1.0) * (0.35 + 0.65 * smoothstep(0.0, 0.7, vP.y));
+          c += behind(n, nv) * (0.16 + 0.84 * clamp(own * 3.0, 0.0, 1.0)) * open * much;
         }
         #ifdef SMOOTH
           alpha = clamp((alpha - 0.5) / max(fwidth(alpha), 0.0001) + 0.5, 0.0, 1.0);
