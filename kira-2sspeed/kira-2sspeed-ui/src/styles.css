@@ -2698,6 +2698,11 @@ button:disabled {
     object-fit: cover;
   }
 
+  .duel .view img {
+    height: calc(100cqh - 184px);
+    object-fit: cover;
+  }
+
   .street h2 {
     margin-top: 8px;
     font-size: 1.5rem;

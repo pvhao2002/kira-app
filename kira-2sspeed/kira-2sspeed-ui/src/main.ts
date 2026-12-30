@@ -128,7 +128,8 @@ function start(): void {
     forgetLink();
     online.close();
     party = null;
-    show(homePage(app));
+    // Whoever turns down a challenge may not have told a name yet.
+    show(profile.name ? homePage(app) : namePage(app, home));
   };
 
   const meet = (notice?: string): void => {
@@ -521,8 +522,7 @@ function start(): void {
     show(waiting);
     const gone = (text: string): void => {
       if (screen !== waiting) return;
-      if (profile.name) home();
-      else show(namePage(app, home));
+      home();
       toast(text);
     };
     let run: Run | null;
@@ -672,9 +672,7 @@ function start(): void {
     saveProfile(store, profile);
   }
   const enter = (): void => {
-    if (joinFromLink()) return;
-    if (profile.name) home();
-    else show(namePage(app, home));
+    if (!joinFromLink()) home();
   };
   if (profile.name || location.hash.startsWith('#/thach-dau/')) {
     garage.show(profile);

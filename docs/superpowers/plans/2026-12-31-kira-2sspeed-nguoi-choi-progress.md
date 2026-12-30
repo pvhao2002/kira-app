@@ -1,6 +1,6 @@
 # kira-2sspeed: kéo người chơi, sổ tiến độ
 
-TRẠNG THÁI: ĐANG LÀM
+TRẠNG THÁI: XONG
 
 Đọc file này trước khi làm tiếp. Nhánh: `claude/eloquent-volta-vug9h9` (commit và push lên đây sau mỗi phần; không đụng
 `master`, không mở pull request). Thiết kế và kế hoạch: cùng tên trong `specs/` và `plans/`.
@@ -25,6 +25,16 @@ tuần, hướng dẫn trong trận đầu, bộ đếm ẩn danh. Không làm: 
 - Mục 4 (ảnh khoe, `src/ui/brag.ts`), 5 (`src/shop/daily.ts`, `src/ui/today.ts`), 6 (`src/ui/top.ts`), 7 (`src/ui/coach.ts`),
   8 (`count` trong `src/net/api.ts`). Kiểm tra: `e2e/daily.mjs`, chạy thêm với `PHONE=1`.
 
+- Mục 9: tài liệu, ảnh, kiểm tra. 716 kiểm tra của trang, 75 của máy chủ, năm bộ trên trình duyệt (`challenge` và `daily` cả
+  trên màn hình điện thoại), nginx thật đều qua. Độ nặng ở "Vừa": Nguyễn Huệ 93 lượt vẽ lúc xuất phát, 65 giữa đường; Làng
+  Đại học 119 và 86.
+
 ## Việc kế tiếp
 
-- Mục 9: tài liệu (README, AGENTS.override, protocol, deployment), ảnh tài liệu, chạy lại mọi kiểm tra, đo độ nặng.
+- Không còn. Chờ chủ repo quyết định mở pull request và gộp vào `master`.
+
+## Chưa làm, chưa thử
+
+- Chưa dựng thử ảnh Docker (máy này không có Docker chạy), chưa dán link vào Zalo, Messenger thật, chưa thử trên điện thoại thật.
+- Bảng tuần vẫn gian lận được nếu cố tình, và tên trên bảng không có ai duyệt.
+- Chưa có biểu cảm nhanh trong phòng.

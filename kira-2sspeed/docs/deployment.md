@@ -3,15 +3,15 @@
 Production: `https://speed.kira.id.vn`, on the Oracle Ampere A1 VPS (arm64) shared with MatchMind and kira-memory.
 
 Request path: Cloudflare (proxied, SSL mode Full (strict)) → host nginx, site `kira-2sspeed` (`deploy/nginx.conf`) →
-`127.0.0.1:4212` (UI container) → `/ws` to the service.
+`127.0.0.1:4212` (UI container) → `/ws`, `/api/` and `/thach-dau/` to the service.
 
 Two containers, defined in `docker-compose.vps.yml` (compose project `kira-2sspeed`, built on the server from this
 folder, in `~/kira-2sspeed`):
 
 | Container | Build | Notes |
 |---|---|---|
-| `kira-2sspeed-ui` | `kira-2sspeed-ui/` | nginx: the game + proxy of `/ws`. The only published port, on loopback (`127.0.0.1:${UI_PORT}`, default 4212). 96 MB |
-| `kira-2sspeed-service` | `kira-2sspeed-service/` | Java 25, patched Corretto (checked by `scripts/check_java_image.py`). Not published. No volume, no database. 512 MB |
+| `kira-2sspeed-ui` | `kira-2sspeed-ui/` | nginx: the game + proxy to the service. The only published port, on loopback (`127.0.0.1:${UI_PORT}`, default 4212). 96 MB |
+| `kira-2sspeed-service` | `kira-2sspeed-service/` | Java 25, patched Corretto (checked by `scripts/check_java_image.py`). Not published. Volume `kira-2sspeed_data` on `/data`, no database. 512 MB |
 
 ## Pipeline
 `.github/workflows/deploy-kira-2sspeed.yml`, on every push to `master` touching `kira-2sspeed/**`:
@@ -41,6 +41,7 @@ MatchMind's site is the `default_server` there, so a domain without a site of it
 | Variable | Default | Notes |
 |---|---|---|
 | `ALLOWED_ORIGINS` | `https://*.kira.id.vn` | pages that may open the game socket; change it for another domain |
+| `SITE_URL` | `https://speed.kira.id.vn` | address in the previews of links; change it for another domain |
 | `UI_PORT` | `4212` | loopback port of the nginx container |
 
 ## Capacity
@@ -53,4 +54,11 @@ MatchMind's site is the `default_server` there, so a domain without a site of it
   (`/actuator/health`; not reachable through nginx).
 - Roll back: `cd ~ && mv kira-2sspeed kira-2sspeed.failed && mv kira-2sspeed.bak-ci-<…> kira-2sspeed`, then
   `cd kira-2sspeed && docker compose -f docker-compose.vps.yml up -d --build`.
-- Nothing needs a backup: coins and cars are in the players' browsers.
+- How many people play: `docker exec kira-2sspeed-kira-2sspeed-service-1 cat /data/counts.csv`. A line for each day in Vietnam:
+  `new` browsers that came for the first time, `visit` browsers that came that day, `back` those of them that had been there
+  before, `first` first races ever finished, `race` races finished, `challenge` links made, `accept` challenges raced.
+  Numbers only: no address, name or browser is written down.
+- `/data` also holds `runs/` (one file per run, 4000 at most: usually 100 MB, 300 MB if all of them were very long) and
+  `top.json` (the table of this week). It outlives deploys and `docker compose down`, not `down -v`. Losing it costs the
+  links and the week, so there is no backup; coins and cars are in the players' browsers.
+- Take a name off the table: stop the service, delete the row from `top.json`, start it again.

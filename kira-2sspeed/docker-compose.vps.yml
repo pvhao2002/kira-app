@@ -1,6 +1,6 @@
 # Production on the shared Oracle Cloud VPS (ARM64), next to MatchMind. Built from source on the server (no amd64
-# images there). There is no database and no secret; runs and tables are files in a volume. Host nginx terminates TLS for speed.kira.id.vn and proxies to
-# 127.0.0.1:4212. See docs/deployment.md.
+# images there). There is no database and no secret; runs and tables are files in a volume. Host nginx terminates TLS for
+# speed.kira.id.vn and proxies to 127.0.0.1:4212. See docs/deployment.md.
 name: kira-2sspeed
 
 services:
@@ -10,6 +10,8 @@ services:
     environment:
       # Pages that may open the game socket.
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://*.kira.id.vn}
+      # In the previews of links.
+      SITE_URL: ${SITE_URL:-https://speed.kira.id.vn}
     # Challenges, the table of the week, the numbers of the day. It outlives every deploy.
     volumes:
       - data:/data

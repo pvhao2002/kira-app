@@ -46,7 +46,7 @@ await page.locator('dialog .btn.go').tap();
 
 // Swiping along the row of streets, on a small phone that has no room for all: on the glass that is up and down.
 await page.setViewportSize({ width: 360, height: 640 });
-await page.locator('.gantry button').first().tap();
+await page.locator('.gantry button', { hasText: 'Đua' }).tap();
 await page.locator('.racer').nth(1).tap();
 check((await inside('.racer, .drivers .btn')) && (await read(() => window.kira.app.profile.look[6] === 1)), 'both drivers are on the glass and a tap takes one');
 await page.locator('.drivers .go').tap();
@@ -68,7 +68,7 @@ check(await read(() => [...document.querySelectorAll('.stone:not([hidden]):not(.
 await page.setViewportSize({ width: 360, height: 640 });
 await page.locator('.choices button', { hasText: 'Sài Gòn' }).tap();
 await page.getByRole('radio', { name: /km Nguyễn Huệ/ }).tap();
-await page.locator('.options > .btn').tap();
+await page.locator('.options > .btn.go').tap();
 await racing(page);
 
 // Nobody touches anything: at the green light it goes by itself, and well.

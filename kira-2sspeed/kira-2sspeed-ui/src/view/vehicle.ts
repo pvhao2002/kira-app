@@ -237,7 +237,7 @@ export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: 
       void main() {
         #ifdef GHOST
           // Every other pixel or so is left out: see-through without sorting anything.
-          if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > 0.55) discard;
+          if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > 0.62) discard;
         #endif
         vec3 n = normalize(vN), v = normalize(cameraPosition - vP);
         #ifndef GLASS
@@ -285,7 +285,7 @@ export function vehicleMaterial(air: Air, u: VehicleUniforms, options: { night: 
           gl_FragColor = film(haze(c, vP));
         #endif
         #ifdef GHOST
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.42, 0.86, 1.0), 0.28 + 0.6 * fres);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.42, 0.86, 1.0), min(0.55 + 0.4 * fres, 0.95));
         #endif
       }`,
   });

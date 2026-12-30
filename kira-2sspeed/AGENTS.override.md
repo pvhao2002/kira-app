@@ -1,18 +1,19 @@
 # kira-2sspeed — module rules
 
 Scope: `kira-2sspeed/` only. A Vietnamese 3D racing game for the browser: drift, N2O, twenty-one roads from Saigon and Hanoi
-to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers and online rooms for up to 8. No account: the player types a name.
+to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online rooms for up to 8, challenges by link, tasks of the day and a table of the week. No account: the player types a name.
 
 - `kira-2sspeed-service` — Java 25, Spring Boot 3.5 WebSocket (port 8092). `race` holds the rooms and the race clock
-  and knows neither Spring nor Jackson; `ws` connects it to sockets. Everything is in memory: no database, no secrets,
-  one instance.
+  and knows neither Spring nor Jackson; `ws` connects it to sockets. Rooms are in memory. `store` keeps runs, the table of
+  the week and the numbers of the day as files in `DATA_DIR`; `web` hands them out over HTTP. No database, no secrets, one
+  instance.
 - `kira-2sspeed-ui` — Vite + TypeScript (strict) + three.js, plain DOM/CSS. `sim` physics, tracks, computer drivers;
-  `net` socket client; `shop` catalog and save; `art` the files the game loads and their readers; `view` everything 3D;
+  `net` socket client, HTTP calls, runs written down and driven again (`ghost.ts`); `shop` catalog, save and tasks of the day; `art` the files the game loads and their readers; `view` everything 3D;
   `ui` pages; `party.ts` who is in the room, online or not; `game.ts` one race; `main.ts` ties it together.
 - `art` — Python and Blender scripts that make every vehicle, person, street and picture in `kira-2sspeed-ui/src/art`.
   Nothing there runs on the server or in CI. `art/README.md` says how to rebuild a file.
 - Contract between them: `docs/protocol.md`. Change `race/Messages.java`, `race/Frames.java`, `src/net/online.ts`,
-  `src/net/frames.ts` and that file together.
+  `src/net/frames.ts` and that file together; the same goes for `web/Api.java`, `store/Run.java` and `src/net/api.ts`.
 
 ## Rules
 - Frame rate comes before looks. Budgets with 8 vehicles, measured on every street at "Vừa" (what a phone starts with):
@@ -28,14 +29,14 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers and onl
 - Each player simulates only their own vehicle; the server relays states and decides who finished when. Never make the
   own vehicle wait for the network.
 - The order of `CARS`, every list in `ITEMS`, `KINDS` and `MAPS` is wire format and save format: append, never reorder
-  or remove. A new map also raises `Rooms.MAPS` and needs its files (a plan like those in `art/routes.py`, `art/mountains.py` and `art/langdaihoc.py`, `art/street.py`, `e2e/photos.mjs`).
+  or remove. A new map also goes into `race/Streets.java` and needs its files (a plan like those in `art/routes.py`, `art/mountains.py` and `art/langdaihoc.py`, `art/street.py`, `e2e/photos.mjs`, once more with `PREVIEW=1`).
 - The eleven maps after the first ten follow real roads: order of the bends, what stands on the left and on the right, water,
   bridges (`docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` `2026-12-30-kira-2sspeed-more-roads-design.md` and `2026-12-31-kira-2sspeed-lang-dai-hoc-design.md` at the
   repo root say how each was scaled). They were measured in map data © OpenStreetMap contributors (ODbL): keep that credit in README.md, `art/README.md` and the
   settings page.
 - Maps 11, 12, 17, 18 and 19 have two ends (`open`): one run, never laps, walls at both ends. A loop long enough for a whole race
   (`laps: 1`: 10, 15, 16, 20) counts one lap when it is drawn by lot. Both rules stand on both sides: `lapsOn` in `sim/maps.ts`,
-  `Rooms`.
+  `Rooms`, which reads `Streets`.
 - `stands` of a plan put vendors side by side at a given place; the build tells which ones found no room.
 - Hills, cliffs, valleys and rivers of a map are `hills` of its plan (`art/hills.py`); the game draws them with `view/hills.ts`.
   Mountains keep clear of the road and of the landmarks by themselves; look at both sides of the road after moving one.
@@ -45,9 +46,10 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers and onl
   moved.
 - After changing the road of a map in `sim/maps.ts`, run `art/tracks.ts` and `art/street.py <id>` again: houses, light and
   road belong together. `src/art/unpack.test.ts` checks that every file is there and whole.
-- The way through the game is the owner's: menu (Đua | Shopping) → driver, Alex or Elena → room, wait until all are ready → a
+- The way through the game is the owner's: menu (Hôm nay | Đua | Shopping) → driver, Alex or Elena → room, wait until all are ready → a
   street or a random one → dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the
-  server draws it online. Who comes by a link chooses a driver first, too.
+  server draws it online. Who comes by a link chooses a driver first, too. The street of the day and a challenge go from the
+  driver straight to the race.
 - Alex and Elena are `look.who` 0 and 1: portrait, model, name in the shop and stats are always one person (`shop/drivers.ts`).
   Stats are what the bars show, 75 is the vehicle as it is; they reach the car only through `specOf`, never `sim/car.ts`, and
   computer drivers have none. `src/shop/drivers.test.ts` drives both over every street: neither may be the better one.
@@ -69,6 +71,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers and onl
 - People beside the road are pictures from three sides (`art/folk.py`, `art/crowd.py`, `view/crowd.ts`). Their number in
   `PEOPLE` is written into the file of every street: append, never reorder.
 - Nothing downloaded goes into the game: no models, photos, textures, fonts from a CDN, music, cookies or analytics.
+  The one count there is (`store/Counts`, asked for by the owner) is our own and knows days and numbers, never who.
   Outside sources are used while building only, and `art/README.md` lists all of them: the MakeHuman base body (CC0),
   sign fonts (OFL), the map data named above. One exception, asked for by the owner: the portraits in
   `src/art/drivers/`, cut out of pictures the owner sent. The look of the interface is Vietnamese road furniture (guide
@@ -77,13 +80,16 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers and onl
 - Nothing from ZingSpeed but the mechanics and the key bindings: no names, art, maps, music or logos.
 - Coins, vehicles and records live in the browser (`localStorage`, key `kira-2sspeed:v2`) and can be edited there; that
   was accepted. Nothing of value may depend on them.
+  The table of the week can be forged by whoever tries hard; nothing is paid for it.
+- A ghost is an `Entrant` of its own kind: see-through (`GHOST` in `vehicleMaterial`), nobody bumps into it, and its time is the
+  one of its run. After changing the road of a map, old runs on it are refused by their `road`: that is meant.
 - Rooms run on one thread (`GameLoop`). `Outbound` must never block, and a slow client must never delay the others.
 
 ## Verify
 - UI: `cd kira-2sspeed/kira-2sspeed-ui && npm test && npm run build`
 - Service: `cd kira-2sspeed/kira-2sspeed-service && mvn -q verify` (JDK 25; with 21 add `-Djava.version=21`)
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
-  `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs` and `e2e/online.mjs`
+  `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/online.mjs`, `e2e/challenge.mjs` and `e2e/daily.mjs`
   (see `e2e/lib.mjs`).
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
 - Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s

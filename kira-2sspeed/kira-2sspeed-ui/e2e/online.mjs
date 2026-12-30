@@ -32,7 +32,7 @@ await host.getByRole('radio', { name: /km Nguyễn Huệ/ }).click();
 await host.locator('.stepper button').first().click();
 await guest.locator('.line .help', { hasText: 'Nguyễn Huệ, 1 vòng' }).waitFor();
 check(true, 'the choice of the host reaches the guest');
-await host.locator('.options > .btn').click();
+await host.locator('.options > .btn.go').click();
 await Promise.all([host, guest].map((page) => page.waitForSelector('.loading')));
 check(await guest.evaluate(() => window.kira.garage.members.length === 2), 'both dance on both screens');
 await Promise.all([host, guest].map(racing));

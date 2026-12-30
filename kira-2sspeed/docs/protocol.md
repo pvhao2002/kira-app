@@ -1,12 +1,12 @@
 # kira-2sspeed protocol
 
-One WebSocket: `GET /ws`. Text frames are JSON objects with a type in `t`; binary frames carry car states. The service
+One WebSocket, `GET /ws`, for playing together, and a few HTTP calls, described at the end. Text frames are JSON objects with a type in `t`; binary frames carry car states. The service
 (`race/Messages.java`, `race/Frames.java`), the client (`src/net/online.ts`, `src/net/frames.ts`) and this file change
 together.
 
 Seats (`slot`) are 0–7 and stay the same while a player is in the room. Times are milliseconds. `look` is seven indexes
 into the shop catalog: `[car, paint, smoke, flame, glow, wear, who]`, each 0–63. `map` is an index into `src/sim/maps.ts`
-(0–20; adding a map means raising `Rooms.MAPS`), or −1 in `create`, `choose` and `room` when the host leaves it to chance:
+(0–20; adding a map means adding it to `race/Streets.java`, which `src/sim/maps.test.ts` compares), or −1 in `create`, `choose` and `room` when the host leaves it to chance:
 the service draws one when the race loads, never the same twice in a row.
 
 A map with a start and a finish of its own is driven once, whatever `laps` was asked for, and so is a loop as long as a
@@ -81,3 +81,29 @@ speed ≤ 150 m/s), or progress grows faster than one lap per 15 s.
 
 Text frames up to 2 KB, binary up to 64 bytes, 60 messages per second with bursts of 120, 45 s of silence closes the
 socket (send `ping`), 200 rooms.
+
+## HTTP
+
+`web/Api.java`, `web/Invite.java` and `src/net/api.ts`. Bodies are JSON, up to 100 KB. nginx lets one address send 60 posts
+a minute, 30 of them at once, and answers the others with 429.
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /api/runs` | a run | `{id}`, 8 letters and digits. 400 when it cannot come from a race |
+| `GET /api/runs/{id}` | | the run, 404 when there is none (any more) |
+| `POST /api/top`, header `X-Rider` | a run | `{rank}`: place of this rider in the table of the week, 0 for none |
+| `GET /api/top/{map}`, header `X-Rider` if wanted | | `{week, rows}`: the Monday it began with, and up to 100 of `{name, look, ms, run, own}` |
+| `POST /api/count/{thing}` | | 204. One more of `new`, `visit`, `back`, `first`, `race`, `challenge` or `accept` today; others are ignored |
+| `GET /thach-dau/{id}` | | a small page with the tags chat apps make a preview of. `public/vao.js` leads people on to `/#/thach-dau/{id}` |
+
+A run is `{map, laps, ms, name, look, road, path}`: `road` is the length of the road in centimetres when it was driven, since a
+run on a road that was rebuilt later leads through houses. `path` is base64 of 12 bytes origin (`i32` x, y, z in cm), then 10
+bytes for every tenth of a second, little-endian: `i16` x, y, z in cm since the last one, `i16` yaw × 10⁴, `u8` flags as in a
+state, `i8` steering. It starts at GO and goes on for a moment after the finish.
+
+The service refuses a run when the time and the path do not fit: faster than 15 s a lap, a path of another duration, less than
+80 % of the way, more than 90 m/s on the whole or 40 m in one step. That stops nonsense, not somebody who is determined.
+
+`X-Rider` is a random number the browser made for itself (24 letters and digits). It only tells whose row to replace, and no answer ever contains
+one. Only runs with the usual number of laps get into the table. A run is deleted 30 days after it was last opened, and the
+oldest goes when there are more than 4000.

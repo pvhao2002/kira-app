@@ -30,6 +30,9 @@ const guest = await visit(browser, process.env.PHONE ? 'phone' : 'desktop', { na
 await guest.locator('.duel h2', { hasText: 'Hào thách bạn' }).waitFor();
 check(true, 'the link opens the challenge before it asks for a name');
 if (process.env.SHOTS) await guest.screenshot({ path: `${process.env.SHOTS}/duel.jpg`, type: 'jpeg' });
+await guest.locator('.back').click();
+check(await guest.locator('.name-page').isVisible(), 'who turns it down is asked for a name all the same');
+await guest.goto(link);
 await guest.locator('.duel .btn.go').click();
 await guest.fill('#name', 'Bảo Trâm');
 await guest.locator('.name-page .btn.go').click();

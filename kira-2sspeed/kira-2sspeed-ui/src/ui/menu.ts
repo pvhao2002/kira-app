@@ -136,14 +136,14 @@ export function mapPage(app: App): Screen {
   drawLaps();
   draw();
   const { alone } = app.party();
+  const week = h('button', { type: 'button', class: 'btn', onclick: () => app.show(topPage(app, map === RANDOM ? undefined : map, () => app.show(mapPage(app)))) }, 'Bảng tuần');
   return {
     el: h('main', { class: 'page maps' },
-      topBar('Chọn map', back, coins(app)),
+      topBar('Chọn map', back, alone ? week : null, coins(app)),
       row.el,
       h('div', { class: 'sheet options' }, about,
         alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null,
         h('div', {}, h('h2', {}, 'Quãng đường'), lapBox),
-        alone ? h('button', { type: 'button', class: 'btn', onclick: () => app.show(topPage(app, map === RANDOM ? undefined : map, () => app.show(mapPage(app)))) }, 'Bảng tuần') : null,
         start,
       )),
     mode: 'room', back, focus: start, ready: go, leave: off,
