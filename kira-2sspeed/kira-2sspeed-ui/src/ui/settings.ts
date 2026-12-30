@@ -66,6 +66,7 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       },
     })),
     iphoneHint(),
+    h('p', { class: 'help' }, 'Nhân vật dựng từ mẫu 3D trên Sketchfab, đã chỉnh sửa, giấy phép CC BY 4.0: Alex của Sunny, Elena của OSCAR CREATIVO, Khoa của sherry_arian, Akari của Yudi.Anggara.'),
     h('p', { class: 'help' }, 'Mười một đường đua mới đo theo bản đồ thật, dữ liệu © OpenStreetMap contributors (ODbL).'),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn', onclick: hooks.help }, 'Cách chơi'),

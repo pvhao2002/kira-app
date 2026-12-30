@@ -1,5 +1,5 @@
 import { AddEquation, Color, CustomBlending, Group, Mesh, type MeshBasicMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type Scene, type Texture } from 'three';
-import { loadPerson, loadRoom, loadVehicle, type VehicleArt, type Who } from '../art/load';
+import { loadPerson, loadRoom, loadVehicle, WHO, type VehicleArt, type Who } from '../art/load';
 import type { Pose } from '../sim/car';
 import { clamp, damp, lerp, rng } from '../sim/math';
 import { air, texture } from './air';
@@ -147,7 +147,7 @@ export class Garage {
     if (key === this.wanted) return;
     this.wanted = key;
     const { model } = carOf(look);
-    void loadVehicle(model, 'hi').then((art) => {
+    void loadVehicle(model, 'hi', [riderOf(look)]).then((art) => {
       if (this.wanted === key) this.dress({ look, name }, model, art);
     }).catch((e: unknown) => {
       console.error(e);
@@ -199,11 +199,12 @@ export class Garage {
     if (crew && (members ?? []).every((m) => crew.knows(riderOf(m.look)))) crew.set(members ?? [], this.close ? this.turned : null, this.podium ? STEPS : PLACES);
   }
 
-  /** Whoever is asked for comes first, the others and the vehicle while nobody waits for them. */
+  /** Whoever is asked for comes; the vehicle after them. */
   private async invite(): Promise<void> {
-    const missing = (['nam', 'nu'] as const).filter((who) => !this.crew?.knows(who));
+    const missing = WHO.filter((who) => !this.crew?.knows(who) && this.members?.some((m) => riderOf(m.look) === who));
     if (this.coming || !missing.length) return;
     this.coming = true;
+    let failed = false;
     const bring = async (who: Who): Promise<void> => {
       const art = await loadPerson(who, this.stage.detail > 0 ? 0 : 1);
       if (!this.crew) {
@@ -213,14 +214,15 @@ export class Garage {
       this.crew.learn(who, art);
       this.arrange();
     };
-    const asked = missing.filter((who) => this.members?.some((m) => riderOf(m.look) === who));
     try {
-      await Promise.all(asked.map(bring));
-      await Promise.all(missing.filter((who) => !asked.includes(who)).map(bring));
+      await Promise.all(missing.map(bring));
     } catch (e) {
       console.error(e); // an empty workshop, the names are still there
+      failed = true;
     }
     this.coming = false;
+    // Somebody else may have come in meanwhile.
+    if (!failed) void this.invite();
     if (!this.wanted && this.members) this.show(this.members[0]);
   }
 

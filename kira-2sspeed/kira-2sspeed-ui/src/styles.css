@@ -1175,6 +1175,16 @@ button:disabled {
   --far: var(--cyan);
 }
 
+[data-who='2'] {
+  --lit: #ffb347;
+  --far: var(--cyan);
+}
+
+[data-who='3'] {
+  --lit: #ff5a4a;
+  --far: #7d8bff;
+}
+
 .drivers {
   grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;
@@ -1235,7 +1245,7 @@ button:disabled {
   position: relative;
   flex: none;
   height: 100%;
-  max-width: 44cqw;
+  max-width: 22.5cqw;
   aspect-ratio: 3 / 4;
   color: #fff;
   text-align: left;
@@ -1298,7 +1308,7 @@ button:disabled {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgb(5 7 16 / 60%);
+  background: rgb(5 7 16 / 42%);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.25s;
@@ -2995,14 +3005,17 @@ button:disabled {
 
 @container screen (max-width: 760px) and (orientation: portrait) {
   .racers {
-    align-items: center;
+    display: grid;
+    grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, 46cqw);
   }
 
   .racer {
-    width: 46cqw;
-    height: min(100%, 62cqh);
     max-width: none;
     aspect-ratio: auto;
+  }
+
+  .racer .words {
+    padding-top: 18%;
   }
 
   .racer .bars {
@@ -3175,36 +3188,38 @@ button:disabled {
   }
 
   .racer {
-    --cut: polygon(7% 0, 100% 0, 100% 84%, 93% 100%, 0 100%, 0 16%);
-    width: 47cqw;
-    max-width: 27rem;
+    width: 23cqw;
+    max-width: none;
     aspect-ratio: auto;
   }
 
+  /* All of the face above the name. */
   .racer img {
-    width: 50%;
+    height: 58%;
   }
 
   .racer .words {
-    inset: 0 0 0 34%;
-    display: grid;
-    align-content: center;
-    padding: 0 8% 0 14%;
-    background: linear-gradient(90deg, transparent, #050710 24%);
+    padding: 14% 8% 5%;
+    background: linear-gradient(transparent, #0a0d18 22%);
   }
 
   .racer b {
-    font-size: clamp(30px, 13cqh, 46px);
+    font-size: clamp(20px, 7.6cqh, 34px);
   }
 
   .racer small {
-    font-size: 0.86rem;
+    margin-bottom: 0.3em;
+    font-size: 0.8rem;
   }
 
   .racer .bars {
     grid-template-columns: 1fr auto;
-    gap: 3px 8px;
-    font-size: 0.8rem;
+    gap: 1px 8px;
+    font-size: 0.74rem;
+  }
+
+  .racer .bar {
+    height: 6px;
   }
 
   .racer .bars > :nth-child(3n + 1) {

@@ -19,11 +19,11 @@ function open(who: number) {
     page.key!(e);
     return e;
   };
-  return { app, look, page, next, back, cards, press, checked: () => cards.map((c) => c.getAttribute('aria-checked')) };
+  return { app, look, page, next, back, cards, press, checked: () => cards.flatMap((c, i) => (c.getAttribute('aria-checked') === 'true' ? [i] : [])) };
 }
 
 describe('the page where the driver is chosen', () => {
-  it('shows both with their names, what they are good at and their figures', () => {
+  it('shows all of them with their names, what they are good at and their figures', () => {
     const { cards } = open(0);
     expect(cards).toHaveLength(DRIVERS.length);
     cards.forEach((card, i) => {
@@ -37,15 +37,15 @@ describe('the page where the driver is chosen', () => {
   });
 
   it('opens on the one who drove last', () => {
-    expect(open(0).checked()).toEqual(['true', 'false']);
-    expect(open(1).checked()).toEqual(['false', 'true']);
+    expect(open(0).checked()).toEqual([0]);
+    expect(open(1).checked()).toEqual([1]);
   });
 
   it('takes the one that is clicked, keeps it and tells the room', () => {
     const { app, look, cards, checked } = open(0);
     cards[1].click();
     expect(look).toEqual([0, 0, 0, 0, 0, 0, 1]);
-    expect(checked()).toEqual(['false', 'true']);
+    expect(checked()).toEqual([1]);
     expect(app.save).toHaveBeenCalledTimes(1);
     expect(app.online.look).toHaveBeenCalledWith(look);
     cards[1].click();
@@ -55,11 +55,11 @@ describe('the page where the driver is chosen', () => {
   it('listens to the arrows left and right, and to no other key', () => {
     const { look, press, checked } = open(0);
     expect(press('ArrowRight').defaultPrevented).toBe(true);
-    expect(checked()).toEqual(['false', 'true']);
-    press('ArrowRight');
-    expect(checked()).toEqual(['false', 'true']);
-    press('ArrowLeft');
-    expect(checked()).toEqual(['true', 'false']);
+    expect(checked()).toEqual([1]);
+    for (let i = 0; i < DRIVERS.length; i++) press('ArrowRight');
+    expect(checked()).toEqual([DRIVERS.length - 1]);
+    for (let i = 0; i < DRIVERS.length; i++) press('ArrowLeft');
+    expect(checked()).toEqual([0]);
     expect(press('d').defaultPrevented).toBe(false);
     expect(look[6]).toBe(0);
   });

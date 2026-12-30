@@ -1,6 +1,6 @@
 import './fonts.css';
 import './styles.css';
-import { fetchAhead, loadPerson, loadStreet, loadTraffic, loadVehicle, stopAhead, type VehicleArt } from './art/load';
+import { fetchAhead, loadPerson, loadStreet, loadTraffic, loadVehicle, stopAhead, WHO, type VehicleArt, type Who } from './art/load';
 import type { Clip } from './clip/highlights';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Ride, type Bill, type Order } from './ride';
@@ -9,7 +9,7 @@ import { Calm } from './emotes';
 import { Keys } from './input';
 import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/api';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
-import { CARS, KINDS, type Look } from './shop/catalog';
+import { CARS, KINDS, type Look, type ModelId } from './shop/catalog';
 import { dayOf, playDaily, streetOf } from './shop/daily';
 import { Film, filmName } from './clip/film';
 import { clipFormat, endingOf } from './clip/reel';
@@ -48,7 +48,7 @@ import { Garage } from './view/garage';
 import { Governor, startStep } from './view/quality';
 import { Stage } from './view/stage';
 import { FONT } from './view/textures';
-import { carOf } from './view/vehicle';
+import { carOf, riderOf } from './view/vehicle';
 
 /** The dance goes on at least this long, however fast the street arrives. */
 const DANCE_MS = 5000;
@@ -347,10 +347,16 @@ function start(): void {
   /** The street and everyone's vehicle. The player's own comes in full detail, and on a fast machine all of them. */
   const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'> & { mode?: Mode }, progress: (share: number) => void): Promise<RaceSetup['art']> => {
     const { detail } = stage;
-    const models = (looks: Look[]) => [...new Set(looks.map((l) => carOf(l).model))];
     const all = plan.entrants.map((e) => e.look);
     const fine = detail === 2 ? all : plan.entrants.filter((e) => e.kind === 'own').map((e) => e.look);
-    const get = async (list: Look[], level: 'hi' | 'lo') => new Map<string, VehicleArt>(await Promise.all(models(list).map(async (m) => [m, await loadVehicle(m, level)] as const)));
+    const get = async (list: Look[], level: 'hi' | 'lo'): Promise<Map<string, VehicleArt>> => {
+      const seats = new Map<ModelId, Set<Who>>();
+      for (const look of list) {
+        const { model } = carOf(look);
+        seats.set(model, (seats.get(model) ?? new Set()).add(riderOf(look)));
+      }
+      return new Map(await Promise.all([...seats].map(async ([m, whos]) => [m, await loadVehicle(m, level, [...whos])] as const)));
+    };
     const [street, hi, lo, traffic] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo'), plan.mode === 'rush' ? loadTraffic() : undefined]);
     return { street, garage: { hi, lo }, traffic };
   };
@@ -467,11 +473,12 @@ function start(): void {
     const look = [...profile.look] as Look;
     // Any vehicle of that kind may come.
     const cars = order ? [...CARS.keys()].filter((i) => CARS[i].wheels === order.wheels) : [look[0]];
+    const people = (who: Who) => loadPerson(who, stage.detail > 0 ? 0 : 1);
     const fetch = async (progress: (share: number) => void) => {
-      const [art, nam, nu] = await Promise.all([
-        fetchArt({ map, entrants: cars.map((car, slot) => ({ slot, name, look: look.map((v, i) => (KINDS[i] === 'car' ? car : v)) as Look, kind: 'own' })) }, progress),
-        loadPerson('nam', stage.detail > 0 ? 0 : 1), loadPerson('nu', stage.detail > 0 ? 0 : 1)]);
-      return { ...art, people: { nam, nu } };
+      // Anybody may sit on them.
+      const looks = cars.flatMap((car) => WHO.map((_, who) => look.map((v, i) => (KINDS[i] === 'car' ? car : KINDS[i] === 'who' ? who : v)) as Look));
+      const [art] = await Promise.all([fetchArt({ map, entrants: looks.map((l, slot) => ({ slot, name, look: l, kind: 'own' })) }, progress), order && people(riderOf(look))]);
+      return { ...art, people };
     };
     let earned = 0;
     let rides = 0;

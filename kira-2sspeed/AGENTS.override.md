@@ -60,13 +60,15 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Rides (`docs/superpowers/specs/2026-12-31-kira-2sspeed-goi-xe-design.md`): `Dispatch` brings real people together, the computer takes the other part when
   nobody is there. Both places are on one map. Fares and stars are play money that nobody checks.
 - Two ways do without the room (owner's wish): "Đua ngay", straight into a race on a short street, and "Gọi xe".
-- The way through the game is the owner's: menu (Đua ngay | Hôm nay | Đua | Gọi xe | Shopping) → driver, Alex or Elena → room, wait until all are ready → a
+- The way through the game is the owner's: menu (Đua ngay | Hôm nay | Đua | Gọi xe | Shopping) → driver, one of four → room, wait until all are ready → a
   street or a random one → dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the
   server draws it online. Who comes by a link chooses a driver first, too. The street of the day and a challenge go from the
   driver straight to the race.
-- Alex and Elena are `look.who` 0 and 1: portrait, model, name in the shop and stats are always one person (`shop/drivers.ts`).
+- Alex, Elena, Khoa and Akari are `look.who` 0 to 3 (append only, `WHO` in `art/load.ts` in the same order): portrait (`e2e/portraits.mjs`), model, name in the shop and stats are always one person (`shop/drivers.ts`).
   Stats are what the bars show, 75 is the vehicle as it is; they reach the car only through `specOf`, never `sim/car.ts`, and
-  computer drivers have none. `src/shop/drivers.test.ts` drives both over every street: neither may be the better one.
+  computer drivers have none. `src/shop/drivers.test.ts` drives all of them over every street: nobody may be the better one.
+  They come out of the models in `glb` (`art/guests.py`, CC BY 4.0): their authors stay named in README.md and on the settings page.
+  Only the people a race or a page shows are fetched.
 - All eight start side by side on one line (`gridSpot`). Vehicles differ by a few percent only. After touching physics, a
   map or a vehicle, `npm test` must still show the test driver lapping every map and drifting being worth it on the two
   hardest ones.
@@ -88,8 +90,8 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Nothing downloaded goes into the game: no models, photos, textures, fonts from a CDN, music, cookies or analytics.
   The one count there is (`store/Counts`, asked for by the owner) is our own and knows days and numbers, never who.
   Outside sources are used while building only, and `art/README.md` lists all of them: the MakeHuman base body (CC0),
-  sign fonts (OFL), the map data named above. One exception, asked for by the owner: the portraits in
-  `src/art/drivers/`, cut out of pictures the owner sent. The look of the interface is Vietnamese road furniture (guide
+  sign fonts (OFL), the map data named above. One exception, asked for by the owner: the drivers, made from models by
+  others under CC BY 4.0. The look of the interface is Vietnamese road furniture (guide
   signs, plates, kilometre stones, traffic light), but for the driver page and the driver's frame in the race: dark
   garage, neon (owner's wish).
 - Nothing from ZingSpeed but the mechanics and the key bindings: no names, art, maps, music or logos.

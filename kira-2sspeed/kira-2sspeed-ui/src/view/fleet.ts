@@ -47,9 +47,9 @@ export interface Spot {
 /** Somebody who is taken along. */
 interface Guest {
   u: VehicleUniforms;
-  /** A man and a woman, with their shadows. */
-  seats: Record<Who, Mesh>;
-  shades: Record<Who, Mesh>;
+  /** Everybody there is a file of, and their shadows. */
+  seats: ReadonlyMap<Who, Mesh>;
+  shades: ReadonlyMap<Who, Mesh>;
   /** From the driver's place to theirs. */
   shift: Matrix4;
   who: Who | null;
@@ -136,9 +136,9 @@ export class Fleet {
       }
       return g;
     };
-    this.units = riders.map(({ look, name, ghost }) => {
+    this.units = riders.map(({ look, ghost }) => {
       const u = new VehicleUniforms();
-      u.wear(look, name);
+      u.wear(look);
       const solid = vehicleMaterial(air, u, { night, fine: detail > 0, street, ghost });
       const glass = vehicleMaterial(air, u, { night, glass: true, fine: true, street, ghost });
       const floor = { value: 0 };
@@ -204,8 +204,8 @@ export class Fleet {
     if (!guest) return;
     guest.who = rider && riderOf(rider.look);
     guest.look = 0;
-    if (rider) guest.u.wear(rider.look, rider.name);
-    for (const who of ['nam', 'nu'] as const) guest.seats[who].visible = guest.shades[who].visible = who === guest.who;
+    if (rider) guest.u.wear(rider.look);
+    for (const list of [guest.seats, guest.shades]) for (const [who, mesh] of list) mesh.visible = who === guest.who;
   }
 
   /** Whoever is taken along turns their head. */
@@ -220,21 +220,20 @@ export class Fleet {
     const u = new VehicleUniforms(undefined, unit.u);
     const solid = vehicleMaterial(this.air, u, { night: this.night, fine: this.detail > 0, street: true });
     const dark = shadowMaterial(u, this.air.uSun, unit.floor);
-    const shapes = { nam: personOf(art, 'nam'), nu: personOf(art, 'nu') };
-    this.own.push(solid, dark, shapes.nam, shapes.nu);
-    const sit = (who: Who): Mesh => {
-      const mesh = new Mesh(shapes[who], solid);
-      unit.group.add(mesh);
-      return mesh;
-    };
-    const shade = (who: Who): Mesh => {
-      const mesh = new Mesh(shapes[who], dark);
-      mesh.frustumCulled = mesh.matrixAutoUpdate = false;
-      this.above.add(mesh);
-      return mesh;
-    };
+    this.own.push(solid, dark);
+    const [seats, shades] = [new Map<Who, Mesh>(), new Map<Who, Mesh>()];
+    for (const who of art.riders.keys()) {
+      const shape = personOf(art, who);
+      this.own.push(shape);
+      const [seat, shade] = [new Mesh(shape, solid), new Mesh(shape, dark)];
+      unit.group.add(seat);
+      shade.frustumCulled = shade.matrixAutoUpdate = false;
+      this.above.add(shade);
+      seats.set(who, seat);
+      shades.set(who, shade);
+    }
     return {
-      u, who: null, look: 0, seats: { nam: sit('nam'), nu: sit('nu') }, shades: { nam: shade('nam'), nu: shade('nu') },
+      u, who: null, look: 0, seats, shades,
       shift: unit.frame.two ? new Matrix4().makeTranslation(0, 0.06, -0.37) : new Matrix4().makeTranslation(-2 * unit.frame.hip[0], 0, 0),
     };
   }
@@ -245,14 +244,14 @@ export class Fleet {
     const { neck } = unit.frame;
     u.parts[5].multiplyMatrices(own, shift);
     u.parts[6].copy(u.parts[5]).multiply(around(t, neck[0], neck[1], neck[2], Y, look));
-    const shade = guest.shades[guest.who!];
+    const shade = guest.shades.get(guest.who!)!;
     shade.matrix.copy(unit.group.matrix);
     shade.matrixWorldNeedsUpdate = true;
   }
 
   hide(n: number): void {
     const unit = this.units[n];
-    if (unit.guest?.who) unit.guest.shades[unit.guest.who].visible = false;
+    if (unit.guest?.who) unit.guest.shades.get(unit.guest.who)!.visible = false;
     unit.group.visible = unit.shadow.visible = false;
     for (let k = 0; k < 2; k++) this.flames.setMatrixAt(n * 2 + k, NONE);
     this.glows.setMatrixAt(n, NONE);
@@ -324,7 +323,7 @@ export class Fleet {
     parts[6].premultiply(around(t, f.neck[0], f.neck[1], f.neck[2], Z, two ? -unit.roll * 0.45 : 0)).premultiply(parts[5]);
     u.braking = push < -0.14 && p.speed > 1;
     if (unit.guest?.who) {
-      unit.guest.shades[unit.guest.who].visible = true;
+      unit.guest.shades.get(unit.guest.who)!.visible = true;
       this.ride(unit.guest, unit, parts[5]);
     }
 

@@ -33,6 +33,22 @@ export const DRIVERS: readonly Driver[] = [
       top: ['Ai theo kịp không?', 'Gió ù cả tai!'],
     },
   },
+  {
+    name: 'Khoa', role: 'Dễ lái, đều mọi mặt', stats: { top: 82, grip: 82, boost: 84 },
+    radio: {
+      drift: ['Ối, trượt nè!', 'Nghiêng xíu cho vui!', 'Cua này dễ mà!'],
+      pad: ['Bay luôn!', 'Nhanh dữ thần!'],
+      top: ['Phóng hết cỡ rồi!', 'Tóc bay hết trơn!'],
+    },
+  },
+  {
+    name: 'Akari', role: 'Ôm cua, giữ đà', stats: { top: 86, grip: 78, boost: 84 },
+    radio: {
+      drift: ['Nghe gió mà cua.', 'Một đường là đủ.', 'Trượt như lá rơi.'],
+      pad: ['Mượn đà.', 'Đi nhé.'],
+      top: ['Lặng mà nhanh.', 'Phía trước trống rồi.'],
+    },
+  },
 ];
 
 export const STATS: readonly { key: keyof Driver['stats']; label: string }[] = [
@@ -46,7 +62,7 @@ const WHO = KINDS.indexOf('who');
 export const driverOf = (look: Look): Driver => DRIVERS[look[WHO]] ?? DRIVERS[0];
 
 /**
- * The vehicle as this driver gets it to run. The factors are weighed so that both take the same time over all streets together, within
+ * The vehicle as this driver gets it to run. The factors are weighed so that all take the same time over all streets together, within
  * one percent, whether or not the player drifts (`drivers.test.ts`): good driving still decides.
  */
 export function specOf(look: Look): CarSpec {

@@ -23,7 +23,7 @@ SOLE = {'nam': 0.008, 'nu': 0.003}                 # how much thicker the soles 
 FACE, EYE, LASH = (0, 6, 380, 770), (866, 342, 88), (772, 440, 244, 64)
 LID = 1.3                                          # the turn of an eyelid that 255 stands for, in radians
 # What the shader does with a corner; src/view/person.ts has the same list.
-KINDS = ['skin', 'cloth', 'jacket', 'hair', 'eye', 'leather', 'metal', 'trousers', 'lash', 'gear']
+KINDS = ['skin', 'cloth', 'jacket', 'hair', 'eye', 'leather', 'metal', 'trousers', 'lash', 'gear', 'lock']
 KIND = {k: i for i, k in enumerate(KINDS)}
 
 

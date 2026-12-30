@@ -34,7 +34,7 @@ export interface RideSetup {
   tet: boolean;
   /** To real passengers and drivers. */
   line(hears: Hears): RideLine;
-  art: { street: StreetArt; garage: Garage; people: Record<Who, PeopleArt> };
+  art: { street: StreetArt; garage: Garage; people: (who: Who) => Promise<PeopleArt> };
 }
 
 export interface Order {
@@ -209,7 +209,7 @@ export class Ride extends Road {
     const { night } = art.street.pack.head;
     const { model } = carOf(this.driver.look);
     const fleet = new Fleet([this.driver], art.garage, stage.detail, air, night, stage.spot, this.effects);
-    this.walker = new Walker(air, art.people, (art.garage.hi.get(model) ?? art.garage.lo.get(model))!, fleet.above, stage.detail > 0, stage.smooth, night);
+    this.walker = new Walker(air, art.people, (art.garage.hi.get(model) ?? art.garage.lo.get(model))!, fleet.above, { fine: stage.detail > 0, smooth: stage.smooth, night });
     scene.add(fleet.group, this.walker.group);
     return fleet;
   }

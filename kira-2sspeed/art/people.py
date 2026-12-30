@@ -438,128 +438,11 @@ def long_hair(c, R):
     return [solid(f, (-0.13, -0.2, -0.37), (0.13, 0.0, 0.0), 0.0065, 'hair', 6, 900).moved(R, c)]
 
 
-def tail(c, R, back):
-    """Her ponytail, from under the helmet down her back, which `back`, the corners of what she wears there, keeps it out of. c, R: middle
-    and turn of the head."""
-    around, along = 24, 22
-    t = np.linspace(0, 1, along)
-    top = c + R @ np.array((0, -0.088, -0.050))
-    z = top[2] - 0.44 * t
-    wide = np.interp(t, [0, 0.09, 0.24, 0.50, 0.80, 1], [0.034, 0.028, 0.050, 0.062, 0.046, 0.010])
-    deep = np.interp(t, [0, 0.09, 0.24, 0.50, 0.80, 1], [0.024, 0.022, 0.034, 0.038, 0.028, 0.006])
-    y = np.full(along, top[1] - 0.012)
-    for i in range(1, along):
-        near = back[(np.abs(back[:, 0] - c[0]) < 0.07) & (np.abs(back[:, 2] - z[i]) < 0.030)]
-        y[i] = min(y[i - 1] + 0.004, near[:, 1].min() - 0.8 * deep[i] if len(near) and t[i] > 0.12 else y[i])
-    for _ in range(6):
-        y[1:-1] = (y[:-2] + 2 * y[1:-1] + y[2:]) / 4
-    a = np.linspace(0, 2 * np.pi, around, endpoint=False)[None]
-    swing = np.sin(2 * np.pi * (1.7 * t + 0.1))[:, None] * np.clip(t * 2.2 - 0.25, 0, 1)[:, None]
-    # Locks: grooves that wind along with the waves, and end one by one.
-    lock = np.cos(6 * a + 2.2 * swing + 3 * t[:, None])
-    r = 1 + 0.15 * lock * np.clip(t * 4, 0, 1)[:, None]
-    x = c[0] + wide[:, None] * np.sin(a) * r + 0.022 * swing * (1 + 0.5 * np.sin(a))
-    v = np.stack([x, y[:, None] + deep[:, None] * np.cos(a) * r, z[:, None] + (0.045 * lock - 0.020 * np.sin(a) ** 2) * (t[:, None] ** 4)], -1).reshape(-1, 3)
-    i, k = (q.ravel() for q in np.meshgrid(np.arange(along - 1), np.arange(around), indexing='ij'))
-    n = (k + 1) % around
-    f = np.c_[i * around + k, i * around + n, (i + 1) * around + n, (i + 1) * around + k]
-    end = np.c_[np.full(around - 2, (along - 1) * around), (along - 1) * around + np.arange(1, around - 1), (along - 1) * around + np.arange(2, around)]
-    f = np.r_[tris(f), end]
-    p = Piece(v, f, None, 'hair', 6)
-    if ((p.n * (v - np.c_[0 * x.ravel() + c[0], np.repeat(y, around), v[:, 2]])).sum(1)).mean() < 0:
-        p = Piece(v, f[:, ::-1], None, 'hair', 6)
-    return p
-
-
-# What people wear is made of on a vehicle, where there is no picture to look it up in. `jacket` takes the dye; on her suit only the panels
-# do, and the rest of it is `jeans`.
-WORN = {'jacket': 'jacket', 'collar': 'jacket', 'cuff': 'jacket', 'shirt': 'black', 'trousers': 'jeans', 'vest': 'matte', 'belt': 'black', 'buckle': 'alloy', 'wrist': 'black', 'pad': 'matte',
-        'pouch': 'black', 'radio': 'black', 'pack': 'matte', 'bag': 'black', 'boot': 'black', 'shoe': 'black', 'arm': 'skin', 'throat': 'skin'}
-
-
 def welded(v, f):
     """Corners that were doubled for the picture are one again, or the light would break there. Which ones stay, and the triangles."""
     _, first, same = np.unique(np.round(v / 1e-4), axis=0, return_index=True, return_inverse=True)
     f = same.ravel()[f]
     return first, f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]
-
-
-def parted(p, inside, mat):
-    """A piece cut in two where `inside`, a number for each of its corners, changes its sign; what is above 0 becomes `mat`."""
-    from figures import clip
-    if not (inside > 0).any() or not (inside <= 0).any():
-        return [p.copy(mat=mat if (inside > 0).any() else p.mat)]
-    out = []
-    for value, m in ((inside, mat), (-inside, p.mat)):
-        v, n, f = clip(p.f, value, p.v, p.n)
-        out.append(Piece(v, f, n, m, p.part).unit())
-    return out
-
-
-def hero(who, hip, lean, chest, head, hands, feet, mask=True, size=1.0, **k):
-    """One of the two of dancers.py on a vehicle, in what they wear on foot and a helmet: part 5 is the body, 6 the head. size: share of the
-    triangles of the clothes."""
-    from scipy.spatial import cKDTree
-    import dancers
-    from face import LARGER
-    from figures import SOLE
-    from paint import bare
-    h = dancers.body(who)
-    # Feet are given for ankles 92 mm above what they stand on.
-    up = h.head('foot.R')[2] - h.floor + SOLE[who] - 0.092
-    feet = {sd: ((x, y, z + up), *way) for sd, ((x, y, z), *way) in feet.items()}
-    # Arms of some people are shorter: they lean forward until they reach, elbows a little bent.
-    arm = sum(np.linalg.norm(h.head(f'{a}.R') - h.head(f'{b}.R')) for a, b in (('upperarm01', 'lowerarm01'), ('lowerarm01', 'wrist')))
-    for more in np.arange(0, 24, 1.0):
-        bent = (lean[0] + 0.3 * more, lean[1] + 0.4 * more, lean[2] + 0.3 * more)
-        M = pose(h, hip, bent, chest, head)
-        far = max(np.linalg.norm(put(M[h.names.index('spine01')], h.head(f'upperarm01.{sd}')) - hands[sd][0]) for sd in 'LR')
-        if far < arm * 0.95 + 0.02:
-            break
-    h, M, worn = dancers.worn(who, hip=hip, lean=bent, chest=chest, head=head - 0.6 * more, hands=hands, feet=feet, **k)
-    out = []
-    for name, (v, f, _, deep, panels) in worn.items():
-        mat = WORN.get(name.split('.')[0])
-        if mat is None:
-            continue
-        if panels and DETAIL_OF() == 1:
-            # Near the camera her panels have their exact outlines.
-            mix_, f, on = panels
-            v = mix_ @ v
-            n = Piece(v, f).n
-            for m, side in (('jacket', on), ('jeans', ~on)):
-                if side.any():
-                    pv, pf, used = take(v, f[side])
-                    out.append(Piece(pv, pf, n[used], m, 5))
-            continue
-        keep, f = welded(v, f)
-        p = Piece(v[keep], f, None, 'jeans' if deep is not None else mat, 5)
-        q = thin(p, len(f) * size)
-        out += [q] if deep is None else parted(q, np.clip(deep[keep][cKDTree(p.v).query(q.v)[1]], -0.015, 0.015), 'jacket')
-    v, f, rest = skin(h, M), tris(h.groups['body']), h.v
-    c = rest[f].mean(1)
-    for x in (-1, 1):
-        # Hands in gloves that leave the fingers free.
-        hv, hf, used = take(v, f[c[:, 0] * x > np.abs(h.head('wrist.R')[0]) - 0.004])
-        p = thin(Piece(hv, hf, None, 'black', 5), 550)
-        out += parted(p, bare(h, rest[used][cKDTree(hv).query(p.v)[1]] * (x, 1, 1)), 'skin')
-    # The head: skin, mask, helmet, hair.
-    H = M[h.names.index('head')]
-    eyes = (rest[h.groups['helper-l-eye']].reshape(-1, 3).mean(0) + rest[h.groups['helper-r-eye']].reshape(-1, 3).mean(0)) / 2
-    mid = put(H, eyes + (0, -0.075, 0.028))
-    fv, ff, used = take(v, f[(c[:, 2] > h.head('neck01')[2] + 0.010) & (np.abs(c[:, 0]) < 0.13)])
-    face = Piece(fv, ff, None, 'skin', 6)
-    if mask:
-        q, nose = rest[used][ff].mean(1), rest[h.groups['helper-upper-teeth']].reshape(-1, 3).mean(0)
-        on = (q[:, 1] > nose[1] - 0.045) & (q[:, 2] < nose[2] + 0.040 - 0.9 * np.clip(np.abs(q[:, 0]) - 0.02, 0, 1)) & (q[:, 2] > nose[2] - 0.062)
-        mv, mf, _ = take(fv, ff[on])
-        m = Piece(mv, mf, None, 'mask', 6)
-        out.append(thin(Piece(relax(m.v + m.n * 0.007, m.f, 6, 0.5), m.f, None, 'mask', 6), 260))
-    out.append(thin(face, 900))
-    out += helmet(mid, H[:3, :3] * (1 + 0.5 * LARGER[who]['head']))
-    if who == 'nu':
-        out.append(tail(mid, H[:3, :3], np.concatenate([p.v for p in out if p.part == 5])))
-    return tidy(out)
 
 
 # Where each vehicle holds its driver: hips, wrists, ankles.
@@ -570,13 +453,15 @@ SEATS = {
 }
 
 
-def rider(vehicle, male):
+def rider(vehicle, who):
+    from guests import hero
     s = SEATS[vehicle]
     gx, gy, gz = s['grip']
     fx, fy, fz = s['foot']
     hands = {sd: ((x * (gx + 0.012), gy - 0.082, gz + 0.030), (-x * 0.05, 1, -0.10), (0, -0.1, -1)) for sd, x in (('L', -1), ('R', 1))}
     feet = {sd: ((x * fx, fy, fz + 0.070), (x * 0.12, 1, 0), (0, 0, 1)) for sd, x in (('L', -1), ('R', 1))}
-    return hero('nam' if male else 'nu', s['hip'], s['lean'], s['chest'], s['head'], hands, feet)
+    return hero(who, s['hip'], s['lean'], s['chest'], s['head'], hands, feet)
+
 
 # In the cars: hands on the wheel, right foot on the pedal.
 WHEELS = {
@@ -586,7 +471,8 @@ WHEELS = {
 }
 
 
-def driver(vehicle, male):
+def driver(vehicle, who):
+    from guests import hero
     s = WHEELS[vehicle]
     x0, y, z = s['wheel']
     t = np.radians(s['tilt'])
@@ -597,7 +483,7 @@ def driver(vehicle, male):
         hands[sd] = (p + (x * 0.030, -0.075, -0.005), (-x * 0.25, 1, 0.12), (-x * 1.0, 0.1, -0.25))
         feet[sd] = ((s['hip'][0] + x * 0.12, s['pedal'][0] - 0.05 - (0.10 if x < 0 else 0), s['pedal'][1]), (x * 0.1, 1, 0.35), (0, -0.35, 1))
     lean, bend = (-20 if vehicle == 'bao' else -15, 2, 4), dict(knee=(0.12, 1, 1.2), elbow=(0.7, -0.4, -1))
-    return hero('nam' if male else 'nu', s['hip'], lean, 0, 10, hands, feet, mask=False, size=0.55, **bend)
+    return hero(who, s['hip'], lean, 0, 10, hands, feet, **bend)
 
 
 def standing(male, helmet_on=True, mask=False, pose_=0):

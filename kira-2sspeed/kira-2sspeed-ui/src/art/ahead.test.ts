@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAPS } from '../sim/maps';
 import { Ahead } from './ahead';
-import { filesFor, loadStreet } from './load';
+import { filesFor, loadStreet, WHO } from './load';
 
 type Done = { name: string; ok(size?: number): void; fail(): void };
 
@@ -113,11 +113,11 @@ describe('the files of a race', () => {
   it('begin with the street, when it is known', () => {
     expect(filesFor('nguyen-hue', 1)[0]).toBe('streets/nguyen-hue.bin');
     expect(filesFor(null, 1).some((n) => n.includes('nguyen-hue'))).toBe(false);
-    expect(filesFor(null, 1).filter((n) => n.endsWith('.lo.bin'))).toHaveLength(6);
+    expect(filesFor(null, 1).filter((n) => n.endsWith('.lo.bin'))).toHaveLength(6 + 6 * WHO.length);
   });
 
   it('come with every vehicle in full detail only for a fast machine whose street is known', () => {
     const fine = (id: string | null, detail: number): number => filesFor(id, detail).filter((n) => n.endsWith('.hi.bin')).length;
-    expect([fine('nguyen-hue', 2), fine('nguyen-hue', 1), fine(null, 2)]).toEqual([6, 0, 0]);
+    expect([fine('nguyen-hue', 2), fine('nguyen-hue', 1), fine(null, 2)]).toEqual([6 + 6 * WHO.length, 0, 0]);
   });
 });

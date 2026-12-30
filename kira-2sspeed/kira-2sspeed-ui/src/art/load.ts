@@ -78,18 +78,25 @@ function once<T>(key: string, load: () => Promise<T>): Promise<T> {
 }
 
 export interface VehicleArt {
-  /** `body`, `glass` (cars only), `nam`, `nu`. */
+  /** `body`, `glass` (cars only), `shade`. */
   pack: Pack<object>;
+  /** Those who were asked for, sitting on it: one mesh `rider` each. */
+  riders: ReadonlyMap<Who, Pack<object>>;
 }
 
 export type Level = 'hi' | 'lo';
-export const loadVehicle = (id: ModelId, level: Level): Promise<VehicleArt> =>
-  once(`${id}.${level}`, async () => ({ pack: await read<object>(`vehicles/${id}.${level}.bin`, () => {}) }));
+export async function loadVehicle(id: ModelId, level: Level, whos: readonly Who[]): Promise<VehicleArt> {
+  const file = (name: string): Promise<Pack<object>> => once(`${name}.${level}`, () => read<object>(`vehicles/${name}.${level}.bin`, () => {}));
+  const [pack, ...riders] = await Promise.all([file(id), ...whos.map((who) => file(`${id}.${who}`))]);
+  return { pack, riders: new Map(whos.map((who, i) => [who, riders[i]])) };
+}
 
 /** Everybody in the rush hour, by the names of `STREAM`. */
 export const loadTraffic = (): Promise<Pack<object>> => once('traffic', () => read<object>('vehicles/traffic.bin', () => {}));
 
-export type Who = 'nam' | 'nu';
+/** The people a player can be, by the names of their files, in the order of `ITEMS.who`. */
+export const WHO = ['nam', 'nu', 'khoa', 'akari'] as const;
+export type Who = (typeof WHO)[number];
 
 export interface PeopleArt {
   pack: Pack<PeopleHead>;
@@ -98,7 +105,7 @@ export interface PeopleArt {
   relief: ImageBitmap;
 }
 
-/** The figure of a man or a woman, with everything they can do. `shrink` halves its pictures that many times. */
+/** The figure of a person, with everything they can do. `shrink` halves its pictures that many times. */
 export const loadPerson = (who: Who, shrink: number): Promise<PeopleArt> =>
   once(`people.${who}`, async () => {
     const [pack, colour, relief] = await Promise.all([

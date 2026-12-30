@@ -2,7 +2,7 @@
 
 Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 21 đường đua từ Sài Gòn, Hà Nội tới Hà Giang, Đà Lạt, xe tay ga và
 xe hơi, đua với máy hoặc với bạn bè. Ngoài đua thường còn có loại trực
-tiếp, đạo cụ, điểm drift, giờ tan tầm, dạo phố chụp ảnh, trời mưa, giải đấu nhiều chặng và gọi xe công nghệ. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
+tiếp, đạo cụ, điểm drift, giờ tan tầm, dạo phố chụp ảnh, trời mưa, giải đấu nhiều chặng và gọi xe công nghệ. Gõ tên, chọn một trong bốn tay đua là chơi, không cần đăng ký.
 
 ![Xuất phát ở phố Nguyễn Huệ](docs/images/xuat-phat.jpg)
 
@@ -66,8 +66,16 @@ Xe chỉ hơn kém nhau vài phần trăm, lái giỏi vẫn thắng.
 |---|---|---|---|---|
 | **Alex** | 80 | 92 | 76 | Cân bằng, chuyên drift: bám cua hơn, bình N2O đầy nhanh hơn |
 | **Elena** | 92 | 64 | 92 | Tốc độ, chuyên N2O: chạy nhanh hơn trên đường thẳng, mỗi bình N2O cháy lâu hơn |
+| **Khoa** | 82 | 82 | 84 | Dễ lái, đều mọi mặt |
+| **Akari** | 86 | 78 | 84 | Ôm cua, giữ đà |
 
-75 là đúng thông số của xe. Chênh lệch chỉ vài phần trăm; tính chung trên mọi đường đua hai người chạy ngang nhau.
+75 là đúng thông số của xe. Chênh lệch chỉ vài phần trăm; tính chung trên mọi đường đua bốn người chạy ngang nhau.
+
+Nhân vật dựng từ mẫu 3D trên Sketchfab, giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), đã chỉnh sửa (giảm lưới,
+gộp ảnh màu, thêm dáng đứng, điệu nhảy, mũ bảo hiểm): [3D character young boy](https://sketchfab.com/3d-models/3d-character-young-boy-60dfa6ac87e84e7dae8dba220526946d)
+của Sunny (Alex), [GIRL CARTOON CYBER](https://sketchfab.com/3d-models/girl-cartoon-cyber-by-oscar-creativo-5092e20e84754029ab1c49848a007639)
+của OSCAR CREATIVO (Elena), [boy sherry arian](https://sketchfab.com/3d-models/boy-sherry-arian-ee590dfec61f40f3b2c1ca33819257b0) của sherry_arian (Khoa),
+[SAMURAI GIRL](https://sketchfab.com/3d-models/samurai-girl-c66dcb7f7e8e4be8aed02f9023e373c8) của Yudi.Anggara (Akari).
 
 ## Kiểu chơi
 
@@ -193,8 +201,8 @@ Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 | Bình | Xả N2O (đua đạo cụ thì là nút Xài) |
 | Phanh | Giữ để chậm lại hoặc lùi |
 
-Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Mục Áo mũ cho xem người mặc thử (áo của Alex,
-các mảng màu trên bộ đồ đua của Elena), mục Tay đua cho nhìn gần khuôn mặt, kéo để xoay. Xu, xe, nhiệm vụ và kỷ lục lưu trong
+Đua xong có xu để mua xe, sơn, khói drift, lửa N2O, đèn gầm, áo và mũ. Mục Áo mũ cho xem người mặc thử (đổi màu áo khoác, giáp
+hay áo nỉ của từng người), mục Tay đua cho nhìn gần khuôn mặt, kéo để xoay. Xu, xe, nhiệm vụ và kỷ lục lưu trong
 trình duyệt, đổi máy hoặc xóa dữ liệu trang là mất.
 
 ## Chạy trên máy

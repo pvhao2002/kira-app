@@ -12,5 +12,7 @@ PALETTE = {
     'mask': (0x9fc0d8, 0.9, 0, 0, 0), 'visor': (0x15181c, 0.06, 0.1, 1.0, 0), 'zip': (0x3a3d42, 0.5, 0.5, 0, 0),
     'inside': (0x0c0c0e, 0.95, 0, 0, 0), 'window': (0x0b0e12, 0.03, 0, 1.0, 0), 'rib': (0x808080, 0.95, 0, 0, 0),
     'tips': (0x14100e, 0.66, 0, 0.04, 0),
+    # What the driver of guests.py on this vehicle wears besides the jacket: the game sets the colours, see people/own.json.
+    **{f'own{i}': (0x808080, 0.85, 0, 0, 0) for i in range(1, 9)},
 }
 NAMES = list(PALETTE)
