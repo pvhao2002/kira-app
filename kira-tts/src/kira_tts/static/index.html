@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Tạo audio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header><h1>Tạo audio</h1></header>
+  <main>
+    <form id="new">
+      <label for="text">Chữ cần đọc</label>
+      <textarea id="text" name="text" rows="9" aria-describedby="count" placeholder="Dán chữ vào đây"></textarea>
+      <p id="count" class="note"></p>
+      <div class="bar">
+        <label class="grow">Tiêu đề (để trống thì lấy câu đầu)<input name="title" maxlength="200" autocomplete="off"></label>
+        <label>Giọng<select name="voice"></select></label>
+        <button type="button" id="sample">Nghe thử giọng</button>
+        <button id="create" class="main" disabled>Tạo audio</button>
+      </div>
+      <p id="said" role="status"></p>
+    </form>
+    <section aria-labelledby="recent">
+      <h2 id="recent">Bài gần đây</h2>
+      <p id="machines" class="note"></p>
+      <ul id="jobs"></ul>
+      <p id="empty" class="note" hidden>Chưa có bài nào. Dán chữ vào ô trên rồi bấm Tạo audio.</p>
+      <div class="pager" id="pager" hidden>
+        <button type="button" id="newer">Trang trước</button><span id="page"></span><button type="button" id="older">Trang sau</button>
+      </div>
+    </section>
+  </main>
+  <noscript>Trang này cần bật JavaScript.</noscript>
+</body>
+</html>

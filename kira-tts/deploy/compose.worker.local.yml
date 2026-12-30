@@ -1,0 +1,6 @@
+# Added on kira-24gb, where the worker reaches the server inside Docker.
+networks:
+  tts: { name: kira-tts, external: true }
+services:
+  worker:
+    networks: [tts]

@@ -29,6 +29,7 @@ module's override says not to run tests; the rest of that override still holds.
 
 - Any Java module: `cd <module>` then `./mvnw.cmd compile` (Windows). Where the module has no `mvnw.cmd`
   (for example `kira-crawl-java`), use `mvn compile` instead.
+- `kira-tts` (Python): `cd kira-tts` then `uv run pytest -q`.
 - `kira-ui`, `mobile-app`, `kira-bank/kira-bank-ui`: do not run `npm run build`, lint, the full test suite, or a dev
   server unless explicitly requested (focused tests under dev-workflow are allowed); a compile/build is not proof of correct UI behavior — inspect the rendered page/screen when
   runtime QA is authorized.

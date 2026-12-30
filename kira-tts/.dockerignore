@@ -1,0 +1,6 @@
+*
+!pyproject.toml
+!uv.lock
+!src
+!deploy/fetch_model.py
+**/__pycache__

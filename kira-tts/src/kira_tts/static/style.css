@@ -1,0 +1,55 @@
+/* Colours, type and controls of the match data page (kira-data-manager), so the owner's tools look like one set. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#e9f1f7, #0f2030);
+  --sheet: light-dark(#ffffff, #162c40);
+  --rule: light-dark(#c4d5e3, #2c465e);
+  --ink: light-dark(#14304a, #e2edf6);
+  --soft: light-dark(#4f6a82, #9db4c8);
+  --blue: light-dark(#0a5fa5, #7cc0f5);
+  --red: light-dark(#b8231d, #ff9088);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 1rem/1.45 Bahnschrift, "Roboto Condensed", "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+header, main { max-width: 62rem; margin: 0 auto; padding: 1.1rem clamp(1rem, 3vw, 2.5rem) 0; }
+main { padding-bottom: 4rem; }
+h1 { font-size: 1.35rem; margin: 0; }
+h2 { font-size: 1.7rem; line-height: 1.2; margin: 2.2rem 0 .4rem; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+label { color: var(--soft); font-size: .9rem; }
+input, select, textarea, button { font: inherit; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: .4rem .7rem; min-height: 2.5rem; }
+.bar input, .bar select, textarea { font-size: 1rem; width: 100%; }
+textarea { display: block; margin-top: .2rem; padding: .8rem .9rem; line-height: 1.6; resize: vertical; }
+::placeholder { color: var(--soft); opacity: 1; }
+button { cursor: pointer; }
+button:hover:enabled { border-color: var(--blue); }
+button:disabled { opacity: .45; cursor: default; }
+button.main { background: var(--ink); color: var(--paper); border-color: var(--ink); padding-inline: 1.4rem; }
+.bar { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1rem; }
+.bar label { display: grid; gap: .2rem; flex: 1 1 19rem; min-width: 0; }
+.bar label.grow { flex: 2 1 14rem; }
+.note { color: var(--soft); max-width: 70ch; margin: .4rem 0 1rem; }
+.error { color: var(--red); }
+#said { min-height: 1.45em; margin: .8rem 0 0; }
+
+#jobs { list-style: none; margin: 0; padding: 0; background: var(--sheet); border-top: 1px solid var(--rule); }
+#jobs li { display: grid; grid-template-columns: 1fr auto; gap: .3rem 1rem; align-items: center; padding: .8rem .9rem; border-bottom: 1px solid var(--rule); }
+.title { font-weight: 600; overflow-wrap: anywhere; }
+.about { color: var(--soft); font-size: .9rem; }
+.state { overflow-wrap: anywhere; }
+.state progress { width: 7rem; accent-color: var(--blue); vertical-align: middle; margin-left: .5rem; }
+.said:empty { display: none; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; grid-row: 1 / span 4; grid-column: 2; }
+#jobs audio { grid-column: 1 / -1; width: 100%; margin-top: .3rem; }
+.pager { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; }
+@media (max-width: 38rem) {
+  .actions { grid-row: auto; grid-column: 1; margin-top: .3rem; }
+  #jobs li { grid-template-columns: 1fr; }
+  .bar button { flex: 1 1 auto; }
+}

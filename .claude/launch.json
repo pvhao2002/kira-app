@@ -63,6 +63,15 @@
         "cd kira-travel/worker && npx wrangler dev --port 8788"
       ],
       "port": 8788
+    },
+    {
+      "name": "kira-tts",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd kira-tts && .venv\\Scripts\\python tests\\demo.py"
+      ],
+      "port": 8095
     }
   ]
 }
