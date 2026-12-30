@@ -2,6 +2,7 @@ import type { ResultRow } from '../net/online';
 import { MAPS } from '../sim/maps';
 import type { Screen } from './app';
 import { count, h, raceTime } from './dom';
+import { medal } from './parts';
 
 export interface Result {
   map: number;
@@ -10,6 +11,9 @@ export interface Result {
   coins: number;
   purse: number;
   record: boolean;
+  /** A medal that was not there before, 1 for bronze, 0 for none; and what the next one asks for. */
+  medal: number;
+  goal?: string;
   /** Lines about this race, the most important first. */
   news: string[];
   /** Place in the table of the week, 0 for none; it comes later than the page. */
@@ -50,8 +54,10 @@ export function resultPage(r: Result): Screen {
         h('table', {}, h('caption', {}, 'Kết quả'), h('tbody', {}, r.rows.map(line))),
       ),
       h('div', { class: 'sheet pay' },
+        medal(r.medal),
         r.news.map((line) => h('p', { class: 'record' }, line)),
         r.record ? h('p', { class: 'record' }, 'Kỷ lục mới của bạn trên đường này') : null,
+        r.goal ? h('p', { class: 'help' }, r.goal) : null,
         week,
         h('p', { class: 'coins' }, h('b', {}, `+${count(r.coins)}`), ' xu'),
         h('p', { class: 'help' }, `Trong ví có ${count(r.purse)} xu`),

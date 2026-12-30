@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CARS, ITEMS, KINDS, listOf } from './catalog';
+import { goalsOf } from '../sim/medals';
 import { award, buy, cleanName, equip, loadProfile, reward, saveProfile, STORE_KEY, type Profile } from './profile';
 
 class MemoryStore {
@@ -124,11 +125,11 @@ describe('coins for a race', () => {
 
   it('is added together with a best time', () => {
     const p = fresh();
-    expect(award(p, 'nguyen-hue', 130, 61_000)).toEqual({ record: true });
-    expect(award(p, 'nguyen-hue', 130, 62_000)).toEqual({ record: false });
-    expect(award(p, 'nguyen-hue', 20, null)).toEqual({ record: false });
+    expect(award(p, 'nguyen-hue', 130, 80_000)).toMatchObject({ record: true });
+    expect(award(p, 'nguyen-hue', 130, 81_000)).toMatchObject({ record: false });
+    expect(award(p, 'nguyen-hue', 20, null)).toMatchObject({ record: false });
     expect(p.coins).toBe(500 + 280);
-    expect(p.best['nguyen-hue']).toBe(61_000);
+    expect(p.best['nguyen-hue']).toBe(80_000);
   });
 });
 
@@ -205,5 +206,17 @@ describe('saving', () => {
     expect(p).toEqual({ ...fresh(), rider: expect.any(String) });
     expect(saveProfile(broken, p)).toBe(false);
     expect(loadProfile(null)).toEqual({ ...fresh(), rider: expect.any(String) });
+  });
+});
+
+describe('a medal', () => {
+  it('pays its bonus on top of the race, once', () => {
+    const p = loadProfile(null);
+    const before = p.coins;
+    const [, silver] = goalsOf('ho-guom');
+    expect(award(p, 'ho-guom', 100, silver)).toEqual({ record: true, medal: 2, bonus: 300 });
+    expect(p.coins).toBe(before + 400);
+    expect(award(p, 'ho-guom', 100, silver - 5)).toEqual({ record: true, medal: 0, bonus: 0 });
+    expect(award(p, 'ho-guom', 100, null)).toEqual({ record: false, medal: 0, bonus: 0 });
   });
 });

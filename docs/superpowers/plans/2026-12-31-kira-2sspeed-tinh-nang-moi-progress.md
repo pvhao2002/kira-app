@@ -18,10 +18,11 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
 ## Đã xong
 
 - Thiết kế, kế hoạch.
+- Mục 1 (Đua ngay), 2 (huy chương, `src/sim/medals.ts`).
 
 ## Việc kế tiếp
 
-- Mục 1 (Đua ngay).
+- Mục 3 (khung kiểu chơi) và 4 (loại trực tiếp).
 
 ## Quyết định đã tự chọn
 

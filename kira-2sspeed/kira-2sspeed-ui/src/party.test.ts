@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoomView, SeatView } from './net/online';
 import { CARS, KINDS, listOf, type Look } from './shop/catalog';
-import { drawMap, Party, RANDOM } from './party';
+import { drawMap, drawShort, Party, RANDOM } from './party';
 import { MAPS } from './sim/maps';
 import { rng } from './sim/math';
 
@@ -111,5 +111,15 @@ describe('a random street', () => {
     }
     expect(seen.size).toBe(MAPS.length - 1);
     expect(drawMap(() => 0.9999, null)).toBe(MAPS.length - 1);
+  });
+});
+
+describe('the street of a race that starts at once', () => {
+  it('is never one of the long roads, nor the one before', () => {
+    const random = rng(9);
+    const seen = new Set<number>();
+    for (let i = 0, before = -5; i < 400; i++) seen.add((before = ((next) => (expect(next).not.toBe(before), next))(drawShort(random, before))));
+    expect([...seen].some((m) => MAPS[m].city === 'long')).toBe(false);
+    expect(seen.size).toBe(MAPS.filter((m) => m.city !== 'long').length);
   });
 });

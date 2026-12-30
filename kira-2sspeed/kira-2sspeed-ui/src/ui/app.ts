@@ -51,6 +51,8 @@ export interface App {
   choose(map: number, laps: number): void;
   /** `skill` of the computer drivers, 0 to 1. */
   start(skill: number): void;
+  /** Straight into a race against computer drivers, on a short street drawn by lot. */
+  quick(): void;
   /** Against computer drivers on the street of the day. */
   today(): void;
   /** Against the run with this id. */

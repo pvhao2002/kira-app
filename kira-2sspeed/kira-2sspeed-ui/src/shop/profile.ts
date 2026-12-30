@@ -1,4 +1,5 @@
 import { MAPS } from '../sim/maps';
+import { bonusFor, medalOf } from '../sim/medals';
 import { clamp } from '../sim/math';
 import { newDaily, type Daily } from './daily';
 import { KINDS, listOf, type Kind, type Look } from './catalog';
@@ -169,10 +170,16 @@ export function reward(o: Outcome): number {
   return Math.round(Math.round(base) * (o.online ? 1.5 : 1));
 }
 
-/** Pays for a race; `ms` is the time over the usual distance, null when it does not count for a best time. */
-export function award(p: Profile, mapId: string, coins: number, ms: number | null): { record: boolean } {
+/**
+ * Pays for a race; `ms` is the time over the usual distance, null when it does not count for a best time. `medal`: a better one than
+ * before, 0 for none; its `bonus` is paid on top.
+ */
+export function award(p: Profile, mapId: string, coins: number, ms: number | null): { record: boolean; medal: number; bonus: number } {
   p.coins += coins;
-  const record = ms !== null && ms < (p.best[mapId] ?? Infinity);
-  if (record) p.best[mapId] = ms;
-  return { record };
+  const before = p.best[mapId] as number | undefined;
+  if (ms === null || ms >= (before ?? Infinity)) return { record: false, medal: 0, bonus: 0 };
+  const bonus = bonusFor(mapId, before, ms);
+  p.best[mapId] = ms;
+  p.coins += bonus;
+  return { record: true, medal: bonus > 0 ? medalOf(mapId, ms) : 0, bonus };
 }

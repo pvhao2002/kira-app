@@ -41,9 +41,15 @@ export interface PartyView {
   laps: number;
 }
 
+const anyOf = <T>(random: () => number, list: readonly T[]): T => list[Math.floor(random() * list.length)];
+
 export function drawMap(random: () => number, before: number | null): number {
-  const maps = [...MAPS.keys()].filter((i) => i !== before);
-  return maps[Math.floor(random() * maps.length)];
+  return anyOf(random, [...MAPS.keys()].filter((i) => i !== before));
+}
+
+/** One that is driven in a few minutes, for a race that starts at once. */
+export function drawShort(random: () => number, before: number | null): number {
+  return anyOf(random, [...MAPS.keys()].filter((i) => i !== before && MAPS[i].city !== 'long'));
 }
 
 /**

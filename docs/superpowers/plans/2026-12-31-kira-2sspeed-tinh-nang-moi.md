@@ -11,9 +11,9 @@ chỉ thêm ở cuối, chữ tiếng Việt, `h()` chứ không `innerHTML`, WA
 
 ## Mục
 
-- [ ] 1. **Đua ngay.** `party.ts` `drawShort(random, not)`; `App.quick()`; nút trong `homePage`; tải trước đường đó ở trang chính.
+- [x] 1. **Đua ngay.** `party.ts` `drawShort(random, not)`; `App.quick()`; nút trong `homePage`; tải trước đường đó ở trang chính.
       Kiểm tra: bốc thăm chỉ ra đường không phải `long`; trang chính có nút, Enter bấm nó.
-- [ ] 2. **Huy chương.** `sim/medals.ts`: `MEDALS`, `goalsOf(map): number[4]`, `medalOf(map, ms): 0..4`, `earned(map, before, after)`.
+- [x] 2. **Huy chương.** `sim/medals.ts`: `MEDALS`, `goalsOf(map): number[4]`, `medalOf(map, ms): 0..4`, `earned(map, before, after)`.
       Kiểm tra: mốc giảm dần, người lái thử đạt kim cương ở mọi đường. `award` trả thêm `medal`, `bonus`.
 - [ ] 3. **Khung kiểu chơi.** `sim/modes.ts`, `mode` trong `RaceSetup`, chọn kiểu ở `mapPage`, kết quả theo kiểu.
 - [ ] 4. **Loại trực tiếp.** `sim/knockout.ts` `Knockout.update(order) → Racer | null`; `Racer.out`; bảng trên HUD.

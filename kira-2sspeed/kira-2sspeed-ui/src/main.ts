@@ -8,19 +8,20 @@ import { Online, type ResultRow, type RoomView, type Status } from './net/online
 import { CARS, type Look } from './shop/catalog';
 import { dayOf, playDaily, streetOf } from './shop/daily';
 import { award, loadProfile, reward, saveProfile, STORE_KEY } from './shop/profile';
-import { drawMap, Party, RANDOM, type PartyView } from './party';
+import { drawMap, drawShort, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
 import { SKILLS } from './sim/bot';
 import { lapsOn, MAPS } from './sim/maps';
+import { MEDALS } from './sim/medals';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
 import { openBrag } from './ui/brag';
 import { challengePage, openSend, runLink, verdict, waitPage } from './ui/challenge';
 import type { Steering } from './ui/coach';
-import { h, raceTime } from './ui/dom';
+import { h, raceTime, count as digits } from './ui/dom';
 import { driverPage } from './ui/drivers';
 import { homePage, namePage } from './ui/menu';
-import { CITIES } from './ui/parts';
+import { CITIES, nextGoal } from './ui/parts';
 import { resultPage } from './ui/result';
 import { codeFrom, REASONS, roomLink, roomPage } from './ui/room';
 import { openHelp, openPause, openSettings } from './ui/settings';
@@ -80,6 +81,8 @@ function start(): void {
   let choice = { map: RANDOM, laps: 2 };
   /** What chance has in store for the next race alone, so that its street can be fetched early. */
   let drawn = drawMap(Math.random, null);
+  /** The same for a race that starts at once. */
+  let swift = drawShort(Math.random, null);
   /** The next room this player gets is their own and its link is wanted. */
   let inviting = false;
   let line: Status = 'closed';
@@ -140,7 +143,7 @@ function start(): void {
     party = null;
     // Whoever turns down a challenge may not have told a name yet.
     show(profile.name ? homePage(app) : namePage(app, home));
-    if (profile.name) foresee(null);
+    if (profile.name) foresee(swift);
   };
 
   const meet = (notice?: string): void => {
@@ -202,6 +205,12 @@ function start(): void {
     toastTimer = window.setTimeout(() => (toastBox.hidden = true), 3500);
   };
 
+  /** Against seven computer drivers nobody has met yet, over the usual distance. */
+  const solo = (map: number, skill: number): void => {
+    const { members } = new Party(Math.random, performance.now()).view({ name: profile.name, look: profile.look }, null, null, performance.now());
+    race({ map, laps: MAPS[map].laps, skill, entrants: members.map(({ slot, name, look, kind }) => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })) });
+  };
+
   const app: App = {
     profile, online, garage, sound,
     save() {
@@ -235,11 +244,8 @@ function start(): void {
       const on = chance ? drawn : map;
       race({ map: on, laps: lapsOn(MAPS[on], laps, chance), skill, entrants });
     },
-    today() {
-      const map = streetOf(dayOf(Date.now()));
-      const { members } = new Party(Math.random, performance.now()).view({ name: profile.name, look: profile.look }, null, null, performance.now());
-      race({ map, laps: MAPS[map].laps, skill: SKILLS[1].skill, entrants: members.map(({ slot, name, look, kind }) => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })) });
-    },
+    quick: () => solo(swift, SKILLS[profile.races === 0 ? 0 : 1].skill),
+    today: () => solo(streetOf(dayOf(Date.now())), SKILLS[1].skill),
     duel: (id) => void duel(id),
     settings: () => settings(),
     help: () => help(),
@@ -339,6 +345,7 @@ function start(): void {
     screen = null;
     keys.mode = 'menu';
     drawn = drawMap(Math.random, plan.map);
+    swift = drawShort(Math.random, plan.map);
     stopAhead();
     const bar = h('i');
     const hint = h('p', { class: 'city' }, CITIES[MAPS[plan.map].city]);
@@ -452,13 +459,15 @@ function start(): void {
       count('race');
     }
     const coins = daily.coins + (twice ? 2 : 1) * reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished });
-    const { record } = award(profile, def.id, coins, setup.laps === def.laps ? ms : null);
+    const { record, medal, bonus } = award(profile, def.id, coins, setup.laps === def.laps ? ms : null);
     app.save();
     clearSigns();
     const toRoom = (): void => meet();
     const page = resultPage({
-      map: setup.map, rows, slot, coins, purse: profile.coins, record,
-      news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
+      map: setup.map, rows, slot, coins: coins + bonus, purse: profile.coins, record,
+      news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
+      medal,
+      goal: setup.laps === def.laps ? nextGoal(def.id, profile.best[def.id]) : undefined,
       week: enlist(run),
       table: () => show(topPage(app, setup.map, () => show(page))),
       challenge: run ? challenge(run) : undefined,

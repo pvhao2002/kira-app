@@ -378,9 +378,24 @@ button:disabled {
   justify-self: stretch;
 }
 
-.home > .plate {
+.starts {
   grid-area: plate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.starts .plate {
   max-width: min(100%, 22rem);
+}
+
+.starts .btn.go {
+  padding-inline: 28px;
+  font-size: clamp(20px, 3.6vmin, 28px);
+  font-weight: 900;
 }
 
 .top .gear {
@@ -627,6 +642,50 @@ button:disabled {
 
 .stone .best {
   margin-top: 7px;
+}
+
+/* A medal on its ribbon, worn on the shoulder of the stone. */
+.medal {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background: #0c1b33;
+  color: var(--metal);
+  font-size: 1.35rem;
+}
+
+.medal .icon {
+  margin: 0;
+}
+
+.m1 {
+  --metal: #e09a5f;
+}
+
+.m2 {
+  --metal: #dfe6ee;
+}
+
+.m3 {
+  --metal: #ffc526;
+}
+
+.m4 {
+  --metal: #7ee8ff;
+}
+
+.stone .medal {
+  position: absolute;
+  top: calc(var(--head) - 0.5em);
+  left: 5px;
+  font-size: 1.15rem;
+}
+
+.pay > .medal {
+  justify-self: center;
+  font-size: 2.4rem;
 }
 
 .streets {
