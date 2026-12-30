@@ -154,6 +154,10 @@ public final class Rooms {
         if (p.seat != null) p.seat.room.ready(p.seat, on, clock.getAsLong());
     }
 
+    public void emote(Player p, int n) {
+        if (p.seat != null) p.seat.room.emote(p.seat, n, clock.getAsLong());
+    }
+
     public void start(Player p) {
         if (p.seat != null) p.seat.room.start(p.seat, clock.getAsLong());
     }

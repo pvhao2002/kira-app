@@ -38,6 +38,8 @@ export interface Events {
   go: { race: number; startAt: number };
   fin: { race: number; slot: number; ms: number; closeAt: number };
   result: { race: number; map: number; laps: number; rows: ResultRow[] };
+  /** Somebody else shows a face. */
+  emote: { slot: number; n: number };
   /** Out of the room: `left`, `idle`, `replaced` or `gone`. */
   left: { reason: string };
   err: { code: string };
@@ -231,6 +233,7 @@ export class Online {
       case 'load':
       case 'go':
       case 'fin':
+      case 'emote':
       case 'result':
         return this.emit(m.t, m as never);
     }
@@ -284,6 +287,11 @@ export class Online {
 
   start(): void {
     this.send({ t: 'start' });
+  }
+
+  /** One that cannot go out right now would come too late. */
+  emote(n: number): void {
+    if (this.connected) this.send({ t: 'emote', n });
   }
 
   loaded(race: number): void {

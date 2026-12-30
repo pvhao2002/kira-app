@@ -25,6 +25,9 @@ final class Room {
     private static final long IDLE_OPEN = 3 * 60_000;
     private static final long IDLE = 30 * 60_000;
     /** No lap on any map can be driven faster. */
+    /** Length of the list in {@code src/emotes.ts}. */
+    private static final int EMOTES = 8;
+    private static final long EMOTE_PAUSE = 1_000;
     private static final double MIN_LAP = 15_000;
     private static final long CLOCK_SLACK = 3_000;
 
@@ -162,6 +165,13 @@ final class Room {
         seat.lastAction = now;
         if (present().count() < 2) seat.send(new Messages.Err("alone"));
         else load(now);
+    }
+
+    /** Shown at any time to everyone who is there, but not again right away. */
+    void emote(Seat seat, int n, long now) {
+        if (n < 0 || n >= EMOTES || now - seat.lastEmote < EMOTE_PAUSE) return;
+        seat.lastEmote = now;
+        present().filter(s -> s != seat).forEach(s -> s.send(new Messages.Emote(seat.slot, n)));
     }
 
     // --- race --------------------------------------------------------------------------------------------------------

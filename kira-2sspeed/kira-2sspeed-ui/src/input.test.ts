@@ -158,6 +158,24 @@ describe('F5', () => {
   });
 });
 
+describe('number keys', () => {
+  it('show a face in a race and in a room, not in the menu or while typing', () => {
+    const said: number[] = [];
+    keys.onEmote = (n) => void said.push(n);
+    down('Digit1');
+    keys.mode = 'room';
+    down('Digit1');
+    keys.mode = 'race';
+    down('Numpad8');
+    down('Digit8', { repeat: true });
+    down('Digit2', { ctrlKey: true });
+    down('Digit9');
+    const field = document.body.appendChild(document.createElement('input'));
+    down('Digit3', {}, field);
+    expect(said).toEqual([0, 7]);
+  });
+});
+
 describe('Backspace', () => {
   it('goes back in menus and rooms', () => {
     keys.mode = 'menu';

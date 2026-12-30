@@ -1,5 +1,6 @@
 package com.kira.speed.race;
 
+import com.kira.speed.race.Messages.Emote;
 import com.kira.speed.race.Messages.Err;
 import com.kira.speed.race.Messages.Fin;
 import com.kira.speed.race.Messages.Go;
@@ -711,5 +712,32 @@ class RoomsTest {
         rooms.create(c.player, 0, 1);
         assertEquals("crowded", c.wire.error());
         assertEquals(Rooms.MAX_ROOMS, rooms.size());
+    }
+
+    @Test
+    void showsAFaceToEveryoneElseOnceASecond() {
+        Client[] all = group(3);
+        rooms.emote(all[1].player, 4);
+        assertEquals(new Emote(1, 4), all[0].wire.last(Emote.class));
+        assertEquals(new Emote(1, 4), all[2].wire.last(Emote.class));
+        assertNull(all[1].wire.last(Emote.class));
+
+        now += 500;
+        rooms.emote(all[1].player, 5);
+        assertEquals(new Emote(1, 4), all[0].wire.last(Emote.class));
+        rooms.emote(all[2].player, 0);
+        assertEquals(new Emote(2, 0), all[0].wire.last(Emote.class));
+        now += 500;
+        rooms.emote(all[1].player, 7);
+        assertEquals(new Emote(1, 7), all[0].wire.last(Emote.class));
+    }
+
+    @Test
+    void knowsEightFaces() {
+        Client[] all = group(2);
+        rooms.emote(all[1].player, 8);
+        rooms.emote(all[1].player, -1);
+        rooms.emote(new Client("alone").player, 1);
+        assertNull(all[0].wire.last(Emote.class));
     }
 }

@@ -50,6 +50,13 @@ public final class Messages {
         }
     }
 
+    /** A face somebody shows to the others. */
+    public record Emote(String t, int slot, int n) {
+        Emote(int slot, int n) {
+            this("emote", slot, n);
+        }
+    }
+
     public record Left(String t, String reason) {
         Left(String reason) {
             this("left", reason);

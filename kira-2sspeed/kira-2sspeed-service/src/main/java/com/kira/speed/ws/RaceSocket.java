@@ -120,6 +120,7 @@ class RaceSocket extends AbstractWebSocketHandler {
             case "leave" -> loop.run(rooms -> rooms.leave(link.player));
             case "choose" -> loop.run(rooms -> rooms.choose(link.player, number(m, "map"), number(m, "laps")));
             case "ready" -> loop.run(rooms -> rooms.ready(link.player, m.path("on").asBoolean()));
+            case "emote" -> loop.run(rooms -> rooms.emote(link.player, number(m, "n")));
             case "start" -> loop.run(rooms -> rooms.start(link.player));
             case "loaded" -> loop.run(rooms -> rooms.loaded(link.player, number(m, "race")));
             case "fin" -> loop.run(rooms -> rooms.finish(link.player, number(m, "race"), number(m, "ms")));

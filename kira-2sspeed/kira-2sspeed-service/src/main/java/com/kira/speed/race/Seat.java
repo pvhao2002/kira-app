@@ -17,6 +17,7 @@ final class Seat {
     long awaySince;
     long lastAction;
     boolean ready;
+    long lastEmote = Long.MIN_VALUE / 2;
 
     // --- the current race ---
     boolean racing;

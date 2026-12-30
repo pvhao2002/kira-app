@@ -2,6 +2,7 @@ import './fonts.css';
 import './styles.css';
 import { fetchAhead, loadStreet, loadVehicle, stopAhead, type VehicleArt } from './art/load';
 import { Game, type Entrant, type RaceSetup } from './game';
+import { Calm } from './emotes';
 import { Keys } from './input';
 import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/api';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
@@ -27,6 +28,7 @@ import { resultPage } from './ui/result';
 import { codeFrom, REASONS, roomLink, roomPage } from './ui/room';
 import { openHelp, openPause, openSettings } from './ui/settings';
 import { topPage } from './ui/top';
+import { emoteButton } from './ui/emotes';
 import { touchControls } from './ui/touch';
 import { Garage } from './view/garage';
 import { Governor, startStep } from './view/quality';
@@ -88,6 +90,7 @@ function start(): void {
   let inviting = false;
   let line: Status = 'closed';
   let paused = false;
+  const calm = new Calm();
 
   // --- pages ------------------------------------------------------------------------------------------------------------
 
@@ -237,6 +240,12 @@ function start(): void {
       if (seat) online.choose(map, laps);
       else foreseeRoom();
     },
+    emote(n) {
+      if (!calm.may(performance.now())) return;
+      online.emote(n);
+      if (game) game.emote(game.own.entrant.slot, n);
+      else screen?.emote?.(view().members[0].slot, n);
+    },
     rules(mode) {
       choice = { ...choice, mode };
     },
@@ -334,7 +343,7 @@ function start(): void {
   /** What the thumbs press, over the race and right after its display. */
   const thumbs = (): void => {
     ui.querySelector('.touch')?.remove();
-    if (touch) ui.append(touchControls(keys, profile.settings.wheel));
+    if (touch) ui.append(touchControls(keys, profile.settings.wheel, emoteButton(app.emote, false)));
   };
 
   const build = async (plan: Plan): Promise<void> => {
@@ -516,6 +525,7 @@ function start(): void {
     if (!screen?.refresh) meet();
   });
   online.on('err', () => (inviting = false));
+  online.on('emote', ({ slot, n }) => screen?.emote?.(slot, n));
   online.on('room', (r) => {
     const before = room?.seats.length ?? 1;
     const moved = room?.map !== r.map;
@@ -608,6 +618,10 @@ function start(): void {
     if (command === 'pause') halt();
     else if (command === 'ready') screen?.ready?.();
     else screen?.back?.();
+  };
+
+  keys.onEmote = (n) => {
+    if (!document.querySelector('dialog')) app.emote(n);
   };
 
   addEventListener('keydown', (e) => {

@@ -11,6 +11,7 @@ import { specOf } from './shop/drivers';
 import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
 import { MAPS, trackOf } from './sim/maps';
+import { Banter } from './sim/banter';
 import { clamp, smoothstep } from './sim/math';
 import type { Mode } from './sim/modes';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
@@ -26,6 +27,7 @@ import { Effects, SpeedLines } from './view/effects';
 import { Fleet, type Garage, type Spot } from './view/fleet';
 import { STEPS, type Governor } from './view/quality';
 import { calm, type Stage } from './view/stage';
+import { Bubbles } from './view/bubbles';
 import { Tags } from './view/tags';
 import { css } from './view/textures';
 import { buildStreet, type Street } from './view/street';
@@ -102,6 +104,8 @@ export class Game {
   readonly effects: Effects;
   private readonly lines = new SpeedLines();
   private readonly tags: Tags;
+  private readonly bubbles: Bubbles;
+  private readonly banter: Banter | null;
   private readonly chase: ChaseCamera;
   readonly race: Race;
   readonly field: Contender[];
@@ -156,7 +160,8 @@ export class Game {
     this.effects = new Effects(entrants.length, detail, stage);
     this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
-    this.scene.add(this.street.group, this.effects.group, this.fleet.group, this.tags.mesh);
+    this.bubbles = new Bubbles(entrants.length);
+    this.scene.add(this.street.group, this.effects.group, this.fleet.group, this.tags.mesh, this.bubbles.mesh);
     camera.add(this.lines.mesh);
 
     const rival = setup.rival ? Ghost.of(this.track, unpack(setup.rival.run.path)) : null;
@@ -186,6 +191,7 @@ export class Game {
     this.own = this.field[this.ownIndex];
     this.car = this.own.body as Car;
     this.race = new Race(setup.laps, this.field.map((c) => c.racer));
+    this.banter = this.bots.length ? new Banter(this.own.entrant.slot, Math.random) : null;
     this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
     this.chase.snap(this.car);
 
@@ -207,6 +213,14 @@ export class Game {
   /** True in every sixth picture: often enough for numbers that are read. */
   get often(): boolean {
     return this.frames % 6 === 0;
+  }
+
+  /** Somebody shows a face. */
+  emote(slot: number, n: number): void {
+    const i = this.field.findIndex((c) => c.entrant.slot === slot);
+    if (i < 0) return;
+    this.bubbles.say(i, n);
+    this.sound.play('pop');
   }
 
   /** Out of the race. The others vanish in a puff of smoke, the own vehicle rolls to the side. */
@@ -258,6 +272,7 @@ export class Game {
         this.now = online.now() - this.startAt;
         readSnapshot(buffer, visit);
       }),
+      online.on('emote', ({ slot, n }) => this.emote(slot, n)),
       online.on('fin', current((e: { race: number; slot: number; ms: number; closeAt: number }) => {
         this.closeAt = e.closeAt;
         const c = this.field.find((f) => f.entrant.slot === e.slot);
@@ -391,7 +406,7 @@ export class Game {
   // --- once per frame -----------------------------------------------------------------------------------------------------
 
   private draw(dt: number): void {
-    const { car, field, fleet, tags, raceMs, ownIndex, race } = this;
+    const { car, field, fleet, tags, bubbles, raceMs, ownIndex, race } = this;
     this.seconds += dt;
     if (dt > 0) {
       Bot.spread(this.bots, dt, raceMs > 0 ? car : undefined);
@@ -406,6 +421,7 @@ export class Game {
     }
     if (this.setup.rival) this.haunt(this.setup.rival.run.ms);
     fleet.begin(dt);
+    bubbles.begin(dt);
     const eye = this.stage.camera.position;
     for (let n = 0; n < field.length; n++) {
       const c = field[n];
@@ -413,14 +429,20 @@ export class Game {
       if (c.gone || (n !== ownIndex && this.blocksView(c.body))) {
         fleet.hide(n);
         tags.hide(n);
+        bubbles.place(n, 0, 0, 0, false);
         continue;
       }
       fleet.place(n, c.body, dt, this.spotOf(c.body), Math.hypot(c.body.x - eye.x, c.body.y - eye.y, c.body.z - eye.z));
-      if (n !== ownIndex) tags.place(n, c.body.x, c.body.y + (FRAMES[carOf(c.entrant.look).model].two ? 2.1 : 1.8), c.body.z);
+      const top = c.body.y + (FRAMES[carOf(c.entrant.look).model].two ? 2.1 : 1.8);
+      if (n !== ownIndex) tags.place(n, c.body.x, top, c.body.z);
+      bubbles.place(n, c.body.x, top + 0.45, c.body.z);
     }
     fleet.commit();
     race.update(raceMs);
     for (const p of this.plays) p.frame(dt);
+    // Not in the crush at the start.
+    const word = raceMs > 6000 && this.ended === null ? this.banter?.step(dt, race.order) : null;
+    if (word) this.emote(word.slot, word.n);
 
     this.happen(dt);
     const { ended } = this;
@@ -644,6 +666,7 @@ export class Game {
     this.lines.mesh.material.dispose();
     for (const p of this.plays) p.dispose?.();
     this.tags.dispose();
+    this.bubbles.dispose();
     this.effects.dispose();
     this.fleet.dispose();
     this.street.dispose();

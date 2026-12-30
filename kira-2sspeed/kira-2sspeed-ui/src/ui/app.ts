@@ -25,6 +25,8 @@ export interface Screen {
   /** The street it leads to, so that its files can come early. */
   street?: number;
   /** Set on the page of the room, which follows every change by itself. */
+  /** Somebody in the room shows a face. */
+  emote?(slot: number, n: number): void;
   refresh?: () => void;
 }
 
@@ -50,6 +52,8 @@ export interface App {
   leaveRoom(): void;
   /** The host's choice; `RANDOM` leaves the street to chance. */
   choose(map: number, laps: number): void;
+  /** Shows a face to everyone around. */
+  emote(n: number): void;
   /** The host's choice of how it is played. */
   rules(mode: GameMode): void;
   /** `skill` of the computer drivers, 0 to 1. */

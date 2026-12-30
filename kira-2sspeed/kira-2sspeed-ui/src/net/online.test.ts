@@ -225,4 +225,16 @@ describe('Online', () => {
     timers.pass(60_000);
     expect(FakeSocket.all).toHaveLength(1);
   });
+
+  it('carries faces both ways, and does not save them up for later', () => {
+    const seen: unknown[] = [];
+    online.on('emote', (e) => seen.push(e));
+    online.emote(2);
+    socket().open();
+    expect(socket().said('emote')).toEqual([]);
+    online.emote(3);
+    expect(socket().said('emote')).toEqual([{ t: 'emote', n: 3 }]);
+    socket().hear({ t: 'emote', slot: 4, n: 6 });
+    expect(seen).toEqual([{ t: 'emote', slot: 4, n: 6 }]);
+  });
 });

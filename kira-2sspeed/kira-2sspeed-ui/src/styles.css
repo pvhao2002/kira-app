@@ -1036,6 +1036,113 @@ button:disabled {
   opacity: 0.55;
 }
 
+/* Faces for the others. */
+.emote {
+  position: relative;
+}
+
+.emote > .thumb {
+  --size: 48px;
+  padding: 5px;
+}
+
+.emote canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.faces {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 76px);
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--sign);
+  box-shadow: inset 0 0 0 3px var(--sign), inset 0 0 0 5px #fff, 0 6px 18px rgb(12 27 51 / 40%);
+  color: #fff;
+}
+
+.faces[hidden] {
+  display: none;
+}
+
+.faces button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  touch-action: manipulation;
+}
+
+.faces button:hover {
+  background: rgb(255 255 255 / 18%);
+}
+
+.faces canvas {
+  width: 42px;
+  height: 42px;
+}
+
+.faces small {
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.faces kbd {
+  position: absolute;
+  top: 0;
+  left: 4px;
+  font-size: 11px;
+}
+
+.touch .emote {
+  position: absolute;
+  top: calc(var(--top) + 58px);
+  left: calc(var(--left) + 56px);
+  pointer-events: auto;
+}
+
+.touch .faces {
+  top: -56px;
+  right: auto;
+  left: calc(100% + 8px);
+}
+
+.said {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 5px;
+  border-radius: 30px;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--ink);
+  color: var(--ink);
+  transform: translateX(-50%);
+  animation: said 0.2s ease-out;
+}
+
+.said canvas {
+  width: 1.7em;
+  height: 1.7em;
+}
+
+@keyframes said {
+  from {
+    transform: translateX(-50%) scale(0.3);
+  }
+}
+
 .code {
   padding: 7px 16px 5px;
   font-size: 26px;

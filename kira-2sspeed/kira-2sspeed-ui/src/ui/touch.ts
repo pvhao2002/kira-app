@@ -67,7 +67,7 @@ const wheelGlass = (keys: Keys): HTMLElement =>
   glass([icon('left'), icon('right')], (x, half) => keys.steer(wheelTurn(x, half)), () => keys.steer(0));
 
 /** Thumb controls. The buttons press the same keys as the keyboard. The throttle needs none: it holds itself (`Game.thumbs`). */
-export function touchControls(keys: Keys, wheel: boolean): HTMLElement {
+export function touchControls(keys: Keys, wheel: boolean, ...more: HTMLElement[]): HTMLElement {
   const button = (code: string, cls: string, label: string, content: Node | string): HTMLElement => {
     const el = h('button', { type: 'button', class: `thumb ${cls}`, 'aria-label': label, tabindex: -1 }, content);
     const off = (): void => {
@@ -91,5 +91,6 @@ export function touchControls(keys: Keys, wheel: boolean): HTMLElement {
       button('ArrowDown', 'round brake', 'Phanh', 'Phanh'),
     ),
     button('KeyR', 'round reset', 'Đưa xe về đường', icon('reset')),
+    more,
   );
 }

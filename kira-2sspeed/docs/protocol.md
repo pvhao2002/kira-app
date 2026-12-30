@@ -26,6 +26,7 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `leave` | | Leaves the room, also in the middle of a race |
 | `choose` | `map`, `laps` | Host only, in the lobby |
 | `ready` | `on` | In the lobby |
+| `emote` | `n` | Shows face 0–7 (`src/emotes.ts`) to everyone else in the room, once a second at most |
 | `start` | | Host only, in the lobby, at least 2 players present |
 | `loaded` | `race` | The map is built, ready for the countdown |
 | `fin` | `race`, `ms` | Finished after `ms` of race time. Send a last state frame first |
@@ -41,6 +42,7 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `go` | `race`, `startAt` | Everyone has loaded: GO is at `startAt` (server clock) |
 | `fin` | `race`, `slot`, `ms`, `closeAt` | Someone finished. The race closes at `closeAt` (server clock) |
 | `result` | `race`, `map`, `laps`, `rows` | Final order: `{slot, name, ms, progress}`, `ms` null when not finished |
+| `emote` | `slot`, `n` | Somebody else shows a face |
 | `left` | `reason` | You are out of the room: `left`, `idle` |
 | `err` | `code` | `name`, `not-found`, `full`, `gone` (seat or room lost), `alone` (needs 2 players), `crowded` (no more rooms) |
 | `pong` | `c`, `s` | `s` is the server clock |
