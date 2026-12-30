@@ -31,10 +31,12 @@ Yêu cầu thêm cùng ngày: "Lập thêm plan làm thêm tính năng trải ng
 
 - Mục 9: `Car.wet`, `Bot(…, wet)`, `uRain` và `RAIN` trong `view/{air,materials,street}.ts`, `src/view/rain.ts`, `src/play/rain.ts`, `Sound.rain`;
   chọn trời ở bảng "Kiểu chơi" (`src/ui/rules.ts`).
+- Mục 10: `stroll` trong `MODES`, `src/play/stroll.ts`, `src/sim/tour.ts`; `Road.pose/unpose/take`, `src/view/orbit.ts`, `src/ui/camera.ts`,
+  `src/tint.ts`, `src/ui/picture.ts`.
 
 ## Việc kế tiếp
 
-- Mục 10 (dạo phố, chụp ảnh).
+- Mục 11 (đạo cụ).
 
 ## Quyết định đã tự chọn
 

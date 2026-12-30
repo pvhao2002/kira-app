@@ -17,6 +17,7 @@ import { DriftPlay } from './play/drift';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
 import { RainPlay } from './play/rain';
+import { StrollPlay } from './play/stroll';
 import { TetPlay } from './play/tet';
 import { Road } from './road';
 import type { Sound } from './sound';
@@ -41,6 +42,7 @@ export interface Entrant {
 
 export interface RaceSetup {
   map: number;
+  /** `Infinity` for a drive without an end. */
   laps: number;
   /** In starting order. */
   entrants: Entrant[];
@@ -64,6 +66,8 @@ export interface GameHooks {
   /** The order is final. */
   over(rows: ResultRow[], run: Run | null): void;
   pause(): void;
+  /** The player wants to take a picture. */
+  photograph(): void;
 }
 
 export interface Contender {
@@ -80,7 +84,7 @@ export interface Contender {
   gone: boolean;
 }
 
-const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay };
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay };
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
@@ -136,7 +140,7 @@ export class Game extends Road {
     private readonly keys: Keys,
     sound: Sound,
     readonly setup: RaceSetup,
-    private readonly hooks: GameHooks,
+    readonly hooks: GameHooks,
     governor: Governor,
   ) {
     super(stage, sound, setup.map, setup.art.street, setup.entrants.length, setup, governor);
@@ -146,7 +150,8 @@ export class Game extends Road {
     this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
     this.bubbles = new Bubbles(entrants.length);
-    this.scene.add(this.fleet.group, this.tags.mesh, this.bubbles.mesh);
+    this.labels.push(this.tags.mesh, this.bubbles.mesh);
+    this.scene.add(this.fleet.group, ...this.labels);
 
     const rival = setup.rival ? Ghost.of(this.track, unpack(setup.rival.run.path)) : null;
     this.field = entrants.map((entrant, i): Contender => {
@@ -185,6 +190,8 @@ export class Game extends Road {
       this.field.map(({ entrant, color }) => ({ slot: entrant.slot, name: entrant.name, color, own: entrant.kind === 'own' })),
       setup.laps, this.track, carOf(this.own.entrant.look).wheels, this.own.entrant.look[KINDS.indexOf('who')], () => hooks.pause(),
     );
+    // Nothing to wait for: straight off.
+    if (setup.laps === Infinity) this.raceMs = 1000;
     const Rules = PLAYS[setup.mode];
     if (Rules) this.plays.push(new Rules(this));
     if (setup.tet) this.plays.push(new TetPlay(this));
@@ -195,6 +202,12 @@ export class Game extends Road {
   /** Race time at which the own race was over, at the finish or before it. */
   get ended(): number | null {
     return this.own.racer.finishMs ?? this.own.racer.out ?? null;
+  }
+
+  /** Somewhere else at once, `s` metres after the start. */
+  put(s: number, d: number): void {
+    this.car.place(s, d);
+    this.chase.snap(this.car);
   }
 
   protected get middle(): Pose {

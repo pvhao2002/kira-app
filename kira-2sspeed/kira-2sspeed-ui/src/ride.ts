@@ -149,7 +149,8 @@ export class Ride extends Road {
     this.guest = order ? me : stranger(Math.random, me.name, 2);
     const { wheels } = carOf(this.driver.look);
     this.fleet = this.cast();
-    scene.add(this.marker.group, this.bubbles.mesh);
+    this.labels.push(this.marker.group, this.bubbles.mesh);
+    scene.add(...this.labels);
     this.chase = new ChaseCamera(stage.camera, this.calm, wheels === 2);
     this.board = new Board(map);
 

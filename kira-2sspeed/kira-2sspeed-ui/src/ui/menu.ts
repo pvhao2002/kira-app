@@ -10,7 +10,7 @@ import { h, icon, type Icon } from './dom';
 import { driverPage, preload } from './drivers';
 import { choices, coins, iphoneHint, lengthOf, nextGoal, stepper, stones, topBar } from './parts';
 import { ridePage } from './ride';
-import { modeOf } from '../sim/modes';
+import { counts, modeOf } from '../sim/modes';
 import { openRules, pours, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
@@ -125,7 +125,7 @@ export function mapPage(app: App): Screen {
   const draw = (): void => {
     const { settled, waiting } = app.party();
     // Medals are for the usual distance.
-    const goal = map !== RANDOM && laps === MAPS[map].laps ? ` ${nextGoal(MAPS[map].id, app.profile.best[MAPS[map].id])}.` : '';
+    const goal = counts(mode) && !rain && map !== RANDOM && laps === MAPS[map].laps ? ` ${nextGoal(MAPS[map].id, app.profile.best[MAPS[map].id])}.` : '';
     about.textContent = settled ? (map === RANDOM ? 'Lên xe mới biết chạy phố nào' : `${MAPS[map].note}.${goal}`) : `Đợi ${waiting.map((m) => m.name).join(', ')} sẵn sàng`;
   };
   const drawLaps = (): void => lapBox.replaceChildren(map !== RANDOM && MAPS[map].open
@@ -156,17 +156,21 @@ export function mapPage(app: App): Screen {
     drawRules();
   }) });
   const drawRules = (): void => {
+    draw();
+    if (skills) skills.hidden = !modeOf(mode).rivals;
+    way.hidden = mode === 'stroll';
     rules.setAttribute('aria-label', `Kiểu chơi: ${rulesText(mode, rain)}`);
     rules.replaceChildren(modeOf(mode).name, ...(pours(mode, rain) ? [icon('rain')] : []), icon('gear'));
   };
+  const skills = alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null;
+  const way = h('div', {}, h('h2', {}, 'Quãng đường'), lapBox);
   drawRules();
   return {
     el: h('main', { class: 'page maps' },
       topBar('Chọn map', back, alone ? [rules, week] : null, coins(app)),
       row.el,
       h('div', { class: 'sheet options' }, about,
-        alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null,
-        h('div', {}, h('h2', {}, 'Quãng đường'), lapBox),
+        skills, way,
         start,
       )),
     mode: 'room', back, focus: start, ready: go, leave: off,

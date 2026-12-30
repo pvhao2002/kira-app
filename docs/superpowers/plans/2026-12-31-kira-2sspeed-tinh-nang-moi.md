@@ -29,7 +29,7 @@ chỉ thêm ở cuối, chữ tiếng Việt, `h()` chứ không `innerHTML`, WA
   - [x] 7e. Người thật với người thật, `e2e/ride.mjs` hai trình duyệt.
 - [x] 8. **Điểm drift.** `sim/score.ts`; máy chủ: `points` trong `Run`, bảng riêng trong `Tops`, `/api/top/drift`.
 - [x] 9. **Mưa.** `Car.wet`, `Bot` nhận `wet`; `uRain` trong `air.ts`, `view/rain.ts`, tiếng mưa.
-- [ ] 10. **Dạo phố, chụp ảnh.** `view/orbit.ts`, `ui/camera.ts`; nút trong `openPause`.
+- [x] 10. **Dạo phố, chụp ảnh.** `view/orbit.ts`, `ui/camera.ts`; nút trong `openPause`.
 - [ ] 11. **Đạo cụ.** `sim/items.ts`, `Car.spin`, `Bot.spin`, `view/items.ts`, ô món đồ trên HUD.
 - [ ] 12. **Trong phòng.** `mode`, `rain` trong `create/choose/room/load`; `out`, `use` ở cả hai phía và `docs/protocol.md`.
 - [ ] 13. **Kết.** Trang hướng dẫn, `AGENTS.override.md`, `README`, `e2e/modes.mjs`, đo độ nặng, chạy hết kiểm tra, rà soát thay đổi.

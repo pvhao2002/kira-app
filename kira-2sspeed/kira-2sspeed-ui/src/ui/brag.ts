@@ -1,6 +1,6 @@
 import { courseText, MAPS } from '../sim/maps';
 import { h, raceTime } from './dom';
-import { openSign } from './settings';
+import { openPicture } from './picture';
 
 export interface Brag {
   name: string;
@@ -65,27 +65,5 @@ export async function openBrag(photo: HTMLCanvasElement, b: Brag, toast: (text: 
   const canvas = h('canvas', { width: SIZE, height: SIZE, class: 'brag', role: 'img', 'aria-label': Object.values(bragLines(b)).join(', ') });
   canvas.getContext('2d')!.drawImage(photo, 0, 0, SIZE, SIZE);
   paint(canvas, b);
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.9));
-  if (!blob) return toast('Trình duyệt này không tạo được ảnh.');
-  const file = new File([blob], `kira-2s-speed-${MAPS[b.map].id}.jpg`, { type: blob.type });
-  const save = (): void => {
-    const url = URL.createObjectURL(file);
-    h('a', { href: url, download: file.name }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  };
-  const send = async (): Promise<void> => {
-    try {
-      await navigator.share({ files: [file] });
-    } catch (e) {
-      if ((e as DOMException).name !== 'AbortError') save();
-    }
-  };
-  const can = navigator.canShare?.({ files: [file] }) === true;
-  openSign('Ảnh khoe', (close) => [
-    canvas,
-    h('div', { class: 'row' },
-      h('button', { type: 'button', class: 'btn', onclick: close }, 'Đóng'),
-      can ? h('button', { type: 'button', class: 'btn', onclick: save }, 'Lưu ảnh') : null,
-      h('button', { type: 'button', class: 'btn go', onclick: can ? () => void send() : save }, can ? 'Gửi ảnh' : 'Lưu ảnh')),
-  ]);
+  await openPicture('Ảnh khoe', canvas, `kira-2s-speed-${MAPS[b.map].id}`, toast);
 }

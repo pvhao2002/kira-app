@@ -22,6 +22,7 @@ import { tetOn } from './sim/season';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
 import { openBrag } from './ui/brag';
+import { cameraPage } from './ui/camera';
 import { challengePage, openSend, runLink, verdict, waitPage } from './ui/challenge';
 import type { Steering } from './ui/coach';
 import { h, raceTime, count as digits } from './ui/dom';
@@ -262,7 +263,7 @@ function start(): void {
       const entrants = members.filter(({ kind }) => kind === 'own' || modeOf(mode).rivals).map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
       const chance = map === RANDOM;
       const on = chance ? drawn : map;
-      race({ map: on, laps: lapsOn(MAPS[on], laps, chance), skill, mode, rain: pours(mode, rain), entrants });
+      race({ map: on, laps: mode === 'stroll' ? Infinity : lapsOn(MAPS[on], laps, chance), skill, mode, rain: pours(mode, rain), entrants });
     },
     quick: () => solo(swift, SKILLS[profile.races === 0 ? 0 : 1].skill),
     today: () => solo(streetOf(dayOf(Date.now())), SKILLS[1].skill),
@@ -411,7 +412,7 @@ function start(): void {
   const build = async (plan: Plan): Promise<void> => {
     const there = await travel(plan.map, plan.entrants, (progress) => fetchArt(plan, progress), (art) => {
       const setup: RaceSetup = { ...plan, art, tet: festive(), coach: profile.races < 2 ? steering() : undefined };
-      const next: Game = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, next, rows, run), pause: () => pause({ restart: plan.net ? undefined : () => race(plan), quit: () => leave(plan) }) }, governor);
+      const next: Game = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, next, rows, run), pause: () => pause({ stroll: plan.laps === Infinity, restart: plan.net || plan.laps === Infinity ? undefined : () => race(plan), quit: () => leave(plan) }), photograph: () => photograph(goOn) }, governor);
       return next;
     });
     if (there) plan.net?.online.loaded(plan.net.race);
@@ -469,27 +470,48 @@ function start(): void {
     toast('Không tải được đường đua. Kiểm tra mạng rồi thử lại.');
   };
 
-  const pause = (ways: { ride?: boolean; restart?: () => void; quit: () => void }): void => {
+  /** Back on the road after a pause. */
+  const goOn = (): void => {
+    paused = false;
+    if (!game) return;
+    game.pause = false;
+    keys.mode = 'race';
+    keys.online = game.online;
+  };
+
+  /** Everything stands still and the player walks round it. */
+  const photograph = (closed: () => void): void => {
+    if (!game || game.online) return;
+    paused = true;
+    game.pause = true;
+    keys.mode = 'menu';
+    const view = cameraPage(game, toast, () => sound.play('shutter'), () => {
+      ui.classList.remove('shooting');
+      closed();
+    });
+    ui.classList.add('shooting');
+    ui.append(view);
+    view.querySelector<HTMLElement>('.shutter')!.focus();
+  };
+
+  const pause = (ways: { ride?: boolean; stroll?: boolean; restart?: () => void; quit: () => void }): void => {
     if (paused || !game) return;
     paused = true;
     game.pause = true;
     keys.mode = 'menu';
-    const resume = (): void => {
-      paused = false;
-      if (!game) return;
-      game.pause = false;
-      keys.mode = 'race';
-      keys.online = game.online;
-    };
-    const { ride, restart, quit } = ways;
+    const { ride, stroll, restart, quit } = ways;
     openPause({
-      online: game.online, ride,
-      resume,
+      online: game.online, ride: ride || stroll,
+      resume: goOn,
+      photograph: game.online ? undefined : () => photograph(() => {
+        paused = false;
+        pause(ways);
+      }),
       restart: restart && (() => {
         paused = false;
         restart();
       }),
-      settings: () => settings(resume),
+      settings: () => settings(goOn),
       quit: () => {
         paused = false;
         quit();

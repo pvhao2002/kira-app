@@ -8,6 +8,7 @@ import type { Sound } from './sound';
 import type { Hud } from './ui/hud';
 import { Effects, SpeedLines } from './view/effects';
 import type { Fleet, Spot } from './view/fleet';
+import { Orbit } from './view/orbit';
 import { STEPS, type Governor } from './view/quality';
 import { calm, type Stage } from './view/stage';
 import { buildStreet, type Street } from './view/street';
@@ -25,6 +26,10 @@ export abstract class Road {
   protected frames = 0;
   protected paused = false;
   protected dropped = false;
+  /** Names and signs in the air, which have no place in a photo. */
+  protected readonly labels: Object3D[] = [];
+  /** Set while the player takes a picture. */
+  private orbit: Orbit | null = null;
   private readonly loop = new Loop((dt, left) => this.step(dt, left), (dt) => this.draw(dt));
   private readonly spot: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 20 };
   private warming = false;
@@ -34,12 +39,12 @@ export abstract class Road {
   /** What the picture is about: its shadow has to be in it. */
   protected abstract readonly middle: Pose;
 
-  /** `vehicles`: how many leave tracks. */
-  protected constructor(protected readonly stage: Stage, readonly sound: Sound, map: number, art: StreetArt, vehicles: number, weather: { tet: boolean; rain?: boolean }, private governor: Governor) {
+  /** `place`: the street, one of `MAPS`. `vehicles`: how many leave tracks. */
+  protected constructor(protected readonly stage: Stage, readonly sound: Sound, readonly place: number, art: StreetArt, vehicles: number, weather: { tet: boolean; rain?: boolean }, private governor: Governor) {
     const { detail } = stage;
-    this.track = trackOf(map);
+    this.track = trackOf(place);
     const { light } = art.pack.head;
-    this.street = buildStreet(art, MAPS[map], this.track, detail, stage.sharp, stage.smooth, weather);
+    this.street = buildStreet(art, MAPS[place], this.track, detail, stage.sharp, stage.smooth, weather);
     this.scene = stage.scene({ color: light.fog, far: 1.6 / light.fogK });
     this.effects = new Effects(vehicles, detail, stage, weather.rain);
     this.scene.add(this.street.group, this.effects.group);
@@ -118,6 +123,7 @@ export abstract class Road {
     if (this.waiting) {
       this.loop.reset();
       this.draw(0);
+      this.frameUp();
     } else {
       this.loop.frame(now);
       const step = this.governor.frame(ms);
@@ -126,6 +132,43 @@ export abstract class Road {
     // That was the end of it, and the street is gone: drawing it now would load it all again, for good.
     if (this.dropped) return;
     this.render();
+  }
+
+  /** Lets the player walk round with a camera while everything stands still. */
+  pose(): Orbit {
+    const { middle: { x, y, z, yaw }, track, street, scene, labels, stage, lines } = this;
+    scene.remove(...labels);
+    stage.camera.remove(lines.mesh);
+    const at = this.middle as Pose & { i?: number; s?: number };
+    return (this.orbit = new Orbit(track, (i) => street.wall(i), { x, y, z, yaw, i: at.i ?? sample(track, Math.floor((at.s ?? 0) / track.ds)) }));
+  }
+
+  unpose(): void {
+    if (!this.orbit) return;
+    this.orbit = null;
+    this.scene.add(...this.labels);
+    this.stage.camera.add(this.lines.mesh);
+  }
+
+  private frameUp(): void {
+    const { orbit, stage } = this;
+    if (!orbit) return;
+    orbit.apply(stage.camera);
+    this.street.update(this.seconds, stage.camera.position, STEPS[stage.step].far);
+  }
+
+  /** What the camera sees, no wider than 1920 pixels. */
+  take(): HTMLCanvasElement {
+    this.draw(0);
+    this.frameUp();
+    this.render();
+    const from = this.stage.renderer.domElement;
+    const scale = Math.min(1, 1920 / from.width);
+    const picture = document.createElement('canvas');
+    picture.width = Math.round(from.width * scale);
+    picture.height = Math.round(from.height * scale);
+    picture.getContext('2d')!.drawImage(from, 0, 0, picture.width, picture.height);
+    return picture;
   }
 
   protected render(): void {

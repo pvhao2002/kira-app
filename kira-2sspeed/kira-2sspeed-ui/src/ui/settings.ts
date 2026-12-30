@@ -112,6 +112,8 @@ export interface PauseHooks {
   online: boolean;
   resume(): void;
   restart?(): void;
+  /** Alone only: a picture of something that stands still. */
+  photograph?(): void;
   settings(): void;
   quit(): void;
 }
@@ -128,6 +130,7 @@ export function openPause(hooks: PauseHooks): void {
       h('div', { class: 'column' },
         h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, hooks.ride ? 'Đi tiếp' : 'Đua tiếp'),
         ...(!hooks.restart ? [] : [h('button', { type: 'button', class: 'btn', onclick: then(hooks.restart) }, 'Đua lại từ đầu')]),
+        ...(!hooks.photograph ? [] : [h('button', { type: 'button', class: 'btn', onclick: then(hooks.photograph) }, 'Chụp ảnh')]),
         h('button', { type: 'button', class: 'btn', onclick: then(hooks.settings) }, 'Cài đặt'),
         h('button', { type: 'button', class: 'btn', onclick: then(hooks.quit) }, hooks.ride ? 'Nghỉ, về trang chính' : hooks.online ? 'Rời phòng' : 'Bỏ cuộc')),
     ];
