@@ -76,10 +76,10 @@ const ROW = [RANDOM, ...SHOWN];
 /** From the start to the finish, or once round. */
 export const lengthOf = (map: number): string => `${(trackOf(map).span / 1000).toFixed(1).replace('.', ',')} km`;
 
-/** A road from one place to another has a line for each of them. */
+/** A road from one place to another has a line for each of them; one that calls at a third has its end on the second line. */
 function linesOf(name: string): Child[] {
-  const [from, to] = name.split(' – ');
-  return to ? [`${from} –`, h('br'), to] : [from];
+  const at = name.lastIndexOf(' – ');
+  return at < 0 ? [name] : [name.slice(0, at + 2), h('br'), name.slice(at + 3)];
 }
 
 /** Pick a street from a row of kilometre stones, one group at a time. The first stone leaves it to chance (`RANDOM`). */

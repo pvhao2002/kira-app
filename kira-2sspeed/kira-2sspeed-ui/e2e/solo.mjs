@@ -92,7 +92,7 @@ await page.waitForFunction(() => document.querySelectorAll('.tag.ready').length 
 await page.keyboard.press('F5');
 check((await page.locator('.stone:visible').count()) === 7, 'F5 goes on: six streets in Saigon, or any');
 await page.locator('.streets button', { hasText: 'Đường dài' }).click();
-check((await page.locator('.stone:visible').count()) === 4, 'three roads across the city, or any');
+check((await page.locator('.stone:visible').count()) === 8, 'seven long roads, or any');
 await page.locator('.streets button', { hasText: 'Hà Nội' }).click();
 check((await page.locator('.stone:visible').count()) === 8, 'seven streets in Hanoi, or any');
 check(await read(() => [...document.querySelectorAll('.stone:not(.lot) .photo')].every((p) => p.querySelector('img'))), 'each with its picture');

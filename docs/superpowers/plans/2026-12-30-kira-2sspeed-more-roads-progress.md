@@ -1,6 +1,6 @@
 # kira-2sspeed: bốn đường mới (Hà Giang, Chứa Chan, UIT – KTX, đèo Prenn), sổ tiến độ
 
-TRẠNG THÁI: ĐANG LÀM
+TRẠNG THÁI: XONG
 
 Đọc file này trước khi làm tiếp. Nhánh: `claude/eloquent-volta-vug9h9` (commit và push lên đây sau mỗi phần; không đụng
 `master`, không mở pull request). Mẫu để làm theo: sổ, thiết kế và kế hoạch `2026-12-25-kira-2sspeed-roads*`.
@@ -25,12 +25,21 @@ Bốn map nối vào cuối `MAPS`: số 16, 17, 18, 19. Vẫn theo yêu cầu c
 - Task 3–6: cảnh của cả bốn map (`art/mountains.py`, `hagiang.py`, `dongnai.py`, `dalat.py`, `places.py`), đã xem bằng mắt.
 - Máy chủ: `Rooms.MAPS = 20`, đường một chiều 17, 18, 19, vòng dài 16; test đã sửa.
 
+- Bản đầy đủ của bốn đường, ảnh cột mốc, ảnh README, chữ trong tài liệu và trang cài đặt.
+- Sửa trang chọn map: "UIT – KTX B – KTX A" hiện đủ ba nơi, ô "Ngẫu nhiên" không bị cắt trên điện thoại thấp.
+
+| Map | Vạch xuất phát (lệnh vẽ / tam giác) | Giữa chặng | Dung lượng |
+| --- | --- | --- | --- |
+| 16 `ha-giang` | 121 / 274k | 81 / 141k | 1,42 MB |
+| 17 `chua-chan` | 90 / 319k | 80 / 198k | 1,43 MB |
+| 18 `uit` | 81 / 286k | 75 / 200k | 1,99 MB |
+| 19 `prenn` | 90 / 275k | 83 / 196k | 1,57 MB |
+
+Kiểm tra: UI 659 test và build, service 49 test, `solo.mjs`, `phone.mjs`, `online.mjs` đều qua. Chưa thử trên điện thoại thật.
+
 ## Việc kế tiếp
 
-1. Dựng bản đầy đủ (không `quick`) cho `ha-giang`, `chua-chan`, `uit`, `prenn`: bản đang lưu là bản nháp ánh sáng.
-2. Chữ "16 đường" trong README, AGENTS.override, index.html, trang cài đặt, `art/README.md`.
-3. Ảnh cột mốc (`e2e/photos.mjs`), ảnh README, đo độ nặng map 16–19.
-4. Toàn bộ kiểm tra (UI, service, solo, phone, online), tự rà soát, ghi XONG, push, tắt lịch.
+Không còn. Tự rà soát, chưa có người khác rà soát. Đưa vào `master` là việc của chủ repo.
 
 ## Cần biết
 
