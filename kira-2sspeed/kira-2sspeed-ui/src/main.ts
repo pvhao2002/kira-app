@@ -1,6 +1,6 @@
 import './fonts.css';
 import './styles.css';
-import { loadStreet, loadVehicle, type VehicleArt } from './art/load';
+import { fetchAhead, loadStreet, loadVehicle, stopAhead, type VehicleArt } from './art/load';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Keys } from './input';
 import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/api';
@@ -78,7 +78,8 @@ function start(): void {
   let room: RoomView | null = null;
   /** The street and laps of a room nobody else can enter yet. */
   let choice = { map: RANDOM, laps: 2 };
-  let lastMap: number | null = null;
+  /** What chance has in store for the next race alone, so that its street can be fetched early. */
+  let drawn = drawMap(Math.random, null);
   /** The next room this player gets is their own and its link is wanted. */
   let inviting = false;
   let line: Status = 'closed';
@@ -119,8 +120,17 @@ function start(): void {
     widen();
     keys.mode = next.mode ?? 'menu';
     keys.online = false;
+    if (next.street !== undefined) foresee(next.street);
     place(first);
     next.focus?.focus({ preventScroll: true });
+  };
+
+  /** Has the files of the next race fetched while the player looks around; null while its street is anybody's guess. */
+  const foresee = (map: number | null): void => fetchAhead(map === null ? null : MAPS[map].id, stage.detail);
+  /** The street of the room. In one with others the service draws it. */
+  const foreseeRoom = (): void => {
+    const { map, alone } = view();
+    foresee(map !== RANDOM ? map : alone ? drawn : null);
   };
 
   const home = (): void => {
@@ -130,11 +140,13 @@ function start(): void {
     party = null;
     // Whoever turns down a challenge may not have told a name yet.
     show(profile.name ? homePage(app) : namePage(app, home));
+    if (profile.name) foresee(null);
   };
 
   const meet = (notice?: string): void => {
     party ??= new Party(Math.random, performance.now());
     show(roomPage(app, notice));
+    foreseeRoom();
   };
 
   const dial = (): void => {
@@ -213,14 +225,15 @@ function start(): void {
     choose(map, laps) {
       choice = { map, laps };
       if (seat) online.choose(map, laps);
+      else foreseeRoom();
     },
     start(skill) {
       const { alone, members, map, laps } = view();
       if (!alone) return online.start();
       const entrants = members.map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
-      const drawn = map === RANDOM;
-      const on = drawn ? drawMap(Math.random, lastMap) : map;
-      race({ map: on, laps: lapsOn(MAPS[on], laps, drawn), skill, entrants });
+      const chance = map === RANDOM;
+      const on = chance ? drawn : map;
+      race({ map: on, laps: lapsOn(MAPS[on], laps, chance), skill, entrants });
     },
     today() {
       const map = streetOf(dayOf(Date.now()));
@@ -325,7 +338,8 @@ function start(): void {
     screen?.leave?.();
     screen = null;
     keys.mode = 'menu';
-    lastMap = plan.map;
+    drawn = drawMap(Math.random, plan.map);
+    stopAhead();
     const bar = h('i');
     const hint = h('p', { class: 'city' }, CITIES[MAPS[plan.map].city]);
     dancing = h('div', { class: 'stand' });
@@ -487,7 +501,9 @@ function start(): void {
   online.on('err', () => (inviting = false));
   online.on('room', (r) => {
     const before = room?.seats.length ?? 1;
+    const moved = room?.map !== r.map;
     room = r;
+    if (moved && !game && !dancing) foreseeRoom();
     const mine = r.seats.find((s) => s.slot === seat?.slot);
     if (game && !game.online && r.seats.length > before) game.hud.say(`${r.seats[r.seats.length - 1].name} vừa vào phòng`);
     // The result comes right before the room is free again; without one this player was not in the race any more.

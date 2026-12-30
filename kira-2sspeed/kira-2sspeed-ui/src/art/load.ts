@@ -1,4 +1,5 @@
 import type { ModelId } from '../shop/catalog';
+import { Ahead } from './ahead';
 import type { PeopleHead } from './motion';
 import { unpack, type Pack } from './unpack';
 
@@ -16,7 +17,18 @@ const has = (name: string): boolean => `./${name}` in FILES;
 /** Told how much of the way is done, 0 to 1. */
 export type Progress = (share: number) => void;
 
+const ahead = new Ahead(async (name) => {
+  const res = await fetch(urlOf(name), { priority: 'low' });
+  if (!res.ok) throw new Error(`Cannot load ${name}: ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+});
+
 async function bytesOf(name: string, seen: (bytes: number) => void): Promise<Uint8Array<ArrayBuffer>> {
+  const early = await ahead.coming(name);
+  if (early) {
+    seen(early.length);
+    return early;
+  }
   const res = await fetch(urlOf(name));
   if (!res.ok || !res.body) throw new Error(`Cannot load ${name}: ${res.status}`);
   const count = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
@@ -25,7 +37,9 @@ async function bytesOf(name: string, seen: (bytes: number) => void): Promise<Uin
       out.enqueue(chunk);
     },
   });
-  return new Uint8Array(await new Response(res.body.pipeThrough(count)).arrayBuffer());
+  const bytes = new Uint8Array(await new Response(res.body.pipeThrough(count)).arrayBuffer());
+  ahead.have(name);
+  return bytes;
 }
 
 async function read<H>(name: string, seen: (bytes: number) => void): Promise<Pack<H>> {
@@ -94,6 +108,9 @@ export type Paving = 'da' | 'terrazzo' | 'gach';
 
 /** Where the pictures of road marks are: cell → u0, v0, u1, v1 and the metres across and along the road it was drawn for. */
 export type Cells = Record<string, [number, number, number, number, number, number]>;
+
+/** Pictures of all streets; a street needs one of the pavings. */
+const SHARED = ['cutouts', 'crowd', 'crowd.relief', 'roadmarks', 'asphalt', 'land', 'wear', 'paving-da', 'paving-terrazzo', 'paving-gach'];
 
 export interface StreetHead {
   id: string;
@@ -194,6 +211,26 @@ export interface StreetArt {
   paving: ImageBitmap;
   roadmarks: ImageBitmap;
 }
+
+/** Every picture and model a race may ask for, the most telling first; `id` is null while the street is not known. */
+export function filesFor(id: string | null, detail: number): string[] {
+  const names = Object.keys(FILES).map((path) => path.slice(2));
+  const vehicles = (level: Level): string[] => names.filter((n) => n.startsWith('vehicles/') && n.endsWith(`.${level}.bin`));
+  return [
+    ...(id ? [`streets/${id}.bin`, ...names.filter((n) => n.startsWith(`streets/${id}.`) && n.endsWith('.webp'))] : []),
+    'streets/kit.bin', ...SHARED.map((n) => `streets/${n}.webp`), ...vehicles('lo'),
+    ...(id && detail === 2 ? vehicles('hi') : []),
+  ];
+}
+
+/** Has them fetched in quiet moments. Not for people who save data. */
+export function fetchAhead(id: string | null, detail: number): void {
+  const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (!connection?.saveData) ahead.want(filesFor(id, detail));
+}
+
+/** A race loads now and asks for its files itself. */
+export const stopAhead = (): void => ahead.stop();
 
 /** About 3 MB the first time. Shared files stay in memory; a street is let go when the next one is built. */
 export async function loadStreet(id: string, detail: number, progress: Progress = () => {}): Promise<StreetArt> {

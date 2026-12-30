@@ -43,6 +43,6 @@ export function todayPage(app: App): Screen {
         h('h2', {}, streak ? `Chuỗi ${count(streak)} ngày` : 'Chuỗi ngày'),
         h('ol', { class: 'streak', 'aria-hidden': 'true' }, Array.from({ length: WEEK }, (_, i) => h('li', { class: i < streak ? 'on' : undefined }, `+${bonusOf(i + 1)}`))),
         h('p', { class: 'help' }, paid ? 'Hôm nay tính rồi. Mai quay lại để nối chuỗi.' : 'Mỗi ngày xong ít nhất một nhiệm vụ là nối thêm chuỗi, thưởng cao dần tới ngày thứ bảy.'))),
-    mode: 'room', back: () => app.home(), focus: start, ready: go,
+    mode: 'room', back: () => app.home(), focus: start, ready: go, street: map,
   };
 }

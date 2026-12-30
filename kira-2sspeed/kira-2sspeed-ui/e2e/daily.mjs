@@ -10,6 +10,11 @@ await page.locator('.gantry button', { hasText: 'Hôm nay' }).click();
 await page.locator('.tasks li').first().waitFor();
 check((await page.locator('.tasks ul li').count()) === 3, 'today has three tasks');
 await shot('today');
+await page.waitForFunction(() => {
+  const got = performance.getEntriesByType('resource').map((r) => r.name);
+  return got.some((n) => /streets\/kit\.bin/.test(n)) && got.some((n) => /streets\/[a-z-]+\.fronts\.webp/.test(n));
+});
+check(true, 'its files come while one reads');
 await page.locator('.today .btn.go').click();
 await page.locator('.drivers .go').click();
 await racing(page);
