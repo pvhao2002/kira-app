@@ -538,6 +538,8 @@ def build(name, quick=False):
     front_light = np.c_[a, b]
     # Trees and furniture: one value each.
     T = np.array([t['p'] + (0, 0, trees.SPECIES[t['kind']]['mid'] * t['k'] * 1.35 + 0.5) for t in st.trees])
+    if st.hills and len(T):      # on a slope they stand sunk into the ground, their light comes from above it
+        T[:, 2] = np.maximum(T[:, 2], [st.land(p) + 1.6 for p in T])
     crowns, rays.crowns = rays.crowns, None
     ta, tb = rays.light(T, np.tile([0, 0, 1.0], (len(T), 1)), sun, rng) if len(T) else (np.zeros(0), np.zeros(0))
     rays.crowns = crowns
@@ -611,6 +613,7 @@ def build(name, quick=False):
             t = road.dir(q)
             p = road.at(q, side * (road.width(q) + st.pave + d), up)
             more['pools'].append([*place(p), round(float(np.arctan2(-t[0], t[1]) + np.radians(turned[0] if turned else 0)), 3), long, wide, tone])
+        more['pools'] += [[*place(np.array(c)), round(a, 3), round(long, 1), wide, tone] for c, a, long, wide, tone in st.hills.ribbons()]
     data = pack(
         meshes, tables=dict(frontLight=np.round(front_light * 255).ravel(), treeLight=np.round(np.c_[ta, tb] * 255).ravel(), propLight=np.round(np.c_[pa, pb] * 255).ravel()),
         id=name, night=night, rows=lay.rows, reach=lay.reach, margin=MARGIN, lightTop=round(top, 3), pave=st.pave, wallHigh=32.0,

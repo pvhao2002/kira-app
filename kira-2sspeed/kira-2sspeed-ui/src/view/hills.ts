@@ -60,11 +60,17 @@ export function hills(air: Air, made: Surfaces, rock: number, night: boolean): S
         c = mix(c, rice, vMore.x);
         // Rock: seen from its side, in layers, with dark stains where water runs down.
         vec3 side = abs(n);
-        float s = side.x > side.z ? vP.z : vP.x;
-        vec3 g1 = texture2D(asphalt, vec2(s, vP.y) / 5.3).rgb, layer = texture2D(wear, vec2(s / 63.0, vP.y / 17.0)).rgb, run = texture2D(wear, vec2(s / 11.0, vP.y / 90.0)).rgb;
-        float grain = mix(1.0, dot(g1, vec3(2.82)), exp(-dist * 0.010));
-        float cracks = smoothstep(0.36, 0.46, texture2D(wear, vec2(s / 9.0, vP.y / 6.5)).b);
-        vec3 stone = uRock * (0.52 + 0.55 * layer.g + 0.32 * layer.r) * (0.55 + 0.45 * grain) * mix(0.66, 1.0, cracks) * mix(vec3(0.58, 0.56, 0.50), vec3(1.0), smoothstep(0.36, 0.60, run.r));
+        float turn = smoothstep(0.40, 0.60, side.x / (side.x + side.z + 1e-4)), near_ = exp(-dist * 0.012);
+        vec2 a_ = vec2(vP.x, vP.y), b_ = vec2(vP.z + 37.0, vP.y);
+        #define FACE(k) mix(texture2D(wear, a_ * (k)).rgb, texture2D(wear, b_ * (k)).rgb, turn)
+        float s = turn > 0.5 ? b_.x : a_.x;
+        vec3 layer = FACE(vec2(0.0115, 0.047)), block = FACE(vec2(0.031, 0.021)), run = FACE(vec2(0.052, 0.0085));
+        float grain = mix(1.0, dot(texture2D(asphalt, vec2(s, vP.y) / 5.3).rgb, vec3(2.82)), near_);
+        float cracks = mix(0.90, smoothstep(0.36, 0.46, texture2D(wear, vec2(s / 9.0, vP.y / 6.5)).b), near_);
+        vec3 stone = uRock * (0.40 + 0.62 * layer.g + 0.50 * block.r) * (0.55 + 0.45 * grain) * mix(0.66, 1.0, cracks) * mix(vec3(0.62, 0.60, 0.54), vec3(1.0), smoothstep(0.34, 0.62, run.r * 0.6 + block.g * 0.4));
+        // Bushes hold on to ledges, more of them where the land is wooded.
+        float ledge = smoothstep(0.52, 0.60, block.b * 0.55 + layer.r * 0.25 + run.g * 0.20 + vMore.y * 0.10);
+        stone = mix(stone, vLook.rgb * vec3(0.62, 0.74, 0.58) * (0.45 + 0.9 * w.g) * (0.35 + 0.65 * grain), ledge * 0.85);
         float bare = smoothstep(0.30, 0.62, vLook.a + (w.g - 0.5) * 0.5 + (layer.b - 0.5) * 0.45);
         c = mix(c, stone, bare);
 

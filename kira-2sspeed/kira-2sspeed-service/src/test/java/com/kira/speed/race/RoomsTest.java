@@ -279,7 +279,7 @@ class RoomsTest {
         Client[] all = group(2);
         var drawn = new java.util.HashSet<Integer>();
         int before = -1;
-        for (int i = 0; i < 60; i++) {
+        for (int i = 0; i < 160; i++) {
             rooms.choose(all[0].player, Rooms.RANDOM, 1);
             assertEquals(Rooms.RANDOM, all[1].room().map(), "nobody knows yet");
             rooms.start(all[0].player);
@@ -306,8 +306,10 @@ class RoomsTest {
         assertEquals(3, Rooms.laps(10, 3, false), "the host asked for three times UTE");
         assertEquals(1, Rooms.laps(10, 3, true));
         assertEquals(1, Rooms.laps(15, 3, true), "once round the lake is a whole race");
-        assertTrue(Rooms.validRace(15, 2) && !Rooms.validRace(16, 2), "the client has sixteen maps");
-        for (int map : new int[]{11, 12}) {
+        assertEquals(3, Rooms.laps(16, 3, false));
+        assertEquals(1, Rooms.laps(16, 3, true), "so is once round Hà Giang");
+        assertTrue(Rooms.validRace(19, 2) && !Rooms.validRace(20, 2), "the client has twenty maps");
+        for (int map : new int[]{11, 12, 17, 18, 19}) {
             assertEquals(1, Rooms.laps(map, 3, false));
             assertEquals(1, Rooms.laps(map, 3, true));
         }

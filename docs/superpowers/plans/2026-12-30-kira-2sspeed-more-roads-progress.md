@@ -20,11 +20,17 @@ Bốn map nối vào cuối `MAPS`: số 16, 17, 18, 19. Vẫn theo yêu cầu c
 
 - Đo bốn tuyến đường thật; thiết kế `docs/superpowers/specs/2026-12-30-kira-2sspeed-more-roads-design.md`, kế hoạch
   `docs/superpowers/plans/2026-12-30-kira-2sspeed-more-roads.md`.
-- Task 1: đường, độ cao, bề rộng của bốn map trong `sim/maps.ts` (chưa có cảnh, nên chưa mở được trong game).
+- Task 1: đường, độ cao, bề rộng của bốn map trong `sim/maps.ts`.
+- Task 2: đồi núi, vách đá, sông (`art/hills.py`, `view/hills.ts`).
+- Task 3–6: cảnh của cả bốn map (`art/mountains.py`, `hagiang.py`, `dongnai.py`, `dalat.py`, `places.py`), đã xem bằng mắt.
+- Máy chủ: `Rooms.MAPS = 20`, đường một chiều 17, 18, 19, vòng dài 16; test đã sửa.
 
 ## Việc kế tiếp
 
-Task 2 của kế hoạch: `art/hills.py` và `view/hills.ts`.
+1. Dựng bản đầy đủ (không `quick`) cho `ha-giang`, `chua-chan`, `uit`, `prenn`: bản đang lưu là bản nháp ánh sáng.
+2. Chữ "16 đường" trong README, AGENTS.override, index.html, trang cài đặt, `art/README.md`.
+3. Ảnh cột mốc (`e2e/photos.mjs`), ảnh README, đo độ nặng map 16–19.
+4. Toàn bộ kiểm tra (UI, service, solo, phone, online), tự rà soát, ghi XONG, push, tắt lịch.
 
 ## Cần biết
 

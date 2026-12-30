@@ -57,15 +57,29 @@ class Hills:
             table = np.array([np.interp(u, *zip(*(st.kinds[k].get('rise') or [(0, 0)]))) for k in names])
             # No two slopes are alike.
             wave = fbm(q / 70 + 9.1 * (side + 2), 0 * q + 3.7, seed + side, 3)
-            table *= (0.72 + 0.50 * wave / 0.875)[:, None]
+            table *= np.where([st.kinds[k].get('even') for k in names], 1, 0.72 + 0.50 * wave / 0.875)[:, None]
             s.rise[side], s.kinds[side] = along(table, 11.0, EVERY, s.open), np.array(names)
         s.peaks = [s.peak(st, *p) for p in plan.get('peaks', [])]
+        # What stands on level ground is not to be hidden by one of the many.
+        clear = [r.at(st.place(a), side * (r.width(st.place(a)) + s.pave + d))[:2] for a, side, d, *_ in plan.get('flats', [])]
         for a, b, side, many, (h0, h1), (d0, d1), *shape in plan.get('cones', []):
             a, b = st.place(a), st.place(b)
             for i in range(many):
                 x, d = a + (b - a) * (i + rng.random()) / many, rng.uniform(d0, d1)
-                h = rng.uniform(h0, h1)
-                s.peaks.append((r.at(x, side * d)[:2], h, h * rng.uniform(0.62, 0.95), *(shape or ['cone'])))
+                h, c = rng.uniform(h0, h1), r.at(x, side * d)[:2]
+                wide = h * rng.uniform(0.55, 0.85)
+                # No part of the road runs through a mountain.
+                fits = min(1, (np.hypot(r.p[:, 0] - c[0], r.p[:, 1] - c[1]).min() - 22) / (0.95 * wide))
+                if fits > 0.35 and all(np.hypot(*(c - k)) > 0.95 * wide * fits + 70 for k in clear):
+                    s.peaks.append((c, h * fits, wide * fits, *(shape or ['cone'])))
+        # Rivers beside the road: (from, to, side, metres from the pavement to the middle, wide, height of the water, colour). A valley leads down to each.
+        s.rivers = []
+        for a, b, side, d, wide, y, tone in plan.get('rivers', []):
+            x = np.arange(st.place(a), st.place(b), 6.0)
+            p = r.at(x, side * d)[:, :2]
+            for _ in range(60):
+                p[1:-1] = (p[:-2] + 2 * p[1:-1] + p[2:]) / 4
+            s.rivers.append((p, wide, y, tone))
         # Level ground for what needs it: (place, side, metres from the pavement, radius, how much higher than the road there[, metres along, if it is longer than wide]).
         s.flats = []
         for a, side, d, rad, up, *long in plan.get('flats', []):
@@ -120,18 +134,23 @@ class Hills:
             dx, dy = X - c[0], Y - c[1]
             e = np.hypot((dx * np.cos(a) + dy * np.sin(a)) / long, -dx * np.sin(a) + dy * np.cos(a)) / wide
             lump = 1 + 0.30 * (fbm(X / (wide * 0.5) + 7, Y / (wide * 0.5) + 5, s.seed + 21, 4) - 0.47)
+            if shape == 'mountain':
+                e = np.sqrt(e ** 2 + 0.010) - 0.05      # no needle at the top
             if shape == 'cone':      # karst: steep, with a blunt top
-                b = np.clip(1.18 - e * lump, 0, 1) ** 1.25
+                b = np.clip(1.12 - (e * lump) ** 1.7, 0, 1) ** 1.15
             elif shape == 'mountain':      # ribs and gullies that run down from the ridge
                 ribs = np.abs(noise(np.arctan2(dy, dx) * 5.2 + 40, e * 1.4 + 9, s.seed + 31) - 0.5) * 2
                 b = np.clip(1 - e * (0.86 + 0.34 * ribs) * lump, 0, 1) ** 1.35
             else:
                 b = np.exp(-(e * lump) ** 2 * 1.6)
-            z += high * b * (smooth(2, 26, off) if shape == 'cone' else smooth(18, 18 + 0.9 * wide, off))      # a mountain leaves the road alone
+            z += high * b * (smooth(2, 26, off) if shape == 'cone' else smooth(18, 18 + (0.5 if shape == 'mountain' else 0.9) * wide, off))      # a mountain leaves the road alone
         z = s.levelled(p, z)
         return (z, off, near.astype(int), side) if whole else z
 
     def levelled(s, p, z):
+        for path, wide, y, _ in s.rivers:
+            d = np.concatenate([np.hypot(p[i:i + 4000, 0, None] - path[:, 0], p[i:i + 4000, 1, None] - path[:, 1]).min(1) for i in range(0, len(p), 4000)]) - wide / 2
+            z = np.minimum(z, y + np.where(d < 0, np.maximum(d * 0.5, -3), 0.5 + 0.35 * d + 0.030 * np.clip(d, 0, None) ** 2))
         for c, t, rad, long, up in s.flats:
             v = p[:, :2] - c[:2]
             a, b = np.abs(v @ t), np.abs(v[:, 0] * t[1] - v[:, 1] * t[0])
@@ -139,6 +158,15 @@ class Hills:
             f = smooth(max(9.0, 0.55 * rad), 0, out)
             z = z * (1 - f) + (c[2] + up) * f
         return z
+
+    def ribbons(s):
+        """Water of the rivers as level sheets: middle, turn, metres along and across, colour."""
+        out = []
+        for path, wide, y, tone in s.rivers:
+            for a, b in zip(path[:-4:4], path[4::4]):
+                v = b - a
+                out.append(((*((a + b) / 2), y), float(np.arctan2(-v[0], v[1])), float(np.hypot(*v)) + wide * 0.35, wide + 3, tone))
+        return out
 
     # --- beside the road
     def strips(s):
@@ -195,6 +223,26 @@ class Hills:
             pts.append(p[(d >= last) & (d < min(reach, s.far))])
             last = reach
         p = np.concatenate(pts)
+        for c, _, wide, shape, *more in s.peaks:      # a summit gets corners of its own, or it would look like a pyramid
+            if shape != 'mountain' and wide > 160:
+                continue
+            rings = ((0.10, 7), (0.21, 13), (0.33, 19), (0.46, 26), (0.60, 33), (0.76, 40), (0.92, 46)) if shape == 'mountain' else ((0.30, 6), (0.62, 10), (0.95, 13))
+            gap = 0.12 if shape == 'mountain' else 0.45
+            ring = np.concatenate([[c]] + [c + wide * k * np.c_[np.cos(a), np.sin(a)] for k, m in rings for a in [np.arange(m) * 2 * np.pi / m + rng.uniform(0, 1)]])
+            ring += rng.normal(0, 0.12 * gap * wide, ring.shape)
+            ring = ring[np.concatenate([np.hypot(ring[i:i + 50, 0, None] - road[:, 0], ring[i:i + 50, 1, None] - road[:, 1]).min(1) for i in range(0, len(ring), 50)]) > 46]
+            if len(ring):
+                p = np.concatenate([p[(np.hypot(*(p - c).T) > wide * 1.12) | (np.hypot(p[:, 0, None] - ring[:, 0], p[:, 1, None] - ring[:, 1]).min(1) > gap * wide)], ring])
+        for path, wide, *_ in s.rivers:      # and so do the banks of a river
+            far_ = np.r_[0, np.cumsum(np.hypot(*np.diff(path, axis=0).T))]
+            at = np.arange(0, far_[-1], 13.0)
+            c = np.c_[np.interp(at, far_, path[:, 0]), np.interp(at, far_, path[:, 1])]
+            t = np.gradient(c, axis=0)
+            t = np.c_[t[:, 1], -t[:, 0]] / np.linalg.norm(t, axis=1, keepdims=True)
+            bank = np.concatenate([c + t * k for k in (-wide / 2 - 9, -wide / 2, 0, wide / 2, wide / 2 + 9)])
+            bank = bank[np.concatenate([np.hypot(bank[i:i + 200, 0, None] - road[:, 0], bank[i:i + 200, 1, None] - road[:, 1]).min(1) for i in range(0, len(bank), 200)]) > 46]
+            keep = np.concatenate([np.hypot(p[i:i + 2000, 0, None] - c[:, 0], p[i:i + 2000, 1, None] - c[:, 1]).min(1) for i in range(0, len(p), 2000)]) > wide / 2 + 14
+            p = np.concatenate([p[keep], bank])
         z, s.off, s.near, s.side = s.height(p, True)
         s.tri = Delaunay(p)
         s.true = np.c_[p, z]

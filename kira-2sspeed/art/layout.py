@@ -21,6 +21,7 @@ STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      
 #   edge    what runs along the end of the pavement: a strip of cutouts.py, or `balustrade`
 #   verge   1: no pavement, but dust and grass beside the road; `near`: what grows there begins so many metres from the road
 #   deep    trees behind it: from and to so many metres, how many on 100 m
+#   rows    they were planted: metres between two rows and between two trees of a row
 #   shrubs, rocks, thicket      on 100 m: bushes under the trees, rocks, crowns in a row that close the view at the far end of the land
 #   street, busy    how many of the usual street trees; how much of the usual furniture and people
 # and for the game, how the ground behind the pavement is drawn:
@@ -30,9 +31,9 @@ STRIP = {row[0]: (-1 - i, row[3]) for i, row in enumerate(cutouts.STRIPS)}      
 #   tone            its colour
 # and in a plan with `hills` (see hills.py), where the four of the ground above and all water say nothing:
 #   rise    how the land goes on behind the pavement: [(metres, metres higher), ...]
-#   skin    what it looks like: single entries of hills.SKIN
+#   skin    what it looks like: single entries of hills.SKIN; `even` 1: every slope alike
 #   rail    what runs along the road there, instead of what the plan says for `fence`; '' for nothing
-PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, tone=0, below=0, rise=None, skin={}, rail=None)
+PLAIN = dict(fronts=None, back=0.0, edge=None, verge=0, near=0, deep=None, shrubs=0, rocks=0, thicket=0, street=1.0, busy=1.0, land=[(34, 3.0)], slope=0, wet=0, shore=0, cliff=0, tone=0, below=0, rise=None, skin={}, rail=None, even=0, rows=None)
 KINDS = {k: {**PLAIN, **v} for k, v in {
     'houses': dict(fronts='houses'),
     'wall': dict(fronts='wall'),
@@ -229,7 +230,7 @@ class Street:
 
     def above(s, q):
         """How far below the road the land lies."""
-        return float(s.hills.below(q)) if s.hills else s.r.high(q)
+        return float(s.hills.below(q)) if s.hills else 0.0 if s.plan.get('climbs') else s.r.high(q)
 
     def land(s, p):
         """Height of the land anywhere."""
@@ -589,6 +590,7 @@ class Street:
     def place_woods(s):
         """Trees behind the pavement: in parks and forests; behind houses a screen of them, unless there are towers."""
         r, rng = s.r, s.rng
+        planted = set()
         screen = None if s.plan.get('towers') or s.plan.get('night') else (17, 26, 5.4)
         for side in (-1, 1):
             q = 0.0
@@ -602,14 +604,23 @@ class Street:
                 # The closer the thicker: far ones hide behind them.
                 off = lo + (hi - lo) * rng.random() ** 1.6
                 d = r.width(q) + (s.ground(side, q)['near'] or s.pave) + off
-                p = r.at(q, side * d)
+                if s.kinds[kind].get('rows'):
+                    across, along = s.kinds[kind]['rows']
+                    d, there = lo + across * round(d / across), float(r.wrap(along * round(q / along)))
+                    if (side, there, d) in planted or d < r.width(there) + s.pave + 1:
+                        q += 100 / many * rng.uniform(0.5, 1.5)
+                        continue
+                    planted.add((side, there, d))
+                    p = r.at(there, side * d)
+                else:
+                    p = r.at(q, side * d)
                 line = any(sd == side and a <= q < b and d0 - 2 < d < d1 + 2 for sd, a, b, d0, d1 in s.lines)
                 if d < s.reach(side, q) - 2 and not line and s.free_at(p, 2) and (d > r.width(q) + s.pave + 1 or s.claim(q, side * d, 0.6, 0.6)) and (screen is None or kind not in ('houses', 'wall') or r.near(*p[:2], q, 60) > 14) \
                         and not any(l[0] == side and l[1] - 4 < q < l[2] + 4 for l in s.lanes):
                     p[2] = s.level(side, q, d)
                     if s.hills:
                         slope = abs(s.hills.steep(side, q, d))
-                        if slope > 1.5:      # nothing takes root in a wall
+                        if slope > (0.5 if s.look('woods', q)[0][0] == 'tam-giac-mach' else 1.5):      # nothing takes root in a wall
                             q += 1.5
                             continue
                         p[2] -= 0.35 * slope

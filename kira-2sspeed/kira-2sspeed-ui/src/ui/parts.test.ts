@@ -33,7 +33,7 @@ describe('the row of kilometre stones', () => {
 
   it('comes round through the one that leaves it to chance', () => {
     const seen: number[] = [];
-    const row = stones(at('tan-son-nhat'), {}, (map) => seen.push(map));
+    const row = stones(MAPS.length - 1, {}, (map) => seen.push(map));
     row.move(1);
     row.move(1);
     expect(seen).toEqual([RANDOM, 0]);
