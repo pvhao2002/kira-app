@@ -21,7 +21,12 @@ revisions and never downloads anything when it starts.
 
 ## Later
 
-- **New code**: copy again, run the same `up -d --build`. A segment being read at that moment is read again after two minutes.
+- **New code**: a push to `master` that touches `kira-tts/` runs the tests and puts it on kira-24gb
+  (`.github/workflows/deploy-kira-tts.yml`, `deploy.sh`). A version that does not build or start is undone; the one before stays in
+  `~/kira-tts.previous`. Not shipped: `*.env` and nginx (copy `nginx.conf` by hand, step 4).
+- **New worker code**: the run warns when it changed. Then, on Kira VPS and kira-app, copy the module again and run step 5. Until
+  then they keep working only if the calls under `/worker/` did not change, so change those in two steps: server first.
+- A segment being read while its worker restarts is read again after two minutes.
 - **Stop one machine**: `docker stop kira-tts-worker`. The others go on.
 - **Take a machine's access away**: remove its key from `WORKER_KEYS` and run the server's `up -d` again.
 - **New Hugging Face token**: change `HF_TOKEN`, `up -d`, then press Thử lại on the page for jobs that failed.
