@@ -30,7 +30,7 @@ export function challengePage(run: Run, accept: () => void, back: () => void): S
   const go = h('button', { type: 'button', class: 'btn go', onclick: accept }, 'Nhận lời', h('kbd', {}, 'F5'));
   return {
     el: h('main', { class: 'page duel' },
-      topBar('Thách đấu', back),
+      topBar('Thách đấu', back, h('span')),
       h('section', { class: 'sign card' },
         h('div', { class: 'view' }, photo(run.map)),
         h('div', { class: 'words' },

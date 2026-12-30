@@ -12,6 +12,9 @@ export interface Result {
   record: boolean;
   /** Lines about this race, the most important first. */
   news: string[];
+  /** Place in the table of the week, 0 for none; it comes later than the page. */
+  week?: Promise<number>;
+  table: () => void;
   /** Set when others can race against this run. */
   challenge?: () => void;
   /** Set when there is a time to show off with. */
@@ -33,6 +36,12 @@ export function resultPage(r: Result): Screen {
     h('tr', { class: row.slot === r.slot ? 'own' : undefined },
       h('td', {}, i + 1), h('th', { scope: 'row' }, row.name),
       h('td', {}, row.ms === null ? 'Chưa về đích' : i === 0 || best === null ? raceTime(row.ms) : `+${((row.ms - best) / 1000).toFixed(3).replace('.', ',')} giây`));
+  const week = h('p', { class: 'record', role: 'status', hidden: true });
+  void r.week?.then((place) => {
+    if (!place) return;
+    week.append(`Hạng ${place} tuần này. `, h('button', { type: 'button', class: 'link', onclick: r.table }, 'Xem bảng'));
+    week.hidden = false;
+  }, () => {});
   return {
     el: h('main', { class: 'page result' },
       h('section', { class: 'sign board' },
@@ -43,6 +52,7 @@ export function resultPage(r: Result): Screen {
       h('div', { class: 'sheet pay' },
         r.news.map((line) => h('p', { class: 'record' }, line)),
         r.record ? h('p', { class: 'record' }, 'Kỷ lục mới của bạn trên đường này') : null,
+        week,
         h('p', { class: 'coins' }, h('b', {}, `+${count(r.coins)}`), ' xu'),
         h('p', { class: 'help' }, `Trong ví có ${count(r.purse)} xu`),
         r.challenge || r.brag ? h('div', { class: 'row' },

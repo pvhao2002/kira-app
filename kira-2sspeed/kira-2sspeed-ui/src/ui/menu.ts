@@ -1,3 +1,4 @@
+import { dayOf, doneOn, tasksOf } from '../shop/daily';
 import { cleanName, NAME_MAX } from '../shop/profile';
 import { KINDS, listOf, type Look } from '../shop/catalog';
 import { SKILLS } from '../sim/bot';
@@ -8,6 +9,8 @@ import { h, icon, type Icon } from './dom';
 import { driverPage, preload } from './drivers';
 import { choices, coins, iphoneHint, lengthOf, stepper, stones, topBar } from './parts';
 import { garagePage } from './shop';
+import { todayPage } from './today';
+import { topPage } from './top';
 
 /** Place of the driver in a look. */
 const WHO = KINDS.indexOf('who');
@@ -21,7 +24,7 @@ export function namePage(app: App, next: () => void): Screen {
     id: 'name', name: 'nickname', type: 'text', autocomplete: 'nickname', enterkeyhint: 'go', spellcheck: 'false', maxlength: 48,
     'aria-describedby': 'name-help', value: app.profile.name, placeholder: 'Tên của bạn',
   });
-  const help = h('p', { id: 'name-help', class: 'help' }, first ? 'Gõ tên là chơi, khỏi đăng ký. Xe và xu lưu trong trình duyệt này.' : 'Bạn bè sẽ thấy tên này trên biển số.');
+  const help = h('p', { id: 'name-help', class: 'help' }, first ? 'Gõ tên là chơi, khỏi đăng ký. Tên hiện trên biển số và trên bảng tuần, ai cũng thấy. Xe và xu lưu trong trình duyệt này.' : 'Tên này hiện trên biển số, trong lời thách đấu và trên bảng tuần.');
   const stand = h('div', { class: 'stand' });
   const look = [...app.profile.look] as Look;
   const who = choices('Tay đua', listOf('who').map((w, value) => ({ value, label: w.name })), look[WHO], (value) => {
@@ -65,16 +68,18 @@ export function namePage(app: App, next: () => void): Screen {
   };
 }
 
-/** Two ways on: to a race or to the shop. */
+/** Three ways on: what today has to offer, a race, or the shop. */
 export function homePage(app: App): Screen {
   const race = (): void => app.show(driverPage(app, () => app.meet(), () => app.home()));
   const shop = (): void => app.show(garagePage(app));
   const lane = (arrow: Icon, title: string, note: string, go: () => void): HTMLButtonElement =>
     h('button', { type: 'button', onclick: go }, icon(arrow), h('span', {}, title, h('small', {}, note)));
+  const day = dayOf(Date.now());
+  const today = (): void => app.show(todayPage(app));
   const first = lane('up', 'Đua', 'Với bạn hoặc với máy', race);
   const stand = h('div', { class: 'stand' });
   preload();
-  const keys: Record<string, () => void> = { ArrowUp: race, ArrowRight: shop, ArrowDown: () => app.settings() };
+  const keys: Record<string, () => void> = { ArrowUp: race, ArrowLeft: today, ArrowRight: shop, ArrowDown: () => app.settings() };
   return {
     el: h('main', { class: 'page home' },
       h('header', { class: 'top' }, logo(), coins(app),
@@ -82,7 +87,8 @@ export function homePage(app: App): Screen {
       stand,
       h('button', { type: 'button', class: 'plate', title: 'Đổi tên, đổi tay đua', onclick: () => app.show(namePage(app, () => app.home())) },
         h('small', {}, 'KIRA 2S'), h('span', {}, app.profile.name)),
-      h('nav', { class: 'sign gantry', 'aria-label': 'Chọn lối đi' }, first, lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
+      h('nav', { class: 'sign gantry', 'aria-label': 'Chọn lối đi' },
+        lane('left', 'Hôm nay', `${doneOn(app.profile.daily, day).filter((n, i) => n >= tasksOf(day)[i].goal).length}/3 nhiệm vụ`, today), first, lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
     ),
     stand, focus: first,
     key(e) {
@@ -137,6 +143,7 @@ export function mapPage(app: App): Screen {
       h('div', { class: 'sheet options' }, about,
         alone ? h('div', {}, h('h2', {}, 'Máy chạy'), choices('Máy chạy', SKILLS.map((s, i) => ({ value: i, label: s.name })), level, (i) => (level = i))) : null,
         h('div', {}, h('h2', {}, 'Quãng đường'), lapBox),
+        alone ? h('button', { type: 'button', class: 'btn', onclick: () => app.show(topPage(app, map === RANDOM ? undefined : map, () => app.show(mapPage(app)))) }, 'Bảng tuần') : null,
         start,
       )),
     mode: 'room', back, focus: start, ready: go, leave: off,

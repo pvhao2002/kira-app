@@ -16,6 +16,7 @@ import { gridSpot, homeward, Race, type Racer } from './sim/race';
 import { sample, type Track } from './sim/track';
 import type { StreetArt } from './art/load';
 import type { Sound } from './sound';
+import { Coach, type Steering } from './ui/coach';
 import { Hud } from './ui/hud';
 import { ChaseCamera } from './view/chase';
 import { Effects, SpeedLines } from './view/effects';
@@ -48,6 +49,8 @@ export interface RaceSetup {
   net?: { online: Online; race: number };
   /** Somebody's earlier run to beat; checked with `usable`. */
   rival?: { run: Run };
+  /** For those who are new: what they steer with, so that it can be explained. */
+  coach?: Steering;
 }
 
 export interface GameHooks {
@@ -106,6 +109,9 @@ export class Game {
   /** What the car is told to do: the player's keys, or the way home after the finish. */
   private readonly controls = noInput();
   private readonly unsubscribe: (() => void)[] = [];
+  /** What the own driver has done until the finish, for the tasks of the day. */
+  readonly tally = { drift: 0, nitros: 0, walls: 0 };
+  private readonly coach: Coach | null;
   private readonly recorder = new Recorder();
   private readonly packet = new DataView(new ArrayBuffer(STATE_BYTES));
 
@@ -176,6 +182,7 @@ export class Game {
     this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
     this.chase.snap(this.car);
 
+    this.coach = setup.coach ? new Coach(setup.coach) : null;
     this.hud = new Hud(
       this.field.map(({ entrant, color }) => ({ slot: entrant.slot, name: entrant.name, color, own: entrant.kind === 'own' })),
       setup.laps, this.track, carOf(this.own.entrant.look).wheels, this.own.entrant.look[KINDS.indexOf('who')], () => hooks.pause(),
@@ -473,6 +480,19 @@ export class Game {
     const { car, sound, hud, raceMs, race, setup } = this;
     const e = car.events;
     car.events = 0;
+    if (this.own.racer.finishMs === null) {
+      const { tally, coach } = this;
+      if (car.drifting) tally.drift += dt;
+      if (e & EV.NITRO) tally.nitros++;
+      if (e & EV.WALL) tally.walls++;
+      // The light hangs where the words go.
+      if (coach && raceMs > 900) {
+        coach.step(dt, car, e);
+        hud.teach(coach.hint);
+      }
+    } else {
+      hud.teach(null);
+    }
     if (e & (EV.MINI | EV.START)) sound.play('mini');
     if (e & EV.START) hud.say('Xuất phát chuẩn!');
     if (e & EV.NITRO) sound.play('nitro');

@@ -1,5 +1,6 @@
 import { MAPS } from '../sim/maps';
 import { clamp } from '../sim/math';
+import { newDaily, type Daily } from './daily';
 import { KINDS, listOf, type Kind, type Look } from './catalog';
 
 export const STORE_KEY = 'kira-2sspeed:v2';
@@ -24,10 +25,20 @@ export interface Profile {
   look: Look;
   /** Best race time in ms at the map's usual number of laps, by map id. */
   best: Record<string, number>;
+  daily: Daily;
+  /** Races finished so far. */
+  races: number;
+  /** The last day the game was opened, as in `dayOf`. */
+  seen: number;
+  /** A random number that tells the table of the week whose row is whose. Only the service gets to see it. */
+  rider: string;
   settings: Settings;
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
+
+const RIDER = /^[a-z0-9]{24}$/;
+const newRider = (): string => Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) => (n % 36).toString(36)).join('');
 
 const blank = (): Profile => ({
   name: '',
@@ -35,6 +46,10 @@ const blank = (): Profile => ({
   owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], wear: [0], who: [0, 1] },
   look: [0, 0, 0, 0, 0, 0, 0],
   best: {},
+  daily: newDaily(),
+  races: 0,
+  seen: 0,
+  rider: newRider(),
   settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false },
 });
 
@@ -83,6 +98,14 @@ export function loadProfile(store: Store | null): Profile {
       if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0) p.best[id] = ms;
     }
   }
+  const natural = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
+  if (isObject(raw.daily)) {
+    const { day, done, streak, last } = raw.daily;
+    p.daily = { day: natural(day), done: [0, 1, 2].map((i) => (Array.isArray(done) && Number.isFinite(done[i]) ? Math.max(0, done[i] as number) : 0)), streak: natural(streak), last: natural(last) };
+  }
+  p.races = natural(raw.races);
+  p.seen = natural(raw.seen);
+  if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
     const { quality, sound, fps, wheel } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;

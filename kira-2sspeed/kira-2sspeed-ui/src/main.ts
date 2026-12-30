@@ -3,17 +3,20 @@ import './styles.css';
 import { loadStreet, loadVehicle, type VehicleArt } from './art/load';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Keys } from './input';
-import { count, getRun, postRun, runId, usable, type Run } from './net/api';
+import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/api';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
 import { CARS, type Look } from './shop/catalog';
+import { dayOf, playDaily, streetOf } from './shop/daily';
 import { award, loadProfile, reward, saveProfile, STORE_KEY } from './shop/profile';
 import { drawMap, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
+import { SKILLS } from './sim/bot';
 import { lapsOn, MAPS } from './sim/maps';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
 import { openBrag } from './ui/brag';
 import { challengePage, openSend, runLink, verdict, waitPage } from './ui/challenge';
+import type { Steering } from './ui/coach';
 import { h, raceTime } from './ui/dom';
 import { driverPage } from './ui/drivers';
 import { homePage, namePage } from './ui/menu';
@@ -21,6 +24,7 @@ import { CITIES } from './ui/parts';
 import { resultPage } from './ui/result';
 import { codeFrom, REASONS, roomLink, roomPage } from './ui/room';
 import { openHelp, openPause, openSettings } from './ui/settings';
+import { topPage } from './ui/top';
 import { touchControls } from './ui/touch';
 import { Garage } from './view/garage';
 import { Governor, startStep } from './view/quality';
@@ -217,11 +221,18 @@ function start(): void {
       const on = drawn ? drawMap(Math.random, lastMap) : map;
       race({ map: on, laps: lapsOn(MAPS[on], laps, drawn), skill, entrants });
     },
+    today() {
+      const map = streetOf(dayOf(Date.now()));
+      const { members } = new Party(Math.random, performance.now()).view({ name: profile.name, look: profile.look }, null, null, performance.now());
+      race({ map, laps: MAPS[map].laps, skill: SKILLS[1].skill, entrants: members.map(({ slot, name, look, kind }) => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })) });
+    },
+    duel: (id) => void duel(id),
     settings: () => settings(),
     help: () => help(),
   };
 
-  const help = (closed?: () => void): void => openHelp(!touch ? 'keys' : profile.settings.wheel ? 'wheel' : 'arrows', closed);
+  const steering = (): Steering => (!touch ? 'keys' : profile.settings.wheel ? 'wheel' : 'arrows');
+  const help = (closed?: () => void): void => openHelp(steering(), closed);
 
   const settings = (closed: () => void = () => {}): void => {
     let asked = false;
@@ -339,7 +350,7 @@ function start(): void {
     if (mine !== starts) return;
     hush();
     garage.leave();
-    const setup: RaceSetup = { ...plan, art };
+    const setup: RaceSetup = { ...plan, art, coach: profile.races < 2 ? steering() : undefined };
     const next = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, rows, run), pause: () => pause(plan) }, governor);
     game = next;
     next.thumbs = touch;
@@ -406,6 +417,9 @@ function start(): void {
     return () => openSend(make, (url) => hand(url, `Tôi chạy ${MAPS[run.map].name} hết ${raceTime(run.ms)}. Nhanh hơn được không?`, 'Đã chép link thách đấu'));
   };
 
+  /** The own time in the table of the week; only the usual number of laps counts there. */
+  const enlist = (run: Run | null): Promise<number> | undefined => (run && run.laps === MAPS[run.map].laps ? postTop(run, profile.rider) : undefined);
+
   const over = (setup: Plan, rows: ResultRow[], run: Run | null): void => {
     const slot = setup.entrants.find((e) => e.kind === 'own')!.slot;
     const at = rows.findIndex((r) => r.slot === slot);
@@ -413,14 +427,25 @@ function start(): void {
     const { ms } = rows[at];
     const photo = ms === null ? null : game!.photo();
     const def = MAPS[setup.map];
-    const coins = reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: ms !== null });
+    const finished = ms !== null;
+    const day = dayOf(Date.now());
+    const daily = playDaily(profile.daily, day, { map: setup.map, finished, rank: at + 1, field: rows.length, ...game!.tally });
+    const twice = finished && setup.map === streetOf(day);
+    if (finished) {
+      if (profile.races === 0) count('first');
+      profile.races++;
+      count('race');
+    }
+    const coins = daily.coins + (twice ? 2 : 1) * reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished });
     const { record } = award(profile, def.id, coins, setup.laps === def.laps ? ms : null);
     app.save();
     clearSigns();
     const toRoom = (): void => meet();
-    show(resultPage({
+    const page = resultPage({
       map: setup.map, rows, slot, coins, purse: profile.coins, record,
-      news: setup.rival ? [verdict(ms, setup.rival.run)] : [],
+      news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
+      week: enlist(run),
+      table: () => show(topPage(app, setup.map, () => show(page))),
       challenge: run ? challenge(run) : undefined,
       brag: ms === null || !photo ? undefined : () => void openBrag(photo, {
         name: profile.name, map: setup.map, laps: setup.laps, ms, rank: at + 1, field: rows.length, vehicle: CARS[profile.look[0]].name, record,
@@ -431,7 +456,8 @@ function start(): void {
         toRoom();
         if (!view().host) online.ready(true);
       }),
-    }));
+    });
+    show(page);
     sound.play('coin');
   };
 
@@ -638,6 +664,13 @@ function start(): void {
     since = now;
   };
 
+  const today = dayOf(Date.now());
+  if (profile.seen !== today) {
+    count('visit');
+    count(profile.seen === 0 && !profile.name ? 'new' : 'back');
+    profile.seen = today;
+    saveProfile(store, profile);
+  }
   const enter = (): void => {
     if (joinFromLink()) return;
     if (profile.name) home();

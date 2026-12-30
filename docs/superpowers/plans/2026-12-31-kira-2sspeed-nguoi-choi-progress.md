@@ -22,6 +22,9 @@ tuần, hướng dẫn trong trận đầu, bộ đếm ẩn danh. Không làm: 
 
 - Mục 1–3 (thách đấu bằng link, ảnh xem trước). `src/net/ghost.ts` thay cho `src/sim/ghost.ts` trong kế hoạch. Kiểm tra: `e2e/challenge.mjs`.
 
+- Mục 4 (ảnh khoe, `src/ui/brag.ts`), 5 (`src/shop/daily.ts`, `src/ui/today.ts`), 6 (`src/ui/top.ts`), 7 (`src/ui/coach.ts`),
+  8 (`count` trong `src/net/api.ts`). Kiểm tra: `e2e/daily.mjs`, chạy thêm với `PHONE=1`.
+
 ## Việc kế tiếp
 
-- Mục 4 (ảnh khoe), rồi 5, 6, 7, 8. Tài liệu (README, AGENTS, protocol, deployment) để ở mục 9.
+- Mục 9: tài liệu (README, AGENTS.override, protocol, deployment), ảnh tài liệu, chạy lại mọi kiểm tra, đo độ nặng.
