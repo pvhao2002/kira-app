@@ -2299,6 +2299,13 @@ button:disabled {
   transform: translateX(-50%);
 }
 
+.cue kbd {
+  padding: 0.1em 0.4em 0;
+  border: 2px solid;
+  border-radius: 6px;
+  font-size: 0.85em;
+}
+
 .close-in {
   top: calc(var(--top) + 84px);
   left: 50%;

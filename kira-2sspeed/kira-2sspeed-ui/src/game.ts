@@ -363,6 +363,7 @@ export class Game extends Road {
     c.right = input.right;
     c.drift = input.drift;
     c.nitro = input.nitro;
+    c.mini = input.mini;
     c.reset = input.reset;
     // Thumbs are busy steering, so the throttle holds itself. It comes on with the green light, which earns the start boost.
     c.gas = input.gas || (car.autoMini && this.raceMs >= 0 && !input.brake);

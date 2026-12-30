@@ -313,6 +313,7 @@ export class Ride extends Road {
     c.turn = still ? 0 : input.turn;
     c.drift = !still && input.drift;
     c.nitro = !still && input.nitro;
+    c.mini = !still && input.mini;
     c.reset = !still && input.reset;
     c.gas = !still && (input.gas || (car.autoMini && !input.brake));
     // Nobody drives off while somebody has one leg in the air.

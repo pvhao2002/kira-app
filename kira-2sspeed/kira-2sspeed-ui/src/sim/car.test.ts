@@ -190,7 +190,7 @@ describe('drift', () => {
 });
 
 describe('mini boost', () => {
-  /** Drifts, lets the car straighten with ↑ released, and stops right after the drift ended. */
+  /** Drifts, lets the car straighten, and stops right after the drift ended. */
   const drifted = (seconds: number): Car => {
     const car = rolling();
     run(car, seconds, keys({ gas: true, left: true, drift: true }));
@@ -199,29 +199,36 @@ describe('mini boost', () => {
     return car;
   };
 
-  it('rewards a fresh ↑ right after a real drift', () => {
+  it('rewards W right after a real drift, whatever the throttle does', () => {
     const car = drifted(0.7);
     const before = car.speed;
-    run(car, 0.2, keys({}));
-    run(car, 0.4, keys({ gas: true }));
+    run(car, 0.2, keys({ gas: true }));
+    run(car, 0.2, keys({ gas: true, mini: true }));
     expect(car.events & EV.MINI).toBeTruthy();
     expect(car.speed).toBeGreaterThan(before);
   });
 
-  it('is lost when ↑ comes late or was never released', () => {
+  it('is not for the throttle', () => {
+    const car = drifted(0.7);
+    run(car, 0.2, keys({ gas: true }));
+    expect(car.events & EV.MINI).toBeFalsy();
+    expect(car.miniWindow).toBeGreaterThan(0);
+  });
+
+  it('is lost when W comes late or was never released', () => {
     const late = drifted(0.7);
     run(late, 0.6, keys({}));
-    run(late, 0.2, keys({ gas: true }));
+    run(late, 0.2, keys({ gas: true, mini: true }));
     expect(late.events & EV.MINI).toBeFalsy();
     const held = rolling();
-    run(held, 0.7, keys({ gas: true, left: true, drift: true }));
-    run(held, 1.5, keys({ gas: true }));
+    run(held, 0.7, keys({ gas: true, left: true, drift: true, mini: true }));
+    run(held, 1.5, keys({ gas: true, mini: true }));
     expect(held.events & EV.MINI).toBeFalsy();
   });
 
   it('is not given for a twitch', () => {
     const car = drifted(0.05);
-    run(car, 0.2, keys({ gas: true }));
+    run(car, 0.2, keys({ gas: true, mini: true }));
     expect(car.events & EV.MINI).toBeFalsy();
   });
 
@@ -486,7 +493,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
     let input = keys();
     for (let i = 0; i < 120 * 300; i++) {
       if (i % 24 === 0) {
-        input = { turn: 0, gas: random() < 0.8, brake: random() < 0.15, left: random() < 0.4, right: random() < 0.4, drift: random() < 0.4, nitro: random() < 0.3, reset: random() < 0.01 };
+        input = { turn: 0, gas: random() < 0.8, brake: random() < 0.15, left: random() < 0.4, right: random() < 0.4, drift: random() < 0.4, nitro: random() < 0.3, reset: random() < 0.01, mini: random() < 0.3 };
       }
       car.step(DT, input, 1000 + i);
       const sum = car.x + car.y + car.z + car.yaw + car.dir + car.speed + car.progress + car.gauge;
