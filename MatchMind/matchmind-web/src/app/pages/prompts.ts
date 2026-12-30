@@ -83,7 +83,7 @@ export function lineDiff(before: string, after: string): DiffLine[] {
                 @if (!editing()) {
                   <button type="button" class="btn btn-text btn-sm" (click)="openHistory()" [disabled]="loadingHistory()" data-testid="prompt-history">
                     <i class="pi" [class.pi-history]="!loadingHistory()" [class.pi-spinner]="loadingHistory()" [class.pi-spin]="loadingHistory()" aria-hidden="true"></i> History</button>
-                  @if (auth.isAdmin()) {
+                  @if (auth.isAdmin() && p.content.includes(KEY_PLACEHOLDER)) {
                     <label for="prompt-provider" class="copy-for">Copy for:</label>
                     <mm-select id="prompt-provider" size="sm" data-testid="prompt-provider" [options]="providerOptions()"
                       [ngModel]="providerId()" (ngModelChange)="providerId.set($event)" />
@@ -365,7 +365,8 @@ export class PromptsPage {
     const p = this.selected();
     if (!p || this.copying()) return;
     const provider = this.providers().find(x => x.id === this.providerId());
-    if (provider) { void this.copyForProvider(p, provider); return; }
+    // Only text with the placeholder takes a provider key; for any other prompt a rotated or issued key would go nowhere.
+    if (provider && p.content.includes(this.KEY_PLACEHOLDER)) { void this.copyForProvider(p, provider); return; }
     this.copying.set(true);
     this.api.promptForAgent(p.id).subscribe({
       next: r => {

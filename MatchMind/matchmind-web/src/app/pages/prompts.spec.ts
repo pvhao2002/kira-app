@@ -403,5 +403,16 @@ describe('PromptsPage (W5)', () => {
       });
       await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('key mmk_new_secret X-Provider: newbie'));
     });
+
+    it('a prompt without the key placeholder copies as it is: no key request, no confirm, no "Copy for:"', async () => {
+      const f = await open([other]);
+      f.componentInstance.providerId.set('pv1');
+      f.componentInstance.copy();
+      http.expectNone(r => r.url.includes('/keys'));
+      http.expectOne('/api/v1/prompts/p2/for-agent').flush({ content: 'settle', keyRendered: false });
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith('settle'));
+      expect(TestBed.inject(ConfirmService).current()).toBeNull();
+      expect(f.nativeElement.querySelector('#prompt-provider')).toBeNull();
+    });
   });
 });
