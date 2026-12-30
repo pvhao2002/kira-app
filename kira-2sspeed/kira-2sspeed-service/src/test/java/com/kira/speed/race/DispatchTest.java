@@ -280,10 +280,10 @@ class DispatchTest {
     @Test
     void isNotInARoomAtTheSameTime() {
         Phone driver = new Phone("Tèo");
-        rooms.create(driver.player, 0, 2, "race", false);
+        rooms.create(driver.player, 0, 2, "race", false, 1);
         driver.on();
         assertEquals(0, rooms.size());
-        rooms.create(driver.player, 0, 2, "race", false);
+        rooms.create(driver.player, 0, 2, "race", false, 1);
         new Phone("Mận").want();
         assertNull(driver.last(RideOffer.class));
     }

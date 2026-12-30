@@ -2,7 +2,7 @@
 
 Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 21 đường đua từ Sài Gòn, Hà Nội tới Hà Giang, Đà Lạt, xe tay ga và
 xe hơi, đua với máy hoặc với bạn bè. Ngoài đua thường còn có loại trực
-tiếp, đạo cụ, điểm drift, dạo phố chụp ảnh, trời mưa và gọi xe công nghệ. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
+tiếp, đạo cụ, điểm drift, giờ tan tầm, dạo phố chụp ảnh, trời mưa, giải đấu nhiều chặng và gọi xe công nghệ. Gõ tên, chọn tay đua Alex hay Elena là chơi, không cần đăng ký.
 
 ![Xuất phát ở phố Nguyễn Huệ](docs/images/xuat-phat.jpg)
 
@@ -81,6 +81,8 @@ Xe chỉ hơn kém nhau vài phần trăm, lái giỏi vẫn thắng.
 - **Loại trực tiếp:** qua mỗi mốc, xe cuối bị loại. Hai xe còn lại đua về đích. Trong phòng, ai bị loại thì xem xe dẫn đầu.
 - **Đạo cụ:** chạy qua hộp quà để lấy một món, bấm `Ctrl` (nút **Xài** trên điện thoại) để dùng. Càng ở sau càng dễ bốc món mạnh.
 - **Điểm drift:** chạy một mình, trượt càng dài càng nhiều điểm, đụng tường là mất chuỗi. Có bảng tuần riêng.
+- **Giờ tan tầm:** chạy một mình giữa đường đông xe máy, xe buýt, ba gác. Lách càng sát, chạy càng nhanh càng nhiều điểm, lách liên tục
+  thì được nhân tới 5 lần. Tông một cái là hết lượt, nhưng điểm vẫn vào bảng tuần riêng.
 - **Dạo phố:** chạy một mình, không tính giờ, có báo tên những chỗ đáng xem phía trước.
 
 | Món | Tác dụng |
@@ -91,6 +93,16 @@ Xe chỉ hơn kém nhau vài phần trăm, lái giỏi vẫn thắng.
 | Nón lá | Đỡ giùm một món |
 | Khói bếp | Che mắt xe ngay phía trước |
 | Kèn hơi | Đẩy văng mọi xe quanh mình |
+
+| Giờ tan tầm | Lên bục cuối giải | Clip pha hay |
+|---|---|---|
+| ![Giờ tan tầm](docs/images/tan-tam.jpg) | ![Bục trao giải](docs/images/buc.jpg) | ![Clip](docs/images/clip.jpg) |
+
+**Giải đấu:** trong bảng kiểu chơi chọn 3, 4 hoặc 5 chặng, chơi với máy hay với bạn trong phòng đều được. Mỗi chặng một đường, về đích càng
+trước càng nhiều điểm, hết giải thì ba người đầu lên bục.
+
+**Clip pha hay:** xong trận bấm **Quay clip** để có đoạn phim dọc hơn 10 giây chiếu lại pha hay nhất, có khúc quay chậm và tiếng. Phim làm
+ngay trên máy bạn, chỉ rời máy khi bạn bấm gửi hoặc lưu.
 
 **Trời mưa** thì đường trơn, phanh dài hơn, mặt đường phản chiếu đèn. Gần Tết ngoài phố có đồ trang trí và lì xì để nhặt;
 muốn bật tắt lúc nào cũng được thì vào Cài đặt.

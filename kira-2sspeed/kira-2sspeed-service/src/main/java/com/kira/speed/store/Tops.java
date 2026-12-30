@@ -20,7 +20,7 @@ import java.util.function.LongSupplier;
 import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 
-/** The best times and the most drift points of the week on every street, one row for each rider. The week begins on Monday, midnight in Vietnam. */
+/** The best times, the most drift points and the most points in the rush hour of the week on every street, one row for each rider. The week begins on Monday, midnight in Vietnam. */
 public final class Tops {
     static final ZoneId HOME = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final int ROWS = 100;
@@ -28,7 +28,7 @@ public final class Tops {
 
     /**
      * @param rider a random number made by the player's browser; nobody else ever gets to see it
-     * @param run   what others can race against, empty in the table of the points
+     * @param run   what others can race against, empty in the tables of points
      */
     public record Row(String rider, String name, List<Integer> look, int ms, String run, int points) {
     }
@@ -38,9 +38,15 @@ public final class Tops {
     }
 
     /** By number of the map. */
-    private record Saved(String week, Map<Integer, List<Row>> maps, Map<Integer, List<Row>> drifts) {
+    private record Saved(String week, Map<Integer, List<Row>> maps, Map<Integer, List<Row>> drifts, Map<Integer, List<Row>> rushes) {
+        /** A file from before there were points has only the times. */
+        Saved {
+            if (drifts == null) drifts = new HashMap<>();
+            if (rushes == null) rushes = new HashMap<>();
+        }
+
         Saved(String week) {
-            this(week, new HashMap<>(), new HashMap<>());
+            this(week, new HashMap<>(), null, null);
         }
     }
 
@@ -63,8 +69,6 @@ public final class Tops {
             }
         }
         if (saved == null || saved.week == null || saved.maps == null) saved = new Saved(week());
-        // Written before there were points.
-        if (saved.drifts == null) saved = new Saved(saved.week, saved.maps, new HashMap<>());
     }
 
     static LocalDate today(LongSupplier clock) {
@@ -90,6 +94,11 @@ public final class Tops {
         return new Table(saved.week, List.copyOf(saved.drifts.getOrDefault(map, List.of())));
     }
 
+    public synchronized Table rushes(int map) {
+        turn();
+        return new Table(saved.week, List.copyOf(saved.rushes.getOrDefault(map, List.of())));
+    }
+
     /** The rider's place this week, first is 1, or 0 without one. The run has to be {@link Run#clean() clean}. */
     public synchronized int enter(String rider, Run run) throws IOException {
         turn();
@@ -99,7 +108,17 @@ public final class Tops {
     /** The same by drift points. */
     public synchronized int drift(String rider, Run run) throws IOException {
         turn();
-        return run.points() == 0 ? 0 : place(saved.drifts, r -> -r.points(), rider, run, -run.points(), false);
+        return points(saved.drifts, rider, run);
+    }
+
+    /** And by the points of the rush hour. The run has to be {@link Run#rushed() clean}. */
+    public synchronized int rush(String rider, Run run) throws IOException {
+        turn();
+        return points(saved.rushes, rider, run);
+    }
+
+    private int points(Map<Integer, List<Row>> maps, String rider, Run run) throws IOException {
+        return run.points() == 0 ? 0 : place(maps, r -> -r.points(), rider, run, -run.points(), false);
     }
 
     /** {@code worth}: the smaller, the better. {@code keep}: others can race against it. */

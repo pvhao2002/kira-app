@@ -15,9 +15,9 @@ export interface Brag {
 }
 
 const SIZE = 1080;
-const SITE = 'speed.kira.id.vn';
-const PLATE = '"Barlow Condensed", "Arial Narrow", sans-serif';
-const WORDS = '"Overpass Variable", system-ui, sans-serif';
+export const SITE = 'speed.kira.id.vn';
+export const PLATE = '"Barlow Condensed", "Arial Narrow", sans-serif';
+export const WORDS = '"Overpass Variable", system-ui, sans-serif';
 
 export function bragLines(b: Brag): { time: string; street: string; name: string; facts: string } {
   const place = b.field > 1 ? `Về ${b.rank === 1 ? 'nhất' : b.rank === 2 ? 'nhì' : `thứ ${b.rank}`} trong ${b.field} xe` : '';
@@ -29,16 +29,22 @@ export function bragLines(b: Brag): { time: string; street: string; name: string
 export const fit = (width: (size: number) => number, size: number, room: number): number =>
   Math.min(size, Math.floor((size * room) / Math.max(1, width(size))));
 
+/** One line, no wider than `room`. `font` has a `$` where its size goes. */
+export function write(c: CanvasRenderingContext2D, words: string, x: number, y: number, size: number, font: string, colour: string, room: number): void {
+  const at = (n: number): string => font.replace('$', `${n}px`);
+  c.font = at(fit((n) => ((c.font = at(n)), c.measureText(words).width), size, room));
+  c.fillStyle = colour;
+  c.fillText(words, x, y);
+}
+
+/** What is written on a canvas does not wait for its font as a page does. */
+export const inked = (name: string): Promise<unknown> => Promise.all([document.fonts.load(`700 40px ${PLATE}`, name), document.fonts.load(`800 40px ${WORDS}`, name)]).catch(() => {});
+
 /** Writes the result on the picture, as a guide sign along the road. */
 export function paint(canvas: HTMLCanvasElement, b: Brag): void {
   const c = canvas.getContext('2d')!;
   const { time, street, name, facts } = bragLines(b);
-  const text = (words: string, x: number, y: number, size: number, font: string, colour: string, room = SIZE - 2 * x): void => {
-    const at = (n: number): string => font.replace('$', `${n}px`);
-    c.font = at(fit((n) => ((c.font = at(n)), c.measureText(words).width), size, room));
-    c.fillStyle = colour;
-    c.fillText(words, x, y);
-  };
+  const text = (words: string, x: number, y: number, size: number, font: string, colour: string, room = SIZE - 2 * x): void => write(c, words, x, y, size, font, colour, room);
   const top = 706;
   c.textBaseline = 'alphabetic';
   c.fillStyle = '#0b4ea2';
@@ -60,8 +66,7 @@ export function paint(canvas: HTMLCanvasElement, b: Brag): void {
 
 /** Shows the picture first; it leaves the phone only when the player sends it. */
 export async function openBrag(photo: HTMLCanvasElement, b: Brag, toast: (text: string) => void): Promise<void> {
-  // A canvas does not wait for a font as a page does.
-  await Promise.all([document.fonts.load(`700 40px ${PLATE}`, b.name), document.fonts.load(`800 40px ${WORDS}`, b.name)]).catch(() => {});
+  await inked(b.name);
   const canvas = h('canvas', { width: SIZE, height: SIZE, class: 'brag', role: 'img', 'aria-label': Object.values(bragLines(b)).join(', ') });
   canvas.getContext('2d')!.drawImage(photo, 0, 0, SIZE, SIZE);
   paint(canvas, b);

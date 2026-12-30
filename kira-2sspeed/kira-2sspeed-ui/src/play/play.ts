@@ -1,3 +1,5 @@
+import type { Traffic } from '../sim/traffic';
+
 /** The rules of one way to play, on top of driving. `Game` calls them. */
 export interface Play {
   /** After every step of the own vehicle, up to 120 times a second. */
@@ -10,5 +12,7 @@ export interface Play {
   verdict?(): string;
   /** What there is to show for it besides the time. */
   readonly points?: number;
+  /** Everybody else on the road, for a film of it. */
+  readonly crowd?: Traffic;
   dispose?(): void;
 }

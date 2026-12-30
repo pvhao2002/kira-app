@@ -13,14 +13,15 @@ public final class Messages {
         }
     }
 
-    public record SeatView(int slot, String name, List<Integer> look, boolean ready, boolean racing, boolean away) {
+    public record SeatView(int slot, String name, List<Integer> look, boolean ready, boolean racing, boolean away, int points) {
     }
 
-    public record RoomView(String t, String code, boolean open, int map, int laps, String mode, boolean rain,
+    /** {@code cup}: how many races it goes over, 1 for a single one; {@code leg}: how many of them are done. */
+    public record RoomView(String t, String code, boolean open, int map, int laps, String mode, boolean rain, int cup, int leg,
                            String phase, int host, List<SeatView> seats) {
-        RoomView(String code, boolean open, int map, int laps, String mode, boolean rain, String phase, int host,
+        RoomView(String code, boolean open, int map, int laps, String mode, boolean rain, int cup, int leg, String phase, int host,
                  List<SeatView> seats) {
-            this("room", code, open, map, laps, mode, rain, phase, host, seats);
+            this("room", code, open, map, laps, mode, rain, cup, leg, phase, host, seats);
         }
     }
 
@@ -59,9 +60,18 @@ public final class Messages {
     public record Row(int slot, String name, Integer ms, double progress, boolean out) {
     }
 
-    public record Result(String t, int race, int map, int laps, List<Row> rows) {
-        Result(int race, int map, int laps, List<Row> rows) {
-            this("result", race, map, laps, rows);
+    /** All points of somebody so far, and those of the race that is over just now. */
+    public record Score(int slot, String name, int points, int won) {
+    }
+
+    /** Where a cup stands after {@code leg} of {@code legs} races, the best first. */
+    public record Cup(int leg, int legs, List<Score> table) {
+    }
+
+    /** {@code cup} is null after a single race. */
+    public record Result(String t, int race, int map, int laps, List<Row> rows, Cup cup) {
+        Result(int race, int map, int laps, List<Row> rows, Cup cup) {
+            this("result", race, map, laps, rows, cup);
         }
     }
 

@@ -42,7 +42,7 @@ export function houses(air: Air, map: Texture, night: boolean): ShaderMaterial {
   });
 }
 
-/** Furniture, trunks, wires: one colour per corner. */
+/** Furniture, trunks, wires, and everybody in the rush hour: one colour per corner. */
 export function solids(air: Air, night: boolean): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { ...air },
@@ -52,18 +52,26 @@ export function solids(air: Air, night: boolean): ShaderMaterial {
       attribute vec4 paint; attribute vec4 light;
       varying vec3 vC, vP;
       void main() {
-        vec4 w = modelMatrix * vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          vec3 facing = mat3(instanceMatrix) * normal;
+          vec3 a = paint.rgb * mix(vec3(1.0), instanceColor, step(0.5, paint.a));
+        #else
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vec3 facing = normal;
+          vec3 a = paint.rgb;
+        #endif
         vP = w.xyz;
-        vec3 a = paint.rgb * paint.rgb;
-        vec3 sky = uSky * (0.42 + 0.58 * (normal.y * 0.5 + 0.5)) * light.y;
+        a *= a;
+        vec3 sky = uSky * (0.42 + 0.58 * (facing.y * 0.5 + 0.5)) * light.y;
         #ifdef NIGHT
           // Shop windows and lamps from all sides.
           sky += vec3(0.42, 0.30, 0.24) * light.y;
         #endif
-        vC = a * (sky + uSunCol * max(dot(normal, uSun), 0.0) * light.x * (0.4 + 0.6 * light.y));
+        vC = a * (sky + uSunCol * max(dot(facing, uSun), 0.0) * light.x * (0.4 + 0.6 * light.y));
         #ifdef NIGHT
           // Round lanterns are brightest in the middle.
-          vC = mix(vC, a * (1.6 + 4.6 * max(dot(normal, normalize(cameraPosition - w.xyz)), 0.0)), light.z);
+          vC = mix(vC, a * (1.6 + 4.6 * max(dot(facing, normalize(cameraPosition - w.xyz)), 0.0)), light.z);
         #else
           vC = mix(vC, a * uSky * 1.2, light.z);
         #endif

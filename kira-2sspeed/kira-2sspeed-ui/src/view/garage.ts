@@ -1,9 +1,10 @@
-import { AddEquation, Color, CustomBlending, Group, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type Scene, type Texture } from 'three';
+import { AddEquation, Color, CustomBlending, Group, Mesh, type MeshBasicMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, Vector3, Vector4, type Scene, type Texture } from 'three';
 import { loadPerson, loadRoom, loadVehicle, type VehicleArt, type Who } from '../art/load';
 import type { Pose } from '../sim/car';
 import { clamp, damp, lerp, rng } from '../sim/math';
 import { air, texture } from './air';
 import { AHEAD, Crew, CREW_WIDE, PLACES, type Member } from './crew';
+import { buildPodium, STEPS } from './podium';
 import { Effects } from './effects';
 import { Fleet, type Rider, type Spot } from './fleet';
 import { calm, type Stage } from './stage';
@@ -21,6 +22,19 @@ export type Act = 'rest' | 'smoke' | 'flame' | 'glow';
 
 /** Coloured lamps over the dance floor: hue, how far out and how fast each one circles. */
 const LAMPS = [[0.93, 1.5, 0.9], [0.52, 2.1, -0.7], [0.13, 1.1, 1.3], [0.74, 2.6, 0.5]] as const;
+
+const SHREDS = [0xffc526, 0xe5341f, 0x2fa8ff, 0x46d16a, 0xff6fae, 0xffffff];
+
+/** Takes a group of plain meshes out of the graphics memory. */
+function free(group: Group): void {
+  for (const it of group.children as Mesh<PlaneGeometry, MeshBasicMaterial[]>[]) {
+    it.geometry.dispose();
+    for (const m of it.material) {
+      m.map?.dispose();
+      m.dispose();
+    }
+  }
+}
 
 const SPOT: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 9 };
 
@@ -42,6 +56,9 @@ export class Garage {
   /** One person alone, to be looked at from close by (their clothes or their face), and the way they are turned. */
   private close: false | 'clothes' | 'face' = false;
   private turned = AHEAD;
+  /** The steps for the first three of a cup, while somebody stands on them. */
+  private podium: Group | null = null;
+  private shred = 0;
   /** Seconds since the music began, null when nobody dances. */
   private beat: number | null = null;
   private party = 0;
@@ -154,8 +171,19 @@ export class Garage {
     this.receive([member], close);
   }
 
-  private receive(members: readonly Member[] | null, close: Garage['close']): void {
-    const changed = !this.members !== !members || this.close !== close;
+  /** The first three of a cup on their steps, with whoever looks on; `gather(null)` ends it. */
+  crown(members: readonly Member[]): void {
+    this.receive(members, false, true);
+  }
+
+  private receive(members: readonly Member[] | null, close: Garage['close'], crowned = false): void {
+    const changed = !this.members !== !members || this.close !== close || crowned !== (this.podium !== null);
+    if (crowned && !this.podium) this.scene.add((this.podium = buildPodium()));
+    else if (!crowned && this.podium) {
+      this.scene.remove(this.podium);
+      free(this.podium);
+      this.podium = null;
+    }
     if (close && !this.close) this.turned = AHEAD;
     this.members = members;
     this.close = close;
@@ -168,7 +196,7 @@ export class Garage {
   /** Everyone takes their place as soon as the files of all of them are here. */
   private arrange(): void {
     const { crew, members } = this;
-    if (crew && (members ?? []).every((m) => crew.knows(riderOf(m.look)))) crew.set(members ?? [], this.close ? this.turned : null);
+    if (crew && (members ?? []).every((m) => crew.knows(riderOf(m.look)))) crew.set(members ?? [], this.close ? this.turned : null, this.podium ? STEPS : PLACES);
   }
 
   /** Whoever is asked for comes first, the others and the vehicle while nobody waits for them. */
@@ -227,6 +255,7 @@ export class Garage {
     // a room carry their names above their heads.
     const [wide, high, lift] = this.close === 'face' ? [0.66, 0.68, 0.52]
       : this.close ? (r.height > 430 ? [1.3, 1.95, -0.07] : [1.1, 1.42, 0.19])
+      : this.podium ? [3.9, 3.3, 0.42]
       : this.members ? [CREW_WIDE, 3.05, 0.17]
       : f ? [f.two ? 2.5 : f.half.l * 2.05, f.two ? 2.25 : 2.5, 0]
       : [5.4, 2.6, 0];
@@ -287,6 +316,7 @@ export class Garage {
       this.crew.update(dt, this.beat);
       this.crew.shadows(stage.renderer);
     }
+    if (this.podium && this.crew) this.confetti(dt);
     if (this.fleet && !people) {
       this.fleet.begin(dt);
       this.fleet.place(0, pose, dt, SPOT, 0);
@@ -338,14 +368,24 @@ export class Garage {
     let moved = placesX.length !== members.length;
     placesX.length = placesY.length = members.length;
     for (let i = 0; i < members.length; i++) {
-      const [x, z] = PLACES[i];
-      this.glow.set(x, z > 0 ? 1.92 : 2.27, z).project(stage.camera);
+      const [x, z, y = 0] = (this.podium ? STEPS : PLACES)[i];
+      this.glow.set(x, y + (z > 0 ? 1.92 : 2.27), z).project(stage.camera);
       const [px, py] = [(this.glow.x * 0.5 + 0.5) * stage.width, (0.5 - this.glow.y * 0.5) * stage.height];
       moved ||= Math.abs(px - placesX[i]) > 0.3 || Math.abs(py - placesY[i]) > 0.3;
       placesX[i] = px;
       placesY[i] = py;
     }
     if (moved) tell(placesX, placesY);
+  }
+
+  /** Paper of all colours comes down on the winners. */
+  private confetti(dt: number): void {
+    const { random } = this;
+    this.shred += dt * 34;
+    while (this.shred > 1) {
+      this.shred--;
+      this.effects.particles.emit((random() - 0.5) * 4.6, 3.1, (random() - 0.4) * 2.4, (random() - 0.5) * 0.5, -0.9 - random() * 0.5, (random() - 0.5) * 0.4, 2.6, 0.075, 0, SHREDS[Math.floor(random() * SHREDS.length)], 0.6);
+    }
   }
 
   private burnout(dt: number, f: Frame): void {

@@ -1,6 +1,7 @@
 import './fonts.css';
 import './styles.css';
-import { fetchAhead, loadPerson, loadStreet, loadVehicle, stopAhead, type VehicleArt } from './art/load';
+import { fetchAhead, loadPerson, loadStreet, loadTraffic, loadVehicle, stopAhead, type VehicleArt } from './art/load';
+import type { Clip } from './clip/highlights';
 import { Game, type Entrant, type RaceSetup } from './game';
 import { Ride, type Bill, type Order } from './ride';
 import type { Road } from './road';
@@ -10,25 +11,30 @@ import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
 import { CARS, KINDS, type Look } from './shop/catalog';
 import { dayOf, playDaily, streetOf } from './shop/daily';
-import { award, forPoints, loadProfile, outdrifts, reward, saveProfile, STORE_KEY } from './shop/profile';
+import { Film, filmName } from './clip/film';
+import { clipFormat, endingOf } from './clip/reel';
+import { award, forPoints, loadProfile, reward, saveProfile, STORE_KEY, tops } from './shop/profile';
 import { drawMap, drawShort, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
 import { SKILLS } from './sim/bot';
 import { lapsOn, MAPS } from './sim/maps';
+import { Cup, prize, type Standing } from './sim/cup';
 import { MEDALS } from './sim/medals';
-import { counts, modeOf, type Mode } from './sim/modes';
+import { counts, modeOf, type Mode, type Board } from './sim/modes';
 import { LUCK } from './play/tet';
 import { tetOn } from './sim/season';
 import { Sound } from './sound';
 import type { App, Screen } from './ui/app';
-import { openBrag } from './ui/brag';
+import { inked, openBrag } from './ui/brag';
 import { cameraPage } from './ui/camera';
+import { clipPage } from './ui/clip';
 import { challengePage, openSend, runLink, verdict, waitPage } from './ui/challenge';
 import type { Steering } from './ui/coach';
 import { h, raceTime, count as digits } from './ui/dom';
 import { driverPage } from './ui/drivers';
-import { homePage, namePage } from './ui/menu';
-import { pours } from './ui/rules';
+import { homePage, namePage, skill as skilled } from './ui/menu';
+import { podiumPage } from './ui/podium';
+import { cupOf, pours, type Rules } from './ui/rules';
 import { CITIES, nextGoal } from './ui/parts';
 import { resultPage } from './ui/result';
 import { codeFrom, REASONS, roomLink, roomPage } from './ui/room';
@@ -89,7 +95,10 @@ function start(): void {
   let seat: { room: string; slot: number } | null = null;
   let room: RoomView | null = null;
   /** The street and laps of a room nobody else can enter yet. */
-  let choice: { map: number; laps: number; mode: Mode; rain: boolean } = { map: RANDOM, laps: 2, mode: 'race', rain: false };
+  let choice: Rules & { map: number; laps: number } = { map: RANDOM, laps: 2, mode: 'race', rain: false, cup: 1 };
+  /** The cup against computer drivers that is on. Among friends the service keeps the points, and tells them with every result. */
+  let cup: Cup | null = null;
+  let told: Standing | null = null;
   /** What chance has in store for the next race alone, so that its street can be fetched early. */
   let drawn = drawMap(Math.random, null);
   /** The same for a race that starts at once. */
@@ -152,7 +161,7 @@ function start(): void {
     leaveSeat();
     forgetLink();
     online.close();
-    party = null;
+    party = cup = null;
     // Whoever turns down a challenge may not have told a name yet.
     show(profile.name ? homePage(app) : namePage(app, home));
     if (profile.name) foresee(swift);
@@ -169,12 +178,12 @@ function start(): void {
   };
 
   const view = (): PartyView => {
-    const v = (party ??= new Party(Math.random, performance.now())).view({ name: profile.name, look: profile.look }, room, seat?.slot ?? null, performance.now());
-    return v.alone ? { ...v, ...choice } : v;
+    const v = (party ??= new Party(Math.random, performance.now())).view({ name: profile.name, look: profile.look }, room, seat?.slot ?? null, performance.now(), (slot) => cup?.points(slot) ?? 0);
+    return v.alone ? { ...v, ...choice, leg: cup?.leg ?? 0 } : v;
   };
 
   /** The choice as friends would get it: what only one can play becomes a plain race. */
-  const wanted = (): [number, number, Mode, boolean] => [choice.map, choice.laps, modeOf(choice.mode).room ? choice.mode : 'race', choice.rain];
+  const wanted = (): [number, number, Mode, boolean, number] => [choice.map, choice.laps, modeOf(choice.mode).room ? choice.mode : 'race', choice.rain, choice.cup];
 
   const share = (code: string): Promise<void> => hand(roomLink(code), `Vào phòng ${code} đua với tôi`, `Đã chép link phòng ${code}`);
 
@@ -257,17 +266,20 @@ function start(): void {
       if (game) game.face(n);
       else screen?.emote?.(view().members[0].slot, n);
     },
-    rules(mode, rain) {
-      choice = { ...choice, mode, rain };
+    rules(rules) {
+      if (rules.cup !== choice.cup) cup = null;
+      choice = { ...choice, ...rules };
       if (seat) online.choose(...wanted());
     },
     start(skill) {
       const { alone, members, map, laps, mode, rain } = view();
       if (!alone) return online.start();
+      const legs = cupOf(choice);
+      if (legs > 1) cup ??= new Cup(legs);
       const entrants = members.filter(({ kind }) => kind === 'own' || modeOf(mode).rivals).map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
       const chance = map === RANDOM;
       const on = chance ? drawn : map;
-      race({ map: on, laps: mode === 'stroll' ? Infinity : lapsOn(MAPS[on], laps, chance), skill, mode, rain: pours(mode, rain), entrants });
+      race({ map: on, laps: mode === 'stroll' ? Infinity : lapsOn(MAPS[on], laps, chance), skill, mode, rain: pours(mode, rain), entrants, cup: legs > 1 });
     },
     quick: () => solo(swift, SKILLS[profile.races === 0 ? 0 : 1].skill),
     today: () => solo(streetOf(dayOf(Date.now())), SKILLS[1].skill),
@@ -320,7 +332,10 @@ function start(): void {
   };
 
   /** What is needed to set up a race; its pictures and models are fetched on the way. */
-  type Plan = Omit<RaceSetup, 'art' | 'tet'>;
+  type Plan = Omit<RaceSetup, 'art' | 'tet'> & {
+    /** One leg of the cup against computer drivers. */
+    cup?: boolean;
+  };
 
   /** Out of a race and what belongs to it. */
   const leave = (plan: Plan): void => (plan.net || plan.rival ? home() : meet());
@@ -330,14 +345,14 @@ function start(): void {
   };
 
   /** The street and everyone's vehicle. The player's own comes in full detail, and on a fast machine all of them. */
-  const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'>, progress: (share: number) => void): Promise<RaceSetup['art']> => {
+  const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'> & { mode?: Mode }, progress: (share: number) => void): Promise<RaceSetup['art']> => {
     const { detail } = stage;
     const models = (looks: Look[]) => [...new Set(looks.map((l) => carOf(l).model))];
     const all = plan.entrants.map((e) => e.look);
     const fine = detail === 2 ? all : plan.entrants.filter((e) => e.kind === 'own').map((e) => e.look);
     const get = async (list: Look[], level: 'hi' | 'lo') => new Map<string, VehicleArt>(await Promise.all(models(list).map(async (m) => [m, await loadVehicle(m, level)] as const)));
-    const [street, hi, lo] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo')]);
-    return { street, garage: { hi, lo } };
+    const [street, hi, lo, traffic] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo'), plan.mode === 'rush' ? loadTraffic() : undefined]);
+    return { street, garage: { hi, lo }, traffic };
   };
 
   /** Where the dancers are while a race is being set up. */
@@ -352,17 +367,17 @@ function start(): void {
   /** What the thumbs press, over the race and right after its display. Whoever is taken along has nothing to steer. */
   const thumbs = (): void => {
     ui.querySelector('.touch')?.remove();
-    if (!touch) return;
+    if (!touch || game instanceof Film) return;
     const faces = emoteButton(app.emote, false);
     ui.append(game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, game instanceof Game && game.setup.mode === 'items', faces));
   };
 
   /** On to the street `map`, once it is loaded; until then `crew` dances. `make` puts everybody on the road, null when something else has begun. */
-  const travel = async <A>(map: number, crew: Entrant[], fetch: (progress: (share: number) => void) => Promise<A>, make: (art: A) => Road): Promise<Road | null> => {
+  const travel = async <A>(map: number, crew: Entrant[], fetch: (progress: (share: number) => void) => Promise<A>, make: (art: A) => Road, film = false): Promise<Road | null> => {
     clearSigns();
     dropGame();
     whole = touch;
-    display.upright = false;
+    display.upright = film;
     refit();
     widen();
     const mine = starts;
@@ -379,18 +394,18 @@ function start(): void {
     let skip = (): void => {};
     const skipped = new Promise<void>((done) => (skip = done));
     ui.replaceChildren(h('main', { class: 'page loading', onpointerdown: () => skip() }, dancing,
-      h('div', { class: 'sign', role: 'status' }, h('p', {}, 'Đang ra ', h('b', {}, MAPS[map].name)), hint, h('div', { class: 'way' }, bar))));
+      h('div', { class: 'sign', role: 'status' }, h('p', {}, film ? 'Đang dựng lại pha hay ở ' : 'Đang ra ', h('b', {}, MAPS[map].name)), hint, h('div', { class: 'way' }, bar))));
     garage.gather([...crew].sort((a, b) => Number(b.kind === 'own') - Number(a.kind === 'own')).map((e) => ({ name: e.name, look: e.look, act: 'dance' })));
     garage.dance(true);
     sound.dance(true);
     place();
-    const enough = new Promise((done) => setTimeout(done, DANCE_MS));
+    const enough = new Promise((done) => setTimeout(done, film ? 0 : DANCE_MS));
     const art = await fetch((share) => (bar.style.transform = `scaleX(${share.toFixed(3)})`));
     if (mine !== starts) return null;
     hint.textContent = touch ? 'Chạm để vào luôn' : 'Nhấn chuột để vào luôn';
     await Promise.race([enough, skipped]);
     if (mine !== starts) return null;
-    hint.textContent = 'Lên xe!';
+    hint.textContent = film ? 'Máy quay chạy!' : 'Lên xe!';
     // Let the page show that before the machine is busy.
     await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
     if (mine !== starts) return null;
@@ -415,11 +430,33 @@ function start(): void {
 
   const build = async (plan: Plan): Promise<void> => {
     const there = await travel(plan.map, plan.entrants, (progress) => fetchArt(plan, progress), (art) => {
-      const setup: RaceSetup = { ...plan, art, tet: festive(), coach: profile.races < 2 ? steering() : undefined };
+      const setup: RaceSetup = { ...plan, art, tet: festive(), film: format !== null && plan.laps !== Infinity, coach: profile.races < 2 ? steering() : undefined };
       const next: Game = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, next, rows, run), pause: () => pause({ stroll: plan.laps === Infinity, restart: plan.net || plan.laps === Infinity ? undefined : () => race(plan), quit: () => leave(plan) }), photograph: () => photograph(goOn) }, governor);
       return next;
     });
     if (there) plan.net?.online.loaded(plan.net.race);
+  };
+
+  /** What films this browser can make. */
+  const format = clipFormat();
+
+  /** The best moment of a race once more, for others to watch. */
+  const film = (plan: Plan, raced: Game, clip: Clip, result: string, back: () => void): void => {
+    const { map, entrants, rain } = plan;
+    const lost = (): void => {
+      back();
+      toast('Trình duyệt này không quay được clip.');
+    };
+    travel(map, entrants, async (progress) => (await Promise.all([fetchArt(plan, progress), inked(profile.name)]))[0], (art) => new Film(stage, sound, {
+      map, entrants, rain, art, tet: raced.setup.tet, clip, format: format!, titles: { name: profile.name, street: MAPS[map].name, moment: clip.words, result }, crowd: raced.crowd,
+    }, {
+      done(blob) {
+        clearSigns();
+        count('clip');
+        show(clipPage(new File([blob], filmName(map, endingOf(blob.type)), { type: blob.type }), back));
+      },
+      quit: (failed) => (failed ? lost() : back()),
+    }, governor), true).catch((e: unknown) => lostWay(e, back));
   };
 
   // --- rides ------------------------------------------------------------------------------------------------------------
@@ -525,6 +562,7 @@ function start(): void {
 
   /** Escape, and a solo race in a tab nobody looks at. */
   const halt = (): void => {
+    if (game instanceof Film) return;
     if (game && playing) document.querySelector<HTMLButtonElement>('.hud .pause')?.click();
   };
 
@@ -550,7 +588,7 @@ function start(): void {
   };
 
   /** The own time in the table of the week; only the usual number of laps counts there. */
-  const enlist = (run: Run | null): Promise<number> | undefined => (run && run.laps === MAPS[run.map].laps ? postTop(run, profile.rider) : undefined);
+  const enlist = (run: Run | null, board: Board): Promise<number> | undefined => (run && run.points !== 0 && run.laps === MAPS[run.map].laps ? postTop(run, profile.rider, board) : undefined);
 
   const over = (setup: Plan, raced: Game, rows: ResultRow[], run: Run | null): void => {
     const slot = setup.entrants.find((e) => e.kind === 'own')!.slot;
@@ -562,39 +600,55 @@ function start(): void {
     const finished = ms !== null;
     /** Whoever was taken out has raced to their end too. */
     const done = finished || rows[at].out === true;
+    const { board, early } = modeOf(setup.mode);
     const plain = counts(setup.mode) && !setup.rain;
     const usual = plain && setup.laps === def.laps;
     const day = dayOf(Date.now());
     const { tally } = raced;
     const daily = playDaily(profile.daily, day, { map: setup.map, finished, rank: at + 1, field: rows.length, ...tally });
-    const twice = finished && setup.map === streetOf(day);
-    if (finished) {
+    const twice = (finished || early === true) && setup.map === streetOf(day);
+    if (finished || early) {
       if (profile.races === 0) count('first');
       profile.races++;
       count('race');
     }
     const { points } = raced;
-    const pay = points === undefined ? reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done }) : forPoints(points);
+    const standing = setup.net ? told : setup.cup && cup ? cup.add(rows) : null;
+    const last = standing !== null && standing.leg === standing.legs;
+    if (setup.cup) {
+      choice = { ...choice, map: RANDOM };
+      if (last) cup = null;
+    }
+    const pay = points === undefined ? reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done }) : forPoints(points, finished);
     const coins = daily.coins + tally.luck * LUCK + (twice ? 2 : 1) * pay;
     const { record: faster, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
-    const record = points === undefined ? faster : setup.laps === def.laps && outdrifts(profile, def.id, points);
+    const record = points === undefined || !board || board === 'race' ? faster : setup.laps === def.laps && tops(profile, board, def.id, points);
+    const place = standing ? standing.table.findIndex((s) => s.slot === slot) + 1 : 0;
+    const won = last ? prize(place, standing.legs, setup.net !== undefined) : 0;
+    const purse = profile.coins;
+    profile.coins += won;
     app.save();
     clearSigns();
     const toRoom = (): void => meet();
+    /** Whoever has come in during the race stands in the table too. */
+    const lookOf = (who: number): Look => (setup.net && room?.seats.find((s) => s.slot === who)?.look) || setup.entrants.find((e) => e.slot === who)?.look || profile.look;
+    const honours = last ? podiumPage(app, { standing, slot, looks: standing.table.map((s) => lookOf(s.slot)), coins: won, back: toRoom, out: home }) : null;
+    const { clip } = raced.highlights ?? { clip: null };
     const page = resultPage({
-      map: setup.map, rows, slot, coins: coins + bonus, purse: profile.coins, record, points,
+      map: setup.map, rows, slot, coins: coins + bonus, purse, record, points, cup: standing ?? undefined,
       news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
       medal,
       goal: usual ? nextGoal(def.id, profile.best[def.id]) : undefined,
-      week: plain || points !== undefined ? enlist(run) : undefined,
-      table: () => show(topPage(app, setup.map, () => show(page), points !== undefined)),
+      week: board && (plain || points !== undefined) ? enlist(run, board) : undefined,
+      table: () => show(topPage(app, setup.map, () => show(page), board)),
       challenge: run && plain ? challenge(run) : undefined,
       brag: ms === null || !photo || points !== undefined ? undefined : () => void openBrag(photo, {
         name: profile.name, map: setup.map, laps: setup.laps, ms, rank: at + 1, field: rows.length, vehicle: CARS[profile.look[0]].name, record,
       }, toast),
-      again: setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => race(setup) },
+      film: clip ? () => film(setup, raced, clip, points !== undefined ? `${digits(points)} điểm` : ms !== null ? `${rows.length > 1 ? `Về ${at === 0 ? 'nhất' : at === 1 ? 'nhì' : `thứ ${at + 1}`}, ` : ''}${raceTime(ms)}` : clip.words, () => show(page)) : undefined,
+      again: honours ? { label: 'Lên bục', go: () => show(honours()) } : setup.cup ? { label: `Chặng ${standing!.leg + 1}`, go: () => app.start(skilled()) } : setup.net ? { label: 'Về phòng', go: toRoom } : { label: 'Đua lại', go: () => race(setup) },
       out: setup.net ? { label: 'Rời phòng', go: home } : setup.rival ? { label: 'Trang chính', go: home } : { label: 'Về phòng', go: toRoom },
-      ready: setup.net && (() => {
+      ready: honours ? () => show(honours()) : setup.net && (() => {
         toRoom();
         if (!view().host) online.ready(true);
       }),
@@ -631,7 +685,10 @@ function start(): void {
     const before = room?.seats.length ?? 1;
     const moved = room?.map !== r.map;
     // Somebody else's choice, or that of a room that was there before: this player goes on from it.
-    if (!room || r.host !== seat?.slot) choice = { map: r.map, laps: r.laps, mode: modeOf(r.mode).id, rain: r.rain };
+    if (!room || r.host !== seat?.slot) choice = { map: r.map, laps: r.laps, mode: modeOf(r.mode).id, rain: r.rain, cup: r.cup };
+    // After a leg of a cup the service leaves the next street to chance.
+    else if (r.leg !== room.leg) choice = { ...choice, map: r.map };
+    if (r.seats.length > 1) cup = null;
     room = r;
     if (moved && !game && !dancing) foreseeRoom();
     const mine = r.seats.find((s) => s.slot === seat?.slot);
@@ -639,6 +696,7 @@ function start(): void {
     // The result comes right before the room is free again; without one this player was not in the race any more.
     if (game?.online && playing && mine && !mine.racing) missed();
   });
+  online.on('result', (e) => (told = e.cup));
   online.on('load', (e) => {
     if (!seat || !room) return;
     const own = seat.slot;
@@ -656,7 +714,7 @@ function start(): void {
     forgetLink();
     if (racing) return; // a race against computer drivers needs no room
     clearSigns();
-    party = null;
+    party = cup = null;
     meet(REASONS[reason] ?? '');
   });
 
@@ -718,7 +776,7 @@ function start(): void {
 
   keys.onCommand = (command) => {
     if (document.querySelector('dialog')) return;
-    if (command === 'pause') halt();
+    if (command === 'pause') game instanceof Film ? game.quit() : halt();
     else if (command === 'yes' || command === 'no') (game as Partial<Ride> | null)?.answer?.(command === 'yes');
     else if (command === 'ready') screen?.ready?.();
     else screen?.back?.();

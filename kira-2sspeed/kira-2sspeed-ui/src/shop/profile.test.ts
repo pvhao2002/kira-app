@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARS, ITEMS, KINDS, listOf } from './catalog';
 import { goalsOf } from '../sim/medals';
-import { award, buy, cleanName, equip, forPoints, loadProfile, outdrifts, reward, saveProfile, STORE_KEY, type Profile } from './profile';
+import { award, buy, cleanName, equip, forPoints, loadProfile, reward, saveProfile, STORE_KEY, tops, type Profile } from './profile';
 
 class MemoryStore {
   data = new Map<string, string>();
@@ -19,17 +19,20 @@ describe('drift points', () => {
   it('are kept when they are the most so far, and outlive a restart', () => {
     const store = new MemoryStore();
     const p = loadProfile(store);
-    expect(outdrifts(p, 'bui-vien', 4000)).toBe(true);
-    expect(outdrifts(p, 'bui-vien', 4000)).toBe(false);
-    expect(outdrifts(p, 'bui-vien', 0)).toBe(false);
-    expect(outdrifts(p, 'nguyen-hue', 0)).toBe(false);
+    expect(tops(p, 'drift', 'bui-vien', 4000)).toBe(true);
+    expect(tops(p, 'drift', 'bui-vien', 4000)).toBe(false);
+    expect(tops(p, 'rush', 'bui-vien', 300)).toBe(true);
+    expect(tops(p, 'drift', 'bui-vien', 0)).toBe(false);
+    expect(tops(p, 'drift', 'nguyen-hue', 0)).toBe(false);
     saveProfile(store, p);
     expect(loadProfile(store).drift).toEqual({ 'bui-vien': 4000 });
+    expect(loadProfile(store).rush).toEqual({ 'bui-vien': 300 });
     expect(stored({ drift: { 'bui-vien': 'x', nowhere: 5 } }).drift).toEqual({});
   });
 
   it('pay more for more, up to a limit', () => {
     expect(forPoints(0)).toBe(20);
+    expect(forPoints(0, false)).toBe(0);
     expect(forPoints(5000)).toBeGreaterThan(forPoints(1000));
     expect(forPoints(1e9)).toBe(400);
   });

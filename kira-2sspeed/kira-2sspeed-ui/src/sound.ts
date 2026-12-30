@@ -58,6 +58,7 @@ export class Sound {
   private stage: GainNode | null = null;
   private band = 0;
   private shower: GainNode | null = null;
+  private film: MediaStreamAudioDestinationNode | null = null;
   private level = 0.7;
 
   get volume(): number {
@@ -87,6 +88,17 @@ export class Sound {
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+
+  /** Everything that is heard, for a film; null while there is no sound yet. */
+  tap(): MediaStream | null {
+    const { ctx, master } = this;
+    if (!ctx || !master) return null;
+    if (!this.film) {
+      this.film = ctx.createMediaStreamDestination();
+      master.connect(this.film);
+    }
+    return this.film.stream;
   }
 
   /** Silence while the tab is hidden. */

@@ -7,8 +7,8 @@ import { rng } from './sim/math';
 
 const LOOK: Look = [1, 2, 0, 0, 0, 3, 1];
 const me = { name: 'Hào', look: LOOK };
-const seat = (slot: number, name: string, over: Partial<SeatView> = {}): SeatView => ({ slot, name, look: [0, 0, 0, 0, 0, 0, 0], ready: false, racing: false, away: false, ...over });
-const room = (seats: SeatView[], over: Partial<RoomView> = {}): RoomView => ({ code: 'K7QXZ', open: false, map: RANDOM, laps: 2, mode: 'race', rain: false, phase: 'LOBBY', host: seats[0].slot, seats, ...over });
+const seat = (slot: number, name: string, over: Partial<SeatView> = {}): SeatView => ({ slot, name, look: [0, 0, 0, 0, 0, 0, 0], ready: false, racing: false, away: false, points: 0, ...over });
+const room = (seats: SeatView[], over: Partial<RoomView> = {}): RoomView => ({ code: 'K7QXZ', open: false, map: RANDOM, laps: 2, mode: 'race', rain: false, cup: 1, leg: 0, phase: 'LOBBY', host: seats[0].slot, seats, ...over });
 
 describe('a room of your own', () => {
   it('is full of computer drivers, each with a name of its own, and every kind of vehicle is there', () => {
@@ -50,6 +50,17 @@ describe('a room of your own', () => {
       const { members } = new Party(rng(i), 0).view({ ...me, name: 'tí' }, null, null, 0);
       expect(members.slice(1).some((m) => m.name.toLowerCase() === 'tí')).toBe(false);
     }
+  });
+});
+
+describe('a cup', () => {
+  it('shows what everybody has: from the service among friends, counted here against the computer', () => {
+    const party = new Party(rng(1), 0);
+    const friends = party.view(me, room([seat(0, 'Tâm', { points: 10 }), seat(1, 'Hào', { points: 8 })], { cup: 3, leg: 1 }), 1, 9000, () => 99);
+    expect(friends).toMatchObject({ cup: 3, leg: 1 });
+    expect(friends.members.map((m) => m.points)).toEqual([8, 10]);
+    const alone = party.view(me, null, null, 9000, (slot) => slot * 2);
+    expect(alone.members.map((m) => m.points)).toEqual(alone.members.map((m) => m.slot * 2));
   });
 });
 

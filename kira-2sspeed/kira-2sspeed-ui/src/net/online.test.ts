@@ -77,11 +77,11 @@ describe('Online', () => {
   });
 
   it('introduces itself before anything else, also for requests made while connecting', () => {
-    online.create(3, 2, 'knock', true);
+    online.create(3, 2, 'knock', true, 3);
     expect(socket().sent).toEqual([]);
     socket().open();
     expect(socket().sent[0]).toEqual({ t: 'hello', name: 'Hào', look: [1, 0, 0, 0, 0, 0, 1] });
-    expect(socket().sent[1]).toEqual({ t: 'create', map: 3, laps: 2, mode: 'knock', rain: true });
+    expect(socket().sent[1]).toEqual({ t: 'create', map: 3, laps: 2, mode: 'knock', rain: true, cup: 3 });
   });
 
   it('takes the server clock from the fastest of the last pings', () => {

@@ -26,6 +26,11 @@ public final class Runway {
         return new Run(map, run.laps(), ms, name, run.look(), run.road(), Base64.getEncoder().encodeToString(path), points);
     }
 
+    /** Given up after so many milliseconds at 40 m/s, with so many points for squeezing past others. */
+    public static Run rush(String name, int map, int ms, int points) {
+        return new Run(map, Streets.ALL.get(map).laps(), ms, name, List.of(5, 0, 0, 0, 0, 0, 1), 1332, path(ms, 0.04), points);
+    }
+
     /** {@code pace}: metres in a millisecond. */
     static String path(int ms, double pace) {
         int n = ms / 100 + 20;

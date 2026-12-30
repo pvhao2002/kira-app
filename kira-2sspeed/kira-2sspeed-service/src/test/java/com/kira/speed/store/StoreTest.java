@@ -119,12 +119,25 @@ class StoreTest {
     }
 
     @Test
+    void theRushHourHasATableOfItsOwn() throws IOException {
+        Tops tops = tops();
+        assertEquals(1, tops.rush(ANN, Runway.rush("Ann", 0, 20_000, 900)));
+        assertEquals(1, tops.rush(BO, Runway.rush("Bo", 0, 30_000, 1_200)));
+        assertEquals(0, tops.rush(ANN, Runway.rush("Ann", 0, 20_000, 0)));
+        assertEquals(List.of(1_200, 900), tops.rushes(0).rows().stream().map(Tops.Row::points).toList());
+        assertTrue(tops.drifts(0).rows().isEmpty());
+        assertTrue(tops.of(0).rows().isEmpty());
+        assertEquals(tops.rushes(0), tops().rushes(0), "it outlives a restart");
+    }
+
+    @Test
     void aTableFromBeforeThePointsIsStillGood() throws IOException {
         Files.writeString(dir.resolve("top.json"), "{\"week\":\"2026-12-28\",\"maps\":{\"0\":[{\"rider\":\"" + ANN + "\",\"name\":\"Ann\",\"look\":[0,0,0,0,0,0,0],\"ms\":50000,\"run\":\"AAAAAAAA\"}]}}");
         Tops tops = tops();
         assertEquals("Ann", tops.of(0).rows().getFirst().name());
         assertTrue(tops.drifts(0).rows().isEmpty());
         assertEquals(1, tops.drift(BO, Runway.drift("Bo", 0, 90_000, 5_000)));
+        assertEquals(1, tops.rush(BO, Runway.rush("Bo", 0, 30_000, 1_200)));
     }
 
     @Test
@@ -167,9 +180,9 @@ class StoreTest {
         days(1);
         new Counts(dir, () -> now).add("race");
         assertEquals("""
-                day,new,visit,back,first,race,challenge,accept
-                2026-12-30,1,0,0,0,2,0,0
-                2026-12-31,0,0,0,0,1,0,0
+                day,new,visit,back,first,race,challenge,accept,clip
+                2026-12-30,1,0,0,0,2,0,0,0
+                2026-12-31,0,0,0,0,1,0,0,0
                 """, Files.readString(dir.resolve("counts.csv")));
     }
 }

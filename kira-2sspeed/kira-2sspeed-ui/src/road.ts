@@ -6,6 +6,7 @@ import { MAPS, trackOf } from './sim/maps';
 import { sample, type Track } from './sim/track';
 import type { Sound } from './sound';
 import type { Hud } from './ui/hud';
+import type { Air } from './view/air';
 import { Effects, SpeedLines } from './view/effects';
 import type { Fleet, Spot } from './view/fleet';
 import { Orbit } from './view/orbit';
@@ -34,7 +35,7 @@ export abstract class Road {
   private readonly spot: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 20 };
   private warming = false;
 
-  abstract readonly hud: Hud;
+  abstract readonly hud: Pick<Hud, 'el' | 'say'>;
   protected abstract readonly fleet: Fleet;
   /** What the picture is about: its shadow has to be in it. */
   protected abstract readonly middle: Pose;
@@ -64,6 +65,15 @@ export abstract class Road {
 
   get camera(): PerspectiveCamera {
     return this.stage.camera;
+  }
+
+  /** Where shadows on the road are drawn, seen from above. */
+  get above(): Scene {
+    return this.fleet.above;
+  }
+
+  get air(): Air {
+    return this.street.air;
   }
 
   /** Height of the picture on the screen. */

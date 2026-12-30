@@ -1,3 +1,4 @@
+import { Highlights } from './clip/highlights';
 import type { Keys } from './input';
 import { pack, unpack, type Run } from './net/api';
 import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
@@ -10,17 +11,20 @@ import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
 import { Banter } from './sim/banter';
 import { clamp, smoothstep } from './sim/math';
-import type { Mode } from './sim/modes';
+import { modeOf, type Mode } from './sim/modes';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
 import type { StreetArt } from './art/load';
+import type { Pack } from './art/unpack';
 import { DriftPlay } from './play/drift';
 import { ItemsPlay } from './play/items';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
 import { RainPlay } from './play/rain';
+import { RushPlay } from './play/rush';
 import { StrollPlay } from './play/stroll';
 import { TetPlay } from './play/tet';
 import { Road } from './road';
+import type { Traffic } from './sim/traffic';
 import type { Sound } from './sound';
 import { Coach, type Steering } from './ui/coach';
 import { Hud } from './ui/hud';
@@ -54,11 +58,13 @@ export interface RaceSetup {
   tet: boolean;
   rain?: boolean;
   /** Everything there is to see, already loaded. */
-  art: { street: StreetArt; garage: Garage };
+  art: { street: StreetArt; garage: Garage; traffic?: Pack<object> };
   /** Set when the server owns the clock and the result. */
   net?: { online: Online; race: number };
   /** Somebody's earlier run to beat; checked with `usable`. */
   rival?: { run: Run };
+  /** The best moment is wanted for a film. */
+  film?: boolean;
   /** For those who are new: what they steer with, so that it can be explained. */
   coach?: Steering;
 }
@@ -85,7 +91,7 @@ export interface Contender {
   gone: boolean;
 }
 
-const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay };
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay, rush: RushPlay };
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
@@ -117,10 +123,15 @@ export class Game extends Road {
   /** What the car is told to do: the player's keys, or the way home after the finish. */
   readonly controls = noInput();
   private readonly unsubscribe: (() => void)[] = [];
+  /** After a crash: nobody drives home. */
+  halt = false;
+  readonly night: boolean;
   /** What the own driver has done until the finish, for the tasks of the day. */
   readonly tally = { drift: 0, nitros: 0, walls: 0, luck: 0 };
   private readonly coach: Coach | null;
   private readonly plays: Play[] = [];
+  /** Looks out for the best moment, where a film can be made of it. */
+  readonly highlights: Highlights | null = null;
   private readonly recorder = new Recorder();
   private readonly packet = new DataView(new ArrayBuffer(STATE_BYTES));
 
@@ -148,6 +159,7 @@ export class Game extends Road {
     const { entrants } = setup;
     const { detail, spot, camera } = stage;
     const { night } = setup.art.street.pack.head;
+    this.night = night;
     this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
     this.bubbles = new Bubbles(entrants.length);
@@ -196,7 +208,11 @@ export class Game extends Road {
     const Rules = PLAYS[setup.mode];
     if (Rules) this.plays.push(new Rules(this));
     if (setup.tet) this.plays.push(new TetPlay(this));
-    if (setup.rain) this.plays.push(new RainPlay(this, detail));
+    if (setup.rain) this.plays.push(new RainPlay(this, detail, night));
+    if (setup.film) {
+      const { field } = this;
+      this.highlights = new Highlights(this.track, field.map((c) => c.body), this.ownIndex, (n) => field[n].gone, (n) => field[n].entrant.name);
+    }
     if (setup.net) this.listen(setup.net.online, setup.net.race);
   }
 
@@ -317,7 +333,8 @@ export class Game extends Road {
     const { car, own } = this;
     const { ended } = this;
     const finished = ended !== null;
-    if (finished) homeward(car, this.track, this.ownIndex, this.controls);
+    if (this.halt) Object.assign(this.controls, noInput());
+    else if (finished) homeward(car, this.track, this.ownIndex, this.controls);
     else this.obey();
     car.step(dt, this.controls, this.raceMs);
     if (!finished || this.raceMs < ended + ENCORE_MS) this.recorder.note(car, this.raceMs);
@@ -419,6 +436,7 @@ export class Game extends Road {
     fleet.commit();
     race.update(raceMs);
     for (const p of this.plays) p.frame(dt);
+    if (dt > 0 && raceMs > 0 && (this.ended === null || raceMs < this.ended + ENCORE_MS)) this.highlights?.note(raceMs, dt);
     // Not in the crush at the start.
     const word = raceMs > 6000 && this.ended === null ? this.banter?.step(dt, race.order) : null;
     if (word) this.emote(word.slot, word.n);
@@ -452,12 +470,18 @@ export class Game extends Road {
     return this.plays.find((p) => p.points !== undefined)?.points;
   }
 
-  /** The own race for others to race against, once it is finished. */
+  /** Everybody else on the road, for those ways to play that have them. */
+  get crowd(): Traffic | undefined {
+    return this.plays.find((p) => p.crowd)?.crowd;
+  }
+
+  /** The own race for others to race against, once it is finished; for some ways to play also when it was over before. */
   get run(): Run | null {
     const { own, recorder, setup, track } = this;
-    if (own.racer.finishMs === null || recorder.full) return null;
+    const ms = own.racer.finishMs ?? (modeOf(setup.mode).early ? own.racer.out : null) ?? null;
+    if (ms === null || recorder.full) return null;
     const { name, look } = own.entrant;
-    return { map: setup.map, laps: setup.laps, ms: own.racer.finishMs, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()), points: this.points };
+    return { map: setup.map, laps: setup.laps, ms, name, look, road: Math.round(track.length * 100), path: pack(recorder.path()), points: this.points };
   }
 
   /** The own vehicle from the front, square. Moves the camera, so it is for the end of a race. */
@@ -543,7 +567,9 @@ export class Game extends Road {
         const rank = race.rank(this.own.entrant.slot);
         const { out } = this.own.racer;
         const verdict = this.plays.find((p) => p.verdict)?.verdict?.();
-        hud.say(verdict ?? (out !== undefined ? `Bị loại, hạng ${rank}` : rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`), ROLL_OUT_MS);
+        const words = verdict ?? (out !== undefined ? `Bị loại, hạng ${rank}` : rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`);
+        hud.say(words, ROLL_OUT_MS);
+        this.highlights?.hit(rank === 1 ? 1.5 : 1.1, words);
       }
       this.rollOut += dt * 1000 + 1e-6;
       if (!this.online && this.rollOut > ROLL_OUT_MS && !this.done) {

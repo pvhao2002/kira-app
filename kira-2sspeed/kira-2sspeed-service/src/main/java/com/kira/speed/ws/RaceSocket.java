@@ -114,11 +114,11 @@ class RaceSocket extends AbstractWebSocketHandler {
             case "hello" -> loop.run(rooms -> rooms.hello(link.player, text(m, "name"), look(m)));
             case "look" -> loop.run(rooms -> rooms.look(link.player, look(m)));
             case "quick" -> loop.run(rooms -> rooms.quick(link.player));
-            case "create" -> loop.run(rooms -> rooms.create(link.player, number(m, "map"), number(m, "laps"), text(m, "mode"), m.path("rain").asBoolean()));
+            case "create" -> loop.run(rooms -> rooms.create(link.player, number(m, "map"), number(m, "laps"), text(m, "mode"), m.path("rain").asBoolean(), m.has("cup") ? number(m, "cup") : 1));
             case "join" -> loop.run(rooms -> rooms.join(link.player, text(m, "room")));
             case "back" -> loop.run(rooms -> rooms.back(link.player, text(m, "room"), text(m, "key")));
             case "leave" -> loop.run(rooms -> rooms.leave(link.player));
-            case "choose" -> loop.run(rooms -> rooms.choose(link.player, number(m, "map"), number(m, "laps"), text(m, "mode"), m.path("rain").asBoolean()));
+            case "choose" -> loop.run(rooms -> rooms.choose(link.player, number(m, "map"), number(m, "laps"), text(m, "mode"), m.path("rain").asBoolean(), m.has("cup") ? number(m, "cup") : 1));
             case "ready" -> loop.run(rooms -> rooms.ready(link.player, m.path("on").asBoolean()));
             case "emote" -> loop.run(rooms -> rooms.emote(link.player, number(m, "n")));
             case "start" -> loop.run(rooms -> rooms.start(link.player));

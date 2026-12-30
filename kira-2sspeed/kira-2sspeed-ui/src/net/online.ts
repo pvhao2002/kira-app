@@ -1,4 +1,5 @@
 import type { Look } from '../shop/catalog';
+import type { Standing } from '../sim/cup';
 import type { Mode } from '../sim/modes';
 
 export interface SeatView {
@@ -8,6 +9,8 @@ export interface SeatView {
   ready: boolean;
   racing: boolean;
   away: boolean;
+  /** Of the cup that is on. */
+  points: number;
 }
 
 export interface RoomView {
@@ -17,6 +20,9 @@ export interface RoomView {
   laps: number;
   mode: Mode;
   rain: boolean;
+  /** Races that are added up, 1 for a single one, and how many of them are done. */
+  cup: number;
+  leg: number;
   phase: 'LOBBY' | 'LOADING' | 'RACING';
   host: number;
   seats: SeatView[];
@@ -40,7 +46,7 @@ export interface Events {
   load: { race: number; map: number; laps: number; mode: Mode; rain: boolean; grid: number[] };
   go: { race: number; startAt: number };
   fin: { race: number; slot: number; ms: number; closeAt: number };
-  result: { race: number; map: number; laps: number; rows: ResultRow[] };
+  result: { race: number; map: number; laps: number; rows: ResultRow[]; cup: Standing | null };
   /** Somebody was the last one at a mark, or has left a knockout. */
   out: { race: number; slot: number; ms: number };
   /** Somebody else uses an item, `to`: against which seat, -1 for nobody. */
@@ -290,8 +296,8 @@ export class Online {
     this.send({ t: 'quick' });
   }
 
-  create(map: number, laps: number, mode: Mode, rain: boolean): void {
-    this.send({ t: 'create', map, laps, mode, rain });
+  create(map: number, laps: number, mode: Mode, rain: boolean, cup: number): void {
+    this.send({ t: 'create', map, laps, mode, rain, cup });
   }
 
   join(room: string): void {
@@ -303,8 +309,8 @@ export class Online {
     this.send({ t: 'leave' });
   }
 
-  choose(map: number, laps: number, mode: Mode, rain: boolean): void {
-    this.send({ t: 'choose', map, laps, mode, rain });
+  choose(map: number, laps: number, mode: Mode, rain: boolean, cup: number): void {
+    this.send({ t: 'choose', map, laps, mode, rain, cup });
   }
 
   ready(on: boolean): void {

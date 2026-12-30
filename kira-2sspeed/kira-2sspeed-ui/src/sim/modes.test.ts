@@ -4,7 +4,7 @@ import { counts, modeOf, MODES } from './modes';
 
 describe('ways to play', () => {
   it('keep their places: they are sent and saved', () => {
-    expect(MODES.map((m) => m.id)).toEqual(['race', 'knock', 'items', 'drift', 'stroll']);
+    expect(MODES.map((m) => m.id)).toEqual(['race', 'knock', 'items', 'drift', 'rush', 'stroll']);
   });
 
   it('fall back to a plain race', () => {
@@ -19,6 +19,11 @@ describe('ways to play', () => {
     expect(counts('drift')).toBe(false);
     expect(counts('stroll')).toBe(false);
     expect(counts('items')).toBe(false);
+    expect(counts('rush')).toBe(false);
+  });
+
+  it('have a table of the week of their own where there is something to compare', () => {
+    expect(MODES.filter((m) => m.board).map((m) => [m.id, m.board])).toEqual([['race', 'race'], ['drift', 'drift'], ['rush', 'rush']]);
   });
 
   it('are for a room only when there is somebody to race against', () => {

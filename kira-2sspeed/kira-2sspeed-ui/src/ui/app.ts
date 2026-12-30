@@ -2,10 +2,10 @@ import type { Mode } from '../input';
 import type { Online } from '../net/online';
 import type { PartyView } from '../party';
 import type { Order } from '../ride';
-import type { Mode as GameMode } from '../sim/modes';
 import type { Profile } from '../shop/profile';
 import type { Sound } from '../sound';
 import type { Garage } from '../view/garage';
+import type { Rules } from './rules';
 
 /** One page of the interface, laid over the 3D picture. */
 export interface Screen {
@@ -56,7 +56,7 @@ export interface App {
   /** Shows a face to everyone around. */
   emote(n: number): void;
   /** The host's choice of how it is played. */
-  rules(mode: GameMode, rain: boolean): void;
+  rules(rules: Rules): void;
   /** `skill` of the computer drivers, 0 to 1. */
   start(skill: number): void;
   /** Straight into a race against computer drivers, on a short street drawn by lot. */

@@ -1,7 +1,7 @@
 # kira-2sspeed — module rules
 
 Scope: `kira-2sspeed/` only. A Vietnamese 3D racing game for the browser: drift, N2O, twenty-one roads from Saigon and Hanoi
-to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online rooms for up to 8, five ways to play, rain, rides (passenger or driver), challenges by link, tasks of the day and a table of the week. No account: the player types a name.
+to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online rooms for up to 8, cups of three to five races, six ways to play, rain, rides (passenger or driver), challenges by link, tasks of the day and a table of the week. No account: the player types a name.
 
 - `kira-2sspeed-service` — Java 25, Spring Boot 3.5 WebSocket (port 8092). `race` holds the rooms and the race clock
   and knows neither Spring nor Jackson; `ws` connects it to sockets. Rooms are in memory. `store` keeps runs, the table of
@@ -49,9 +49,14 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - After changing the road of a map in `sim/maps.ts`, run `art/tracks.ts` and `art/street.py <id>` again: houses, light and
   road belong together. `src/art/unpack.test.ts` checks that every file is there and whole.
 - Every way to play is one entry of `MODES` (`sim/modes.ts`) and one `Play` (`src/play`); `Game` knows none of them by name.
-  Records, medals, challenges and the table of the week are for `race` in dry weather only; drift points have a table of their own.
+  Records, medals, challenges and the table of the week are for `race` in dry weather only; drift points and the rush hour have tables of their own (`board`).
   Those with `room` are listed in `Rooms.MODES`, too. In a room the service is the referee of a knockout; items are only passed on,
   and everybody judges whether their own vehicle is hit.
+- The rush hour: `sim/traffic.ts` says where everybody is at any moment of a race from that moment alone (no steps, no chance), which is
+  why a film can show it again; keep it so. The order of `STREAM` goes with the names in `play/rush.ts` and the models of `art/traffic.py`.
+  Whoever changes what a near miss is worth looks at `Run.RUSH_METRE` of the service, too.
+- A cup (`sim/cup.ts`, `Rooms`) is a row of races with points; in a room only the server counts them and draws the streets.
+- The clip (`src/clip`) is made after the race from what was recorded, on the device of the player, and leaves it only when they send it.
 - Rides (`docs/superpowers/specs/2026-12-31-kira-2sspeed-goi-xe-design.md`): `Dispatch` brings real people together, the computer takes the other part when
   nobody is there. Both places are on one map. Fares and stars are play money that nobody checks.
 - Two ways do without the room (owner's wish): "Đua ngay", straight into a race on a short street, and "Gọi xe".
@@ -103,7 +108,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Service: `cd kira-2sspeed/kira-2sspeed-service && mvn -q verify` (JDK 25; with 21 add `-Djava.version=21`)
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
   `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/online.mjs`, `e2e/challenge.mjs`, `e2e/daily.mjs`, `e2e/ride.mjs`,
-  `e2e/modes.mjs` (weight of every way to play) and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
+  `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs` and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
 - Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s
   kira-2sspeed/deploy -p 'test_*.py'` from the repo root. Needs nginx.

@@ -30,6 +30,8 @@ export interface Profile {
   best: Record<string, number>;
   /** Most drift points, likewise. */
   drift: Record<string, number>;
+  /** Most points in the rush hour, likewise. */
+  rush: Record<string, number>;
   daily: Daily;
   /** Races finished so far. */
   races: number;
@@ -52,6 +54,7 @@ const blank = (): Profile => ({
   look: [0, 0, 0, 0, 0, 0, 0],
   best: {},
   drift: {},
+  rush: {},
   daily: newDaily(),
   races: 0,
   seen: 0,
@@ -98,7 +101,7 @@ export function loadProfile(store: Store | null): Profile {
       if (p.owned[kind].includes(look[i] as number)) p.look[i] = look[i] as number;
     });
   }
-  for (const key of ['best', 'drift'] as const) {
+  for (const key of ['best', 'drift', 'rush'] as const) {
     const list = raw[key];
     if (!isObject(list)) continue;
     for (const { id } of MAPS) {
@@ -178,13 +181,13 @@ export function reward(o: Outcome): number {
   return Math.round(Math.round(base) * (o.online ? 1.5 : 1));
 }
 
-/** What drift points pay: always something, and not more than a race won on the hardest street. */
-export const forPoints = (points: number): number => 20 + Math.min(380, Math.round(points / 25));
+/** What points pay: something for everyone who gets to the finish, and not more than a race won on the hardest street. */
+export const forPoints = (points: number, finished = true): number => (finished ? 20 : 0) + Math.min(380, Math.round(points / 25));
 
-/** Whether these are the most points somebody has had on a map. They are kept then. */
-export function outdrifts(p: Profile, mapId: string, points: number): boolean {
-  if (points <= (p.drift[mapId] ?? 0)) return false;
-  p.drift[mapId] = points;
+/** Whether these are the most points somebody has had on a map in that way to play. They are kept then. */
+export function tops(p: Profile, board: 'drift' | 'rush', mapId: string, points: number): boolean {
+  if (points <= (p[board][mapId] ?? 0)) return false;
+  p[board][mapId] = points;
   return true;
 }
 

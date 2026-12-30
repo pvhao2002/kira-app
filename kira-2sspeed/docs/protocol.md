@@ -20,11 +20,11 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `hello` | `name`, `look` | Must come first. The name is cleaned; an unusable one is answered with `err` `name` |
 | `look` | `look` | New look, shown to the room. Ignored while racing |
 | `quick` | | Joins the fullest open room that is waiting, or opens a new one |
-| `create` | `map`, `laps`, `mode`, `rain` | New private room; laps 1–5. `mode` is `race`, `knock` or `items` (`src/sim/modes.ts` with `room`), `race` when it is left out; `rain` a boolean |
+| `create` | `map`, `laps`, `mode`, `rain`, `cup` | New private room; laps 1–5. `mode` is `race`, `knock` or `items` (`src/sim/modes.ts` with `room`), `race` when it is left out; `rain` a boolean; `cup` the number of races that are added up, 1 (when it is left out), 3, 4 or 5 |
 | `join` | `room` | Joins by code, open or private |
 | `back` | `room`, `key` | Takes the own seat again after a dropped connection |
 | `leave` | | Leaves the room, also in the middle of a race |
-| `choose` | `map`, `laps`, `mode`, `rain` | Host only, in the lobby |
+| `choose` | `map`, `laps`, `mode`, `rain`, `cup` | Host only, in the lobby. Another `cup` than before drops the points so far |
 | `ready` | `on` | In the lobby |
 | `emote` | `n` | Shows face 0–7 (`src/emotes.ts`) to everyone else in the room, once a second at most |
 | `start` | | Host only, in the lobby, at least 2 players present |
@@ -45,13 +45,13 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `t` | Fields | Meaning |
 |---|---|---|
 | `joined` | `room`, `slot`, `key` | You have a seat. `key` is the secret for `back` |
-| `room` | `code`, `open`, `map`, `laps`, `mode`, `rain`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away}` |
+| `room` | `code`, `open`, `map`, `laps`, `mode`, `rain`, `cup`, `leg`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away, points}`. `leg` is how many races of the cup are done, `points` what somebody has in it |
 | `load` | `race`, `map`, `laps`, `mode`, `rain`, `grid` | Build the map. `grid` lists the slots in starting order. `race` numbers the races of a room |
 | `go` | `race`, `startAt` | Everyone has loaded: GO is at `startAt` (server clock) |
 | `fin` | `race`, `slot`, `ms`, `closeAt` | Someone finished. The race closes at `closeAt` (server clock) |
 | `out` | `race`, `slot`, `ms` | In `knock`: this one is out since `ms`, also the receiver. Said once more to whoever comes back |
 | `use` | `race`, `slot`, `item`, `to`, `s`, `d` | Somebody else uses an item |
-| `result` | `race`, `map`, `laps`, `rows` | Final order: `{slot, name, ms, progress, out}`, `ms` null when not finished |
+| `result` | `race`, `map`, `laps`, `rows`, `cup` | Final order: `{slot, name, ms, progress, out}`, `ms` null when not finished. `cup` is null after a single race, otherwise `{leg, legs, table}` with a `{slot, name, points, won}` for everybody in the room, the best first |
 | `emote` | `slot`, `n` | Somebody else shows a face |
 | `ride-offer` | `id`, `name`, `look`, `from`, `to` | To a driver: somebody wants to be driven |
 | `ride-gone` | `id` | That offer does not stand any more |
@@ -72,6 +72,13 @@ ways, 20 per second → the first `fin` gives the others 30 s → `result` → `
 A finish is ignored when it is faster than 15 s per lap, more than 3 s away from the server clock, or when the states
 sent so far do not add up to the distance. A dropped racer has 15 s to come back; the seat itself is kept for 2 minutes.
 A race that nobody finishes is over after 10 minutes, or after 4 minutes for every lap if that is longer.
+
+### Cup
+
+With `cup` 3, 4 or 5 the points of so many races are added up: 10, 8, 6, 5, 4, 3, 2, 1 for the places (`Room.POINTS`, `src/sim/cup.ts`), also
+for whoever was taken out of a knockout, nothing for whoever did not get to the finish. Level on points, the last race decides. Between
+two of them everybody is in the lobby, `map` is −1 again, and the host starts the next one, on another street or with other rules if they
+like. Whoever comes in begins with nothing; when only one is left, the cup is over. After the last race `leg` and the points are back at 0.
 
 ### Knockout
 
@@ -136,11 +143,12 @@ a minute, 30 of them at once, and answers the others with 429.
 | `POST /api/top`, header `X-Rider` | a run | `{rank}`: place of this rider in the table of the week, 0 for none |
 | `GET /api/top/{map}`, header `X-Rider` if wanted | | `{week, rows}`: the Monday it began with, and up to 100 of `{name, look, ms, run, points, own}` |
 | `POST /api/top/drift`, `GET /api/top/drift/{map}` | | the same for drift points, most first; `run` is empty there, since nobody races against points |
-| `POST /api/count/{thing}` | | 204. One more of `new`, `visit`, `back`, `first`, `race`, `challenge` or `accept` today; others are ignored |
+| `POST /api/top/rush`, `GET /api/top/rush/{map}` | | likewise for points in the rush hour. A run counts there wherever it ended |
+| `POST /api/count/{thing}` | | 204. One more of `new`, `visit`, `back`, `first`, `race`, `challenge`, `accept` or `clip` today; others are ignored |
 | `GET /thach-dau/{id}` | | a small page with the tags chat apps make a preview of. `public/vao.js` leads people on to `/#/thach-dau/{id}` |
 
-A run is `{map, laps, ms, name, look, road, path, points}`: `points` are the drift points, left out for a race against the
-clock; more than the drifts in the path can be worth (`src/sim/score.ts`) are refused. `road` is the length of the road in centimetres when it was driven, since a
+A run is `{map, laps, ms, name, look, road, path, points}`: `points` are the drift points or those of the rush hour, left out for a race against the
+clock; more than the drifts in the path can be worth (`src/sim/score.ts`), or more than anybody can squeeze past on that way (`src/sim/rush.ts`), are refused. `road` is the length of the road in centimetres when it was driven, since a
 run on a road that was rebuilt later leads through houses. `path` is base64 of 12 bytes origin (`i32` x, y, z in cm), then 10
 bytes for every tenth of a second, little-endian: `i16` x, y, z in cm since the last one, `i16` yaw × 10⁴, `u8` flags as in a
 state, `i8` steering. It starts at GO and goes on for a moment after the finish.

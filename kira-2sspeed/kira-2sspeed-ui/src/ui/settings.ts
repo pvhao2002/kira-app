@@ -102,7 +102,7 @@ export function openHelp(by: 'keys' | 'arrows' | 'wheel', closed: () => void = (
     touch
       ? h('dl', { class: 'keys' }, [by === 'wheel' ? WHEEL : ARROWS, ...THUMBS].flatMap(([name, what]) => [h('dt', {}, name), h('dd', {}, what)]))
       : h('dl', { class: 'keys' }, KEYS.flatMap(([keys, what]) => [h('dt', {}, keys.map((k) => h('kbd', {}, k))), h('dd', {}, what)])),
-    h('p', {}, 'Muốn đua loại trực tiếp, đua đạo cụ, tính điểm drift, dạo phố hay chạy trong mưa thì bấm nút kiểu chơi ở đầu trang chọn map.'),
+    h('p', {}, 'Muốn đua loại trực tiếp, đua đạo cụ, tính điểm drift, lách xe giờ tan tầm, dạo phố, chạy trong mưa hay đấu giải nhiều chặng thì bấm nút kiểu chơi ở đầu trang chọn map.'),
     touch ? null : h('p', { class: 'help' }, 'Windows hiện bảng Sticky Keys khi nhấn Shift liên tục? Chọn No, rồi tắt phím tắt đó trong Cài đặt, mục Trợ năng, Bàn phím.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đã hiểu')),
   ], closed);

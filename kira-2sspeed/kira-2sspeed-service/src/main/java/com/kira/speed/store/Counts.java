@@ -16,7 +16,7 @@ import java.util.function.LongSupplier;
  */
 public final class Counts {
     /** Columns of the file: append, never reorder. */
-    private static final List<String> THINGS = List.of("new", "visit", "back", "first", "race", "challenge", "accept");
+    private static final List<String> THINGS = List.of("new", "visit", "back", "first", "race", "challenge", "accept", "clip");
 
     private final Path file;
     private final LongSupplier clock;

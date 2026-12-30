@@ -1,4 +1,4 @@
-import type { Game } from '../game';
+import type { Road } from '../road';
 import { Rain } from '../view/rain';
 import type { Play } from './play';
 
@@ -6,8 +6,8 @@ import type { Play } from './play';
 export class RainPlay implements Play {
   private readonly rain: Rain;
 
-  constructor(private readonly game: Game, detail: number) {
-    this.rain = new Rain([500, 900, 1300][detail], game.setup.art.street.pack.head.night);
+  constructor(private readonly game: Road, detail: number, night: boolean) {
+    this.rain = new Rain([500, 900, 1300][detail], night);
     game.scene.add(this.rain.mesh);
   }
 

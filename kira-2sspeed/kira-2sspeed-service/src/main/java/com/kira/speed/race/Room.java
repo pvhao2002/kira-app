@@ -37,6 +37,9 @@ final class Room {
     private static final double MIN_LAP = 15_000;
     private static final long CLOCK_SLACK = 3_000;
 
+    /** For the places in a race of a cup; {@code src/sim/cup.ts} has the same. */
+    private static final int[] POINTS = {10, 8, 6, 5, 4, 3, 2, 1};
+
     final String code;
     final boolean open;
     private final RandomGenerator random;
@@ -50,6 +53,9 @@ final class Room {
     /** How it is played, one of {@link Rooms#MODES}, and in what weather. */
     String mode;
     boolean rain;
+    /** How many races are added up, 1 for a single one, and how many of them are done. */
+    private int cup;
+    private int leg;
     Phase phase = Phase.LOBBY;
     private long arrivals;
 
@@ -66,13 +72,14 @@ final class Room {
     private long closeAt;
     private boolean finished;
 
-    Room(String code, boolean open, int map, int laps, String mode, boolean rain, RandomGenerator random) {
+    Room(String code, boolean open, int map, int laps, String mode, boolean rain, int cup, RandomGenerator random) {
         this.code = code;
         this.open = open;
         this.map = map;
         this.laps = Rooms.laps(map, laps, false);
         this.mode = mode;
         this.rain = rain;
+        this.cup = cup;
         this.random = random;
     }
 
@@ -116,6 +123,7 @@ final class Room {
         seat.player = null;
         seat.racing = false;
         seats[seat.slot] = null;
+        if (phase == Phase.LOBBY && taken() < 2) endCup();
         announce();
         moveOn(now);
     }
@@ -158,14 +166,21 @@ final class Room {
         announce();
     }
 
-    void choose(Seat seat, int map, int laps, String mode, boolean rain, long now) {
-        if (phase != Phase.LOBBY || seat != host() || !Rooms.validRace(map, laps, mode)) return;
+    void choose(Seat seat, int map, int laps, String mode, boolean rain, int cup, long now) {
+        if (phase != Phase.LOBBY || seat != host() || !Rooms.validRace(map, laps, mode, cup)) return;
         seat.lastAction = now;
         this.map = map;
         this.laps = Rooms.laps(map, laps, false);
         this.mode = mode;
         this.rain = rain;
+        if (cup != this.cup) endCup();
+        this.cup = cup;
         announce();
+    }
+
+    private void endCup() {
+        leg = 0;
+        all().forEach(s -> s.points = 0);
     }
 
     void ready(Seat seat, boolean on, long now) {
@@ -312,13 +327,14 @@ final class Room {
     }
 
     private void end(long now) {
-        List<Messages.Row> rows = field.stream()
+        List<Seat> order = field.stream()
                 .sorted(Comparator.comparingInt((Seat s) -> s.finishMs == null ? Integer.MAX_VALUE : s.finishMs)
                         .thenComparing(s -> s.outMs == null ? Integer.MIN_VALUE : -s.outMs)
                         .thenComparing(s -> -s.progress))
-                .map(s -> new Messages.Row(s.slot, s.name, s.finishMs, s.progress, s.outMs != null))
                 .toList();
-        present().forEach(s -> s.send(new Messages.Result(race, drawn, distance, rows)));
+        List<Messages.Row> rows = order.stream().map(s -> new Messages.Row(s.slot, s.name, s.finishMs, s.progress, s.outMs != null)).toList();
+        Messages.Cup standing = cup > 1 ? score(order) : null;
+        present().forEach(s -> s.send(new Messages.Result(race, drawn, distance, rows, standing)));
         phase = Phase.LOBBY;
         field = List.of();
         all().forEach(s -> {
@@ -326,7 +342,26 @@ final class Room {
             s.ready = false;
             s.lastAction = now;
         });
+        if (cup > 1) map = Rooms.RANDOM;
+        if (leg >= cup || taken() < 2) endCup();
         announce();
+    }
+
+    /** Whoever got to the end has points for their place, also those who were taken out. Level on points, this race decides. */
+    private Messages.Cup score(List<Seat> order) {
+        leg++;
+        all().forEach(s -> s.won = 0);
+        for (int i = 0; i < order.size(); i++) {
+            Seat s = order.get(i);
+            if (s.finishMs == null && s.outMs == null) continue;
+            s.won = POINTS[i];
+            s.points += s.won;
+        }
+        List<Messages.Score> table = all()
+                .sorted(Comparator.comparingInt((Seat s) -> -s.points).thenComparingInt(s -> order.contains(s) ? order.indexOf(s) : seats.length))
+                .map(s -> new Messages.Score(s.slot, s.name, s.points, s.won))
+                .toList();
+        return new Messages.Cup(leg, cup, table);
     }
 
     // --- time --------------------------------------------------------------------------------------------------------
@@ -387,8 +422,8 @@ final class Room {
     private void announce() {
         Seat host = host();
         if (host == null) return;
-        var view = new Messages.RoomView(code, open, map, laps, mode, rain, phase.name(), host.slot, all()
-                .map(s -> new Messages.SeatView(s.slot, s.name, s.look, s.ready, s.racing, !s.present()))
+        var view = new Messages.RoomView(code, open, map, laps, mode, rain, cup, leg, phase.name(), host.slot, all()
+                .map(s -> new Messages.SeatView(s.slot, s.name, s.look, s.ready, s.racing, !s.present(), s.points))
                 .toList());
         present().forEach(s -> s.send(view));
     }

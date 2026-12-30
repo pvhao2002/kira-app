@@ -86,6 +86,9 @@ export type Level = 'hi' | 'lo';
 export const loadVehicle = (id: ModelId, level: Level): Promise<VehicleArt> =>
   once(`${id}.${level}`, async () => ({ pack: await read<object>(`vehicles/${id}.${level}.bin`, () => {}) }));
 
+/** Everybody in the rush hour, by the names of `STREAM`. */
+export const loadTraffic = (): Promise<Pack<object>> => once('traffic', () => read<object>('vehicles/traffic.bin', () => {}));
+
 export type Who = 'nam' | 'nu';
 
 export interface PeopleArt {

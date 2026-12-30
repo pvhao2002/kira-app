@@ -1,4 +1,5 @@
 import { KINDS, type Look } from '../shop/catalog';
+import type { Board } from '../sim/modes';
 import { MAPS, trackOf } from '../sim/maps';
 import { Ghost } from './ghost';
 
@@ -98,27 +99,28 @@ export function usable(run: Run): boolean {
   return Math.abs(track.length * 100 - run.road) < 50 && Ghost.of(track, unpack(run.path)) !== null;
 }
 
-/** There are two tables: the best times and the most drift points. */
-const table = (drift: boolean): string => (drift ? 'top/drift' : 'top');
+/** Nobody races against points, so only the table of times has runs in it. */
+const table = (board: Board): string => (board === 'race' ? 'top' : `top/${board}`);
 
 /** The place this run gets in its table of the week, 0 for none. */
-export async function postTop(run: Run, rider: string): Promise<number> {
-  const { rank } = await send(table(run.points !== undefined), run, { 'X-Rider': rider });
+export async function postTop(run: Run, rider: string, board: Board): Promise<number> {
+  const { rank } = await send(table(board), run, { 'X-Rider': rider });
   return whole(rank) ? rank : 0;
 }
 
-export async function getTop(map: number, rider: string, drift = false): Promise<Top> {
-  const answer = await ask(`${table(drift)}/${map}`, { headers: { 'X-Rider': rider } });
+export async function getTop(map: number, rider: string, board: Board): Promise<Top> {
+  const scored = board !== 'race';
+  const answer = await ask(`${table(board)}/${map}`, { headers: { 'X-Rider': rider } });
   if (!answer.ok) throw new Error(`top: ${answer.status}`);
   const { week, rows } = (await answer.json()) as { week?: unknown; rows?: unknown };
-  const good = (r: Partial<TopRow> | null): boolean => !!r && named(r.name) && looks(r.look) && whole(r.ms) && (drift ? whole(r.points) && r.points > 0 : typeof r.run === 'string' && ID.test(r.run));
+  const good = (r: Partial<TopRow> | null): boolean => !!r && named(r.name) && looks(r.look) && whole(r.ms) && (scored ? whole(r.points) && r.points > 0 : typeof r.run === 'string' && ID.test(r.run));
   return {
     week: typeof week === 'string' ? week : '',
-    rows: (Array.isArray(rows) ? (rows as TopRow[]) : []).filter(good).map(({ name, look, ms, run, points, own }) => ({ name, look, ms, run: drift ? '' : run, points: drift ? points : 0, own: own === true })),
+    rows: (Array.isArray(rows) ? (rows as TopRow[]) : []).filter(good).map(({ name, look, ms, run, points, own }) => ({ name, look, ms, run: scored ? '' : run, points: scored ? points : 0, own: own === true })),
   };
 }
 
-export type Thing = 'new' | 'visit' | 'back' | 'first' | 'race' | 'challenge' | 'accept';
+export type Thing = 'new' | 'visit' | 'back' | 'first' | 'race' | 'challenge' | 'accept' | 'clip';
 
 /** One more of this happened today. That is all the service gets to know, and nobody waits for it. */
 export const count = (thing: Thing): void => void ask(`count/${thing}`, { method: 'POST', keepalive: true }).catch(() => {});
