@@ -1,10 +1,10 @@
 # Sổ tiến độ: nhân vật từ file GLB, rồi mode nhập vai đi bộ
 
-TRẠNG THÁI: ĐANG LÀM
+TRẠNG THÁI: XONG
 
 Nhánh `claude/eloquent-volta-vug9h9`. Ngày 30/12/2026 người dùng cho phép merge vào master (merge là deploy) hai lần: sau phần A và sau phần B.
 
-Việc kế tiếp: B5 (PR thứ hai, merge lần cuối được phép, theo dõi deploy), rồi tắt lịch.
+Hai phần đều đã merge và deploy, lịch tự làm tiếp đã tắt.
 
 ## A. Thay nhân vật bằng các mẫu người dùng đưa (`kira-2sspeed/glb`, Git LFS, mọi mẫu CC BY 4.0)
 
@@ -31,5 +31,5 @@ Người dùng: "phần có thể nhập vai nhân vật để điều khiển �
 | B1 Thiết kế và kế hoạch (dựa trên mode Dạo phố và chụp ảnh đang có) | xong |
 | B2 Đi, chạy, va chạm, máy quay sau lưng; phím, cần gạt trên điện thoại | xong (`src/afoot.ts`, `sim/foot.ts`, `sim/solid.ts`, `ui/walk.ts`, `ui/walkhud.ts`) |
 | B3 Cảnh vật, con người gần tầm mắt chân thật hơn, chỉ tải trong mode này | 16 người đi đường 3D (`walkers.py`), ba mẫu của người dùng đứng trong phố (`still.py`: 38 singing, 35 pantai, character_people_girl_001), tầng trệt nét gấp ba (`near.py`), cỏ, vách đá, nền đất. Xong, đủ 21 phố |
-| B4 Test, độ nặng, e2e, tài liệu | `e2e/walk.mjs` đạt; còn chạy lại toàn bộ test, build, mọi e2e |
-| B5 PR, merge, theo dõi deploy | chưa |
+| B4 Test, độ nặng, e2e, tài liệu | xong |
+| B5 PR, merge, theo dõi deploy | xong: PR 80, đã deploy |
