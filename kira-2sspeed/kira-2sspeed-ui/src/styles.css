@@ -1902,7 +1902,7 @@ button:disabled {
 /* --- result and dialogs --------------------------------------------------------------------------------------------------------- */
 
 .result {
-  grid-template-columns: minmax(0, 34rem) minmax(240px, 22rem);
+  grid-template-columns: minmax(0, 34rem) minmax(240px, 25rem);
   place-content: center;
   align-items: center;
 }
@@ -1995,8 +1995,18 @@ button:disabled {
   margin-top: 8px;
 }
 
-.pay .btn {
-  flex: 1;
+.pay .row .btn {
+  flex: 1 1 auto;
+  padding-inline: 0.7em;
+  white-space: nowrap;
+}
+
+/* The way on is always in sight, however much there is to tell. */
+.pay .ways {
+  position: sticky;
+  bottom: 0;
+  padding-block: 6px 2px;
+  background: inherit;
 }
 
 .dialog {
@@ -2174,6 +2184,13 @@ button:disabled {
   opacity: 0.85;
 }
 
+.loading .tip {
+  min-height: 2.6em;
+  margin-top: 14px;
+  font-size: 0.62em;
+  line-height: 1.3;
+}
+
 /* A stretch of road that is laid out while the files arrive. */
 .way {
   height: 14px;
@@ -2250,6 +2267,13 @@ button:disabled {
 
 .rank b {
   font-size: 2.3em;
+}
+
+.gap {
+  margin-top: 4px;
+  font-size: clamp(14px, 2.4vmin, 17px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .order {

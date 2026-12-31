@@ -25,16 +25,16 @@ describe('a room of your own', () => {
     expect(code).toBeNull();
   });
 
-  it('fills up with ready drivers one by one within three seconds, then the race can be set up', () => {
+  it('fills up with ready drivers one by one within a second and a half, then the race can be set up', () => {
     const party = new Party(rng(2), 1000);
     const waiting = (t: number): number => party.view(me, null, null, t).waiting.length;
     expect(waiting(1000)).toBe(7);
     expect(party.view(me, null, null, 1000).settled).toBe(false);
-    const half = waiting(2300);
+    const half = waiting(1800);
     expect(half).toBeGreaterThan(0);
     expect(half).toBeLessThan(7);
-    expect(waiting(4000)).toBe(0);
-    expect(party.view(me, null, null, 4000).settled).toBe(true);
+    expect(waiting(2500)).toBe(0);
+    expect(party.view(me, null, null, 2500).settled).toBe(true);
     // The player is the one who decides, so nobody waits for them.
     expect(party.view(me, null, null, 4000).members[0].ready).toBe(true);
   });

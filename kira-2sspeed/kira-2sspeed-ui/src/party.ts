@@ -84,7 +84,7 @@ export class Party {
     this.bots = names.slice(0, SEATS).map((name, i) => ({
       name,
       look: KINDS.map((k) => (k === 'car' ? cars[i % cars.length] : k === 'wear' ? wear[i % wear.length] : random() < (TASTE[k] ?? 0.5) ? any(ITEMS[k].length) : 0)) as Look,
-      readyAt: now + 500 + i * 260 + random() * 260,
+      readyAt: now + 300 + i * 140 + random() * 140,
     }));
   }
 

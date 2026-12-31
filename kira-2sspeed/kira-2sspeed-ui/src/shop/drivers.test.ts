@@ -33,6 +33,22 @@ describe('the drivers', () => {
   });
 });
 
+describe('what the drivers say', () => {
+  it('is their own, short enough to read at full speed, and there is some for everything that happens', () => {
+    const all = new Set<string>();
+    for (const { name, radio } of DRIVERS) {
+      for (const [cue, lines] of Object.entries(radio)) {
+        expect(lines.length, `${name} ${cue}`).toBeGreaterThan(cue === 'last' || cue === 'win' || cue === 'done' ? 0 : 1);
+        for (const line of lines) {
+          expect(line.length, line).toBeLessThanOrEqual(32);
+          expect(all.has(line), line).toBe(false);
+          all.add(line);
+        }
+      }
+    }
+  });
+});
+
 describe('what a driver does to a vehicle', () => {
   it('is what the bars say: a longer one is a stronger vehicle', () => {
     const [a, e] = [specOf(ALEX), specOf(ELENA)];

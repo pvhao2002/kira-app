@@ -1,3 +1,5 @@
+import { SKILLS } from '../sim/bot';
+import { FORM } from '../sim/form';
 import { MAPS } from '../sim/maps';
 import { bonusFor, medalOf } from '../sim/medals';
 import { clamp } from '../sim/math';
@@ -8,6 +10,8 @@ export const STORE_KEY = 'kira-2sspeed:v2';
 export const NAME_MAX = 16;
 
 export type QualityChoice = 'auto' | 'thap' | 'vua' | 'cao';
+/** `suc`: the computer drivers are as good as the player. */
+export type Rivals = 'suc' | (typeof SKILLS)[number]['id'];
 
 export interface Settings {
   quality: QualityChoice;
@@ -18,6 +22,7 @@ export interface Settings {
   wheel: boolean;
   /** Tết decorations: in their season, always or never. */
   tet: 'auto' | 'on' | 'off';
+  rivals: Rivals;
 }
 
 export interface Profile {
@@ -35,6 +40,8 @@ export interface Profile {
   daily: Daily;
   /** Races finished so far. */
   races: number;
+  /** How good computer drivers have to be to give this player a good race, as in `FORM`. */
+  form: number;
   /** The last day the game was opened, as in `dayOf`. */
   seen: number;
   /** A random number that tells the table of the week whose row is whose. Only the service gets to see it. */
@@ -44,6 +51,8 @@ export interface Profile {
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
+/** For somebody who has raced, but nobody has written down how. */
+const USED = 0.2;
 const RIDER = /^[a-z0-9]{24}$/;
 const newRider = (): string => Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) => (n % 36).toString(36)).join('');
 
@@ -57,9 +66,10 @@ const blank = (): Profile => ({
   rush: {},
   daily: newDaily(),
   races: 0,
+  form: FORM.start,
   seen: 0,
   rider: newRider(),
-  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, tet: 'auto' },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, tet: 'auto', rivals: 'suc' },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -115,18 +125,26 @@ export function loadProfile(store: Store | null): Profile {
     p.daily = { day: natural(day), done: [0, 1, 2].map((i) => (Array.isArray(done) && Number.isFinite(done[i]) ? Math.max(0, done[i] as number) : 0)), streak: natural(streak), last: natural(last) };
   }
   p.races = natural(raw.races);
+  // Saves from before 2027 know the races only.
+  if (typeof raw.form === 'number' && raw.form >= FORM.min && raw.form <= FORM.max) p.form = raw.form;
+  else if (raw.form === undefined && p.races > 2) p.form = USED;
   p.seen = natural(raw.seen);
   if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
-    const { quality, sound, fps, wheel, tet } = raw.settings;
+    const { quality, sound, fps, wheel, tet, rivals } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
     p.settings.wheel = wheel === true;
     if (tet === 'on' || tet === 'off') p.settings.tet = tet;
+    const level = SKILLS.find(({ id }) => id === rivals);
+    if (level) p.settings.rivals = level.id;
   }
   return p;
 }
+
+/** Of the computer drivers this player wants; null for as good as the player. */
+export const skillOf = ({ settings }: Pick<Profile, 'settings'>): number | null => SKILLS.find(({ id }) => id === settings.rivals)?.skill ?? null;
 
 /** False when the browser refuses to store it; the game goes on with the copy in memory. */
 export function saveProfile(store: Store | null, p: Profile): boolean {

@@ -10,9 +10,11 @@ import { specOf } from './shop/drivers';
 import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
 import { Banter } from './sim/banter';
-import { clamp, smoothstep } from './sim/math';
+import { fieldOf } from './sim/form';
+import { clamp, rng, smoothstep } from './sim/math';
 import { modeOf, type Mode } from './sim/modes';
 import { gridSpot, homeward, Race, type Racer } from './sim/race';
+import { gapOf, Story } from './sim/story';
 import type { StreetArt } from './art/load';
 import type { Pack } from './art/unpack';
 import { DriftPlay } from './play/drift';
@@ -51,8 +53,10 @@ export interface RaceSetup {
   laps: number;
   /** In starting order. */
   entrants: Entrant[];
-  /** Strength of the computer drivers, 0 to 1. */
+  /** Strength of the computer drivers, as in `SKILLS`; each of them is a little better or worse. */
   skill: number;
+  /** Which of them is, for a cup; otherwise it is another one every time. */
+  seed?: number;
   mode: Mode;
   /** Tết decorations and lucky money. */
   tet: boolean;
@@ -65,6 +69,8 @@ export interface RaceSetup {
   rival?: { run: Run };
   /** The best moment is wanted for a film. */
   film?: boolean;
+  /** Once more on the same street: nobody needs to be shown round. */
+  again?: boolean;
   /** For those who are new: what they steer with, so that it can be explained. */
   coach?: Steering;
 }
@@ -95,9 +101,12 @@ const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPla
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
+const AGAIN_MS = 3100;
 /** Solo: how long the car rolls on before the result. */
 const ROLL_OUT_MS = 2400;
 const SEND_MS = 50;
+/** Until then places change without meaning anything. */
+const CRUSH_MS = 6000;
 /** What is written down after the finish, so a ghost does not vanish on the line. */
 const ENCORE_MS = 2500;
 /** Metres before the end of a road that has one. */
@@ -113,6 +122,7 @@ export class Game extends Road {
   private readonly tags: Tags;
   private readonly bubbles: Bubbles;
   private readonly banter: Banter | null;
+  private readonly story: Story | null;
   private readonly chase: ChaseCamera;
   readonly race: Race;
   readonly field: Contender[];
@@ -167,11 +177,12 @@ export class Game extends Road {
     this.scene.add(this.fleet.group, ...this.labels);
 
     const rival = setup.rival ? Ghost.of(this.track, unpack(setup.rival.run.path)) : null;
+    const skills = fieldOf(setup.skill, entrants.length, rng(setup.seed ?? Math.floor(Math.random() * 1e9)));
     this.field = entrants.map((entrant, i): Contender => {
       // Beside the ghost, not inside of it.
       const { s, d } = gridSpot(rival && entrant.kind === 'own' && Math.abs(rival.d - gridSpot(i).d) < 2 ? i + 1 : i);
       const ghost = entrant.kind === 'ghost' ? rival : null;
-      const bot = entrant.kind === 'bot' ? new Bot(this.track, setup.skill, i + 1 + setup.map * 8, setup.rain) : null;
+      const bot = entrant.kind === 'bot' ? new Bot(this.track, skills[i], 1 + Math.floor(Math.random() * 1e6), setup.rain) : null;
       const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
       const placed = new Car(this.track, specOf(entrant.look));
       const { two } = FRAMES[carOf(entrant.look).model];
@@ -195,6 +206,7 @@ export class Game extends Road {
     this.car.wet = setup.rain === true;
     this.race = new Race(setup.laps, this.field.map((c) => c.racer));
     this.banter = this.bots.length ? new Banter(this.own.entrant.slot, Math.random) : null;
+    this.story = this.field.length > 1 ? new Story() : null;
     this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
     this.chase.snap(this.car);
 
@@ -203,6 +215,7 @@ export class Game extends Road {
       this.field.map(({ entrant, color }) => ({ slot: entrant.slot, name: entrant.name, color, own: entrant.kind === 'own' })),
       setup.laps, this.track, carOf(this.own.entrant.look).wheels, this.own.entrant.look[KINDS.indexOf('who')], () => hooks.pause(),
     );
+    if (setup.again) this.raceMs = -AGAIN_MS;
     // Nothing to wait for: straight off.
     if (setup.laps === Infinity) this.raceMs = 1000;
     const Rules = PLAYS[setup.mode];
@@ -439,7 +452,7 @@ export class Game extends Road {
     for (const p of this.plays) p.frame(dt);
     if (dt > 0 && raceMs > 0 && (this.ended === null || raceMs < this.ended + ENCORE_MS)) this.highlights?.note(raceMs, dt);
     // Not in the crush at the start.
-    const word = raceMs > 6000 && this.ended === null ? this.banter?.step(dt, race.order) : null;
+    const word = raceMs > CRUSH_MS && this.ended === null ? this.banter?.step(dt, race.order) : null;
     if (word) this.emote(word.slot, word.n);
 
     this.happen(dt);
@@ -563,9 +576,9 @@ export class Game extends Road {
 
     if (this.ended !== null) {
       if (this.rollOut === 0) {
-        hud.driver.rest();
-        sound.play('finish');
         const rank = race.rank(this.own.entrant.slot);
+        hud.driver.rest(this.story ? (rank === 1 ? 'win' : 'done') : undefined);
+        sound.play('finish');
         const { out } = this.own.racer;
         const verdict = this.plays.find((p) => p.verdict)?.verdict?.();
         const words = verdict ?? (out !== undefined ? `Bị loại, hạng ${rank}` : rank === 1 ? 'Về nhất!' : `Về đích thứ ${rank}`);
@@ -581,6 +594,9 @@ export class Game extends Road {
     }
     hud.driver.update(dt, car.drifting, (e & EV.PAD) !== 0, car.speed / car.spec.vMax);
 
+    const turn = raceMs > CRUSH_MS ? this.story?.step(dt, race.rank(this.own.entrant.slot)) : null;
+    if (turn) hud.driver.call(turn);
+
     // A road with two ends has no laps: there the last stretch is announced.
     const { open, span } = this.track;
     const lap = open ? Number(car.progress * span > span - LAST_STRETCH) : Math.floor(car.progress);
@@ -589,6 +605,7 @@ export class Game extends Road {
       sound.play('lap');
       if (open) hud.say(`${LAST_STRETCH} m cuối`);
       else if (lap === setup.laps - 1) hud.say('Vòng cuối');
+      if (open || lap === setup.laps - 1) hud.driver.call('last');
     }
     const forward = Math.cos(car.dir - Math.atan2(this.track.tx[car.i], this.track.tz[car.i])) * car.speed;
     this.lost = forward < -4 ? this.lost + dt : 0;
@@ -610,6 +627,7 @@ export class Game extends Road {
     hud.update(ended ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, ended === null && car.miniWindow > 0, close);
     hud.wheel.set(car.steer);
     if (frames % 6 === 0) hud.standings(race.order, this.own.entrant.slot);
+    if (frames % 30 === 0) hud.gap(ended === null && raceMs > CRUSH_MS ? gapOf(race.order, this.own.entrant.slot, this.track.span, car.speed) : null);
     if (frames % 3 !== 0) return;
     hud.map.clear();
     for (let n = 0; n < field.length; n++) {

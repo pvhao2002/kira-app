@@ -1,8 +1,9 @@
 import type { CarSpec } from '../sim/car';
+import type { Turn } from '../sim/story';
 import { CARS, KINDS, type Look } from './catalog';
 
 /** What the driver has something to say about in a race. */
-export type Cue = 'drift' | 'pad' | 'top';
+export type Cue = 'drift' | 'pad' | 'top' | Turn | 'last' | 'win' | 'done';
 
 export interface Driver {
   name: string;
@@ -23,6 +24,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Giữ ga, ôm cua!', 'Đuôi văng đẹp!', 'Trượt ngọt thật!'],
       pad: ['Có đà, bứt luôn!', 'Ăn trọn đệm!'],
       top: ['Kịch kim rồi!', 'Hết ga, hết số!'],
+      lead: ['Dẫn đầu rồi, giữ chắc!', 'Trước mặt trống trơn!'], pass: ['Qua một xe!', 'Lách đẹp đó!'],
+      lost: ['Bị vượt rồi, bám theo!', 'Từ từ, còn đường mà!'], last: ['Chặng cuối, dốc hết sức!'],
+      win: ['Nhất rồi! Đua sướng thật!'], done: ['Trận sau gỡ lại nha!'],
     },
   },
   {
@@ -31,6 +35,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Quét đuôi cái nào!', 'Khói bay kìa!', 'Cua này của mình!'],
       pad: ['Vút luôn!', 'Thích quá, nữa đi!'],
       top: ['Ai theo kịp không?', 'Gió ù cả tai!'],
+      lead: ['Ngôi đầu là của mình!', 'Nhìn đuôi xe mình nè!'], pass: ['Xin phép qua nha!', 'Thêm một người hít khói!'],
+      lost: ['Ủa, dám vượt mình hả?', 'Đợi đó, tới liền!'], last: ['Cuối rồi, xả hết N2O!'],
+      win: ['Biết ngay là thắng mà!'], done: ['Hôm nay nhường đó nha!'],
     },
   },
   {
@@ -39,6 +46,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Ối, trượt nè!', 'Nghiêng xíu cho vui!', 'Cua này dễ mà!'],
       pad: ['Bay luôn!', 'Nhanh dữ thần!'],
       top: ['Phóng hết cỡ rồi!', 'Tóc bay hết trơn!'],
+      lead: ['Ơ, mình đứng nhất nè!', 'Nhất rồi, run quá!'], pass: ['Vượt được rồi nè!', 'Chào bạn, mình đi trước!'],
+      lost: ['Á, bị qua mặt rồi!', 'Bạn kia chạy ghê quá!'], last: ['Sắp tới rồi, ráng lên!'],
+      win: ['Mình thắng thiệt hả?!'], done: ['Vui mà, đua nữa đi!'],
     },
   },
   {
@@ -47,6 +57,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Nghe gió mà cua.', 'Một đường là đủ.', 'Trượt như lá rơi.'],
       pad: ['Mượn đà.', 'Đi nhé.'],
       top: ['Lặng mà nhanh.', 'Phía trước trống rồi.'],
+      lead: ['Không còn ai phía trước.', 'Đường này của ta.'], pass: ['Một bóng nữa lùi lại.', 'Qua.'],
+      lost: ['Cứ để họ đi trước.', 'Kiên nhẫn. Cua tới.'], last: ['Đoạn cuối. Dồn hết.'],
+      win: ['Gươm đã vào vỏ.'], done: ['Thua một trận, hiểu một đường.'],
     },
   },
   {
@@ -55,6 +68,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Lượn nhẹ thôi nha!', 'Êm ru luôn!', 'Cua này xinh ghê!'],
       pad: ['Lướt đi nào!', 'Nhẹ như bay!'],
       top: ['Gió mát quá chừng!', 'Chạy hết cỡ rồi đó!'],
+      lead: ['Mình dẫn đầu rồi nè!', 'Đứng nhất, thở đều nha!'], pass: ['Cho mình qua xíu nha!', 'Vượt êm ghê!'],
+      lost: ['Thôi, bình tĩnh theo sau!', 'Không sao, còn cua mà!'], last: ['Đoạn cuối rồi, cố xíu!'],
+      win: ['Về nhất rồi, vui quá!'], done: ['Chạy vậy là đẹp rồi!'],
     },
   },
   {
@@ -63,6 +79,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Vào điệp khúc nè!', 'Trượt đúng nhịp!', 'Lên tông rồi nha!'],
       pad: ['Nhịp này nhanh lắm!', 'Quẩy lên!'],
       top: ['Nốt cao nhất rồi!', 'Cả phố nghe máy hát!'],
+      lead: ['Lên sân khấu chính rồi!', 'Đèn chiếu vô mình nè!'], pass: ['Đổi nhịp, vượt!', 'Thêm một fan phía sau!'],
+      lost: ['Lạc nhịp rồi, vô lại nào!', 'Khoan, chưa hết bài mà!'], last: ['Điệp khúc cuối, bung!'],
+      win: ['Cảm ơn, cảm ơn cả phố!'], done: ['Bis thêm trận nữa nha!'],
     },
   },
   {
@@ -71,6 +90,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Như lướt sóng vậy!', 'Sóng tới nè!', 'Nghiêng theo gió thôi!'],
       pad: ['Sóng đẩy đi nè!', 'Đã quá!'],
       top: ['Biển gọi rồi!', 'Chạy một mạch ra biển!'],
+      lead: ['Đầu ngọn sóng rồi nè!', 'Phía trước toàn gió!'], pass: ['Lướt qua nha bạn!', 'Sóng sau xô sóng trước!'],
+      lost: ['Sóng đánh văng rồi!', 'Chờ con sóng kế nha!'], last: ['Tới bờ rồi, lướt nốt!'],
+      win: ['Nhất rồi, đi tắm biển thôi!'], done: ['Trời đẹp, chạy tiếp ha!'],
     },
   },
   {
@@ -79,6 +101,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Ôm sát vô nào!', 'Đường cong đẹp đó!', 'Khéo chưa!'],
       pad: ['Nhanh nữa lên!', 'Có đà rồi đó!'],
       top: ['Đường thẳng là của mình!', 'Không ai chắn nổi!'],
+      lead: ['Mình dẫn đoàn rồi đó!', 'Ai theo thì theo nhé!'], pass: ['Vượt phải nha!', 'Bái bai người đẹp!'],
+      lost: ['Này, đường của mình mà!', 'Tới đường thẳng rồi biết!'], last: ['Thẳng tới đích luôn nào!'],
+      win: ['Vô địch, không bàn cãi!'], done: ['Suýt nữa thôi à!'],
     },
   },
   {
@@ -87,6 +112,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Cứ từ từ mà cua.', 'Bám chắc lắm.', 'Đẹp, giữ vậy nha.'],
       pad: ['Tranh thủ chút.', 'Đi trước nha.'],
       top: ['Vậy là hết ga rồi.', 'Ngồi yên mà vẫn bay.'],
+      lead: ['Đứng đầu rồi, đừng vội.', 'Giữ vậy là được.'], pass: ['Qua rồi, đi tiếp thôi.', 'Từng xe một.'],
+      lost: ['Không sao, cứ bám.', 'Họ vội, mình thì không.'], last: ['Đoạn cuối, tập trung nha.'],
+      win: ['Thấy chưa, cứ từ từ là tới.'], done: ['Ổn mà, lần sau sẽ khác.'],
     },
   },
   {
@@ -95,6 +123,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Nhường đường cho mình!', 'Cháy lốp rồi!', 'Nóng rồi nha!'],
       pad: ['Đốt luôn!', 'Ai cản nổi!'],
       top: ['Vạch đích đâu rồi?', 'Đỏ đồng hồ luôn!'],
+      lead: ['Đúng chỗ của mình rồi!', 'Dẫn đầu là phải!'], pass: ['Tránh ra nào!', 'Một người nữa bị bỏ lại!'],
+      lost: ['Cái gì? Trả chỗ đây!', 'Giờ mới nóng thật nè!'], last: ['Cuối rồi, đốt hết xăng!'],
+      win: ['Nhất! Còn ai nữa không?'], done: ['Chưa xong đâu, đua lại!'],
     },
   },
   {
@@ -103,6 +134,9 @@ export const DRIVERS: readonly Driver[] = [
       drift: ['Trượt như trên tuyết!', 'Gọn gàng ghê!', 'Lướt cái vèo!'],
       pad: ['Vèo!', 'Bật lên nào!'],
       top: ['Tóc bảy màu thành một màu!', 'Nhanh hơn tàu rồi!'],
+      lead: ['Số một, gọn lẹ!', 'Phía trước sạch bóng!'], pass: ['Vụt qua luôn!', 'Chớp mắt cái là qua!'],
+      lost: ['Ơ, trơn tay rồi!', 'Chờ chút, tăng tốc nè!'], last: ['Nước rút, bật hết đèn!'],
+      win: ['Xong! Nhanh hơn dự tính!'], done: ['Lần sau nhanh hơn nữa!'],
     },
   },
 ];
