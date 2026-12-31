@@ -859,7 +859,8 @@ function start(): void {
     if (sign) return void roam(sign, e);
     if (skip && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      return skip();
+      // The one that chose the street may still be held.
+      return e.repeat ? undefined : skip();
     }
     if (game) return;
     if (e.key === 'Escape') return screen?.back?.();

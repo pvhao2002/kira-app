@@ -31,3 +31,9 @@ Yêu cầu: "Làm xong merge lên master rồi sau đó optimize logic, kịch b
 - Màn nhảy 5 giây giữ nguyên khi ra một đường mới vì chủ game đã yêu cầu; chỉ bỏ khi đua lại cùng đường.
 - `form` chỉ đổi sau trận đua thường với máy ở mức Vừa sức. Đấu bạn bè, thách đấu và các kiểu chơi khác không đụng tới.
 - Trong giải đấu, sức của từng máy giữ nguyên qua các chặng (`Cup.seed`).
+
+## Kiểm tra tìm ra thêm
+
+- Bốn mức máy làm hàng chọn ở trang map xuống dòng trên điện thoại nhỏ (640 x 360, 667 x 375) và thẻ đường che nút chọn thành phố. Đã gom về
+  một dòng; `e2e/phone.mjs` bắt được lỗi này.
+- Giữ phím Enter khi chọn đường không còn bỏ qua luôn màn nhảy.

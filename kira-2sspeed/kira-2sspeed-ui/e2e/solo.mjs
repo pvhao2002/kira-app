@@ -14,7 +14,7 @@ await page.fill('#name', '   ');
 await page.keyboard.press('Enter');
 check(await page.locator('.help.wrong').isVisible(), 'an empty name is refused with a reason');
 await page.fill('#name', '<img onerror=al>');
-await page.locator('.who button', { hasText: 'Elena' }).click();
+await page.locator('.who [aria-label="Người kế"]').click();
 check(await alone('nu'), 'she takes his place when Elena is picked');
 await page.locator('.name-page .btn').click();
 await page.waitForFunction(() => window.kira.garage.car.visible);

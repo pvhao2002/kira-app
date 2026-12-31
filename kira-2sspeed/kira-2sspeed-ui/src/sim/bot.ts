@@ -158,7 +158,7 @@ export class Bot implements Pose {
 
     // Stay in the player's race without being obvious about it.
     const gap = (this.progress - playerProgress) * t.span;
-const mercy = AHEAD - (AHEAD - AHEAD_HARD) * clamp(this.skill, 0, 1);
+    const mercy = AHEAD - (AHEAD - AHEAD_HARD) * clamp(this.skill, 0, 1);
     const mood = gap > 0 ? 1 - mercy * clamp((gap - 30) / 120, 0, 1) : 1 + BEHIND * clamp((-gap - 30) / 120, 0, 1);
     let top = V_MAX * (0.89 + 0.1 * this.skill) * mood;
     let push = 17;
