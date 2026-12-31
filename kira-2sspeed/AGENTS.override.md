@@ -83,9 +83,13 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - All eight start side by side on one line (`gridSpot`). Vehicles differ by a few percent only. After touching physics, a
   map or a vehicle, `npm test` must still show the test driver lapping every map and drifting being worth it on the two
   hardest ones.
+- The drift follows ZingSpeed (owner's wish, `Car.turn`): the keys set the angle of the car, the angle turns the way it goes, a moment
+  later. ⇧ throws the tail out; let go, the car slides on with the arrow held, eases out without it, and is pulled straight by the
+  opposite arrow or by `W`. One flick right after the small boost is good for a second one, never a third. A tap must not throw the car
+  across the road, and weaving on a straight must not beat driving straight on by more than a few percent.
 - Player names are cleaned on both sides (`cleanName`, `Names`) and reach the page only as text: build DOM with `h()`
   from `src/ui/dom.ts`, never `innerHTML`.
-- Keys: arrows, `Shift` drift, `Ctrl` or `Space` N2O or the item, `W` the small boost after a drift (owner's wish), `1`–`8` faces, `R` reset, `F5` ready in a room, `Backspace` back (`Enter` and
+- Keys: arrows, `Shift` drift, `Ctrl` or `Space` N2O or the item, `W` the small boost once `Shift` is let go (owner's wish), `1`–`8` faces, `R` reset, `F5` ready in a room, `Backspace` back (`Enter` and
   `Backspace` answer an offer while driving passengers). `A S D` stay
   free in a race; on foot they walk, `E` talks, `F` waves, `G` dances, `M` lists the places. `Ctrl + W` closes the tab and cannot be stopped, so `Keys` has the browser ask first while Ctrl is held in a race. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
   wheel on the screen is `Keys.steer`.

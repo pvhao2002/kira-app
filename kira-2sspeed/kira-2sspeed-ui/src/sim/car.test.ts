@@ -157,8 +157,51 @@ describe('drift', () => {
     expect(slide(0.5, 0.5).turned).toBeLessThan(62);
   });
 
-  it('is over soon after ⇧ is let go, also with the arrow still held', () => {
-    for (const shift of [0.1, 0.5, 1]) expect(slide(shift, shift + 1.5).over, `held for ${shift} s`).toBeLessThan(0.6);
+  it('throws the tail out first, the car follows a moment later', () => {
+    const car = rolling();
+    const from = car.dir;
+    run(car, 0.15, keys({ gas: true, left: true, drift: true }));
+    expect(car.slip).toBeGreaterThan(0.35);
+    expect(wrapAngle(car.dir - from)).toBeLessThan(0.1);
+  });
+
+  it('slides on after ⇧ is let go, for as long as the arrow is held, but not for ever', () => {
+    for (const shift of [0.2, 0.5, 1]) {
+      const { over } = slide(shift, shift + 2.5);
+      expect(over, `held for ${shift} s`).toBeGreaterThan(0.6);
+      expect(over, `held for ${shift} s`).toBeLessThan(1.8);
+    }
+  });
+
+  it('sliding on turns the car hardly more than steering does', () => {
+    const steered = rolling();
+    const from = steered.dir;
+    run(steered, 1.2, keys({ gas: true, left: true }));
+    run(steered, 1.2, keys({ gas: true }));
+    expect(slide(0.15, 1.2).turned).toBeLessThan((wrapAngle(steered.dir - from) * 180 * 1.35) / Math.PI);
+  });
+
+  it('is pulled straight at once by the opposite arrow, and eases out without any', () => {
+    const out = (over: Partial<Input>): number => {
+      const car = rolling();
+      run(car, 0.6, keys({ gas: true, left: true, drift: true }));
+      let t = 0;
+      for (; t < 3 && car.drifting; t += DT) run(car, DT, keys({ gas: true, ...over }));
+      expect(car.slip).toBeLessThan(0.15);
+      return t;
+    };
+    expect(out({ right: true })).toBeLessThan(0.25);
+    expect(out({})).toBeGreaterThan(0.3);
+    expect(out({})).toBeLessThan(0.7);
+  });
+
+  it('is thrown out again by another ⇧ on the way', () => {
+    const car = rolling();
+    run(car, 0.3, keys({ gas: true, left: true, drift: true }));
+    run(car, 0.5, keys({ gas: true, left: true }));
+    const { slip } = car;
+    run(car, 0.12, keys({ gas: true, left: true, drift: true }));
+    expect(car.slip).toBeGreaterThan(slip + 0.12);
   });
 
   it('is shallower or deeper as the arrow says', () => {
@@ -213,6 +256,65 @@ describe('mini boost', () => {
     run(car, 0.2, keys({ gas: true }));
     expect(car.events & EV.MINI).toBeFalsy();
     expect(car.miniWindow).toBeGreaterThan(0);
+  });
+
+  it('pulls the nose straight out of the slide once ⇧ is let go', () => {
+    const car = rolling();
+    run(car, 0.6, keys({ gas: true, left: true, drift: true }));
+    run(car, 0.05, keys({ gas: true }));
+    expect(car.drifting).toBe(true);
+    run(car, 0.22, keys({ gas: true, mini: true }));
+    expect(car.drifting).toBe(false);
+    expect(car.events & EV.MINI).toBeTruthy();
+    expect(Math.abs(car.slip)).toBeLessThan(0.15);
+  });
+
+  it('is offered from the moment ⇧ is let go, never to thumbs', () => {
+    const car = rolling();
+    run(car, 0.6, keys({ gas: true, left: true, drift: true }));
+    expect(car.offers).toBe(false);
+    run(car, 0.05, keys({ gas: true }));
+    expect(car.offers).toBe(true);
+    car.autoMini = true;
+    expect(car.offers).toBe(false);
+  });
+
+  it('comes twice when a short drift follows the first one, not three times', () => {
+    const car = drifted(0.7);
+    run(car, 0.1, keys({ gas: true, mini: true }));
+    const flick = (side: Partial<Input>): boolean => {
+      car.events = 0;
+      run(car, 0.12, keys({ gas: true, drift: true, ...side }));
+      for (let i = 0; i < 200 && car.drifting; i++) run(car, DT, keys({ gas: true }));
+      run(car, 0.1, keys({ gas: true, mini: true }));
+      return (car.events & EV.MINI) !== 0;
+    };
+    expect(flick({ right: true })).toBe(true);
+    expect(car.events & EV.TWICE).toBeTruthy();
+    expect(flick({ left: true })).toBe(false);
+  });
+
+  it('is a full one again after a real drift, however soon it follows', () => {
+    const car = drifted(0.7);
+    run(car, 0.1, keys({ gas: true, mini: true }));
+    for (let n = 0; n < 2; n++) {
+      car.events = 0;
+      run(car, 0.6, keys({ gas: true, right: n === 0, left: n === 1, drift: true }));
+      run(car, 0.3, keys({ gas: true, mini: true }));
+      expect(car.events & EV.MINI, `drift ${n + 2}`).toBeTruthy();
+      expect(car.events & EV.TWICE).toBeFalsy();
+      expect(car.boostT).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('asked for in a slide is forgotten when ⇧ throws the tail out again', () => {
+    const car = rolling();
+    run(car, 0.6, keys({ gas: true, left: true, drift: true }));
+    run(car, 0.03, keys({ gas: true, left: true, mini: true }));
+    run(car, 0.4, keys({ gas: true, left: true, drift: true }));
+    run(car, 0.2, keys({ gas: true, left: true }));
+    expect(car.drifting).toBe(true);
+    expect(car.events & EV.MINI).toBeFalsy();
   });
 
   it('is lost when W comes late or was never released', () => {

@@ -560,6 +560,7 @@ export class Game extends Road {
     }
     if (e & (EV.MINI | EV.START)) sound.play('mini');
     if (e & EV.START) hud.say('Xuất phát chuẩn!');
+    if (e & EV.TWICE) hud.say('Phun đôi!');
     if (e & EV.NITRO) sound.play('nitro');
     if (e & EV.BOTTLE) sound.play('bottle');
     if (e & EV.PAD) sound.play('pad');
@@ -624,7 +625,7 @@ export class Game extends Road {
     const { hud, car, race, field, frames, raceMs } = this;
     const { ended } = this;
     const close = this.closeAt > 0 && this.startAt !== null ? this.closeAt - this.startAt - raceMs : 0;
-    hud.update(ended ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, ended === null && car.miniWindow > 0, close);
+    hud.update(ended ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, ended === null && car.offers, close);
     hud.wheel.set(car.steer);
     if (frames % 6 === 0) hud.standings(race.order, this.own.entrant.slot);
     if (frames % 30 === 0) hud.gap(ended === null && raceMs > CRUSH_MS ? gapOf(race.order, this.own.entrant.slot, this.track.span, car.speed) : null);

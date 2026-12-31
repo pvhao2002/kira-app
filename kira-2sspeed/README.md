@@ -207,10 +207,10 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | Phím | Tác dụng |
 |---|---|
 | `↑` `↓` `←` `→` | Ga, phanh, lái |
-| `Shift` + `←` / `→` | Drift, làm đầy bình N2O (giữ tối đa 2 bình) |
+| `Shift` + `←` / `→` | Drift: đuôi văng ra, bình N2O đầy dần (giữ tối đa 2 bình). Nhả `Shift` mà giữ hướng thì trượt tiếp, bẻ ngược thì thẳng đầu xe ngay |
 | `Ctrl` (hoặc phím cách) | Xả N2O, hoặc xài món đồ khi đua đạo cụ |
 | `1` … `8` | Thả biểu cảm |
-| `W` ngay sau cú drift | Phun nhỏ. Lúc đó đừng giữ `Ctrl`, vì `Ctrl` + `W` là phím đóng tab; xả N2O bằng `Space` thì khỏi lo |
+| `W` khi vừa nhả `Shift` | Phun nhỏ, kéo luôn đầu xe cho thẳng. Trong khoảng một giây sau đó nháy drift thêm một cái rồi nhấn `W` nữa là phun đôi. Lúc đó đừng giữ `Ctrl`, vì `Ctrl` + `W` là phím đóng tab; xả N2O bằng `Space` thì khỏi lo |
 | `↑` đúng lúc đèn xanh | Xuất phát nhanh |
 | `R` | Đưa xe về giữa đường |
 | `F5` | Sẵn sàng, chọn map, bắt đầu (trong phòng) |
@@ -242,7 +242,7 @@ Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 | Nút | Tác dụng |
 |---|---|
 | `←` `→` | Rẽ, trượt ngón cái qua lại được. Thích vô lăng thì đổi ở Cài đặt, mục Lái bằng |
-| Drift | Vừa rẽ vừa giữ: bình N2O đầy dần, thả ra là phun nhỏ |
+| Drift | Vừa rẽ vừa giữ: bình N2O đầy dần. Thả ra rồi bẻ ngược là phun nhỏ |
 | Bình | Xả N2O (đua đạo cụ thì là nút Xài) |
 | Phanh | Giữ để chậm lại hoặc lùi |
 

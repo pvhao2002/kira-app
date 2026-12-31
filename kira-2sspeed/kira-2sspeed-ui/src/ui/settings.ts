@@ -77,9 +77,9 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
 
 const KEYS: [keys: string[], what: string][] = [
   [['↑', '↓', '←', '→'], 'Ga, phanh, lái'],
-  [['Shift', '←', '→'], 'Giữ để drift, bình N2O sẽ đầy dần'],
+  [['Shift', '←', '→'], 'Giữ để văng đuôi, bình N2O đầy dần. Nhả Shift thì trượt tiếp, bẻ ngược thì thẳng đầu xe'],
   [['Ctrl'], 'Xả N2O (phím cách cũng được), hoặc xài món đồ khi đua đạo cụ'],
-  [['W'], 'Nhấn ngay khi hết drift: phun nhỏ'],
+  [['W'], 'Nhấn khi vừa nhả Shift: phun nhỏ. Nháy drift thêm một cái rồi nhấn nữa: phun đôi'],
   [['↑'], 'Nhấn đúng lúc đèn xanh: xuất phát nhanh'],
   [['R'], 'Đưa xe về giữa đường'],
   [['1', '…', '8'], 'Thả biểu cảm cho mọi người thấy'],
@@ -89,7 +89,7 @@ const KEYS: [keys: string[], what: string][] = [
   [['Esc'], 'Tạm dừng'],
 ];
 const THUMBS: [name: string, what: string][] = [
-  ['Drift', 'Vừa rẽ vừa giữ: bình N2O đầy dần, thả ra là phun nhỏ'],
+  ['Drift', 'Vừa rẽ vừa giữ: bình N2O đầy dần. Thả ra rồi bẻ ngược là phun nhỏ'],
   ['Bình', 'Xả N2O khi bình đã đầy. Đua đạo cụ thì đây là nút Xài'],
   ['Phanh', 'Giữ để chậm lại hoặc lùi'],
 ];

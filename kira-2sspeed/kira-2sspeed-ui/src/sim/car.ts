@@ -32,7 +32,7 @@ export interface CarSpec {
 }
 
 /** Things that happened since `events` was last cleared by whoever draws and plays sounds. */
-export const EV = { MINI: 1, NITRO: 2, BOTTLE: 4, WALL: 8, START: 16, PAD: 32, LAND: 64, RESET: 128 } as const;
+export const EV = { MINI: 1, NITRO: 2, BOTTLE: 4, WALL: 8, START: 16, PAD: 32, LAND: 64, RESET: 128, TWICE: 256 } as const;
 
 /** What a car of any kind (own, computer, remote) shows to the camera, the effects and the sound. */
 export interface Pose {
@@ -63,19 +63,39 @@ export const spun = (left: number): number => Math.PI * 2 * (1 - left / SPIN_SEC
 
 const G = 26;
 const V_REF = 46;
-const MAX_SLIP = 0.8;
-/** How hard the tail steps out when a drift begins, rad/s, for the first 0.16 s. */
-const KICK = 1.5;
+const MAX_SLIP = 0.92;
+/** How far out the tail wants to be with ⇧ held: with the arrow, without one, and against it. */
+const DEEP = 0.86;
+const HALF = 0.5;
+const SHALLOW = 0.12;
+/** How fast it gets there, per second. */
+const THROW = 5.5;
+/** How fast the nose comes back once ⇧ is let go: with the arrow still held, without one, and against it or by the small boost. */
+const GLIDE = 1.35;
+const EASE = 4.2;
+const PULL = 13;
+/** Turn of the way it goes, rad/s for each radian of slip, and how fast the tyres get hold of it: until then it runs wide. */
+const BITE = 2.15;
+const HOLD = 9;
+/** A slide shallower than this is ordinary driving again. */
+const STRAIGHT = 0.1;
 const NITRO_SECONDS = 2.5;
-const MINI_WINDOW = 0.5;
+const MINI_WINDOW = 0.6;
 /** Slide needed before the mini boost counts: seconds × sin(slip). */
 const MINI_WORK = 0.2;
+/** The same for the second one, that a flick right after the first is good for, and the seconds there are for it. */
+const TWICE_WORK = 0.05;
+const TWICE_WINDOW = 1.1;
 const GAUGE_RATE = 0.85;
 const DRIFT_MIN_SPEED = 13;
 /** What is left of the grip, the brakes and the pull out of a slide in the rain. */
 const WET_GRIP = 0.85;
 const WET_BRAKE = 0.8;
 const WET_SLIDE = 0.75;
+/** Water in the way of a car that goes sideways. */
+const WET_DRAG = 1.6;
+/** Wheels that spin make less of the small boost: 1.2 on a dry road. */
+const WET_MINI = 1.13;
 /** Distance kept from the wall: half a car and a bit. */
 const WALL_GAP = 1.15;
 /** The same for the walls across the ends of an open road. */
@@ -148,8 +168,14 @@ export class Car implements Pose {
 
   private boostTop = 1;
   private boostPush = 0;
-  private kickT = 0;
+  /** How fast a slide turns the way the car goes, rad/s. */
+  private swing = 0;
   private driftWork = 0;
+  /** The small boost was asked for in the slide: it comes as soon as the nose is straight. */
+  private asked = false;
+  /** Time left for a second small boost, and whether the slide now going on is the one for it. */
+  private twiceT = 0;
+  private second = false;
   private airT = 0;
   private wallT = 0;
   private resetT = 0;
@@ -165,6 +191,11 @@ export class Car implements Pose {
 
   get slip(): number {
     return wrapAngle(this.yaw - this.dir);
+  }
+
+  /** The small boost is there for the asking: after a slide, or in it once ⇧ is let go. */
+  get offers(): boolean {
+    return !this.autoMini && !this.asked && (this.miniWindow > 0 || (this.drifting && !(this.held & 2) && this.driftWork >= this.work));
   }
 
   /** Fastest turn (rad/s) the tyres hold at this speed without a drift. */
@@ -195,7 +226,7 @@ export class Car implements Pose {
     this.y = this.road = this.spot.y;
     this.yaw = this.dir = Math.atan2(t.tx[this.i], t.tz[this.i]);
     this.speed = this.vy = this.steer = 0;
-    this.nitroT = this.boostT = this.miniWindow = this.kickT = this.airT = this.spinT = 0;
+    this.nitroT = this.boostT = this.miniWindow = this.twiceT = this.airT = this.spinT = 0;
     this.drifting = this.airborne = false;
   }
 
@@ -239,7 +270,11 @@ export class Car implements Pose {
     }
 
     this.miniWindow = Math.max(0, this.miniWindow - dt);
-    if (pressed & 16 && this.miniWindow > 0) this.mini();
+    this.twiceT = Math.max(0, this.twiceT - dt);
+    if (pressed & 16) {
+      if (this.miniWindow > 0) this.mini();
+      else if (this.offers) this.asked = true;
+    }
     if (pressed & 4 && this.bottles > 0 && this.nitroT <= 0) {
       this.bottles--;
       this.nitroT = NITRO_SECONDS * this.spec.nitro;
@@ -262,7 +297,7 @@ export class Car implements Pose {
       this.dir = this.yaw;
     }
     this.spinT = SPIN_SECONDS;
-    this.nitroT = this.boostT = this.miniWindow = this.kickT = 0;
+    this.nitroT = this.boostT = this.miniWindow = this.twiceT = 0;
     this.drifting = false;
   }
 
@@ -288,7 +323,15 @@ export class Car implements Pose {
 
   private mini(): void {
     this.miniWindow = 0;
-    this.boost(0.55, 1.2, 24, EV.MINI);
+    // One flick more is worth another one, but no third. A real drift is worth a full one at any time.
+    const flick = this.second && this.driftWork < MINI_WORK;
+    this.boost(flick ? 0.4 : 0.55, this.wet ? WET_MINI : 1.2, this.wet ? 17 : 24, flick ? EV.MINI | EV.TWICE : EV.MINI);
+    this.twiceT = flick ? 0 : TWICE_WINDOW;
+    this.second = false;
+  }
+
+  private get work(): number {
+    return this.second ? TWICE_WORK : MINI_WORK;
   }
 
   private turn(dt: number, turn: number, held: boolean, pressed: boolean): void {
@@ -298,11 +341,13 @@ export class Car implements Pose {
     }
     const wantsDrift = held && turn !== 0 && this.speed > DRIFT_MIN_SPEED;
     if (wantsDrift && (!this.drifting || (pressed && turn * this.driftSide < 0))) {
+      if (!this.drifting) this.swing = this.steer * this.gripTurn(this.speed);
       this.drifting = true;
       this.driftSide = Math.sign(turn);
       this.driftWork = 0;
-      this.kickT = 0.16;
+      this.second = this.twiceT > 0;
       this.miniWindow = 0;
+      this.asked = false;
     }
     if (!this.drifting) {
       this.yaw += this.steer * this.gripTurn(this.speed) * dt * Math.sign(this.speed);
@@ -310,21 +355,26 @@ export class Car implements Pose {
       return;
     }
 
+    // The angle follows the keys, the way the car goes follows the angle: first the tail is out, then the car comes round.
     const side = this.driftSide;
-    let rate = this.steer * this.gripTurn(this.speed);
-    if (held) rate = (side * 0.9 + this.steer) * this.spec.handling;
-    if (this.kickT > 0) {
-      rate += side * KICK * this.spec.handling;
-      this.kickT -= dt;
+    const { handling } = this.spec;
+    const into = this.steer * side;
+    const loose = this.wet ? WET_SLIDE : 1;
+    let slip = clamp(this.slip * side, -0.3, MAX_SLIP);
+    if (held) {
+      this.asked = false;
+      const want = into > 0 ? lerp(HALF, DEEP, into) : lerp(HALF, SHALLOW, -into);
+      slip += (want - slip) * damp(THROW * handling, dt);
+    } else {
+      const back = this.asked ? PULL : into > 0 ? lerp(EASE, GLIDE, into) : lerp(EASE, PULL, -into);
+      slip -= slip * damp(back * loose, dt);
     }
-    this.yaw += rate * dt;
-    // The tail comes round, but the car never spins.
-    const slip = clamp(this.slip * side, -0.3, MAX_SLIP) * side;
-    this.yaw = this.dir + slip;
-    const pull = this.wet ? WET_SLIDE : 1;
-    this.dir += slip * damp((held ? 2 : 3) * pull, dt);
-    // Tyres that grip again also pull the nose back to where the car goes: letting go ends the bend.
-    if (!held) this.yaw -= slip * damp(4 * pull, dt);
+    // Shallower slides are steered more like a car that grips, so that nothing jerks when one ends.
+    const steering = held ? 0 : Math.max(0, into) * this.gripTurn(this.speed) * (1 - clamp(slip / HALF, 0, 1));
+    const swing = (slip * BITE * handling + steering) * side;
+    this.swing += (swing - this.swing) * damp(HOLD * loose, dt);
+    this.dir += this.swing * dt;
+    this.yaw = this.dir + slip * side;
 
     const slide = Math.abs(Math.sin(slip));
     this.driftWork += slide * dt;
@@ -338,16 +388,13 @@ export class Car implements Pose {
         this.gauge = 1;
       }
     }
-    // With the arrow held some slip always stays: what is left of it is ordinary steering.
-    const rest = Math.max(0.12, 0.04 + (this.steer * side * this.gripTurn(this.speed)) / 7);
-    if ((!held && this.slip * side < rest) || this.speed < 9) this.endDrift();
+    if ((!held && slip < STRAIGHT) || this.speed < 9) this.endDrift();
   }
 
   private endDrift(): void {
     this.drifting = false;
-    this.kickT = 0;
-    if (this.driftWork < MINI_WORK || this.speed < 9) return;
-    if (this.autoMini) this.mini();
+    if (this.driftWork < this.work || this.speed < 9) return;
+    if (this.autoMini || this.asked) this.mini();
     else this.miniWindow = MINI_WINDOW;
   }
 
@@ -378,7 +425,7 @@ export class Car implements Pose {
     }
     if (v > top) v += (top - v) * damp(0.95, dt);
     if (v > 0) {
-      v -= v * (this.drifting ? slip * slip * (input.drift ? 0.55 : 0.3) : Math.abs(this.steer) * 0.05) * dt;
+      v -= v * (this.drifting ? slip * slip * (input.drift ? 0.52 : 0.26) * (this.wet ? WET_DRAG : 1) : Math.abs(this.steer) * 0.05) * dt;
       v -= G * 0.35 * this.spot.slope * dt;
     }
     this.speed = v;
