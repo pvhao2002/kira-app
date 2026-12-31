@@ -31,6 +31,7 @@ export class Hud {
   readonly wheel: Wheel;
   readonly driver: DriverFrame;
   private readonly rank = h('b');
+  private readonly behind = h('p', { class: 'gap', hidden: true });
   private readonly rows: { el: HTMLElement; name: Text }[];
   private readonly names = new Map<number, Rider>();
   private readonly list = h('ol', { class: 'order', 'aria-label': 'Thứ hạng' });
@@ -85,6 +86,7 @@ export class Hud {
     this.el = h('div', { class: riders.length > 1 ? 'hud' : 'hud lone' },
       h('div', { class: 'place' },
         h('p', { class: 'rank' }, this.rank, `/${riders.length}`),
+        this.behind,
         this.list,
       ),
       h('div', { class: 'clock' },
@@ -176,6 +178,14 @@ export class Hud {
     this.light.dataset.on = n === 0 ? 'green' : n === 1 ? 'amber' : 'red';
     this.segments.forEach((s, i) => s.classList.toggle('on', DIGITS[n][i] === '1'));
     return true;
+  }
+
+  /** How far it is to the next one in front, or to the second; null for nobody. */
+  gap(to: { slot: number; seconds: number } | null): void {
+    this.behind.hidden = to === null;
+    if (!to) return;
+    const text = `${to.seconds < 0 ? 'Hơn' : 'Cách'} ${this.names.get(to.slot)?.name ?? ''} ${Math.abs(to.seconds).toFixed(1).replace('.', ',')} giây`;
+    if (this.behind.textContent !== text) this.behind.textContent = text;
   }
 
   standings(order: readonly Racer[], own: number): void {

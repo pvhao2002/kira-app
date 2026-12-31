@@ -33,6 +33,8 @@ export interface Result {
   /** Main button and the way out; online the first one leads back to the room. */
   again: { label: string; go: () => void };
   out: { label: string; go: () => void };
+  /** The same race on another street, drawn by lot. */
+  other?: () => void;
   ready?: () => void;
 }
 
@@ -76,7 +78,8 @@ export function resultPage(r: Result): Screen {
           r.challenge ? h('button', { type: 'button', class: 'btn', onclick: r.challenge }, 'Thách bạn bè') : null,
           r.brag ? h('button', { type: 'button', class: 'btn', onclick: r.brag }, 'Ảnh khoe') : null,
           r.film ? h('button', { type: 'button', class: 'btn', onclick: r.film }, 'Quay clip') : null) : null,
-        h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: r.out.go }, r.out.label), again),
+        h('div', { class: 'row ways' }, h('button', { type: 'button', class: 'btn', onclick: r.out.go }, r.out.label),
+          r.other ? h('button', { type: 'button', class: 'btn', onclick: r.other }, 'Đường khác') : null, again),
       )),
     mode: r.ready ? 'room' : 'menu', focus: again, back: r.out.go, ready: r.ready,
   };

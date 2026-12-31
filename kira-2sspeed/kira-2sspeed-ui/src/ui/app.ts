@@ -60,8 +60,8 @@ export interface App {
   emote(n: number): void;
   /** The host's choice of how it is played. */
   rules(rules: Rules): void;
-  /** `skill` of the computer drivers, 0 to 1. */
-  start(skill: number): void;
+  /** `skill` of the computer drivers, if not as the player has set it. */
+  start(skill?: number): void;
   /** Straight into a race against computer drivers, on a short street drawn by lot. */
   quick(): void;
   /** Against computer drivers on the street of the day. */

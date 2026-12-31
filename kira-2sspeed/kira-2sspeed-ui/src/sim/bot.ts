@@ -2,15 +2,19 @@ import { fall, SPIN_DRAG, SPIN_SECONDS, spun, type Pose } from './car';
 import { clamp, damp, rng } from './math';
 import { metres, sample, type Track } from './track';
 
-/** Shown in the menu, in this order. */
+/** Shown in the menu, in this order, after the one that follows the player (`form.ts`). The field spreads around them. */
 export const SKILLS = [
-  { id: 'de', name: 'Dễ', skill: 0.3 },
-  { id: 'vua', name: 'Vừa', skill: 0.65 },
+  { id: 'de', name: 'Dễ', skill: -0.4 },
+  { id: 'vua', name: 'Vừa', skill: 0.4 },
   { id: 'kho', name: 'Khó', skill: 1 },
 ] as const;
 
 const V_MAX = 46;
 const BRAKE = 20;
+/** How much one that is far in front lifts for the player, the easy ones more than the hard ones; how much one far behind finds. */
+const AHEAD = 0.1;
+const AHEAD_HARD = 0.05;
+const BEHIND = 0.07;
 
 /**
  * A computer driver. It does not press keys: it rides along the road at the speed the next bends allow and looks as if
@@ -154,7 +158,8 @@ export class Bot implements Pose {
 
     // Stay in the player's race without being obvious about it.
     const gap = (this.progress - playerProgress) * t.span;
-    const mood = gap > 30 ? 1 - 0.06 * clamp((gap - 30) / 120, 0, 1) : 1 + 0.05 * this.skill * clamp((-gap - 40) / 150, 0, 1);
+    const mercy = AHEAD - (AHEAD - AHEAD_HARD) * clamp(this.skill, 0, 1);
+    const mood = gap > 0 ? 1 - mercy * clamp((gap - 30) / 120, 0, 1) : 1 + BEHIND * clamp((-gap - 30) / 120, 0, 1);
     let top = V_MAX * (0.89 + 0.1 * this.skill) * mood;
     let push = 17;
     if (this.nitroT > 0) {
@@ -168,7 +173,7 @@ export class Bot implements Pose {
       this.dazed = Math.max(0, this.dazed - dt);
       top *= 0.72;
     }
-    let want = Math.min(top, this.limit[i] * (0.97 + 0.03 * mood)) * this.hold;
+    let want = Math.min(top, this.limit[i] * (0.4 + 0.6 * mood)) * this.hold;
     let left = Infinity;
     if (this.stop) {
       left = this.stop.s - this.s;

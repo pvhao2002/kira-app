@@ -84,6 +84,28 @@ describe('the driver in the corner', () => {
     expect(said()).toBe(DRIVERS[0].radio.pad[0]);
   });
 
+  it('has something to say to what happens in the race, even right after another line', () => {
+    const { frame, said, go, pad, lit } = watch(5);
+    pad();
+    go(1);
+    frame.call('lead');
+    expect(said()).toBe(DRIVERS[5].radio.lead[0]);
+    // But not on top of it.
+    go(0.4);
+    frame.call('lost');
+    expect(said()).toBe(DRIVERS[5].radio.lead[0]);
+    go(3);
+    frame.call('lost');
+    expect([said(), lit()]).toEqual([DRIVERS[5].radio.lost[0], null]);
+  });
+
+  it('ends with a word about the finish', () => {
+    const { frame, lit, said, go } = watch(2);
+    go(0.5, { drifting: true });
+    frame.rest('win');
+    expect([lit(), said()]).toEqual([null, DRIVERS[2].radio.win[0]]);
+  });
+
   it('falls silent when the race is over', () => {
     const { frame, lit, said, go } = watch();
     go(0.5, { drifting: true });

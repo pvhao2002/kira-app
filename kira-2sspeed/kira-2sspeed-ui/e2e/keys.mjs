@@ -1,5 +1,5 @@
 /** The menus with nothing but the keyboard: arrows, Enter, Escape. */
-import { check, launch, visit } from './lib.mjs';
+import { autopilot, check, hurry, launch, racing, visit } from './lib.mjs';
 
 const browser = await launch();
 const page = await visit(browser, 'desktop', { name: 'Hào', coins: 5000 });
@@ -82,4 +82,31 @@ check((await goTo(paused, 'ArrowUp', 6)) || (await goTo(paused, 'ArrowLeft', 6))
 await press('Enter');
 await page.waitForSelector('dialog', { state: 'detached' });
 check(await read(() => window.kira.playing && !window.kira.game.pause), 'Enter goes on walking');
+
+// A race, once more, and one somewhere else, without the mouse.
+await read(() => window.kira.app.home());
+await page.waitForSelector('.home');
+const form = await read(() => window.kira.app.profile.form);
+await press('Enter');
+await page.waitForFunction(() => /Nhấn Enter/.test(document.querySelector('.city')?.textContent ?? '') || window.kira.playing, null, { timeout: 60_000 });
+check(await read(() => !!document.querySelector('.tip')?.textContent), 'there is something to read while everybody dances');
+await press('Enter');
+await racing(page);
+const home = await read(() => window.kira.game.setup.map);
+const race = async () => {
+  await autopilot(page);
+  await hurry(page);
+  await page.waitForSelector('.result', { timeout: 120_000 });
+};
+await race();
+check(await read(() => [...document.querySelectorAll('.ways .btn')].every((b) => b.getBoundingClientRect().bottom <= innerHeight)), 'every way on from the result is in sight');
+check((await read(() => window.kira.app.profile.form)) !== form, 'the next ones will be as good as this player is');
+await press('Enter');
+await racing(page);
+check(await read(() => window.kira.game.setup.again === true) && (await read(() => window.kira.game.setup.map)) === home, 'Enter races again on the same street, and nobody dances first');
+await race();
+check(await goTo('Đường khác', 'ArrowLeft', 3), 'beside it is another street');
+await press('Enter');
+await racing(page);
+check((await read(() => window.kira.game.setup.map)) !== home, 'and it is another one');
 await browser.close();

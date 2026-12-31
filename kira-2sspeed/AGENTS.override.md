@@ -76,6 +76,10 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   They come out of the models in `glb` (`art/guests.py`, CC BY 4.0), and so do the regulars of the streets (`art/still.py`): their authors stay named in README.md and on the settings page.
   The last seven are the head of a model on our own body, in clothes sewn after the model's (`art/graft.py`): theirs came without bones, in one pose.
   Only the people a race or a page shows are fetched; ahead of a race only the player's own.
+- Computer drivers: `sim/form.ts` spreads the seven of a race around one skill and moves the player's own (`profile.form`, "Vừa sức") after a
+  plain race; `Bot` waits a little for a player far behind and hurries after one far ahead. `form.test.ts` drives rows of races with three
+  kinds of players: each has to win some, and somebody has to be near most of the time. Run it with `SHOW=1` after touching any of that.
+  A race once more on the same street (`again`) skips the dance.
 - All eight start side by side on one line (`gridSpot`). Vehicles differ by a few percent only. After touching physics, a
   map or a vehicle, `npm test` must still show the test driver lapping every map and drifting being worth it on the two
   hardest ones.

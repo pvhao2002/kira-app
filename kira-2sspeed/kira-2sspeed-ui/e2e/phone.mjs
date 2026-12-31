@@ -26,6 +26,7 @@ const inside = (what) => read((what) => [...document.querySelectorAll(what)].eve
 
 // Typing goes the way the phone is held.
 check(!(await turned()), 'the page for the name stays upright');
+check(await inside('.name-page form, .name-page form > *, .who > *'), 'and all of it is on the glass');
 await page.fill('#name', 'Hào');
 check((await read(() => window.asked.length)) === 0, 'nothing takes the screen while somebody types');
 await page.locator('.name-page .btn').tap();

@@ -30,6 +30,8 @@ interface Row {
 /** Against computer drivers. Among friends the service keeps the points. */
 export class Cup {
   leg = 0;
+  /** The same drivers are as good in every race of it. */
+  readonly seed = Math.floor(Math.random() * 1e9);
   private readonly sums = new Map<number, number>();
 
   constructor(readonly legs: number) {}

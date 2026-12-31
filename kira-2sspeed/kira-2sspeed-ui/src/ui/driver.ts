@@ -11,6 +11,8 @@ const MOMENT = 1.6;
 const LINE = 2.2;
 const GAP = 3.5;
 const AGAIN = 9;
+/** The same after a line, for what cannot wait. */
+const BREATH = 1;
 /** Shares of the vehicle's top speed: reached, and slow enough to reach it anew. */
 const TOP = 0.97;
 const SLOW = 0.88;
@@ -23,8 +25,8 @@ export class DriverFrame {
   readonly el: HTMLElement;
   private readonly line = h('p', { class: 'radio', hidden: true });
   private readonly lines: Record<Cue, readonly string[]>;
-  private readonly turn: Record<Cue, number> = { drift: 0, pad: 0, top: 0 };
-  private readonly last: Record<Cue, number> = { drift: -AGAIN, pad: -AGAIN, top: -AGAIN };
+  private readonly turn: Partial<Record<Cue, number>> = {};
+  private readonly last: Partial<Record<Cue, number>> = {};
   private clock = 0;
   private slide = 0;
   private slideUntil = 0;
@@ -62,18 +64,26 @@ export class DriverFrame {
     this.light(this.clock < this.padUntil ? 'pad' : this.clock < this.slideUntil ? 'drift' : this.clock < this.topUntil ? 'top' : null);
   }
 
-  /** The race is over for this driver. */
-  rest(): void {
+  /** Something has happened in the race. */
+  call(cue: Cue): void {
+    this.say(cue, BREATH);
+  }
+
+  /** The race is over for this driver; their last word stays. */
+  rest(word?: Cue): void {
     this.slide = this.slideUntil = this.padUntil = this.topUntil = 0;
     this.line.hidden = true;
     this.light(null);
+    if (word) this.say(word, 0);
   }
 
-  private say(cue: Cue): void {
-    if (this.clock - this.saidAt < GAP || this.clock - this.last[cue] < AGAIN) return;
+  private say(cue: Cue, gap = GAP): void {
+    if (this.clock - this.saidAt < gap || this.clock - (this.last[cue] ?? -AGAIN) < AGAIN) return;
     this.saidAt = this.last[cue] = this.clock;
     const lines = this.lines[cue];
-    this.line.textContent = lines[this.turn[cue]++ % lines.length];
+    const n = this.turn[cue] ?? 0;
+    this.turn[cue] = n + 1;
+    this.line.textContent = lines[n % lines.length];
     this.line.hidden = false;
   }
 

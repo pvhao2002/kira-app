@@ -8,7 +8,7 @@ import type { App, Screen } from './app';
 import { h, icon } from './dom';
 import { driverPage, face } from './drivers';
 import { emoteBubble, emoteButton } from './emotes';
-import { mapPage, skill } from './menu';
+import { mapPage } from './menu';
 import { coins, topBar } from './parts';
 import { cupOf, rulesText } from './rules';
 import { openSign } from './settings';
@@ -81,7 +81,7 @@ export function roomPage(app: App, notice = ''): Screen {
   const next = (): void => {
     if (view.busy) return;
     if (!view.host) online.ready(!view.members[0].ready);
-    else if (!main.disabled) nextLeg(view) ? app.start(skill()) : app.show(mapPage(app));
+    else if (!main.disabled) nextLeg(view) ? app.start() : app.show(mapPage(app));
   };
 
   const act = (m: Member, now: number): Act => {

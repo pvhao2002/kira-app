@@ -167,10 +167,15 @@ Bấm **Đua ngay** để vào thẳng một trận với máy trên một con p
 2. Chọn tay đua trong gara: bấm vào thẻ hoặc dùng `←` `→`. Trong phòng chờ bấm vào chân dung ở góc trên để đổi.
 3. Vào phòng chờ. Một mình thì máy ngồi 7 chỗ; bấm **Mời bạn** để gửi link phòng, có người vào là máy nhường chỗ.
 4. Mọi người sẵn sàng thì chủ phòng chọn phố, hoặc để **Ngẫu nhiên**, rồi **Bắt đầu**.
-5. Cả phòng nhảy với nhau khoảng 5 giây trong lúc đường đua tải, xong là ra vạch xuất phát.
+5. Cả phòng nhảy với nhau khoảng 5 giây trong lúc đường đua tải, xong là ra vạch xuất phát. Tải xong thì nhấn `Enter` hoặc
+   chạm màn hình để vào luôn. **Đua lại** trên cùng đường thì vào thẳng vạch, không nhảy nữa.
 
-Trong trận, chân dung tay đua nằm ở góc trái dưới: viền sáng lên và có lời gọi radio khi drift, ăn đệm tăng tốc hoặc
-chạm tốc độ tối đa.
+Trong trận, chân dung tay đua nằm ở góc trái dưới: viền sáng lên khi drift, ăn đệm tăng tốc hoặc chạm tốc độ
+tối đa, và tay đua nói qua radio về những gì đang diễn ra: vượt được ai, bị vượt, lên dẫn đầu, vòng cuối, về đích. Dưới số hạng
+là khoảng cách tới xe phía trước, hoặc phần đang hơn xe thứ hai.
+
+**Máy chạy** có bốn mức. **Vừa sức** là mức có sẵn: thắng thì trận sau máy nhanh lên, về cuối thì máy chậm lại. Dễ, Vừa và Khó
+thì giữ nguyên. Mức nào thì bảy máy cũng có người nhanh, người chậm.
 
 ## Thách bạn bè
 
