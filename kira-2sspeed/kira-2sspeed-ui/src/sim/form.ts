@@ -1,7 +1,7 @@
 import { clamp } from './math';
 
 /** How good the computer drivers are for somebody who has never raced, and the ends of the scale. `SKILLS` lies on the same one. */
-export const FORM: { readonly start: number; readonly min: number; readonly max: number } = { start: -0.55, min: -1.1, max: 1.3 };
+export const FORM: { readonly start: number; readonly min: number; readonly max: number } = { start: -0.55, min: -1.1, max: 1.5 };
 
 /** The quickest and the slowest of a field, compared with what was asked for. */
 const BEST = 0.2;

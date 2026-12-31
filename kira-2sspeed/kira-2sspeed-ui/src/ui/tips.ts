@@ -2,7 +2,9 @@ import type { Steering } from './coach';
 
 const KEYS = [
   'Nhấn ↑ đúng lúc đèn xanh bật thì xe được đẩy một đoạn.',
-  'Vừa hết drift, nhấn W ngay để phun nhỏ. Không tốn bình.',
+  'Nhả Shift rồi nhấn W: đầu xe thẳng lại và phun nhỏ. Không tốn bình.',
+  'Nhả Shift mà vẫn giữ hướng thì xe trượt tiếp. Bẻ ngược lại là thẳng đầu xe.',
+  'Phun nhỏ xong nháy drift thêm một cái rồi nhấn W: phun đôi.',
   'Bình N2O để dành cho đường thẳng, xả giữa cua dễ đụng rào.',
 ];
 const THUMBS = ['Bình N2O để dành cho đường thẳng, xả giữa cua dễ đụng rào.'];

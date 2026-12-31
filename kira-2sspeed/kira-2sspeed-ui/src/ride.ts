@@ -743,7 +743,7 @@ export class Ride extends Road {
 
   private show(): void {
     const { hud, body, car, trip, setup: { order } } = this;
-    hud.update(0, 0, body.speed, car?.gauge ?? 0, car?.bottles ?? 0, car ? car.miniWindow > 0 : false, 0);
+    hud.update(0, 0, body.speed, car?.gauge ?? 0, car?.bottles ?? 0, car?.offers ?? false, 0);
     if (this.often) this.guide();
     if (this.frames % 3 !== 0) return;
     hud.map.clear();

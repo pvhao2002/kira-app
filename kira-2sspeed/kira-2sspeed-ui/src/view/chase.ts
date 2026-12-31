@@ -35,8 +35,8 @@ export class ChaseCamera {
     const speed = clamp(p.speed / 50, 0, 1.3);
     // Turned round by a blow it goes on the same way.
     const slip = p.spinT ? 0 : wrapAngle(p.yaw - p.dir);
-    const want = p.speed > 2 ? p.dir + slip * 0.42 : p.yaw;
-    this.yaw += wrapAngle(want - this.yaw) * damp(p.drifting ? 5.5 : 8, dt);
+    const want = p.speed > 2 ? p.dir + slip * 0.34 : p.yaw;
+    this.yaw += wrapAngle(want - this.yaw) * damp(p.drifting ? 6.5 : 8, dt);
     this.y += (p.y - this.y) * damp(p.airborne ? 5 : 13, dt);
 
     const e = smoothstep(0, 1, intro);

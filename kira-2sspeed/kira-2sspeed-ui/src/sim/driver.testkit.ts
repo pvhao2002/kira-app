@@ -76,12 +76,14 @@ export class Driver {
     }
 
     if (car.drifting) {
-      // Sliding turns the car by about 3 × slip per second: hold the slip that the bend asks for.
+      // Sliding turns the car by about 2.2 × slip per second: hold the slip that the bend asks for.
       const side = car.driftSide;
       const slip = car.slip * side;
-      const need = clamp((rate * side) / 3, -0.2, 0.95);
-      input.drift = need - slip > 0.3;
-      this.tap(input, ((need - slip) * 2.6 + (rate * side) / 3) * side);
+      const need = clamp((rate * side) / 2.2, -0.2, 0.9);
+      input.drift = need - slip > 0.12;
+      this.tap(input, ((need - slip) * 2.6 + need) * side);
+      // Out of the bend it pulls the nose straight with the small boost.
+      input.mini = !input.drift && need < 0.15 && !this.keys.mini;
       return input;
     }
     if (this.drifts && Math.abs(rate) > grip * 1.02 && v > 16) {
