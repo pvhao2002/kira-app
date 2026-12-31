@@ -55,8 +55,10 @@ ADD --chmod=644 --checksum=sha256:8940e8b522af886e0c0f5afddf720e82dd223cb9a43580
 FROM model-${QUANT} AS painter
 RUN uv sync --frozen --no-dev --no-cache --no-install-project
 COPY --from=engine /build/bin/sd-cli /usr/local/bin/
-RUN sd-cli --version
+# ADD --chmod=644 made the folder with 644 too, and then nobody but root can open what is in it.
+RUN sd-cli --version && chmod 755 /models
 COPY src src
 RUN uv sync --frozen --no-dev --no-cache
 USER app
+RUN head -c 1 /models/picture.gguf /models/words.gguf /models/vae.safetensors > /dev/null
 CMD ["python", "-m", "kira_tts.painter"]
