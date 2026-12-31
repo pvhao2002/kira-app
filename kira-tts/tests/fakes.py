@@ -1,5 +1,8 @@
+import io
+
 import numpy as np
 import soundfile as sf
+from PIL import Image
 
 RATE = 48_000
 
@@ -31,3 +34,9 @@ def tone(path, hertz=300, seconds=0.5, rate=RATE, channels=1):
     wave = 0.4 * np.sin(2 * np.pi * hertz * np.arange(int(rate * seconds)) / rate)
     sf.write(path, np.repeat(wave[:, None], channels, axis=1), rate, format="FLAC")
     return path
+
+
+def painting(width, height, format="PNG"):
+    file = io.BytesIO()
+    Image.effect_noise((width, height), 90).convert("RGB").save(file, format)
+    return file.getvalue()

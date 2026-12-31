@@ -1,12 +1,12 @@
 [project]
 name = "kira-tts"
 version = "0.1.0"
-description = "Text to speech page: a queue on one server, readers on three"
+description = "Text to speech and pictures: a queue on one server, readers and painters on three"
 requires-python = ">=3.12,<3.13"
 dependencies = ["httpx>=0.28", "soundfile>=0.13", "numpy>=2"]
 
 [project.optional-dependencies]
-server = ["fastapi>=0.115", "uvicorn>=0.34", "huggingface_hub>=1.0"]
+server = ["fastapi>=0.115", "uvicorn>=0.34", "huggingface_hub>=1.0", "pillow>=12"]
 worker = ["vieneu==3.9.2"]
 
 [dependency-groups]

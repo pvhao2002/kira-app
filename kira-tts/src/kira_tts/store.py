@@ -17,6 +17,7 @@ PUSH_WAITS = (60, 300, 1800)
 DELETE_WAIT = 60
 VIETNAM = timezone(timedelta(hours=7))
 
+WORKERS = "create table if not exists workers (name text primary key, seen real not null);"
 SCHEMA = """
 create table if not exists jobs (
   id text primary key, title text not null, voice text not null, text text not null, hub_path text not null,
@@ -28,7 +29,6 @@ create table if not exists segments (
   job_id text not null references jobs on delete cascade, idx integer not null, text text not null, gap real not null,
   done integer not null default 0, lease text, until real,
   errors integer not null default 0, expiries integer not null default 0, unique (job_id, idx));
-create table if not exists workers (name text primary key, seen real not null);
 """
 
 
@@ -40,7 +40,10 @@ class Claim:
     text: str
 
 
-class Store:
+class Table:
+    """What jobs and pictures have in common: the database, the machines, and the way to Hugging Face."""
+    TABLE = SCHEMA = ""
+
     # ponytail: one connection behind one lock; fine for one owner and seven readers.
     def __init__(self, path: Path, clock: Callable[[], float] = time.time):
         self._clock = clock
@@ -49,11 +52,57 @@ class Store:
         self._db.row_factory = sqlite3.Row
         self._db.execute("pragma journal_mode = wal")
         self._db.execute("pragma foreign_keys = on")
-        self._db.executescript(SCHEMA)
+        self._db.executescript(self.SCHEMA + WORKERS)
 
     def _run(self, sql: str, *args) -> list[sqlite3.Row]:
         with self._lock, self._db:
             return self._db.execute(sql, args).fetchall()
+
+    def pushed_path(self, item_id: str) -> str | None:
+        rows = self._run(f"select hub_path from {self.TABLE} where id = ? and pushed = 1 and deleting = 0", item_id)
+        return rows[0]["hub_path"] if rows else None
+
+    def request_delete(self, item_id: str) -> bool:
+        return bool(self._run(f"update {self.TABLE} set deleting = 1, next_at = 0, error = null where id = ? returning id", item_id))
+
+    def seen(self, worker: str) -> None:
+        self._run("insert into workers values (?, ?) on conflict (name) do update set seen = excluded.seen",
+                  worker, self._clock())
+
+    def last_seen(self) -> dict[str, float]:
+        return {r["name"]: r["seen"] for r in self._run("select * from workers")}
+
+    def push_started(self, ids: list[str]) -> None:
+        for item_id in ids:
+            self._run(f"update {self.TABLE} set push_started = 1 where id = ?", item_id)
+
+    def push_done(self, ids: list[str]) -> None:
+        for item_id in ids:
+            self._run(f"update {self.TABLE} set pushed = 1, error = null where id = ?", item_id)
+
+    def push_failed(self, ids: list[str], reason: str, permanent: bool) -> None:
+        for item_id in ids:
+            attempts = self._run(f"update {self.TABLE} set attempts = attempts + 1, error = ? where id = ? returning attempts",
+                                 reason, item_id)[0]["attempts"]
+            if permanent or attempts > len(PUSH_WAITS):
+                self._run(f"update {self.TABLE} set failed = 1 where id = ?", item_id)
+            else:
+                self._run(f"update {self.TABLE} set next_at = ? where id = ? and deleting = 0",
+                          self._clock() + PUSH_WAITS[attempts - 1], item_id)
+
+    def to_delete(self) -> list[dict]:
+        return [{"id": r["id"], "hub_path": r["hub_path"] if r["push_started"] else None} for r in self._run(
+            f"select id, hub_path, push_started from {self.TABLE} where deleting = 1 and next_at <= ?", self._clock())]
+
+    def delete_failed(self, item_id: str, reason: str) -> None:
+        self._run(f"update {self.TABLE} set next_at = ?, error = ? where id = ?", self._clock() + DELETE_WAIT, reason, item_id)
+
+    def remove(self, item_id: str) -> None:
+        self._run(f"delete from {self.TABLE} where id = ?", item_id)
+
+
+class Store(Table):
+    TABLE, SCHEMA = "jobs", SCHEMA
 
     # The page
 
@@ -79,10 +128,6 @@ class Store:
                 for r in rows]
         return jobs, self._run("select count(*) from jobs")[0][0]
 
-    def pushed_path(self, job_id: str) -> str | None:
-        rows = self._run("select hub_path from jobs where id = ? and pushed = 1 and deleting = 0", job_id)
-        return rows[0]["hub_path"] if rows else None
-
     def retry(self, job_id: str) -> bool:
         with self._lock, self._db:
             changed = self._db.execute("""update jobs set failed = 0, error = null, attempts = 0, next_at = 0
@@ -90,9 +135,6 @@ class Store:
             if changed:
                 self._db.execute("update segments set errors = 0, expiries = 0 where job_id = ? and done = 0", (job_id,))
         return bool(changed)
-
-    def request_delete(self, job_id: str) -> bool:
-        return bool(self._run("update jobs set deleting = 1, next_at = 0, error = null where id = ? returning id", job_id))
 
     # The workers
 
@@ -142,13 +184,6 @@ class Store:
         """At start-up: the workers could not reach this server while it was down, which is not their fault."""
         self._run("update segments set until = ? where lease is not null", self._clock() + LEASE_SECONDS)
 
-    def seen(self, worker: str) -> None:
-        self._run("insert into workers values (?, ?) on conflict (name) do update set seen = excluded.seen",
-                  worker, self._clock())
-
-    def last_seen(self) -> dict[str, float]:
-        return {r["name"]: r["seen"] for r in self._run("select * from workers")}
-
     # The publisher
 
     def to_push(self) -> list[dict]:
@@ -166,34 +201,6 @@ class Store:
 
     def set_seconds(self, job_id: str, seconds: float) -> None:
         self._run("update jobs set seconds = ? where id = ?", seconds, job_id)
-
-    def push_started(self, ids: list[str]) -> None:
-        for job_id in ids:
-            self._run("update jobs set push_started = 1 where id = ?", job_id)
-
-    def push_done(self, ids: list[str]) -> None:
-        for job_id in ids:
-            self._run("update jobs set pushed = 1, error = null where id = ?", job_id)
-
-    def push_failed(self, ids: list[str], reason: str, permanent: bool) -> None:
-        for job_id in ids:
-            attempts = self._run("update jobs set attempts = attempts + 1, error = ? where id = ? returning attempts",
-                                 reason, job_id)[0]["attempts"]
-            if permanent or attempts > len(PUSH_WAITS):
-                self._run("update jobs set failed = 1 where id = ?", job_id)
-            else:
-                self._run("update jobs set next_at = ? where id = ? and deleting = 0",
-                          self._clock() + PUSH_WAITS[attempts - 1], job_id)
-
-    def to_delete(self) -> list[dict]:
-        return [{"id": r["id"], "hub_path": r["hub_path"] if r["push_started"] else None} for r in self._run(
-            "select id, hub_path, push_started from jobs where deleting = 1 and next_at <= ?", self._clock())]
-
-    def delete_failed(self, job_id: str, reason: str) -> None:
-        self._run("update jobs set next_at = ?, error = ? where id = ?", self._clock() + DELETE_WAIT, reason, job_id)
-
-    def remove(self, job_id: str) -> None:
-        self._run("delete from jobs where id = ?", job_id)
 
 
 def _state(row: sqlite3.Row) -> str:

@@ -55,7 +55,11 @@ $('login').addEventListener('submit', async (e) => {
       method: 'POST', headers: { 'X-Kira-Tts': '1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: password.value }),
     }).catch(() => { throw new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'); });
-    if (res.ok) { location.replace('/'); return; }
+    if (res.ok) {
+      location.replace(sessionStorage.getItem('back') === '/pictures.html' ? '/pictures.html' : '/');
+      sessionStorage.removeItem('back');
+      return;
+    }
     const data = await res.json().catch(() => ({}));
     throw new Error(data.message ?? `Máy chủ trả lỗi ${res.status}. Thử lại sau ít phút.`);
   } catch (error) {

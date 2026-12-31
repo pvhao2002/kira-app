@@ -38,7 +38,7 @@ class HuggingFaceHub:
     def delete(self, paths: list[str]) -> None:
         there = self._call(lambda: self._api.get_paths_info(self._repo, paths, repo_type="dataset"))
         if there:
-            self._commit([CommitOperationDelete(f.path) for f in there], "Remove audio")
+            self._commit([CommitOperationDelete(f.path) for f in there], "Remove files")
 
     def link(self, path: str, download: bool) -> str:
         """A temporary address the browser may open without the token."""

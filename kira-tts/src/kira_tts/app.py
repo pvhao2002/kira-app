@@ -6,8 +6,9 @@ import secrets
 import threading
 import time
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
@@ -15,20 +16,23 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.requests import HTTPConnection
 
 from .audio import check_flac, settle
 from .hub import HubError, HuggingFaceHub
+from .image import check_png, write_preview
 from .login import COOKIE, DAYS, Login, TooMany, WrongPassword
-from .publisher import Publisher
-from .store import Store
+from .pictures import MAX_COUNT, Pictures, clean_prompt
+from .publisher import PicturePublisher, Publisher, run
+from .store import Store, Table
 from .text import clean_text, default_title
 
 MAX_UPLOAD = 30 * 2**20
 MAX_TITLE = 200
 ONLINE_SECONDS = 60
 STATIC = Path(__file__).parent / "static"
+PAGES = {"/", "/index.html", "/pictures.html"}
 OPEN = {"/login", "/login.css", "/login.js", "/style.css", "/api/login"}
 
 
@@ -36,6 +40,12 @@ class NewJob(BaseModel):
     text: str
     voice: str
     title: str | None = None
+
+
+class NewPictures(BaseModel):
+    prompt: str
+    shape: Literal["square", "wide", "tall"]
+    count: int = Field(ge=1, le=MAX_COUNT)
 
 
 class Password(BaseModel):
@@ -50,6 +60,10 @@ class Failure(Lease):
     reason: str
 
 
+class Progress(Lease):
+    step: int = Field(ge=0, le=1000)
+
+
 class Gate:
     """Everything is closed without the login, also what is added later. The workers bring their own keys."""
 
@@ -58,7 +72,7 @@ class Gate:
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and not self._open(scope):
-            answer = RedirectResponse("/login", 303) if scope["path"] in ("/", "/index.html") else \
+            answer = RedirectResponse("/login", 303) if scope["path"] in PAGES else \
                 JSONResponse({"message": "Hết phiên đăng nhập."}, 401)
             return await answer(scope, receive, send)
         await self.app(scope, receive, send)
@@ -70,8 +84,8 @@ class Gate:
                 or self.login.valid(HTTPConnection(scope).cookies.get(COOKIE, "")))
 
 
-def create_app(store: Store, hub, publisher: Publisher, worker_keys: dict[str, str], password: str,
-               clock: Callable[[], float] = time.time) -> FastAPI:
+def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, picture_publisher: PicturePublisher,
+               worker_keys: dict[str, str], password: str, clock: Callable[[], float] = time.time) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     login = Login(password, clock)
     app.add_middleware(Gate, login=login)
@@ -90,12 +104,47 @@ def create_app(store: Store, hub, publisher: Publisher, worker_keys: dict[str, s
         if x_kira_tts != "1":
             raise HTTPException(403, "Yêu cầu này không đến từ trang.")
 
-    def worker(authorization: Annotated[str, Header()] = "") -> str:
+    def machine(authorization: Annotated[str, Header()] = "") -> str:
         for name, key in worker_keys.items():
             if secrets.compare_digest(authorization.encode(), f"Bearer {key}".encode()):
-                store.seen(name)
                 return name
         raise HTTPException(401, "Sai khoá.")
+
+    def worker(name: Annotated[str, Depends(machine)]) -> str:
+        store.seen(name)
+        return name
+
+    def online(table: Table) -> list[dict]:
+        seen = table.last_seen()
+        return [{"name": name, "online": clock() - seen.get(name, 0) < ONLINE_SECONDS, "last_seen": seen.get(name)}
+                for name in worker_keys]
+
+    def address(table: Table, item_id: str, download: bool, missing: str) -> dict:
+        path = table.pushed_path(item_id)
+        if not path:
+            raise HTTPException(404, missing)
+        try:
+            return {"url": hub.link(path, download)}
+        except HubError as e:
+            raise HTTPException(503, str(e)) from e  # Cloudflare puts its own page over a 502
+
+    async def receive(request: Request, target: Path, check: Callable[[Path], None]) -> None:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        unfinished = target.with_name(f"{target.name}.{secrets.token_hex(4)}")
+        try:
+            size = 0
+            with unfinished.open("wb") as file:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > MAX_UPLOAD:
+                        raise HTTPException(413, "File quá lớn.")
+                    file.write(chunk)
+            await run_in_threadpool(check, unfinished)
+            await run_in_threadpool(settle, unfinished, target)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        finally:
+            unfinished.unlink(missing_ok=True)
 
     # The login
 
@@ -139,10 +188,7 @@ def create_app(store: Store, hub, publisher: Publisher, worker_keys: dict[str, s
     @app.get("/api/jobs")
     def jobs(page: Annotated[int, Query(ge=0, le=10**6)] = 0):
         items, total = store.list_jobs(page)
-        seen = store.last_seen()
-        return {"items": items, "total": total, "workers": [
-            {"name": name, "online": clock() - seen.get(name, 0) < ONLINE_SECONDS, "last_seen": seen.get(name)}
-            for name in worker_keys]}
+        return {"items": items, "total": total, "workers": online(store)}
 
     @app.post("/api/jobs/{job_id}/retry", status_code=204, dependencies=[Depends(from_the_page)])
     def retry(job_id: str):
@@ -156,13 +202,49 @@ def create_app(store: Store, hub, publisher: Publisher, worker_keys: dict[str, s
 
     @app.get("/api/jobs/{job_id}/audio")
     def audio(job_id: str, download: bool = False):
-        path = store.pushed_path(job_id)
-        if not path:
-            raise HTTPException(404, "Bài này chưa có audio.")
+        return address(store, job_id, download, "Bài này chưa có audio.")
+
+    # The page of the pictures
+
+    @app.post("/api/pictures", status_code=201, dependencies=[Depends(from_the_page)])
+    def ask(new: NewPictures):
         try:
-            return {"url": hub.link(path, download)}
-        except HubError as e:
-            raise HTTPException(503, str(e)) from e  # Cloudflare puts its own page over a 502
+            return {"ids": pictures.create(clean_prompt(new.prompt), new.shape, new.count)}
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+
+    @app.get("/api/pictures")
+    def picture_list(page: Annotated[int, Query(ge=0, le=10**6)] = 0):
+        items, total = pictures.items(page)
+        return {"items": items, "total": total, "workers": online(pictures)}
+
+    @app.post("/api/pictures/{picture_id}/again", status_code=201, dependencies=[Depends(from_the_page)])
+    def again(picture_id: str):
+        new = pictures.again(picture_id)
+        if not new:
+            raise HTTPException(404, "Ảnh này đã xoá.")
+        return {"ids": [new]}
+
+    @app.post("/api/pictures/{picture_id}/retry", status_code=204, dependencies=[Depends(from_the_page)])
+    def retry_picture(picture_id: str):
+        if not pictures.retry(picture_id):
+            raise HTTPException(404, "Ảnh này không còn lỗi hoặc đã xoá.")
+
+    @app.delete("/api/pictures/{picture_id}", status_code=204, dependencies=[Depends(from_the_page)])
+    def delete_picture(picture_id: str):
+        if not pictures.request_delete(picture_id):
+            raise HTTPException(404, "Ảnh này đã xoá.")
+
+    @app.get("/api/pictures/{picture_id}/image")
+    def picture(picture_id: str, download: bool = False):
+        return address(pictures, picture_id, download, "Ảnh này chưa có trên Hugging Face.")
+
+    @app.get("/api/pictures/{picture_id}/preview")
+    def preview(picture_id: str):
+        # Only names that the server made up itself end up in a path.
+        if not pictures.painted(picture_id):
+            raise HTTPException(404, "Ảnh này chưa vẽ xong.")
+        return FileResponse(picture_publisher.preview_file(picture_id))
 
     # The workers
 
@@ -184,24 +266,36 @@ def create_app(store: Store, hub, publisher: Publisher, worker_keys: dict[str, s
         place = await run_in_threadpool(store.segment_path, segment_id)
         if not place:
             return  # read twice, or deleted: not the worker's problem
-        target = publisher.segment_file(*place)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        unfinished = target.with_name(f"{target.name}.{secrets.token_hex(4)}")
-        try:
-            size = 0
-            with unfinished.open("wb") as file:
-                async for chunk in request.stream():
-                    size += len(chunk)
-                    if size > MAX_UPLOAD:
-                        raise HTTPException(413, "File quá lớn.")
-                    file.write(chunk)
-            await run_in_threadpool(check_flac, unfinished)
-            await run_in_threadpool(settle, unfinished, target)
-        except ValueError as e:
-            raise HTTPException(422, str(e)) from e
-        finally:
-            unfinished.unlink(missing_ok=True)
+        await receive(request, publisher.segment_file(*place), check_flac)
         await run_in_threadpool(store.complete, segment_id)
+
+    # The painters
+
+    @app.post("/worker/pictures/claim")
+    def claim_picture(name: Annotated[str, Depends(machine)]):
+        return pictures.claim(name) or Response(status_code=204)
+
+    @app.post("/worker/pictures/{picture_id}/heartbeat", status_code=204, dependencies=[Depends(machine)])
+    def picture_heartbeat(picture_id: str, body: Progress):
+        if not pictures.heartbeat(picture_id, body.lease, body.step):
+            raise HTTPException(410, "Không còn việc này.")
+
+    @app.post("/worker/pictures/{picture_id}/fail", status_code=204, dependencies=[Depends(machine)])
+    def fail_picture(picture_id: str, body: Failure):
+        pictures.fail(picture_id, body.lease, body.reason)
+
+    @app.put("/worker/pictures/{picture_id}/image", status_code=204, dependencies=[Depends(machine)])
+    async def upload_picture(picture_id: str, request: Request):
+        size = await run_in_threadpool(pictures.wanted, picture_id)
+        if not size:
+            return  # painted twice, or deleted: not the painter's problem
+        target, small = picture_publisher.final(picture_id), picture_publisher.preview_file(picture_id)
+        await receive(request, target, partial(check_png, size=size))
+        await run_in_threadpool(write_preview, target, small)
+        await run_in_threadpool(pictures.complete, picture_id)
+        if not await run_in_threadpool(pictures.painted, picture_id):  # deleted while it was on its way
+            target.unlink(missing_ok=True)
+            small.unlink(missing_ok=True)
 
     app.mount("/", StaticFiles(directory=STATIC, html=True))
     return app
@@ -223,12 +317,14 @@ def main() -> None:
     data.mkdir(parents=True, exist_ok=True)
     store = Store(data / "tts.db")
     store.extend_leases()
+    pictures = Pictures(data / "pictures.db")
+    pictures.extend_leases()
     hub = HuggingFaceHub(os.environ["HF_REPO"], os.environ["HF_TOKEN"])
-    publisher = Publisher(store, hub, data)
-    app = create_app(store, hub, publisher, read_keys(os.environ["WORKER_KEYS"]),
+    publisher, picture_publisher = Publisher(store, hub, data), PicturePublisher(pictures, hub, data)
+    app = create_app(store, pictures, hub, publisher, picture_publisher, read_keys(os.environ["WORKER_KEYS"]),
                      os.environ.get("PAGE_PASSWORD", ""))
     # Never stopped: a push cut off half way is repeated to the same path at the next start.
-    threading.Thread(target=publisher.run, args=(threading.Event(),), daemon=True).start()
+    threading.Thread(target=run, args=([publisher, picture_publisher], threading.Event()), daemon=True).start()
     # Workers ask every three seconds; without this the log is nothing else.
     uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=8095, access_log=False)
 

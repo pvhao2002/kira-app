@@ -25,7 +25,7 @@ def clean_text(raw: str) -> str:
     if not _readable(text):
         raise ValueError("Chưa có chữ nào để đọc.")
     if len(text) > MAX_CHARS:
-        raise ValueError(f"Bài dài {_number(len(text))} ký tự, tối đa {_number(MAX_CHARS)}.")
+        raise ValueError(f"Bài dài {number(len(text))} ký tự, tối đa {number(MAX_CHARS)}.")
     return text
 
 
@@ -94,5 +94,5 @@ def _readable(text: str) -> bool:
     return any(c.isalnum() for c in text)
 
 
-def _number(n: int) -> str:
+def number(n: int) -> str:
     return f"{n:,}".replace(",", ".")

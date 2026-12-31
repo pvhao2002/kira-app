@@ -1,0 +1,26 @@
+# One painter per machine, beside the worker that reads. Opens no port: it asks the server for work.
+#
+# Uses the same worker.env. READERS is also the number of threads and the CPU limit here. One line can be added:
+#   QUANT         q8 (default, better, wants 10 GB of free memory) or q4 (for Kira VPS)
+# The service is called worker so that compose.worker.local.yml fits it too.
+name: kira-tts-painter
+
+services:
+  worker:
+    build: { context: .., target: painter, args: { QUANT: "${QUANT:-q8}" } }
+    image: kira-tts-painter:local
+    container_name: kira-tts-painter
+    init: true
+    environment:
+      SERVER_URL: ${SERVER_URL:?}
+      WORKER_KEY: ${WORKER_KEY:?}
+      READERS: ${READERS:?}
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: ${READERS:?}
+    cpu_shares: 32  # everything else on the machine goes first, reading too
+    mem_limit: ${PAINTER_MEMORY:-10g}
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    restart: unless-stopped
