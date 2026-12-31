@@ -35,7 +35,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 RUN git clone --filter=blob:none https://github.com/leejet/stable-diffusion.cpp /src \
  && cd /src && git checkout 400a53052b71177602590abfb33f8a39829d7d0a \
  && git submodule update --init --depth 1 ggml
-RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF \
+RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_OPENSSL=OFF \
  && cmake --build /build --target sd-cli -j "$(nproc)" && strip /build/bin/sd-cli
 
 # Qwen-Image-2.1-Turbo, for research only (Qwen Research License). q8 is closer to the original, q4 needs 3 GB less.

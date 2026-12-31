@@ -42,7 +42,7 @@ def paint(claim: dict, on_step: Callable[[int], None], stopped: threading.Event,
              "--vae", str(models / "vae.safetensors"), "--prompt-file", str(prompt), "-o", str(out),
              "-W", str(claim["width"]), "-H", str(claim["height"]), "-s", str(claim["seed"]), "-t", str(threads),
              "--steps", str(STEPS), "--sigmas", SIGMAS, "--cfg-scale", "1", "--attn-type", "off,diffusion=flash",
-             "--mmap", "--backend", "cpu", "--vae-tiling"],
+             "--mmap", "--backend", "cpu", "--vae-tiling", "--disable-image-metadata"],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         reader = threading.Thread(target=_follow, args=(process.stdout, on_step), daemon=True)
         reader.start()

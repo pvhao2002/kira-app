@@ -61,7 +61,7 @@ def test_progress_and_time_left(pictures, clock):
     clock.now += 60
     assert pictures.heartbeat(claim.id, claim.lease, 2)
     painting = item(pictures, picture_id)
-    assert (painting["step"], painting["left"]) == (2, 300 * (STEPS - 2) - 60)
+    assert (painting["step"], painting["left"]) == (2, 300 * (STEPS - 2 + 3) - 60)  # the finish takes as long as three steps
     pictures.complete(claim.id)
     assert item(pictures, picture_id)["state"] == "pushing"
 

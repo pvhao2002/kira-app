@@ -46,6 +46,7 @@ def test_what_the_engine_is_asked(tmp_path):
     asked, prompt = words.read_text("utf-8").split("\n@")
     assert prompt == CLAIM["prompt"]
     assert "bí mật" not in asked  # other users of the machine can see the arguments
+    assert "--disable-image-metadata" in asked  # a shared picture must not carry its prompt
     for pair in ("-W\n1024", "-H\n1024", "-s\n7", "-t\n3", "--steps\n8", "--cfg-scale\n1"):
         assert pair in asked
     sigmas = asked.split("--sigmas\n")[1].split("\n")[0].split(",")

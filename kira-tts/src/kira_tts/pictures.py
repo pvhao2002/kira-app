@@ -7,6 +7,7 @@ from datetime import datetime
 from .store import VIETNAM, Table
 from .text import clean_text, number, slugify
 
+FINISH = 3  # after the steps the picture is put together, which takes about as long as three of them
 STEPS = 8  # what Qwen-Image-2.1-Turbo was made for
 SHAPES = {"square": (1024, 1024), "wide": (1344, 768), "tall": (768, 1344)}
 MAX_PROMPT = 2000
@@ -79,7 +80,7 @@ class Pictures(Table):
         if not (r["lease"] and r["step"]):
             return None
         each = (r["step_at"] - r["started"]) / r["step"]
-        return max(0, round(each * (STEPS - r["step"]) - (self._clock() - r["step_at"])))
+        return max(0, round(each * (STEPS + FINISH - r["step"]) - (self._clock() - r["step_at"])))
 
     def retry(self, picture_id: str) -> bool:
         return bool(self._run("""update pictures set failed = 0, error = null, attempts = 0, next_at = 0, errors = 0, expiries = 0

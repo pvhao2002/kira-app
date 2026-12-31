@@ -45,8 +45,7 @@ function stateText(p) {
     case 'waiting': return 'Đang chờ';
     case 'painting':
       if (p.step === 0) return `${p.painter} vừa bắt đầu vẽ`;
-      if (p.step === p.steps) return `${p.painter} đang hoàn thiện`;
-      return `${p.painter} đang vẽ, bước ${p.step}/${p.steps}, còn khoảng ${timeLeft(Math.max(60, p.left))}`;
+      return `${p.painter} ${p.step === p.steps ? 'đang hoàn thiện' : `đang vẽ, bước ${p.step}/${p.steps}`}, còn khoảng ${timeLeft(Math.max(60, p.left))}`;
     case 'pushing': return p.error ? `Đang đẩy lên. ${p.error} Máy sẽ tự thử lại.` : 'Đang đẩy lên';
     case 'done': return 'Xong';
     case 'deleting': return p.error ? `Đang xoá. ${p.error} Máy sẽ tự thử lại.` : 'Đang xoá';
