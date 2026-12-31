@@ -715,7 +715,8 @@ def bather():
 def model():
     import crowd
     import folk
-    leather, stripes = 0x8f5c2e, np.array([folk.rgb(q) for q in (0xd98fa0, 0xe9dfd2, 0x7f93a8, 0xd9728a, 0xcfc4a8, 0x8d7fa8)])
+    # Hers were pink, which from behind on a scooter looked like skin.
+    leather, stripes = 0x8f5c2e, np.array([folk.rgb(q) for q in (0x2c3c66, 0xdfe5ee, 0x2c3c66, 0x5d7bb0, 0x2c3c66, 0x9db4d6)])
 
     def teal(r):
         low = ease(1.32, 1.02, r[:, 2])[:, None]

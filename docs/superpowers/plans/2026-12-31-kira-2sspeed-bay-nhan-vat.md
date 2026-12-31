@@ -16,6 +16,7 @@ Nhánh: `claude/eloquent-volta-vug9h9`. Merge vào `master` chỉ khi chủ repo
   thì ngồi, đi, nhảy đều lòi vết rách. Vì vậy chỉ lấy đầu, tóc và cổ, đặt lên thân tự do sẵn có của game (`people.py`), rồi may quần
   áo theo bộ đồ gốc (`art/graft.py`).
 - Dáng đứng, đi, nhảy dùng chung với Elena. Quần áo bình thường; người đi biển mặc đồ bơi một mảnh, khoác sơ mi hoa.
+- Mắt của bảy mẫu vẽ liền trên da, không có mí, nên không chớp.
 - `15__dancer_wse.glb` để ngoài.
 - Tải trước chỉ lấy tay đua của người chơi: mười một người trên sáu xe ở bản nét là khoảng 4 MB mà một cuộc đua dùng nhiều nhất tám.
 
