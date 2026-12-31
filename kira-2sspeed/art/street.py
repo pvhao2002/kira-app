@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 import atlas
+import ba_son
 import crowd
 import cutouts
 import langdaihoc
@@ -33,7 +34,7 @@ from shape import coarse
 from tools import CACHE, HERE, OUT, TRACKS
 
 STREETS = OUT / 'streets'
-PLANS = {**plans.PLANS, **routes.ROUTES, **mountains.ROUTES, 'lang-dai-hoc': langdaihoc.PLAN}      # in the order of MAPS
+PLANS = {**plans.PLANS, **routes.ROUTES, **mountains.ROUTES, 'lang-dai-hoc': langdaihoc.PLAN, 'ben-thanh-ba-son': ba_son.PLAN}      # in the order of MAPS
 # Landmarks that stand alone, made for one street or another.
 FREE = {f.__name__: f for f in (props.turtle_tower, props.the_huc, props.tran_quoc, props.water_tower, props.pylon, props.but_tower)} | wild.WILD
 # Seen from far away and at 150 km/h.

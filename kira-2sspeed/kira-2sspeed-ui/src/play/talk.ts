@@ -53,6 +53,7 @@ export const LOCAL: Record<string, readonly string[]> = {
   uit: ['Dân công nghệ mà, tới giờ còn fix bug.', 'KTX khu B lên dốc, đi bộ là khỏe chân.'],
   prenn: ['Lên tới Đà Lạt là lạnh, có áo khoác chưa?', 'Thác Datanla có máng trượt vui lắm.'],
   'lang-dai-hoc': ['Hồ Đá đẹp nhưng đừng xuống tắm nha.', 'Cơm tấm Hồ Đá rẻ mà no căng.'],
+  'ben-thanh-ba-son': ['Đi bộ hết Nguyễn Huệ là tới bờ sông.', 'Tối lên cầu Ba Son ngắm thành phố là mê luôn.'],
 };
 
 /** The `n`th thing they have to say: about the place every third time. */

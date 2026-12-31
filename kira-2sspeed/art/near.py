@@ -129,7 +129,7 @@ def build(name, quick=False):
     ppm = fitting(fronts, 2048, 40.0)
     was, _ = atlas.layout(fronts, 2048, ppm)
     ns = len(plan['fronts']) + 1
-    sheet = Sheet()
+    sheet = Sheet(4096 if sum(x1 - x0 for f in fronts[:ns] for x0, x1, *_ in getattr(f, 'rooms', ())) < 100 else 8192)
     for n, f in enumerate(fronts[:ns]):
         furnish(f, n, sheet, night)
     low = [lower(f) for f in fronts[:ns]]

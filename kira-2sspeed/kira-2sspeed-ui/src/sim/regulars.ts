@@ -32,6 +32,7 @@ export const HAUNTS: Readonly<Record<string, readonly (readonly [Regular, number
   uit: [['model', 2, 1, 14]],
   prenn: [['model', 0, 1, 14], ['bather', 3, 1, 14]],
   'lang-dai-hoc': [['singer', 0, 1, 14], ['bather', 3, 1, 14]],
+  'ben-thanh-ba-son': [['singer', 3, 1, 40], ['model', 2, 1, 20], ['bather', 4, 1, 30]],
 };
 
 /** They stand where they are, so that the others walk round them. What the picture asks for is the same as with `Passers`. */

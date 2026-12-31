@@ -43,8 +43,16 @@ const POOL: readonly Task[] = [
 /** Days since 1970 on a calendar in Vietnam, where the day is the same for everyone. */
 export const dayOf = (now: number): number => Math.floor((now + 7 * 3_600_000) / 86_400_000);
 
+/** From one day to the next: a step that comes by every street before it comes by one again. */
+const STEP = ((): number => {
+  const common = (a: number, b: number): number => (b ? common(b, a % b) : a);
+  let step = 8;
+  while (common(step, MAPS.length) > 1) step++;
+  return step;
+})();
+
 /** Every street once in as many days as there are streets, neighbours far apart. */
-export const streetOf = (day: number): number => (day * 8 + 3) % MAPS.length;
+export const streetOf = (day: number): number => (day * STEP + 3) % MAPS.length;
 
 export function tasksOf(day: number): Task[] {
   const street = streetOf(day);

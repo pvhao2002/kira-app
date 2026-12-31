@@ -1,6 +1,4 @@
-"""Models from ../glb that nobody could drive as they are: without a skeleton, in one pose, some of them torn. Their head, hair and neck go
-onto the free body (people.py), which wears clothes cut after theirs. `RECIPES` makes them, `light` in the end what guests.py makes of others."""
-import re
+"""What whole.py cuts and joins the models from ../glb with that came without a skeleton, and `light`, which makes of them what guests.py makes of the others."""
 import zipfile
 
 import bpy
@@ -112,7 +110,6 @@ def colours(m, f=None):
 
 unit = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
 ease = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-L, R = -1, 1        # a person's right is where x is positive
 
 
 def middles(m):
@@ -134,11 +131,6 @@ APART = np.array(((0, 0, 0), (-1.0, 0, 0), (1.0, 0, 0), (-0.35, 0, -1.2), (0.35,
 TRUNK, ARM, LEG = 0, {'L': 1, 'R': 2}, {'L': 3, 'R': 4}
 
 
-def mirrored(m, x=0.0):
-    """Its other side: x is where the mirror stands."""
-    return {**m, 'v': m['v'] * np.float32((-1, 1, 1)) + np.float32((2 * x, 0, 0)), 'f': m['f'][:, ::-1], 'uv': m['uv'][:, ::-1], **({'shell': np.array((0, 2, 1, 4, 3))[m['shell']]} if 'shell' in m else {}), **({'c': m['c'][:, ::-1]} if 'c' in m else {})}
-
-
 def joined(*all_):
     """Several models as one. Their pictures stay apart."""
     out = dict(v=[], f=[], uv=[], which=[], c=[], shell=[])
@@ -158,36 +150,6 @@ def joined(*all_):
             if f'picture{i}' in m:
                 pictures[f'picture{n + i}'] = m[f'picture{i}']
     return {**{k: np.concatenate(q) for k, q in out.items()}, 'names': np.array(names), 'flat': np.array(flat), **pictures}
-
-
-def neighbours(m):
-    """Every corner's neighbours as a matrix that takes their mean."""
-    from scipy.sparse import coo_matrix, diags
-    f, n = m['f'], len(m['v'])
-    i, j = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]).T
-    A = coo_matrix((np.ones(2 * len(i)), (np.r_[i, j], np.r_[j, i])), (n, n)).tocsr()
-    A.data[:] = 1
-    return diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
-
-
-def mirrored_joints(J):
-    """The left arm is where the right one is."""
-    return {**J, **{k[:-1] + 'L': J[k] * (-1, 1, 1) for k in J if re.match('(upperarm|lowerarm|wrist|finger|hand).*R$', k)}}
-
-
-def halved(m, low, too, face, wide, arm_=None, once=False):
-    """Above `low` and with the triangles `too` its left side becomes the mirror of the right one. Above `face` only what is further left than `wide`, which may be a table by height. `once`: triangles that have no mirror."""
-    p, x = middles(m), m['v'][m['f']][..., 0].max(1)
-    if not np.isscalar(wide):
-        wide = np.interp(p[:, 2], *np.array(wide).T)
-    arm_ = too if arm_ is None else arm_
-    high = (p[:, 2] > low) | too
-    m = {**m, 'shell': np.where(arm_, ARM['R'], TRUNK)}
-    a = keep(m, high & (x > 0) & ((p[:, 2] < face + 0.02) | (p[:, 0] > wide)) & ~np.asarray(once))
-    v = a['v'].copy()
-    v[:, 0] = np.maximum(v[:, 0], 0)
-    a['v'] = v
-    return joined(keep({**m, 'v': np.where((m['v'][:, 2:] < face) & (m['v'][:, 2:] > low), np.maximum(m['v'], (0, -9, -9)), m['v']).astype(np.float32)}, high & np.where(p[:, 2] > face, p[:, 0] > -wide - 0.012, x > 0)), mirrored(a), keep(m, ~high))
 
 
 def spun(axis, degrees):
@@ -298,78 +260,140 @@ def voted(f, label, times=8):
     return label
 
 
+def calm(f, label, least, rounds=6):
+    """No small patches: what hangs together in fewer triangles than `least` becomes what lies around it."""
+    n, label = f.max() + 1, label.copy()
+    for _ in range(rounds):
+        used, own = np.unique(f.ravel() + n * np.repeat(label, 3), return_inverse=True)
+        patch = np.unique(pieces_of(own.reshape(-1, 3)), return_inverse=True)[1]
+        small = np.bincount(patch)[patch] < (least if np.isscalar(least) else least[label])
+        if not small.any():
+            break
+        around = np.zeros((n, label.max() + 1))
+        np.add.at(around, (f[~small].ravel(), np.repeat(label[~small], 3)), 1)
+        votes = np.zeros((patch.max() + 1, label.max() + 1))
+        np.add.at(votes, patch[small], around[f[small]].sum(1))
+        found = small & (votes[patch].sum(1) > 0)
+        label[found] = np.argmax(votes, 1)[patch[found]]
+    return label
+
+
+# The ways a picture is taken of somebody who stands upright; the first is how much a triangle likes to be on it: seams lie on no face.
+VIEWS = ((0.30, (0, 1, 0)), (0, (0, -1, 0)), (0, (1, 0, 0)), (0, (-1, 0, 0)), (-0.15, (0, 0, 1)), (-0.15, (0, 0, -1)))
+
+
+def views(v, f, shell):
+    """A layout of few large pieces, as seen from the front, from behind, from both sides, from above and from below: places in metres."""
+    used, own = np.unique(f.ravel() + len(v) * np.repeat(shell, 3), return_inverse=True)
+    own = own.reshape(-1, 3)
+    n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    round_ = np.zeros((len(used), 3))
+    for i in range(3):
+        np.add.at(round_, own[:, i], n)
+    round_ /= np.linalg.norm(round_, axis=1, keepdims=True) + 1e-12
+    n = n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-12)
+    way = np.array([d for _, d in VIEWS], float)
+    like = (round_[own].mean(1) * 0.6 + n * 0.4) @ way.T + [b for b, _ in VIEWS]
+    label = calm(own, voted(own, np.argmax(like, 1), 3), 24)
+    # What would lie on its back in the picture goes elsewhere.
+    turned = (n * way[label]).sum(1) < 0.05
+    label[turned] = np.argmax(n[turned] @ way.T, 1)
+    across = np.array([np.cross((0, 0, 1.0), d) if abs(d[2]) < 0.5 else (d[2], 0, 0) for d in way])
+    up = np.array([(0, 0, 1.0) if abs(d[2]) < 0.5 else (0, 1.0, 0) for d in way])
+    p = v[f]
+    uv = np.stack([(p * across[label][:, None]).sum(2), (p * up[label][:, None]).sum(2)], 2)
+    # No two pieces touch before they are packed.
+    where = pieces_of(np.unique(own.ravel() + len(used) * np.repeat(label, 3), return_inverse=True)[1].reshape(-1, 3))
+    where = np.unique(where, return_inverse=True)[1]
+    return uv + np.stack([where % 40, where // 40], 1)[:, None] * 2.5
+
+
+def cast(v, f, ways):
+    """Which triangles somebody sees who stands far away in one of these directions."""
+    from embreex import rtcore_scene as rtcs
+    from embreex.mesh_construction import TriangleMesh
+    scene = rtcs.EmbreeScene()
+    TriangleMesh(scene, v[f].astype(np.float32))
+    c, n = v[f].mean(1), unit(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]))
+    free = np.zeros(len(f), bool)
+    for d in ways:
+        i = np.flatnonzero(~free & (n @ d > 0.05))
+        if len(i):
+            free[i] = scene.run((c[i] + n[i] * 0.001).astype(np.float32), np.tile(d, (len(i), 1)).astype(np.float32), query='OCCLUDED') != 0
+    return free
+
+
+def thinned(m, label, shell, names, want):
+    """A whole model in about `want` triangles, without what lies inside of it: corners, triangles, which part each is, the limb and the way every
+    corner looks. m['lining']: corners, triangles and part of what is put behind gaps that open when borders get coarse."""
+    from figures import thinner
+    # Every part has its own corners, also where it meets another: a border then stays a line, with fewer corners in it.
+    key, f = np.unique(np.c_[m['v'][m['f']].reshape(-1, 3), np.repeat(shell, 3), np.repeat(label, 3)], axis=0, return_inverse=True)
+    v, of, kind, f = key[:, :3].astype(float), key[:, 3].astype(int), key[:, 4].astype(int), f.reshape(-1, 3)
+
+    def ways(v, f, of):
+        one, at = np.unique(np.c_[v, of], axis=0, return_inverse=True)
+        return normals(one[:, :3], at.ravel()[f])[at.ravel()]
+
+    def less(v, f, of, kind, want, how):
+        kept, f = thinner(v, f, ways(v, f, of) * (1 + how * (kind == names.index('head')))[:, None], want, np.zeros((len(v), 1)))
+        return v[kept], f, of[kept], kind[kept]
+    v, f, of, kind = less(v, f, of, kind, 60000, 1)
+    # Nobody looks up a skirt: rays come from the sides and from above.
+    d = unit(np.random.default_rng(3).normal(size=(160, 3)))
+    d = d[d[:, 2] > -0.2]
+    met = cast(v + APART[of], f, d)
+    # Of an eye behind its lids only a few triangles are seen, and they count.
+    z, face = v[f][:, :, 2].mean(1), kind[f[:, 0]] == names.index('head')
+    free = (calm(f, met.astype(int), 80) > 0) | met & face & (z > z[face].min() * .6 + z[face].max() * .4)
+    used, f = np.unique(f[free], return_inverse=True)
+    v, f, of, kind = v[used], f.reshape(-1, 3), of[used], kind[used]
+    v, f, of, kind = less(v, f, of, kind, want, 2)
+    for q, t, k in m.get('lining', ()):
+        v, f, of, kind = np.r_[v, q], np.r_[f, t + len(v)], np.r_[of, np.zeros(len(q), int)], np.r_[kind, np.full(len(q), names.index(k))]
+    out = kind[f[:, 0]]
+    print('  ', {k: int((out == i).sum()) for i, k in enumerate(names)}, 'of', len(f))
+    return v, f, out, of, ways(v, f, of)
+
+
 def light(name, quick=False):
     """What guests.light makes of a model, for one put together here."""
     import pickle
 
     import guests
-    from figures import KIND, thinner
-    from walkers import lighter
+    import whole
+    from figures import KIND
     g = guests.GUESTS[name]
     parts = g['parts']
-    m, found, which = RECIPES[name]()
+    m, found, which = whole.RECIPES[name]()
     found = {k: np.asarray(q, float) for k, q in found.items()}
     for s in 'LR':
         found.setdefault(f'toe2-1.{s}', found[f'foot.{s}'] * (1, 1, 0.4) + (0, 0.12, 0))
     h = guests.skeleton(found)
     names = [p.name for p in parts]
     shell = m['shell'].copy() if 'shell' in m else np.zeros(len(m['f']), int)
-    label = voted(m['f'], which(middles(m), colours(m), shell), 5)
-    legs, mid = np.isin(label, [names.index(k) for k in ('legs', 'shoes')]), middles(m)
+    label = voted(m['f'], which(middles(m), colours(m), shell), int(np.clip(len(shell) / 60000, 5, 24)))
+    limbs = m['f'] + len(m['v']) * shell[:, None]
+    label = calm(np.unique(limbs, return_inverse=True)[1].reshape(-1, 3), label, len(label) * np.array([0.002 if k in ('neck', 'chest', 'shoes', 'legs') else 0.008 for k in names]))
+    # One skin from head to foot, without the shadows of the picture it was made from.
+    c, bare = colours(m), np.isin(label, [names.index(k) for k in ('neck', 'chest', 'arms', 'legs') if k in names])
+    # What of the head lies under the chin is as light as the neck.
+    bare |= (label == names.index('head')) & (middles(m)[:, 2] < (found['eye.L'][2] + found['eye.R'][2]) / 2 - 0.115)
+    face = c[(label == names.index('head')) & (c[:, 0] > c[:, 2] * 1.1)]
+    tone = np.median(face[face.max(1) > np.median(face.max(1))], 0)
+    gain = np.ones((len(label), 3), np.float32)
+    gain[bare] = whole.gains(m, bare, tone, 0.65).mean(1)
+    for k in ('top', 'trousers'):
+        mine = label == names.index(k)
+        gain[mine] = whole.gains(m, mine, np.quantile(c[mine], 0.6, axis=0), 0.4).mean(1)
+    print('   skin', tone.round(2))
+    legs, mid = np.isin(label, [names.index(k) for k in ('legs', 'shoes') if k in names]), middles(m)
     hip = min(found['upperleg01.L'][2], found['upperleg01.R'][2])
     far = [along(mid, *(found[f'{k}.{s}'] for k in ('upperleg01', 'lowerleg01', 'foot', 'toe2-1')))[1] for s in 'LR']
     legs &= (shell == TRUNK) & (mid[:, 2] < hip - 0.06)
     shell[legs] = np.where(far[0] < far[1], LEG['L'], LEG['R'])[legs]
-    # Fewer triangles in two steps: all of it first, then every part as many as it is worth.
-    from scipy.spatial import cKDTree
-    high_v, place = np.unique(m['v'].astype(float), axis=0, return_inverse=True)
-    high_f = place.ravel()[m['f']]
-    who = np.zeros((len(high_v), 5), bool)
-    who[high_f, shell[:, None]] = True
-    kept, f = lighter(high_v, high_f, normals(high_v, high_f), 70000, who @ (1 << np.arange(5)))
-    v = high_v[kept]
-    # Every corner is one of the old ones and knows to which limbs it belonged.
-    limb = np.argmax(who[kept][f].sum(1) + np.array((0.5, 0, 0, 0, 0)), 1)
-    was = np.zeros(len(f), int)
-    # A name goes by the corners first: cloth lies too close to skin to tell the two apart by place.
-    share = np.zeros((len(high_v), len(parts)))
-    np.add.at(share, (high_f.ravel(), np.repeat(label, 3)), 1)
-    share = (share / np.maximum(share.sum(1, keepdims=True), 1))[kept][f].sum(1)
-    for q in np.unique(limb):
-        mine, theirs = limb == q, np.flatnonzero(shell == q)
-        share[mine, label[theirs][cKDTree(mid[theirs]).query(v[f[mine]].mean(1))[1]]] += 0.4
-        was[mine] = np.argmax(share[mine], 1)
-        was[mine] = voted(f[mine], was[mine])
     high_label, high_shell, high_bad = label, shell, getattr(which, 'bad', np.zeros(len(label), bool))
-    label, shell = was, limb
-    # Two limbs do not share a corner, though both have one in the same place.
-    used, f = np.unique(f.ravel() + len(v) * np.repeat(shell, 3), return_inverse=True)
-    v, f = v[used % len(v)], f.reshape(-1, 3)
-    border = np.zeros(len(v), bool)
-    edge = np.zeros(len(v), int) - 1
-    for i in range(len(parts)):
-        c = np.unique(f[label == i])
-        border[c[edge[c] >= 0]] = True
-        edge[c] = i
-    # Where a limb was cut from the trunk both sides keep their corners.
-    of = np.zeros(len(v), int)
-    of[f.ravel()] = np.repeat(shell, 3)
-    place = np.unique(np.round(v / 1e-5), axis=0, return_inverse=True)[1].ravel()
-    who = np.zeros((place.max() + 1, 5), bool)
-    who[place, of] = True
-    border |= who.sum(1)[place] > 1
-    n = normals(v, f)
-    lows, labels, shells = [], [], []
-    for i, p in enumerate(parts):
-        k = label == i
-        assert k.any(), f'{name}: nothing is {p.name}'
-        used, t = np.unique(f[k], return_inverse=True)
-        q, t = thinner(v[used], t.reshape(-1, 3), n[used], p.want, keep=border[used])
-        lows.append(used[q][t])
-        labels.append(np.full(len(t), i))
-    f, label = np.concatenate(lows), np.concatenate(labels)
-    used, f = np.unique(f, return_inverse=True)
-    v, f, of = v[used], f.reshape(-1, 3), of[used]
+    v, f, label, of, turned = thinned(m, label, shell, names, 0.93 * sum(p.want for p in parts))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     used, t = np.unique(m['f'].ravel() + len(m['v']) * np.repeat(high_shell, 3), return_inverse=True)
     high = thing({**m, 'v': m['v'][used % len(m['v'])] + APART[used // len(m['v'])], 'f': t.reshape(-1, 3)}, 'high')
@@ -378,26 +402,20 @@ def light(name, quick=False):
     me.from_pydata((v + APART[of]).tolist(), [], f.tolist())
     low = bpy.data.objects.new('low', me)
     bpy.context.scene.collection.objects.link(low)
-    # Of clothes everything stays: a hem lies so close to the skin that it would lose teeth.
-    free = guests.seen([low], 24)[0] | np.isin(label, [i for i, p in enumerate(parts) if p.name in ('top', 'trousers', 'shoes')])
-    f, label = f[free], label[free]
     order = np.argsort(label, kind='stable')
     f, label = f[order], label[order]
-    W = shared(h, v, f, label, names, found, of)
+    W = hung(m, h, v, of)
     me = bpy.data.meshes.new('lower')
     me.from_pydata((v + APART[of]).tolist(), [], f.tolist())
     me.polygons.foreach_set('use_smooth', np.ones(len(f), bool))
     me.uv_layers.new(name='uv')
     low.data = me
     guests.select(low)
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=np.radians(66), island_margin=0.0)
-    bpy.ops.object.mode_set(mode='OBJECT')
-    u = np.empty(len(f) * 6)
-    me.uv_layers[0].data.foreach_get('uv', u)
+    # A sliver has a wide angle and says nothing: how large a triangle is decides which way its corners look.
+    me.normals_split_custom_set_from_vertices(turned.tolist())
+    uv = views(v, f, of[f[:, 0]])
+    me.uv_layers[0].data.foreach_set('uv', uv.ravel())
     # An island that lies on two parts keeps one size: that of the greater.
-    uv = u.reshape(-1, 3, 2)
     room = np.array([p.room for p in parts])
     isle = islands(f, uv)
     size = np.zeros((isle.max() + 1, len(parts)))
@@ -409,14 +427,19 @@ def light(name, quick=False):
     bpy.ops.uv.pack_islands(rotate=True, scale=True, margin_method='ADD', margin=0.0018)
     bpy.ops.object.mode_set(mode='OBJECT')
     pixels = 512 if quick else 2048
-    colour, bumps, open_ = guests.baked([guests.Part('all', '', 'skin', 9000)], {'all': high}, {'all': low}, pixels)
+    colour, bumps, open_ = guests.baked([guests.Part('all', '', 'skin', 9000)], {'all': high}, {'all': low}, pixels, True)
     # guests.corners sorts its corners, not its triangles.
-    co, tri, no, uv = guests.corners(low)
+    co, tri, no, uv = guests.corners(low, turned)
     of_ = of[f[:, 0]]
     side = np.zeros(len(co), int)
     side[tri.ravel()] = np.repeat(of_, 3)
     co = co - APART[side]
-    patched(colour, co, tri, uv, label, of_, m, high_shell, high_label, high_bad)
+    patched(colour, co, tri, uv, label, of_, m, high_shell, high_label, high_bad, [names.index(k) for k in ('head', 'hair')], gain)
+    right_ = across(co, tri, no, uv)
+    bumps = folds(bumps, co, tri, no, right_, uv)
+    open_ = opened(co, tri, no, of_, uv, pixels)
+    # Nor is any fold as steep as what such a ray says.
+    bumps[bumps[..., 2] < 0.62, :3] = 0.5, 0.5, 1
     pieces = []
     for i, p in enumerate(parts):
         t = tri[label == i]
@@ -424,56 +447,37 @@ def light(name, quick=False):
         q = guests.Piece()
         q.name, q.kind, q.mat, q.dye = p.name, KIND[p.kind], p.mat, p.dye
         q.v, q.f, q.n, q.uv = co[used], t.reshape(-1, 3), no[used], uv[used]
+        q.t = right_[used]
         q.w = W[f[label == i].ravel()[first]]
         q.lid = np.zeros(len(q.v))
-        pieces.append(q)
+        if len(q.f):
+            pieces.append(q)
     out = dict(h=h, pieces=pieces, colour=guests.srgb(colour[..., :3]), bumps=bumps[..., :3], open=open_[..., 0], found=found)
     (CACHE / f'guest-{name}{"-quick" if quick else ""}.pkl').write_bytes(pickle.dumps(out))
     print(name, {q.name: len(q.f) for q in pieces}, 'total', sum(len(q.f) for q in pieces), flush=True)
     return out
 
 
-def shared(h, v, f, label, names, found, of, soft=5):
-    """Shares of all bones for every corner. Where two parts meet both have the same, or a gap would open there."""
+def hung(m, h, v, of):
+    """Shares of all bones of a model that came with its own, see rig.py: every corner is one of its corners."""
+    from scipy.spatial import cKDTree
+
     import guests
-    W, many = np.zeros((len(v), len(h.names))), np.zeros(len(v))
-    side_of = {1: 'L', 2: 'R'}
-    down = {s: lambda at, s=s: along(at[None], *chain(found, s))[0][0] for s in 'LR'}
-    off = {s: lambda at, s=s: along(at[None], *chain(found, s))[1][0] for s in 'LR'}
-    for i, k in enumerate(names):
-        c = np.unique(f[label == i])
-        if len(c):
-            rows = guests.guessed(k, v[c], found)
-            for row, at, q in zip(rows, v[c], of[c]):
-                for bone in list(row):
-                    side = bone[-1]
-                    arm_ = bone.split('.')[0] in ('upperarm01', 'lowerarm01', 'wrist')
-                    # A limb follows its own bones, the trunk no arm but at the shoulder.
-                    if len(row) > 1 and (q in (1, 3) and side == 'R' or q in (2, 4) and side == 'L' or q in (1, 2) and bone == 'spine' and down[side_of[q]](at) > 0.3
-                                         or q == TRUNK and arm_ and k != 'arms' and np.linalg.norm(at - found[f'upperarm01.{side}']) > 0.13 and off[side](at) > 0.072):
-                        del row[bone]
-            W[c] += guests.tied(h, v[c], rows)
-            many[c] += 1
-    W /= np.maximum(many, 1)[:, None]
-    # Corners in one place that belong to two shells count as one.
-    apart = of.copy()
-    hip = min(found['upperleg01.L'][2], found['upperleg01.R'][2])
-    for s in 'LR':
-        apart[(of == ARM[s]) & (along(v, *chain(found, s))[0] < 0.35) | (of == LEG[s]) & (v[:, 2] > hip - 0.14)] = TRUNK
-    same = np.unique(np.c_[np.round(v / 1e-4), apart], axis=0, return_inverse=True)[1].ravel()
-    g = dict(v=np.zeros((same.max() + 1, 3)), f=same[f])
-    one = np.zeros((same.max() + 1, W.shape[1]))
-    np.add.at(one, same, W)
-    one /= np.bincount(same)[:, None]
-    A = neighbours(g)
-    for _ in range(soft):
-        one = one * 0.5 + (A @ one) * 0.5
-    one /= one.sum(1, keepdims=True) + 1e-12
-    return one[same].astype(np.float32)
+    import rig
+    # One place may belong to a limb and to the trunk.
+    i = cKDTree(np.c_[m['v'], m['of'] * 0.01]).query(np.c_[v, of * 0.01], workers=4)[1]
+    rows = [{} for _ in v]
+    for k, w in zip(rig.NAMES, m['W'][i].T):
+        for row, q in zip(rows, w.tolist()):
+            if q > 0.002:
+                bone = 'spine' if k in rig.TRUNK_ else k
+                row[bone] = row.get(bone, 0) + q
+    return guests.tied(h, v, rows)
 
 
-def patched(colour, co, tri, uv, label, limb, m, shell, high, bad):
-    """Paints what was never seen, or was stained by what lay on it, like its surroundings."""
+def patched(colour, co, tri, uv, label, limb, m, shell, high, bad, fine, gain):
+    """Paints what was never seen, or was stained by what lay on it, like its surroundings. A ray may have met something else, but in the parts
+    that are `fine` colours change from hair to hair. gain: how much lighter every triangle of the model becomes."""
     from scipy.spatial import cKDTree
     from walkers import cover
     n = len(colour)
@@ -493,13 +497,88 @@ def patched(colour, co, tri, uv, label, limb, m, shell, high, bad):
             if len(good) < 50 or not len(mine):
                 continue
             far, at = cKDTree(v[all_]).query(p[mine], workers=4)
-            lost = mine[(far > max(wide, 0.006)) | bad[all_[at]]]
+            wrong = np.abs(colour[on[mine, 0], on[mine, 1], :3] ** (1 / 2.2) - c[all_[at]] ** (1 / 2.2)).max(1) > 0.16
+            lost = mine[(far > max(wide, 0.006)) | bad[all_[at]] | wrong & (i not in fine) & (len(shell) > 500000)]
             if len(lost):
                 near = cKDTree(v[good]).query(p[lost], k=48, workers=4)
                 w = 1 / (near[0] + 0.004)
                 colour[on[lost, 0], on[lost, 1], :3] = (c[good][near[1]] * w[..., None]).sum(1) / w.sum(1)[:, None]
                 many += len(lost)
+            near = cKDTree(v[good]).query(p[mine], k=6, workers=4)
+            w = 1 / (near[0] + 0.002) ** 2
+            colour[on[mine, 0], on[mine, 1], :3] *= (gain[good][near[1]] * w[..., None]).sum(1) / w.sum(1)[:, None]
     print('   painted anew', many, 'of', len(on))
+
+
+def across(co, tri, no, uv):
+    """For every corner the way to the right in the picture, on the skin."""
+    e1, e2 = co[tri[:, 1]] - co[tri[:, 0]], co[tri[:, 2]] - co[tri[:, 0]]
+    u1, u2 = uv[tri[:, 1]] - uv[tri[:, 0]], uv[tri[:, 2]] - uv[tri[:, 0]]
+    det = u1[:, 0] * u2[:, 1] - u2[:, 0] * u1[:, 1]
+    # Its length would tell nothing: large triangles count more.
+    way = unit((e1 * u2[:, 1:] - e2 * u1[:, 1:]) * np.sign(det)[:, None]) * np.linalg.norm(np.cross(e1, e2), axis=1)[:, None]
+    out = np.zeros_like(co)
+    for i in range(3):
+        np.add.at(out, tri[:, i], way)
+    out -= no * (out * no).sum(1)[:, None]
+    lost = np.linalg.norm(out, axis=1) < 1e-12
+    out[lost] = np.cross(no[lost], np.where(np.abs(no[lost, :1]) < 0.7, (1.0, 0, 0), (0, 1.0, 0)))
+    return unit(out)
+
+
+def turns(n, t):
+    """The way t as an angle about the normal, 1 to 255, from an axis that the game makes from the normal alone."""
+    n = np.round(unit(n) * 127)
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    x, y, z = n.T
+    s = np.where(z >= 0, 1.0, -1.0)
+    a = -1 / (s + z)
+    b = x * y * a
+    e1, e2 = np.c_[1 + s * x * x * a, s * b, -s * x], np.c_[b, s + y * y * a, -y]
+    turn = np.arctan2((t * e2).sum(1), (t * e1).sum(1)) % (2 * np.pi)
+    return np.round(turn / (2 * np.pi) * 254).astype(int) + 1
+
+
+def folds(way, co, tri, no, along, uv):
+    """What the game has to be told for every spot so that it looks the `way` that was found, in the frame of its corners; see personMaterial."""
+    from walkers import cover
+    size = len(way)
+    t, share = cover(np.c_[uv[:, 0], 1 - uv[:, 1]] * size, tri, size)
+    on = t >= 0
+    k, share = tri[t[on]], share[on][..., None]
+    n = unit((no[k] * share).sum(1))
+    a = (along[k] * share).sum(1)
+    a = unit(a - n * (a * n).sum(1)[:, None])
+    d = unit(way[on][:, :3] * 2 - 1)
+    q = np.c_[(d * a).sum(1), (d * np.cross(n, a)).sum(1), (d * n).sum(1)]
+    q[q[:, 2] < 0.2] = 0, 0, 1
+    out = np.tile(np.float32((0.5, 0.5, 1)), (size, size, 1))
+    out[on] = q * 0.5 + 0.5
+    return out
+
+
+def opened(co, tri, no, limb, uv, size, far=0.35, rays=40):
+    """How open to light every spot of the picture is, 0 to 1; arms and legs stand apart, as nobody knows how they will move. Asked at every
+    spot of the light model itself: of layers of cloth that lie on each other only the outer one is there to see."""
+    from embreex import rtcore_scene as rtcs
+    from embreex.mesh_construction import TriangleMesh
+    from scipy.ndimage import gaussian_filter
+    from walkers import cover
+    scene = rtcs.EmbreeScene()
+    place = co[tri] + APART[limb][:, None]
+    TriangleMesh(scene, place.astype(np.float32))
+    t, share = cover(np.c_[uv[:, 0], 1 - uv[:, 1]] * size, tri, size)
+    on = t >= 0
+    k, w = t[on], share[on][..., None]
+    p, n = (place[k] * w).sum(1), unit((no[tri[k]] * w).sum(1))
+    rng, free, long = np.random.default_rng(5), np.zeros(len(p), np.float32), np.full(len(p), far, np.float32)
+    for _ in range(rays):
+        d = unit(n + unit(rng.normal(size=n.shape)) * 0.999)
+        free += scene.run((p + n * 0.004).astype(np.float32), d.astype(np.float32), dists=long, query='OCCLUDED') != 0
+    out, many = np.zeros((size, size), np.float32), on.astype(np.float32)
+    out[on] = free / rays
+    soft = gaussian_filter(out, size / 700) / np.maximum(gaussian_filter(many, size / 700), 1e-3)
+    return np.where(on, soft, 1)[..., None].astype(np.float32)
 
 
 def islands(f, uv):
@@ -513,22 +592,6 @@ def islands(f, uv):
 
 
 # --- the seven ----------------------------------------------------------------------------------------------------------
-
-def shifted(m, table):
-    """table: height, and how far everything there moves to the right, ahead, and turns left (degrees) about the middle."""
-    z, x, y, a = np.array(table, float).T
-    v = m['v'].astype(float)
-    a = np.radians(np.interp(v[:, 2], z, a))
-    dx, dy = v[:, 0] + np.interp(v[:, 2], z, x), v[:, 1] + np.interp(v[:, 2], z, y)
-    return {**m, 'v': np.c_[np.cos(a) * dx - np.sin(a) * dy, np.sin(a) * dx + np.cos(a) * dy, v[:, 2]].astype(np.float32)}
-
-
-def with_joints(m, J, how, *a):
-    """Does the same to a model and its joints."""
-    q = how({**m, 'v': np.r_[m['v'], np.array(list(J.values()), np.float32)]}, *a)
-    n = len(m['v'])
-    return {**q, 'v': q['v'][:n]}, dict(zip(J, q['v'][n:].astype(float)))
-
 
 def pieces_of(f):
     """Which triangles hang together by their corners."""
@@ -578,6 +641,7 @@ class Seen:
     """What the parts are told apart by: place and colour of every triangle."""
 
     def __init__(s, p, c, J=None, shell=None):
+        s.J, s.shell = J, np.zeros(len(p), int) if shell is None else shell
         s.x, s.y, s.z = p.T
         s.r, s.g, s.b = c.T
         s.v, s.low = c.max(1), c.min(1)
@@ -624,136 +688,6 @@ def joints(**k):
         a, _, s = q.partition('_')
         out[f'{long[a]}.{s}' if s else {'neck': 'neck02'}.get(a, a)] = np.array(at, float)
     return out
-
-
-def nem():
-    import folk
-
-    def wear(b):
-        folk.shoes(b, 'leather', 0xe9ded0, 0xc9b9a6)
-        folk.shirt(b, 0xe9b9b9, low=0.09, sleeve=0.34, loose=0.003, room=0.010, neck=NECK, grow=0.05, dye=1.0)
-        folk.skirt(b, 0xe9b9b9, b.knee + 0.10, flare=0.012, top=0.02, grow=0.05, folds=0.005, dye=1.0)
-    m = raw('nem', '36__yu_i_nem_wse.glb', 1.70)
-
-    def kind(s):
-        dark, x = s.v < 0.36, s.x - 0.032
-        s.is_('neck', (s.z > 1.405) & (s.z < 1.488) & (np.abs(x) < 0.06) & (s.y > -0.03) & (dark | (s.y < 0.13) & (s.z > 1.43)))
-        s.is_('hair', (s.z > 1.31) & dark & ((s.z > 1.45) | (s.y < 0.06)) | (s.z > 1.62) | (s.z > 1.50) & (s.y < 0.0))
-        s.is_('head', s.z > 1.455)
-    return crowned('nem', m, (0.030, 0.115, 1.555), kind, wear, dict(tall=0.24, slim=0.42), 1.68, 0.56, belt=(0.94, (0.80, 0.58, 0.58)))
-
-
-def singer():
-    import folk
-
-    def white(b, r):
-        down = b.neck - r[:, 2]
-        tie = (np.abs(r[:, 0]) < np.interp(down, (0.02, 0.05, 0.30, 0.34), (0.020, 0.013, 0.026, 0.003))) & (r[:, 1] > 0) & (down > 0.02) & (down < 0.34)
-        return np.where(tie[:, None], folk.rgb(0x1d1b26), folk.rgb(0xf0eff2))
-
-    def plaid(r):
-        a, z = np.arctan2(r[:, 1], r[:, 0]) * 9 / np.pi * 2, r[:, 2] / 0.075
-        line = lambda t, wide: (np.abs(t - np.round(t)) < wide).astype(float)
-        light = 0.42 * line(a, 0.05) + 0.42 * line(z, 0.05) + 0.22 * line(a + 0.5, 0.16) + 0.22 * line(z + 0.5, 0.16)
-        return np.array(folk.rgb(0x3b3558)) * (1 - light[:, None]) + np.array(folk.rgb(0xb9aed0)) * light[:, None]
-
-    def wear(b):
-        folk.shoes(b, 'sneaker', 0xf0eff2, 0xffffff, 0xd8d5de)
-        folk.shirt(b, lambda r: white(b, r), low=0.09, sleeve=0.40, loose=0.006, room=0.010, neck=NECK, grow=0.05, dye=1.0)
-        folk.skirt(b, plaid, b.knee + 0.16, flare=0.07, top=0.02, grow=0.05, folds=0.020, dye=1.0)
-    m = raw('singer', '38__singing_wse_girl.glb', 1.70)
-
-    def kind(s):
-        x = s.x - 0.067
-        s.is_('hair', (s.z > 1.20) & (s.g < s.r * 0.42) & (s.warm < 0.95) & (s.y < 0.05) & (np.abs(x) < 0.16) | (s.z > 1.645) & (np.abs(x) < 0.14) | (s.z > 1.50) & (s.y < -0.10) & (np.abs(x) < 0.13))
-        s.is_('head', (s.z > 1.485) & (np.abs(x) < 0.09) & (s.y < 0.03))
-        s.is_('neck', (s.z > 1.405) & (np.abs(x) < 0.062) & (s.y < 0.03))
-        # The collar of her own shirt stood up to her jaw.
-        s.name[np.isin(s.name, ('head', 'neck')) & (s.z < 1.535) & (s.sat < 0.13) & (s.v < 0.97)] = ''
-    return crowned('singer', m, (0.067, -0.025, 1.572), kind, wear, dict(tall=0.24, slim=0.42), 1.68, 0.64, socks=(0.38, 0xf0eff2))
-
-
-def bather():
-    import folk
-
-    def wear(b):
-        folk.shoes(b, 'sandal', 0xc79a62, 0xe6d3ad)
-        folk.shirt(b, folk.printed(b, 0xeef0ea, (0xd8505f, 0x3f86b4, 0x6fae9b, 0xe58a5a), 0.050, 0.62), low=0.16, sleeve=0.50, loose=0.016, room=0.018, neck=(0.0, 0.05, 0.09), grow=0.09, dye=1.0, open_=0.075)
-    m = raw('bather', '35__pantai_girl_party_wse.glb', 1.64)
-    J = joints(upperarm_R=(0.085, -0.065, 1.305), lowerarm_R=(0.155, -0.065, 1.06), wrist_R=(0.225, -0.015, 0.82), hand_R=(0.25, 0.0, 0.68), upperarm_L=(-0.18, -0.065, 1.305), lowerarm_L=(-0.355, 0.0, 1.275), wrist_L=(-0.255, 0.005, 1.46),
-               hand_L=(-0.16, -0.05, 1.50), upperleg_R=(0.06, 0.01, 0.84), lowerleg_R=(0.018, -0.012, 0.48), foot_R=(-0.018, -0.045, 0.075), toe_R=(-0.02, 0.06, 0.015), upperleg_L=(-0.105, 0.02, 0.84),
-               lowerleg_L=(-0.052, 0.105, 0.49), foot_L=(-0.093, -0.115, 0.175), toe_L=(-0.10, -0.09, 0.045), neck=(-0.045, -0.035, 1.385), head=(-0.045, -0.015, 1.455), eye_R=(-0.015, 0.045, 1.497), eye_L=(-0.077, 0.045, 1.497))
-    m, J = with_joints(m, J, shifted, [(0, 0.075, 0, 0), (0.3, 0.060, 0, 0), (0.6, 0.045, 0, 0), (0.9, 0.028, 0, 0), (1.3, 0.045, 0, 0), (2, 0.045, 0, 0)])
-    # The hat goes, and of the robe what would end in a wheel.
-    p, c = middles(m), colours(m)
-    straw = (p[:, 0] > 0.19) & (p[:, 2] < 0.79) & ((c[:, 1] > c[:, 0] * 0.655) & (c[:, 2] < c[:, 0] * 0.46) | (p[:, 2] < 0.685))
-    legs = np.min([along(p, *(J[f'{k}.{s}'] for k in ('upperleg01', 'lowerleg01', 'foot', 'toe2-1')))[1] for s in 'LR'], 0)
-    skin = (c[:, 1] - c[:, 2] > 0.2 * (c[:, 0] - c[:, 2])) & (c[:, 0] > c[:, 2] * 1.13)
-    robe = (p[:, 2] < 0.60 + 0.006 * np.sin(p[:, 0] * 30)) & (p[:, 1] < -0.012) & (p[:, 2] > 0.25) & ((legs > 0.075) | (legs > 0.05) & ~skin)
-    m = without(m, straw | robe)
-    p, c = middles(m), colours(m)
-    dark, cloth = c.max(1) < 0.25, (c[:, 1] - c[:, 2] < 0.2 * (c[:, 0] - c[:, 2])) | (c[:, 0] < c[:, 2] * 1.13)
-    mine = arm(m, J, 'R', np.array((0.150, -0.065, 1.27)), (1, 0, 0.12), ((0, 0.13), (0.8, 0.11), (1, 0.09), (1.12, 0.055), (1.6, 0.045), (2, 0.06), (3, 0.075)), dark | (p[:, 0] < 0.134) & (p[:, 2] < 1.21) | cloth & (p[:, 2] < 0.975) & ~((p[:, 2] < 0.85) & (p[:, 0] > 0.185)))
-    # One arm was up and had her robe with it: that side becomes the mirror of the other, but for face and legs.
-    legs = np.min([along(p, *(J[f'{k}.{s}'] for k in ('upperleg01', 'lowerleg01', 'foot', 'toe2-1')))[1] for s in 'LR'], 0)
-    robe = (p[:, 2] < 0.90) & (p[:, 2] > 0.58) & (p[:, 1] < 0.02) & (legs > 0.085) & ~mine
-    left = robe & (p[:, 0] < 0)
-    one, two = (along(p, *(J[f'{k}.{s}'] for k in ('upperleg01', 'lowerleg01', 'foot', 'toe2-1')))[1] for s in 'LR')
-    left |= (p[:, 2] < 0.79) & (one < two) & (p[:, 0] > -0.02)
-    # The fingers that were in her hair.
-    left |= (p[:, 2] > 1.40) & (p[:, 1] < 0.01) & (p[:, 0] < -0.05) & ~dark & ~((c[:, 0] > 0.6) & (p[:, 1] > -0.02))
-    # The leg she stands on twice: the other foot has grown into it.
-    m = halved(keep(m, ~left), -1, (mine | robe)[~left], 0.93, ((1.20, 0.10), (1.27, 0.128)), mine[~left], (dark & (p[:, 2] > 1.0))[~left])
-
-    def kind(s):
-        s.is_('hair', (s.z > 1.08) & (s.v < 0.30) | (s.z > 1.56) | (s.z > 1.42) & ((s.y < -0.03) | (np.abs(s.x) > 0.085)))
-        s.is_('head', s.z > 1.405)
-        s.is_('neck', (s.z > 1.335) & (np.abs(s.x) < 0.065))
-    return crowned('bather', m, (J['eye.R'] + J['eye.L']) / 2, kind, wear, dict(tall=0.20, slim=0.40), 1.66, 2.0, suit=0x1f5f8f)
-
-
-def model():
-    import crowd
-    import folk
-    # Hers were pink, which from behind on a scooter looked like skin.
-    leather, stripes = 0x8f5c2e, np.array([folk.rgb(q) for q in (0x2c3c66, 0xdfe5ee, 0x2c3c66, 0x5d7bb0, 0x2c3c66, 0x9db4d6)])
-
-    def teal(r):
-        low = ease(1.32, 1.02, r[:, 2])[:, None]
-        thread = 1 + 0.07 * np.sin(np.arctan2(r[:, 1], r[:, 0]) * 70)
-        return (np.array(folk.rgb(0x15959a)) * (1 - low) + np.array(folk.rgb(0x0f4d5c)) * low) * thread[:, None]
-
-    def wear(b):
-        folk.shoes(b, 'leather', leather, 0x3a2415)
-        crowd.shorts(b, lambda r: stripes[(r[:, 2] / 0.012).astype(int) % len(stripes)], 0.20, slack=0.008, flare=0.004)
-        folk.shirt(b, teal, low=0.05, sleeve=0.18, loose=0.004, room=0.008, neck=NECK, grow=0.05, dye=1.0)
-    m = raw('model', 'character_people_girl_001.glb', 1.70)
-    J = joints(upperarm_R=(0.100, -0.07, 1.375), lowerarm_R=(0.150, -0.055, 1.09), wrist_R=(0.212, 0.0, 0.865), hand_R=(0.215, 0.04, 0.71), upperarm_L=(-0.19, -0.05, 1.39), lowerarm_L=(-0.205, 0.185, 1.225), wrist_L=(-0.12, 0.09, 1.43),
-               hand_L=(-0.12, 0.06, 1.57), upperleg_R=(0.085, 0.0, 0.88), lowerleg_R=(0.078, 0.04, 0.49), foot_R=(0.065, 0.10, 0.115), toe_R=(0.06, 0.20, 0.03), upperleg_L=(-0.095, -0.02, 0.88), lowerleg_L=(-0.082, -0.055, 0.49),
-               foot_L=(-0.105, -0.22, 0.125), toe_L=(-0.10, -0.14, 0.03), neck=(-0.045, -0.035, 1.435), head=(-0.045, -0.015, 1.51), eye_R=(0.033, 0.037, 1.565), eye_L=(-0.015, 0.075, 1.565))
-    p, c = middles(m), colours(m)
-    maroon = (c[:, 1] < c[:, 0] * 0.66) & (c[:, 2] > c[:, 0] * 0.42) & (c[:, 0] < 0.62)
-    bag = (p[:, 0] < -0.12) & (p[:, 2] < 1.27) & (p[:, 2] > 0.66) & (maroon | (p[:, 0] < -0.176))
-    m = without(m, bag)
-    m, J = with_joints(m, J, shifted, [(0, 0.008, 0, 0), (0.9, 0.008, 0, 0), (1.3, 0.043, 0, 0), (2, 0.045, 0, 0)])
-    m, J = with_joints(m, J, turned, np.array((0, -0.015, 1.5)), spun((0, 1, 0), 4) @ spun((0, 0, 1), 48), lambda v: ease(1.39, 1.50, v[:, 2]) * (1 - ease(0.13, 0.17, np.linalg.norm(v[:, :2] - (0, -0.02), axis=1))))
-    # The raised hand has grown into hair and face: her other side stands for that one.
-    p = middles(m)
-    t, far = along(p, *chain(J, 'R'))
-    finger = (p[:, 0] < 0.02) & (p[:, 1] > 0.040) & (p[:, 2] > 1.38) & (p[:, 2] < 1.463)
-    m = keep(m, ~finger)
-    p = middles(m)
-    t, far = along(p, *chain(J, 'R'))
-    m = halved(m, 1.045, (far < 0.06) & (t > 0.5) & (p[:, 0] > np.interp(p[:, 2], (0.7, 0.85, 0.95, 1.05), (0.175, 0.178, 0.168, 0.14))), 1.42, 0.056)
-    J = mirrored_joints(J)
-    J['eye.L'] = J['eye.R'] * (-1, 1, 1)
-
-    def kind(s):
-        orange = (s.warm < 0.56) & (s.v < 0.86)
-        s.is_('hair', (s.z > 1.18) & orange & ~((np.abs(s.x) < 0.06) & (s.y > 0.045) & (s.z > 1.45)) | (s.z > 1.64) | (s.z > 1.48) & (s.y < -0.05))
-        s.is_('head', s.z > 1.465)
-        s.is_('neck', (s.z > 1.40) & (np.abs(s.x) < 0.07))
-    return crowned('model', m, (J['eye.R'] + J['eye.L']) / 2, kind, wear, dict(tall=0.24, slim=0.42), 1.67, 0.70, socks=(0.36, leather))
 
 
 def own(who, wear, skin, tall):
@@ -808,128 +742,8 @@ def wig(lock, step=0.0035, long=0.2, k=10, least=0.42):
                 shell=np.zeros(len(f), int))
 
 
-def bodied(name, head, own_, eyes, skin, collar, hem, gloves=None, belt=None, socks=None, suit=None):
-    """A head with its hair on a free body. head: the model, where its eyes are already in place; skin: which of its triangles are skin of the
-    neck; collar: how high the neck of the dress reaches; hem: where the legs go into the cloth; gloves: their colour; belt: its height and colour; socks: how high they reach and their colour; suit: the colour of a swimsuit."""
-    m, J, what = own_
-    bare = what == 'skin'
-    # An even edge where the body ends.
-    of = np.unique(m['f'][bare])
-    m['v'][of[np.abs(m['v'][of, 2] - collar) < 0.012], 2] = collar
-    p, c = middles(m), colours(m)
-    # One skin from head to foot.
-    ours, theirs = np.median(c[bare & (p[:, 2] > 1.0)], 0), np.percentile(colours(head)[skin], 68, 0)
-    by = (theirs / ours) ** 2.2
-    print('   skin', theirs.round(2), 'for', ours.round(2), flush=True)
-    corner = m['c'].copy()
-    corner[bare] *= by
-    a, b = (along(p, *chain(J, s)) for s in 'LR')
-    t, far = np.where(a[1] < b[1], a[0], b[0]), np.minimum(a[1], b[1])
-    arms = (far < 0.09) & (t > -0.2) & (p[:, 2] > 0.6) & (np.abs(p[:, 0]) > 0.1)
-    if gloves is not None:
-        tone = c[bare].mean(1) / c[bare].mean()
-        corner[bare] = np.where(((t > 0.62) & arms)[bare][:, None, None], (np.array(gloves) * tone[:, None]).clip(0, 1)[:, None] ** 2.2, corner[bare])
-    m = {**m, 'c': corner.astype(np.float32)}
-    rest = np.where(bare, np.where(arms, 'arms', np.where(p[:, 2] < 1.0, 'legs', 'neck')), '').astype(object)
-    for k, part in (('shirt', 'top'), ('skirt', 'trousers'), ('trousers', 'trousers'), ('shoes', 'shoes')):
-        rest[what == k] = part
-    import folk
-    if suit is not None:
-        line = lambda q: 0.80 + 0.75 * np.maximum(np.abs(q[..., 0]) - 0.05, 0)
-        v = m['v'] = m['v'].copy()
-        of = np.unique(m['f'][bare & ~arms])
-        of = of[np.abs(v[of, 2] - line(v[of])) < 0.010]
-        v[of, 2] = line(v[of])
-        p = middles(m)
-        on = bare & ~arms & (p[:, 2] > line(p))
-        inside = np.repeat(on[:, None], 3, 1)
-        m['c'][inside] = np.array(folk.rgb(suit)) ** 2.2
-        rest[on] = np.where(p[on, 2] < 1.0, 'trousers', 'top')
-    if socks is not None:
-        top, tone = socks
-        v = m['v'].copy()
-        of = np.unique(m['f'][bare & ~arms])
-        v[of[np.abs(v[of, 2] - top) < 0.012], 2] = top
-        m['v'] = v
-        low, z = bare & ~arms & (middles(m)[:, 2] < top), v[m['f']]
-        rib = 1 + 0.05 * np.sin(np.arctan2(z[..., 1], np.abs(z[..., 0]) - 0.1) * 24) - 0.18 * (middles(m)[:, 2, None] > top - 0.03)
-        m['c'][low] = (np.array(folk.rgb(tone)) * rib[low][..., None]).clip(0, 1) ** 2.2
-    if belt is not None:
-        # In the cloth, for a belt of its own would come off when she sits down.
-        z = m['v'][m['f']][..., 2]
-        corner = np.where(((np.abs(z - belt[0]) < 0.013) & np.isin(what, ('shirt', 'skirt'))[:, None])[..., None], np.array(belt[1]) ** 2.2, m['c'])
-        m['c'] = np.where(((np.abs(z - belt[0]) < 0.017) & (np.abs(m['v'][m['f']][..., 0]) < 0.022) & (p[:, None, 1] > 0) & np.isin(what, ('shirt', 'skirt'))[:, None])[..., None], np.array((0.80, 0.62, 0.28) if belt[1][0] < 0.5 else belt[1]) ** 2.2, corner).astype(np.float32)
-    # What cloth hides would come through it where she bends.
-    keep_ = ~(bare & ((p[:, 2] > collar) | (p[:, 2] > hem + 0.035) & (rest != 'arms') & (p[:, 2] < 1.2)))
-    J['eye.R'], J['eye.L'] = np.array(eyes) + (0.031, 0, 0), np.array(eyes) + (-0.031, 0, 0)
-    return joined(head, keep(m, keep_)), J, rest[keep_]
-
-
-# How high a collar stands behind and in front, and half as wide.
-NECK = (-0.004, 0.0, 0.05)
-
-
-def crowned(name, m, eyes, kind, wear, body, tall, hem, skin=0xe6bfa4, scale=1.0, **k):
-    """Head, hair and neck of a model on a free body. eyes: the middle between them; kind: names these three in a Seen, all else goes; hem: see bodied."""
-    s = Seen(middles(m), colours(m))
-    kind(s)
-    m, kinds = keep(m, s.name != ''), s.name[s.name != '']
-    c = pieces_of(m['f'])
-    good = np.bincount(c)[c] > len(c) * 0.004
-    m, kinds = keep({**m, 'shell': np.zeros(len(c), int)}, good), kinds[good]
-    body_ = own(dict(body=body), wear, skin, tall)
-    high = body_[1]['head'][2]
-    at = np.array((0, 0.080, high - 0.012))
-    m['v'] = ((m['v'] - np.array(eyes)) * scale + at).astype(np.float32)
-    p, c = middles(m), colours(m)
-    # The cheeks say how light she is, not the shadow below the chin.
-    face = (kinds == 'head') & (np.abs(p[:, 0]) < 0.045) & (p[:, 1] > 0.05) & (np.abs(p[:, 2] - at[2] + 0.047) < 0.022) & (c.max(1) > 0.5)
-    m, J, rest = bodied(name, m, body_, at, face, high - 0.134, hem, **k)
-    return m, J, told(name, J, lambda s: None, [*kinds, *rest])
-
-
-def chair():
-    import crowd
-    import folk
-
-    def wear(b):
-        folk.shoes(b, 'sneaker', 0x26262a, 0xf0efe9, 0x8a8d92)
-        crowd.shorts(b, 0x1a1a1d, 0.22, slack=0.008, flare=0.004)
-        knit = lambda r: np.array(folk.rgb(0xa2a3a6)) * (1 + 0.10 * np.sin(np.arctan2(r[:, 1], r[:, 0]) * 46))[:, None]
-        folk.shirt(b, knit, low=0.06, sleeve=0.18, loose=0.004, room=0.008, neck=NECK, grow=0.05, dye=1.0)
-    m = raw('chair', 'beautiful_girl_sitting_on_a_chair.glb', 1.30)
-    # Face, eyes without the panes over them, mouth, ears and neck, and the four layers of hair.
-    p, w = middles(m), m['which']
-    neck = (w == 0) & (p[:, 2] > 1.035) & (np.hypot(p[:, 0] - 0.008, p[:, 1] - np.interp(p[:, 2], (1.03, 1.09, 1.2), (-0.012, 0.0, 0.0))) < np.interp(p[:, 2], (1.03, 1.10, 1.11), (0.058, 0.060, 0.2)))
-    lock = np.isin(w, (23, 24, 25, 26))
-    there = neck | np.isin(w, (1, 2, 3, 6, 7, 9, 11, 12))
-    head, lock = keep(m, there), keep(m, lock)
-    lock = wig(lock)
-    f = lock['f']
-    n = len(head['f'])
-    m = joined(head, lock)
-    # She held it to one side.
-    m = turned(m, np.array((0.005, 0.0, 1.10)), spun((0, 1, 0), 16.3), lambda v: ease(0.93, 1.10, v[:, 2]))
-    w = np.r_[w[there], np.full(len(f), -1)]
-    q = middles(m)[w == 12]
-    eyes = (q.min(0) + q.max(0)) / 2
-    at = np.array((0, 0.080, 1.515))
-    m['v'] = ((m['v'] - eyes) * 1.08 + at).astype(np.float32)
-    kind = np.r_[np.full(n, 'head'), np.full(len(f), 'hair')].astype(object)
-    p = middles(m)
-    skin = w == 0
-    kind[skin & (p[:, 2] < 1.415)] = 'neck'
-    m, J, rest = bodied('chair', m, own(dict(body=dict(tall=0.20, slim=0.45)), wear, 0xe6bfa4, 1.66), at, skin, 1.395, 0.70)
-    return m, J, told('chair', J, lambda s: None, [*kind, *rest])
-
-
-def red():
-    import folk
-
-    def wear(b):
-        folk.shoes(b, 'leather', 0x8a1214, 0x3a0808)
-        folk.shirt(b, 0xa01418, low=0.09, sleeve=0.18, loose=0.003, room=0.006, neck=NECK, grow=0.05, dye=1.0)
-        folk.skirt(b, 0xa01418, b.knee + 0.06, flare=0.03, top=0.02, grow=0.05, folds=0.012, dye=1.0)
+def head_of_red():
+    """Head, hair and neck of somebody who squats and leans forward, upright and looking ahead, her eyes at a height of 1.515; and what is what."""
     m = raw('red', 'red-sexy-girl.zip', 1.10)
     p, c = middles(m), colours(m)
     r, g, b = c.T
@@ -961,49 +775,5 @@ def red():
     # The strands she is made of are far too many: one shape around them.
     lock = wig(keep(m, kind == 'hair'), 0.0040, 0.35, 3, 0.16)
     m, kind = joined(keep(m, kind != 'hair'), lock), np.r_[kind[kind != 'hair'], np.full(len(lock['f']), 'hair', object)]
-    p, c = middles(m), colours(m)
-    r, g, b = c.T
-    skin = (np.abs(p[:, 0]) < 0.05) & (p[:, 1] > 0.06) & (p[:, 2] < 1.50) & (p[:, 2] > 1.42) & (g > r * 0.42) & (b > g * 0.5)
-    m, J, rest = bodied('red', m, own(dict(body=dict(tall=0.21, slim=0.40)), wear, 0xd9a685, 1.68), at, skin, 1.40, 0.53, gloves=(0.55, 0.06, 0.07), belt=(0.925, (0.17, 0.07, 0.06)))
-    return m, J, told('red', J, lambda s: None, [*kind, *rest])
+    return m, kind
 
-
-def japan():
-    import crowd
-    import folk
-    grey = 0x5b5872
-
-    def wear(b):
-        folk.shoes(b, 'sneaker', 0xf0eef2, 0xffffff, 0x8a5fae)
-        crowd.shorts(b, 0x2c2a38, 0.20, slack=0.008, flare=0.006)
-        folk.shirt(b, grey, low=0.05, sleeve=0.93, loose=0.004, room=0.007, neck=NECK, grow=0.05, dye=1.0)
-    m = raw('japan', 'japan-women-in-swimwear.zip', 1.00)
-    m['v'] = m['v'] + np.float32((0, 0, 0.66))
-    m = turned(m, np.array((0, -0.02, 1.36)), spun((0, 0, 1), 10), lambda v: 1 - ease(1.35, 1.41, v[:, 2]))
-    p, c = middles(m), colours(m)
-    # Head, hair and neck are hers.
-    dark, sat = c.max(1) < 0.45, 1 - c.min(1) / np.maximum(c.max(1), 1e-3)
-    skin = ~dark & (sat < 0.38) & (c[:, 0] > c[:, 2])
-    neck = np.hypot(p[:, 0], p[:, 1] + 0.025) < 0.062
-    there = (p[:, 2] > 1.425) | (p[:, 2] > 1.355) & (neck | ~skin & (p[:, 2] > 1.38))
-    m = keep(m, there)
-    k = pieces_of(m['f'])
-    m = keep(m, np.bincount(k)[k] > len(k) * 0.02)
-    at = np.array((0, 0.078, 1.507))
-    m['v'] = (m['v'] - np.float32((0, 0.06, 1.512)) + np.float32(at)).astype(np.float32)
-    p, c = middles(m), colours(m)
-    skin = (np.abs(p[:, 0]) < 0.045) & (p[:, 1] > 0.06) & (p[:, 2] > 1.435) & (p[:, 2] < 1.48) & (c.max(1) > 0.6) & (c[:, 0] > c[:, 2])
-    # A ribbon round her neck, torn where the rest was cut away.
-    left = ~((p[:, 2] < 1.432) & (np.hypot(p[:, 0], p[:, 1] - 0.0) < 0.075) & ((c[:, 1] < c[:, 0] * 0.62) | (c.max(1) < 0.42)))
-    m = keep(m, left)
-    m, J, rest = bodied('japan', m, own(dict(body=dict(tall=0.20, slim=0.40)), wear, 0xe6bfa4, 1.67), at, skin[left], 1.41, 0.70, socks=(0.60, grey))
-
-    def how(s):
-        skin = (s.sat < 0.35) & (s.v > 0.45)
-        s.is_('hair', (s.z > 1.38) & (~skin | (s.sat > 0.38)) & ~((np.abs(s.x) < 0.055) & (s.y > 0.05) & (s.z < 1.570)) | (s.z > 1.605) | (s.z > 1.41) & (s.y < -0.01))
-        s.is_('head', s.z > 1.410)
-        s.is_('neck', s.z > 0)
-    return m, J, told('japan', J, how, rest)
-
-
-RECIPES = dict(nem=nem, singer=singer, bather=bather, model=model, chair=chair, red=red, japan=japan)

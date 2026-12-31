@@ -29,6 +29,7 @@ const SPOTS = {
   uit: [0.0101, 0, 2.6, 4, 7, 54],
   prenn: [0.531, -2, 2.4, 29, 5, 48],
   'lang-dai-hoc': [0.0028, 4, 2.4, -36, 4, 54],
+  'ben-thanh-ba-son': [0.8085, 0, 2.6, 0, 11, 52],
 };
 const preview = !!process.env.PREVIEW;
 // In front of the start, looking back at the field.

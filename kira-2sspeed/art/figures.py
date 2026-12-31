@@ -68,9 +68,9 @@ def thinner(v, f, n, want, uv=None, keep=None, weight=0.02):
     if len(f) <= want:
         used, g = np.unique(f, return_inverse=True)
         return used, g.reshape(-1, 3)
-    a = np.c_[unit(n), uv] if uv is not None else unit(n)
+    a = np.c_[n, uv] if uv is not None else unit(n)
     a = np.ascontiguousarray(a, np.float32)
-    w = np.array([weight] * 3 + ([weight * 4] * 2 if uv is not None else []), np.float32)
+    w = np.array([weight] * 3 + ([weight * 4] * uv.shape[1] if uv is not None else []), np.float32)
     v32, f32, out = np.ascontiguousarray(v, np.float32), np.ascontiguousarray(f, np.uint32), np.empty(f.size, np.uint32)
     lock = None if keep is None else np.ascontiguousarray(keep, np.uint8)
     k = _simplify(out.ctypes.data, f32.ctypes.data, f32.size, v32.ctypes.data, len(v32), 12, a.ctypes.data, a.shape[1] * 4, w.ctypes.data, len(w), None if lock is None else lock.ctypes.data, int(want) * 3, 1.0, 0, None)

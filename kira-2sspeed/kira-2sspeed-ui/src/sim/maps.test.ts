@@ -11,13 +11,14 @@ it('is what the service knows about it', () => {
   expect(rows.map(([, id, name, laps, , oneWay]) => [id, name, Number(laps), oneWay === 'true']))
     .toEqual(MAPS.map((m) => [m.id, m.name, m.laps, m.open === true]));
   rows.forEach(([, , , , metres], i) => expect(Math.abs(Number(metres.replaceAll('_', '')) - trackOf(i).span)).toBeLessThanOrEqual(1));
-  expect(MAPS).toHaveLength(21);
+  expect(MAPS).toHaveLength(22);
 });
 
 it('has the streets that came last at the end, where old rooms and saves do not look for them', () => {
   expect(MAPS.slice(13).map((m) => [m.id, m.city])).toEqual([
     ['thai-van-lung', 'sg'], ['tran-duy-hung', 'hn'], ['ho-tay', 'hn'],
     ['ha-giang', 'long'], ['chua-chan', 'long'], ['uit', 'long'], ['prenn', 'long'], ['lang-dai-hoc', 'long'],
+    ['ben-thanh-ba-son', 'long'],
   ]);
 });
 
@@ -26,7 +27,7 @@ const long: MapDef = { ...MAPS[0], id: 'vong-dai', laps: 1 };
 const way: MapDef = { ...MAPS[0], id: 'mot-chieu', laps: 1, open: true };
 
 it('shows them one group after the other, whatever their number', () => {
-  expect(SHOWN).toEqual([0, 1, 2, 3, 4, 13, 5, 6, 7, 8, 9, 14, 15, 10, 11, 12, 16, 17, 18, 19, 20]);
+  expect(SHOWN).toEqual([0, 1, 2, 3, 4, 13, 5, 6, 7, 8, 9, 14, 15, 10, 11, 12, 16, 17, 18, 19, 20, 21]);
 });
 
 it('climbs where the real roads climb', () => {
@@ -38,6 +39,20 @@ it('climbs where the real roads climb', () => {
   // The university village lies on low hills round its lakes, and a car must not reach the water.
   expect(Math.max(...heights(20))).toBeGreaterThan(6);
   expect(Math.min(...heights(20))).toBeGreaterThan(0);
+});
+
+it('takes the way from the market to Thủ Thiêm as long as it is, and high enough over the river for the ships', () => {
+  const [def, t] = [MAPS[21], trackOf(21)];
+  expect(def.open).toBe(true);
+  expect(t.length).toBeGreaterThan(3150);
+  expect(t.length).toBeLessThan(3350);
+  const highest = t.y.indexOf(Math.max(...t.y)) * t.ds;
+  expect(Math.max(...t.y)).toBeGreaterThan(12);
+  // On the bridge: past the ramp, before Thủ Thiêm.
+  expect(highest).toBeGreaterThan(2400);
+  expect(highest).toBeLessThan(2900);
+  // No steeper than such a ramp is.
+  for (let i = 1; i < t.n; i++) expect(Math.abs(t.y[i] - t.y[i - 1]) / t.ds).toBeLessThan(0.065);
 });
 
 it('has no crossings on a pass, though it is painted for two ways', () => {

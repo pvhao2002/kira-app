@@ -1,6 +1,6 @@
 # kira-2sspeed — module rules
 
-Scope: `kira-2sspeed/` only. A Vietnamese 3D racing game for the browser: drift, N2O, twenty-one roads from Saigon and Hanoi
+Scope: `kira-2sspeed/` only. A Vietnamese 3D racing game for the browser: drift, N2O, twenty-two roads from Saigon and Hanoi
 to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online rooms for up to 8, cups of three to five races, six ways to play, rain, rides (passenger or driver), challenges by link, tasks of the day and a table of the week. No account: the player types a name.
 
 - `kira-2sspeed-service` — Java 25, Spring Boot 3.5 WebSocket (port 8092). `race` holds the rooms and the race clock
@@ -31,12 +31,12 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Each player simulates only their own vehicle; the server relays states and decides who finished when. Never make the
   own vehicle wait for the network.
 - The order of `CARS`, every list in `ITEMS` (`shop/catalog.ts`), `KINDS`, `MAPS`, the boxes' `ITEMS` (`sim/items.ts`), `EMOTES`,
-  `PLACES`, `PHASES` and `Counts.THINGS` is wire format and save format: append, never reorder or remove. `MODES` go by their id. A new map also goes into `race/Streets.java` and needs its files (a plan like those in `art/routes.py`, `art/mountains.py` and `art/langdaihoc.py`, `art/street.py`, `e2e/photos.mjs`, once more with `PREVIEW=1`).
-- The eleven maps after the first ten follow real roads: order of the bends, what stands on the left and on the right, water,
-  bridges (`docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` `2026-12-30-kira-2sspeed-more-roads-design.md` and `2026-12-31-kira-2sspeed-lang-dai-hoc-design.md` at the
+  `PLACES`, `PHASES` and `Counts.THINGS` is wire format and save format: append, never reorder or remove. `MODES` go by their id. A new map also goes into `race/Streets.java` and needs its files (a plan like those in `art/routes.py`, `art/mountains.py`, `art/langdaihoc.py` and `art/ba_son.py`, `art/street.py`, `e2e/photos.mjs`, once more with `PREVIEW=1`).
+- The twelve maps after the first ten follow real roads: order of the bends, what stands on the left and on the right, water,
+  bridges (`docs/superpowers/specs/2026-12-25-kira-2sspeed-roads-design.md` `2026-12-30-kira-2sspeed-more-roads-design.md`, `2026-12-31-kira-2sspeed-lang-dai-hoc-design.md` and `2026-12-31-kira-2sspeed-ben-thanh-ba-son-design.md` at the
   repo root say how each was scaled). They were measured in map data © OpenStreetMap contributors (ODbL): keep that credit in README.md, `art/README.md` and the
   settings page.
-- Maps 11, 12, 17, 18 and 19 have two ends (`open`): one run, never laps, walls at both ends. A loop long enough for a whole race
+- Maps 11, 12, 17, 18, 19 and 21 have two ends (`open`): one run, never laps, walls at both ends. A loop long enough for a whole race
   (`laps: 1`: 10, 15, 16, 20) counts one lap when it is drawn by lot. Both rules stand on both sides: `lapsOn` in `sim/maps.ts`,
   `Rooms`, which reads `Streets`.
 - `stands` of a plan put vendors side by side at a given place; the build tells which ones found no room.
@@ -74,7 +74,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   Stats are what the bars show, 75 is the vehicle as it is; they reach the car only through `specOf`, never `sim/car.ts`, and
   computer drivers have none. `src/shop/drivers.test.ts` drives all of them over every street: nobody may be the better one.
   They come out of the models in `glb` (`art/guests.py`, CC BY 4.0), and so do the regulars of the streets (`art/still.py`): their authors stay named in README.md and on the settings page.
-  The last seven are the head of a model on our own body, in clothes sewn after the model's (`art/graft.py`): theirs came without bones, in one pose.
+  The models of the last seven came without bones, in one pose: `art/whole.py` gives each its own skeleton (`art/rig.py`), stands it up and mends what the pose had hidden, `art/graft.py` makes the light model. Body, clothes and hair stay the author's.
   Only the people a race or a page shows are fetched; ahead of a race only the player's own.
 - Computer drivers: `sim/form.ts` spreads the seven of a race around one skill and moves the player's own (`profile.form`, "Vừa sức") after a
   plain race; `Bot` waits a little for a player far behind and hurries after one far ahead. `form.test.ts` drives rows of races with three

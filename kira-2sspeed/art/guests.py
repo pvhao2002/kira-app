@@ -7,6 +7,7 @@ import re
 import sys
 import zipfile
 from functools import lru_cache, partial
+from types import SimpleNamespace
 
 import bpy
 import bmesh      # only there once bpy is
@@ -66,10 +67,10 @@ READY = [Part('head', r'Wolf3D_Head', 'skin', 3700, 2.4, mat='skin'), Part('eyes
 
 
 
-def made(head=2600, neck=300, hair=1900, chest=500, arms=2400, top=2200, trousers=1300, legs=1400, soles=1200, dye=True, lower='gear', shoes='leather'):
+def made(head=2600, gloves=0, neck=300, hair=1900, chest=500, arms=2400, top=2200, trousers=1300, legs=1400, soles=1200, dye=True, lower='gear', shoes='leather'):
     """The parts of somebody whom graft.py puts together, each with its triangles."""
     parts = [Part('head', '', 'skin', head, 2.6, mat='skin'), Part('neck', '', 'skin', neck, mat='skin'), Part('hair', '', 'lock', hair, mat='hair'), Part('chest', '', 'skin', chest, 0.9, mat='skin'),
-            Part('arms', '', 'skin', arms, 0.9, mat='skin'), Part('top', '', 'jacket' if dye else 'cloth', top, 1.1, mat='jacket', dye=dye), Part('trousers', '', lower, trousers, mat='jacket', dye=lower == 'jacket'),
+            Part('arms', '', 'skin', arms, 0.9, mat='skin'), Part('gloves', '', 'leather', gloves, 0.9, mat='shoe'), Part('top', '', 'jacket' if dye else 'cloth', top, 1.1, mat='jacket', dye=dye), Part('trousers', '', lower, trousers, mat='jacket', dye=lower == 'jacket'),
             Part('legs', '', 'skin', legs, 0.8, mat='skin'), Part('shoes', '', shoes, soles, 0.9, mat='shoe')]
     return [p for p in parts if p.want]
 
@@ -96,8 +97,8 @@ GUESTS = {
     'khoa': dict(file='boy-sherry-arian.zip', like='nam', tall=1.77, shut='eyesClosed', wash=(('Image_8', 0.434, 0.627, 0.045), ('Image_8', 0.80, 0.70, 0.105)), parts=READY),
     # These come without a skeleton and not whole: graft.py puts them together.
     **{who: dict(like='nu', size=1536, parts=made(**k)) for who, k in {
-        'nem': dict(chest=0, lower='jacket', shoes='leather'), 'singer': dict(chest=0), 'bather': dict(chest=0, shoes='leather', dye='print'), 'model': dict(chest=0, head=2400, shoes='leather'),
-        'chair': dict(chest=0, neck=200), 'red': dict(chest=0, neck=200, hair=2600, lower='jacket', shoes='leather'), 'japan': dict(chest=0, shoes='leather')}.items()},
+        'nem': dict(chest=500, lower='jacket', shoes='leather'), 'singer': dict(chest=400), 'bather': dict(chest=700, soles=0, dye='print'), 'model': dict(chest=400, head=2400, shoes='leather'),
+        'chair': dict(chest=700, neck=200), 'red': dict(chest=500, hair=2600, arms=900, gloves=1500, trousers=1000, lower='jacket', shoes='leather'), 'japan': dict(chest=500, lower='jacket', shoes='leather')}.items()},
 }
 
 
@@ -562,8 +563,9 @@ def flat(material, how):
     t.links.new((lamp if how else old).outputs[0], out.inputs['Surface'])
 
 
-def baked(parts, high, low, size):
-    """Colours, bumps and how open every spot is to light, each size x size, top row first."""
+def baked(parts, high, low, size, plain=False):
+    """Colours, bumps and how open every spot is to light, each size x size, top row first. plain: bumps as directions
+    in the room and not as the picture wants them."""
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device, sc.cycles.use_denoising = 'CPU', False
@@ -597,7 +599,7 @@ def baked(parts, high, low, size):
             for q in high[p.name].data.materials:
                 q and flat(q, k == 'colour')
             bake.use_selected_to_active, bake.cage_extrusion, bake.max_ray_distance = True, 0.012 if p.want or p.shell else 0.002, 0.03 if p.want or p.shell else 0.006
-            bpy.ops.object.bake(type=kind)
+            bpy.ops.object.bake(type=kind, normal_space='OBJECT' if plain else 'TANGENT')
     for o in high.values():
         o.hide_render = True
     node.image = images['open']
@@ -629,8 +631,9 @@ def srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.clip(c, 0, None) ** (1 / 2.4) - 0.055)
 
 
-def corners(o):
-    """A light object as the game wants it: one corner per place and spot in the picture. Corners, triangles, normals, uv."""
+def corners(o, turned=None):
+    """A light object as the game wants it: one corner per place and spot in the picture. Corners, triangles, normals, uv.
+    turned: the normals, if not Blender's."""
     me = o.data
     me.calc_loop_triangles()
     t = me.loop_triangles
@@ -641,6 +644,8 @@ def corners(o):
     me.vertices.foreach_get('co', co)
     me.uv_layers[0].data.foreach_get('uv', uv)
     me.vertices.foreach_get('normal', n)
+    if turned is not None:
+        n = turned
     # Halves that were cut open for a picture still share their light.
     co, n = co.reshape(-1, 3), n.reshape(-1, 3)
     same = np.unique(np.round(co / 2e-5), axis=0, return_inverse=True)[1].ravel()
@@ -794,6 +799,7 @@ def hero(who, hip, lean, chest, head, hands, feet, **k):
     h = kept['h']
     # Feet are given for ankles 92 mm above what they stand on.
     up = h.head('foot.R')[2] - 0.092
+    ground = min(at[2] for at, *_ in feet.values()) - 0.110
     feet = {sd: ((x, y, z + up), *way) for sd, ((x, y, z), *way) in feet.items()}
     # Arms of some people are shorter: they lean forward until they reach, elbows a little bent.
     arm = sum(np.linalg.norm(h.head(f'{a}.R') - h.head(f'{b}.R')) for a, b in (('upperarm01', 'lowerarm01'), ('lowerarm01', 'wrist')))
@@ -818,9 +824,15 @@ def hero(who, hip, lean, chest, head, hands, feet, **k):
             if len(f) < 20:
                 continue
         v, _ = posed(h, L, M)
-        keep, f = people.welded(v, f)
-        p = Shape(v[keep], f, None, 'black', 6 if L.name in ('head', 'eyes', 'band', 'hair', 'glasses') else 5)
-        q = people.thin(p, SHARE[L.name])
+        # A long robe lies on what the feet stand on.
+        v[:, 2] = np.maximum(v[:, 2], ground)
+        # Folds and layers of cloth that touch do not get lighter before they are one.
+        for near in (1e-4, 0.004, 0.008, 0.014):
+            keep, g = people.welded(v, f, near)
+            p = Shape(v[keep], g, None, 'black', 6 if L.name in ('head', 'eyes', 'band', 'hair', 'glasses') else 5)
+            q = people.thin(p, SHARE[L.name])
+            if len(q.f) < 1.25 * SHARE[L.name] * people.DETAIL_OF():
+                break
         q.mat = L.slot[keep][cKDTree(p.v).query(q.v)[1]]
         out.append(q)
     return tidy(out + people.helmet(put(H, middle), H[:3, :3] * large))
@@ -832,6 +844,11 @@ def build(name, quick=False):
     h, low = kept['h'], kept['pieces']
     H, foot, reach = stand(h)
     M0 = pose(h, **scaled(dancers.neutral(H, foot), H, reach))
+    turned = None
+    if hasattr(low[0], 't'):
+        import graft
+        across = [posed(h, SimpleNamespace(v=L.v, n=L.t, w=L.w), M0)[1] for L in low]
+        turned = np.concatenate(across)
     for L in low:
         L.v, L.n = posed(h, L, M0)
     j, w = joints_of(h, np.concatenate([L.w for L in low]))
@@ -840,6 +857,8 @@ def build(name, quick=False):
     lid = max(1e-6, *(L.lid.max() for L in low))
     m = dict(v=to_game(each(lambda L: L.v)), n=to_game(each(lambda L: L.n)), f=np.concatenate([L.f + k for L, k in zip(low, at)]), uv=each(lambda L: L.uv),
              data=np.c_[each(lambda L: np.full(len(L.v), L.kind)), each(lambda L: np.round(L.lid / lid * 255) if L.kind == KIND['skin'] else np.full(len(L.v), 255)), j, w].astype(np.uint8))
+    if turned is not None:
+        m['data'] = np.c_[m['data'], graft.turns(m['n'], to_game(turned))]
     game = np.zeros((4, 4))
     game[:3, :3], game[3, 3] = to_game(np.eye(3)).T, 1
     clips, head = {}, []

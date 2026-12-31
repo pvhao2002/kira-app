@@ -1,6 +1,6 @@
 # Kira 2S Speed
 
-Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 21 đường đua từ Sài Gòn, Hà Nội tới Hà Giang, Đà Lạt, xe tay ga và
+Game đua xe 3D chạy ngay trên trình duyệt: drift, N2O, 22 đường đua từ Sài Gòn, Hà Nội tới Hà Giang, Đà Lạt, xe tay ga và
 xe hơi, đua với máy hoặc với bạn bè. Ngoài đua thường còn có loại trực
 tiếp, đạo cụ, điểm drift, giờ tan tầm, dạo phố chụp ảnh, trời mưa, giải đấu nhiều chặng và gọi xe công nghệ. Gõ tên, chọn một trong bốn tay đua là chơi, không cần đăng ký.
 
@@ -31,6 +31,7 @@ tiếp, đạo cụ, điểm drift, giờ tan tầm, dạo phố chụp ảnh, t
 | **UIT – KTX B – KTX A** (một chiều) | cổng UIT, Nhà Văn hóa Sinh viên, Hồ Đá, ký túc xá khu B, Đại học Quốc tế, ký túc xá khu A |
 | **Đèo Prenn** (một chiều) | thác Prenn, cầu cạn, các khúc cua giữa rừng thông, thác Datanla, ga cáp treo, vào Đà Lạt |
 | **Làng Đại học** (vòng dài) | Nhà Văn hóa Sinh viên và chợ đêm, An ninh, Nhân Văn, Thư viện Trung tâm, Tự Nhiên, các hồ đá, KTX khu B, khu trọ, Khoa học Sức khỏe, Bách Khoa, KTX khu A; hàng rong và sinh viên khắp lề đường |
+| **Bến Thành – Ba Son** (một chiều, 3 km) | chợ Bến Thành, ga metro, Lê Lợi, Pasteur, Lê Thánh Tôn, trụ sở Ủy ban, phố đi bộ Nguyễn Huệ, Tôn Đức Thắng dọc sông Sài Gòn, công trường Mê Linh, lên cầu Ba Son sang Thủ Thiêm |
 
 | UTE – Hồ Đá: qua Suối Tiên | Thủ Đức – Nguyễn Huệ: cầu Ba Son | Tân Sơn Nhất – Quận 7 lúc hoàng hôn |
 |---|---|---|
@@ -44,11 +45,11 @@ tiếp, đạo cụ, điểm drift, giờ tan tầm, dạo phố chụp ảnh, t
 |---|---|---|---|
 | ![Hà Giang](docs/images/ha-giang.jpg) | ![Chứa Chan](docs/images/chua-chan.jpg) | ![UIT](docs/images/uit.jpg) | ![Đèo Prenn](docs/images/prenn.jpg) |
 
-| Làng Đại học: hàng rong bên Hồ Đá |
-|---|
-| ![Làng Đại học](docs/images/lang-dai-hoc.jpg) |
+| Làng Đại học: hàng rong bên Hồ Đá | Bến Thành – Ba Son: lên cầu lúc chạng vạng |
+|---|---|
+| ![Làng Đại học](docs/images/lang-dai-hoc.jpg) | ![Cầu Ba Son](docs/images/ben-thanh-ba-son.jpg) |
 
-Mười phố đầu được nối thành vòng để đua nên không khớp bản đồ thật. Mười một đường thêm sau đi theo đường thật: thứ tự các
+Mười phố đầu được nối thành vòng để đua nên không khớp bản đồ thật. Mười hai đường thêm sau đi theo đường thật: thứ tự các
 khúc cua, bên trái và bên phải có gì, đâu là cầu, đâu là hồ, đâu là vực. Chiều dài thu nhỏ lại cho vừa một trận đua, công
 trình lớn thì đơn giản hóa. Vòng Hà Giang ngoài đời dài hơn 300 km, trong game chỉ giữ lại những đoạn nổi tiếng nhất. Tên cửa hàng, khách sạn, tòa nhà đều là bịa.
 
@@ -83,7 +84,7 @@ gộp ảnh màu, thêm dáng đứng, điệu nhảy, mũ bảo hiểm): [3D ch
 của Sunny (Alex), [GIRL CARTOON CYBER](https://sketchfab.com/3d-models/girl-cartoon-cyber-by-oscar-creativo-5092e20e84754029ab1c49848a007639)
 của OSCAR CREATIVO (Elena), [boy sherry arian](https://sketchfab.com/3d-models/boy-sherry-arian-ee590dfec61f40f3b2c1ca33819257b0) của sherry_arian (Khoa),
 [SAMURAI GIRL](https://sketchfab.com/3d-models/samurai-girl-c66dcb7f7e8e4be8aed02f9023e373c8) của Yudi.Anggara (Akari).
-Bảy người sau chỉ lấy khuôn mặt, mái tóc và cổ từ mẫu; thân mình, tay chân và quần áo do game dựng lại theo bộ đồ gốc, vì mẫu chỉ có một dáng, không có xương:
+Mẫu của bảy người sau chỉ có một dáng, không có xương: game tự gắn xương, cho đứng thẳng, bỏ đồ cầm tay và vá những chỗ bị che. Ruby mượn thân người của Vy, Yuki mượn chân của Vy, Thu mượn chân của Yuki:
 [36_ yu i nem wse](https://sketchfab.com/3d-models/36--yu-i-nem-wse-9b30c6c1fc8a4503bb01dcfc0ad61fee) (Vy), 38_ singing wse girl (Mia) và 35_ pantai girl party wse (Na) của eventdesignws,
 Character People Girl 001 (Lily) và [Beautiful girl sitting on a chair](https://sketchfab.com/3d-models/beautiful-girl-sitting-on-a-chair-414350348ebe4e6197fb362e28f55389) (Thu) của kiemtruongkts,
 [red sexy girl](https://sketchfab.com/3d-models/red-sexy-girl-9fa19f61b50d48a28798b79b0351d225) của Roberto Domínguez (Ruby),

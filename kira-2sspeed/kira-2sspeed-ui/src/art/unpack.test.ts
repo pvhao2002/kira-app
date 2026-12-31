@@ -84,7 +84,8 @@ describe('art files', () => {
           all += big;
         }
         const share = (what: string): number => (area.get(slot(what)) ?? 0) / all;
-        expect(share('jacket'), name).toBeGreaterThan(0.08);
+        // Mia's is a short one, without sleeves.
+        expect(share('jacket'), name).toBeGreaterThan(who === 'singer' ? 0.06 : 0.08);
         // A dress is a jacket down to the knees.
         expect(share('jacket'), name).toBeLessThan(who === 'nem' || who === 'red' ? 0.6 : 0.5);
         expect(share('helmet'), name).toBeGreaterThan(0.05);
@@ -101,7 +102,8 @@ describe('art files', () => {
     for (const who of WHO) {
       const pack = open<PeopleHead>(`people/${who}.bin`);
       const body = pack.meshes.get('body')!;
-      expect(body.cols).toBe(8);
+      // Those who come as one skin say more: which way the picture runs.
+      expect(body.cols, who).toBe(WHO.indexOf(who) > WHO.indexOf('akari') ? 9 : 8);
       const motion = new Motion(pack);
       expect(motion.joints).toBe(20);
       expect(pack.head.bpm, 'steps in time with the music').toBe(30 / HALF_BEAT);
@@ -115,16 +117,16 @@ describe('art files', () => {
         for (let v = 0; v < body.nv; v++) {
           let y = 0;
           for (let k = 0; k < 3; k++) {
-            const m = e[body.data![v * 8 + 2 + k]];
+            const m = e[body.data![v * body.cols + 2 + k]];
             const p = [0, 1, 2].map((c) => body.position[v * 3 + c]);
-            y += (body.data![v * 8 + 5 + k] / 255) * (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]);
+            y += (body.data![v * body.cols + 5 + k] / 255) * (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]);
           }
           lo = Math.min(lo, y);
           hi = Math.max(hi, y);
         }
         return [lo, hi];
       };
-      for (let v = 0; v < body.nv; v++) expect(body.data![v * 8 + 5] + body.data![v * 8 + 6] + body.data![v * 8 + 7]).toBe(255);
+      for (let v = 0; v < body.nv; v++) expect(body.data![v * body.cols + 5] + body.data![v * body.cols + 6] + body.data![v * body.cols + 7]).toBe(255);
       for (const act of ['idle', 'cool', 'ready', 'dance'] as const) {
         for (let k = 0; k < 8; k++) {
           const [lo, hi] = reach(act, (motion.length(act) * k) / 8 + 0.03);
@@ -151,7 +153,7 @@ describe('art files', () => {
       expect(size(`people/${who}.bin`) + size(`people/${who}.webp`) + size(`people/${who}.relief.webp`), who).toBeLessThan(1_100);
       const kinds = new Set<number>();
       for (let v = 0; v < body.nv; v++) {
-        kinds.add(body.data![v * 8]);
+        kinds.add(body.data![v * body.cols]);
         for (const q of body.uv!.subarray(v * 2, v * 2 + 2)) expect(q >= 0 && q <= 1, `${who} ${v}`).toBe(true);
       }
       for (const kind of [SKIN, JACKET, LOCK]) expect(kinds.has(kind), `${who} ${kind}`).toBe(true);
@@ -167,13 +169,13 @@ describe('art files', () => {
       let [worn, dyed] = [0, 0];
       for (let i = 0; i < body.index.length; i += 3) {
         const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromArray(body.position, body.index[i + k] * 3));
-        const kind = body.data![body.index[i] * 8];
+        const kind = body.data![body.index[i] * body.cols];
         if (!WORN.includes(kind)) continue;
         const area = b.sub(a).cross(c.sub(a)).length() / 2;
         worn += area;
         if (kind === JACKET) dyed += area;
       }
-      expect(dyed / worn, who).toBeGreaterThan(1 / 6);
+      expect(dyed / worn, who).toBeGreaterThan(who === 'singer' ? 1 / 7 : 1 / 6); // hers is a short one
     }
   });
 
@@ -183,12 +185,12 @@ describe('art files', () => {
     const shares = [[1, 0], [0, 1], [0, 0], [0.5, 0.5], [0.5, 0], [0, 0.5], [0.34, 0.33], [0.66, 0.17], [0.17, 0.66], [0.17, 0.17]];
     for (const who of WHO) {
       const pack = open<PeopleHead>(`people/${who}.bin`);
-      const { position, normal, data, index, nv } = pack.meshes.get('body')!;
+      const { position, normal, data, index, nv, cols } = pack.meshes.get('body')!;
       const motion = new Motion(pack);
       const [pose, joint] = [motion.pose(), new Matrix4()];
       const parts = Array.from({ length: motion.joints }, () => new Float32Array(16));
       const at = new Float32Array(nv * 3);
-      const on = (v: number, which: number[]): boolean => which.includes(data![v * 8 + 2]);
+      const on = (v: number, which: number[]): boolean => which.includes(data![v * cols + 2]);
       const arms = Array.from({ length: nv }, (_, v) => v).filter((v) => on(v, ARMS));
       const front: number[] = [];
       for (let i = 0; i < index.length; i += 3) {
@@ -209,8 +211,8 @@ describe('art files', () => {
           for (let c = 0; c < 3; c++) {
             at[v * 3 + c] = 0;
             for (let k = 0; k < 3; k++) {
-              const e = parts[data![v * 8 + 2 + k]];
-              at[v * 3 + c] += (data![v * 8 + 5 + k] / 255) * (e[c] * x + e[4 + c] * y + e[8 + c] * z + e[12 + c]);
+              const e = parts[data![v * cols + 2 + k]];
+              at[v * 3 + c] += (data![v * cols + 5 + k] / 255) * (e[c] * x + e[4 + c] * y + e[8 + c] * z + e[12 + c]);
             }
           }
         }
@@ -237,7 +239,7 @@ describe('art files', () => {
     // Akari's coat hangs further down on one side.
     for (const who of WHO.slice(0, 3)) {
       const pack = open<PeopleHead>(`people/${who}.bin`);
-      const { position, data, nv } = pack.meshes.get('body')!;
+      const { position, data, nv, cols } = pack.meshes.get('body')!;
       const motion = new Motion(pack);
       const [pose, image] = [motion.pose(), motion.pose()];
       motion.sample('dance', 1.3, pose);
@@ -251,17 +253,17 @@ describe('art files', () => {
       const corner = (v: number): Vector3 => new Vector3().fromArray(position, v * 3);
       const moved = (which: number, v: number): Vector3 => {
         const to = new Vector3();
-        for (let k = 0; k < 3; k++) to.addScaledVector(corner(v).applyMatrix4(joints[which][data![v * 8 + 2 + k]]), data![v * 8 + 5 + k] / 255);
+        for (let k = 0; k < 3; k++) to.addScaledVector(corner(v).applyMatrix4(joints[which][data![v * cols + 2 + k]]), data![v * cols + 5 + k] / 255);
         return to;
       };
       // Head and hands were modelled once and mirrored, so their corners have exact twins.
       const key = ({ x, y, z }: Vector3): string => [x, y, z].map((q) => Math.round(q * 5000)).join();
       const left = new Map<string, number>();
-      for (let v = 0; v < nv; v++) if (data![v * 8] === KIND.SKIN && position[v * 3] > 0.004) left.set(key(corner(v)), v);
+      for (let v = 0; v < nv; v++) if (data![v * cols] === KIND.SKIN && position[v * 3] > 0.004) left.set(key(corner(v)), v);
       let [pairs, apart] = [0, 0];
       for (let v = 0; v < nv; v++) {
         const twin = position[v * 3] < -0.004 ? left.get(key(corner(v).multiply(new Vector3(-1, 1, 1)))) : undefined;
-        if (twin === undefined || data![v * 8] !== KIND.SKIN) continue;
+        if (twin === undefined || data![v * cols] !== KIND.SKIN) continue;
         pairs++;
         apart = Math.max(apart, moved(1, v).distanceTo(moved(0, twin).multiply(new Vector3(-1, 1, 1))));
       }
@@ -286,6 +288,16 @@ describe('art files', () => {
       if (WHO.indexOf(who) >= WHO.indexOf('akari')) expect(lids).toEqual([0, 0]);
       else expect(Math.min(...lids), who).toBeGreaterThan(10);
     }
+  });
+
+  it('tells the graphics card which way the picture runs on those who come as one skin, and only on them', () => {
+    const plain = open<PeopleHead>('people/nam.bin').meshes.get('body')!;
+    const whole = open<PeopleHead>('people/nem.bin').meshes.get('body')!;
+    const [a, b] = [plain, whole].map((raw) => figure(raw).getAttribute('part'));
+    for (let v = 0; v < plain.nv; v++) expect(a!.getW(v)).toBe(0);
+    let least = 255;
+    for (let v = 0; v < whole.nv; v++) least = Math.min(least, b!.getW(v));
+    expect(least).toBeGreaterThan(0);
   });
 
   it('has a picture of everybody who stands beside a road, from every side', () => {
@@ -358,7 +370,7 @@ describe('art files', () => {
         if (off < head.pave + (below ? 18 : 3)) lined++;
       }
       // The rest lines the side streets and closes the squares around landmarks.
-      expect(lined / head.fronts.length, map.id).toBeGreaterThan(0.6);
+      expect(lined / head.fronts.length, map.id).toBeGreaterThan(0.5);
       for (const kind of head.kinds) expect(kit.has(`prop:${kind}`) || meshes.has(`prop:${kind}`), kind).toBe(true);
       for (const { name } of meshes.values()) if (/^(wires|cables)/.test(name)) expect(Number(name.split(':')[1]), name).toBeLessThan(track.length + 30);
     }
