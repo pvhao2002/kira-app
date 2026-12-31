@@ -93,6 +93,36 @@ describe('somebody on foot', () => {
     expect(f.s).toBeGreaterThan(64);
   });
 
+  /** Something as wide as `w` to either side of 12 m right of the road, from 60 m on. */
+  const thing = (w: number) => (x: number, z: number): boolean => {
+    const [dx, dz] = [x - (t.x[30] + rx * 12), z - (t.z[30] + rz * 12)];
+    return Math.abs(dx * rx + dz * rz) < w && Math.abs(dx * ax + dz * az) < 1;
+  };
+
+  it('goes round a trunk or a parked car it runs straight into, but not along a wall', () => {
+    for (const w of [0.5, 1.2]) {
+      const f = foot(thing(w));
+      f.place(57, 12);
+      go(f, { x: ax, z: az }, 9);
+      expect(f.s, `${w} m`).toBeGreaterThan(64);
+    }
+    const f = foot(thing(4));
+    f.place(57, 12);
+    go(f, { x: ax, z: az }, 9);
+    expect(f.s).toBeLessThan(60);
+    expect(Math.abs(f.d - 12)).toBeLessThan(0.3);
+  });
+
+  it('begins where the way ahead is free', () => {
+    const f = foot(thing(1.2));
+    f.place(58, 12);
+    expect(Math.abs(f.d - 12)).toBeGreaterThan(1.2);
+    expect(Math.abs(f.d - 12)).toBeLessThan(2.5);
+    const g = foot(() => false);
+    g.place(58, 12);
+    expect(g.d).toBeCloseTo(12, 1);
+  });
+
   it('is not held up by a fence that is a barrier of the race', () => {
     const cards = [[BARRIER, 0, 0, 0, 0, 4, 0], [-2, 0, 0, 5, 0, 4, 0]];
     const solid = new Solid({ kinds: [], fronts: [], trees: [], free: [], props: [], cards } as unknown as StreetHead, new Map(), new Map());

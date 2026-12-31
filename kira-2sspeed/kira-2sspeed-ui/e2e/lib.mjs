@@ -16,8 +16,8 @@ const KEY = 'kira-2sspeed:v2';
 
 export const launch = () => chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-/** A new visitor, or one with a saved profile. `first` runs in the page before anything else. */
-export async function visit(browser, screen, profile, url = URL, first) {
+/** A new visitor, or one with a saved profile. `first` runs in the page before anything else; `ready` tells that it is there. */
+export async function visit(browser, screen, profile, url = URL, first, ready = () => window.kira) {
   const context = await browser.newContext(SCREENS[screen]);
   if (first) await context.addInitScript(first);
   const page = await context.newPage();
@@ -31,7 +31,7 @@ export async function visit(browser, screen, profile, url = URL, first) {
     await context.addInitScript(([k, v]) => localStorage.getItem(k) ?? localStorage.setItem(k, v), [KEY, saved]);
   }
   await page.goto(url);
-  await page.waitForFunction(() => window.kira);
+  await page.waitForFunction(ready);
   return page;
 }
 
