@@ -36,12 +36,7 @@ export function streetPage(app: App): Screen {
       h('div', { class: 'sheet options' }, about,
         h('div', {}, h('label', { for: 'from' }, 'Bắt đầu từ'), pick),
         start)),
-    back, focus: start,
-    key(e) {
-      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || (e.target as Element).closest('select')) return;
-      e.preventDefault();
-      row.move(e.key === 'ArrowLeft' ? -1 : 1);
-    },
+    back, focus: start, key: (e) => row.key(e, start),
   };
 }
 

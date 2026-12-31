@@ -40,6 +40,7 @@ import { cupOf, pours, type Rules } from './ui/rules';
 import { CITIES, nextGoal } from './ui/parts';
 import { resultPage } from './ui/result';
 import { codeFrom, REASONS, roomLink, roomPage } from './ui/room';
+import { roam } from './ui/roam';
 import { openHelp, openPause, openSettings } from './ui/settings';
 import { bookPage, paidPage } from './ui/ride';
 import { RideLine } from './net/rides';
@@ -153,7 +154,7 @@ function start(): void {
   };
 
   /** Has the files of the next race fetched while the player looks around; null while its street is anybody's guess. */
-  const foresee = (map: number | null): void => fetchAhead(map === null ? null : MAPS[map].id, stage.detail);
+  const foresee = (map: number | null): void => fetchAhead(map === null ? null : MAPS[map].id, stage.detail, riderOf(profile.look));
   /** The street of the room. In one with others the service draws it. */
   const foreseeRoom = (): void => {
     const { map, alone } = view();
@@ -838,10 +839,14 @@ function start(): void {
 
   addEventListener('keydown', (e) => {
     sound.unlock();
-    if (game || document.querySelector('dialog')) return;
+    const sign = [...document.querySelectorAll('dialog')].at(-1);
+    if (sign) return void roam(sign, e);
+    if (game) return;
     if (e.key === 'Escape') return screen?.back?.();
-    if (e.ctrlKey || e.altKey || e.metaKey || (e.target instanceof HTMLInputElement && e.target.type === 'text')) return;
-    screen?.key?.(e);
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!(e.target instanceof HTMLInputElement && e.target.type === 'text')) screen?.key?.(e);
+    const to = e.defaultPrevented ? null : roam(ui, e, screen?.focus);
+    if (to) screen?.moved?.(to);
   });
   addEventListener('pointerdown', (e) => {
     sound.unlock();
@@ -854,7 +859,10 @@ function start(): void {
     }
   });
   ui.addEventListener('click', (e) => {
-    if ((e.target as Element).closest('button')) sound.play('click');
+    const at = e.target as Element;
+    if (at.closest('button')) sound.play('click');
+    // A street or a driver is picked: the next Enter goes on.
+    if (at.closest('.stone, .pick')) screen?.focus?.focus({ preventScroll: true });
   });
   addEventListener('click', widen);
   document.addEventListener('fullscreenchange', () => {

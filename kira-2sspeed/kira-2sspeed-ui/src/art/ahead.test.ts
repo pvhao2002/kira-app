@@ -113,11 +113,20 @@ describe('the files of a race', () => {
   it('begin with the street, when it is known', () => {
     expect(filesFor('nguyen-hue', 1)[0]).toBe('streets/nguyen-hue.bin');
     expect(filesFor(null, 1).some((n) => n.includes('nguyen-hue'))).toBe(false);
-    expect(filesFor(null, 1).filter((n) => n.endsWith('.lo.bin'))).toHaveLength(6 + 6 * WHO.length);
+  });
+
+  it('come with nobody but the driver the player chose: eleven on six vehicles would be megabytes', () => {
+    for (const who of WHO) {
+      const [lo, hi] = ['lo', 'hi'].map((level) => filesFor('nguyen-hue', 2, who).filter((n) => n.endsWith(`.${level}.bin`)));
+      for (const list of [lo, hi]) {
+        expect(list, who).toHaveLength(12);
+        expect(list.filter((n) => n.includes(`.${who}.`)), who).toHaveLength(6);
+      }
+    }
   });
 
   it('come with every vehicle in full detail only for a fast machine whose street is known', () => {
     const fine = (id: string | null, detail: number): number => filesFor(id, detail).filter((n) => n.endsWith('.hi.bin')).length;
-    expect([fine('nguyen-hue', 2), fine('nguyen-hue', 1), fine(null, 2)]).toEqual([6 + 6 * WHO.length, 0, 0]);
+    expect([fine('nguyen-hue', 2), fine('nguyen-hue', 1), fine(null, 2)]).toEqual([12, 0, 0]);
   });
 });

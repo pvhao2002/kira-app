@@ -149,13 +149,16 @@ def ready(name, again=False):
     return kept
 
 
-def lighter(v, f, n, want):
-    """Which corners stay, and the triangles, of a surface with about so many of them. Strands that no edge can be taken from are put into cells."""
+def lighter(v, f, n, want, apart=None):
+    """Which corners stay, and the triangles, of a surface with about so many of them. No cell joins corners that `apart` numbers differently. Strands that no edge can be taken from are put into cells."""
     keep, g = thinner(v, f, n, want)
     size = 0.004
     while len(g) > want * 1.4:
         size *= 1.25
-        _, first, same = np.unique(np.round(v / size), axis=0, return_index=True, return_inverse=True)
+        cell = np.round(v / size)
+        if apart is not None:
+            cell = np.c_[cell, apart]
+        _, first, same = np.unique(cell, axis=0, return_index=True, return_inverse=True)
         t = same.ravel()[f]
         t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])]
         t = t[np.unique(np.sort(t, 1), axis=0, return_index=True)[1]]

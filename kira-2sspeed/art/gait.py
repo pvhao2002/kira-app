@@ -1,6 +1,6 @@
 """How people go about in the street: they walk, run, wave, talk, look at a phone and sit. The movements are written like those of
 dancers.py, for anybody whose hips are H and whose ankles are `foot` high, and made into clips for one body by `clips`.
-Usage: python gait.py [nam nu khoa akari]     writes src/art/people/<who>.walk.bin for those who drive"""
+Usage: python gait.py [name ...]     writes src/art/people/<who>.walk.bin for those who drive"""
 import pickle
 import sys
 
@@ -199,5 +199,6 @@ def driver(who):
 
 
 if __name__ == '__main__':
-    for q in sys.argv[1:] or ('nam', 'nu', 'khoa', 'akari'):
+    import guests
+    for q in sys.argv[1:] or guests.GUESTS:
         driver(q)

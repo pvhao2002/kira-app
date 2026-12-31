@@ -49,6 +49,62 @@ export const DRIVERS: readonly Driver[] = [
       top: ['Lặng mà nhanh.', 'Phía trước trống rồi.'],
     },
   },
+  {
+    name: 'Vy', role: 'Êm tay, giữ ga đều', stats: { top: 84, grip: 84, boost: 80 },
+    radio: {
+      drift: ['Lượn nhẹ thôi nha!', 'Êm ru luôn!', 'Cua này xinh ghê!'],
+      pad: ['Lướt đi nào!', 'Nhẹ như bay!'],
+      top: ['Gió mát quá chừng!', 'Chạy hết cỡ rồi đó!'],
+    },
+  },
+  {
+    name: 'Mia', role: 'Bứt tốc theo nhịp', stats: { top: 88, grip: 71, boost: 89 },
+    radio: {
+      drift: ['Vào điệp khúc nè!', 'Trượt đúng nhịp!', 'Lên tông rồi nha!'],
+      pad: ['Nhịp này nhanh lắm!', 'Quẩy lên!'],
+      top: ['Nốt cao nhất rồi!', 'Cả phố nghe máy hát!'],
+    },
+  },
+  {
+    name: 'Na', role: 'Thảnh thơi, cua mượt', stats: { top: 80, grip: 86, boost: 82 },
+    radio: {
+      drift: ['Như lướt sóng vậy!', 'Sóng tới nè!', 'Nghiêng theo gió thôi!'],
+      pad: ['Sóng đẩy đi nè!', 'Đã quá!'],
+      top: ['Biển gọi rồi!', 'Chạy một mạch ra biển!'],
+    },
+  },
+  {
+    name: 'Lily', role: 'Chạy thẳng là mê', stats: { top: 90, grip: 70, boost: 88 },
+    radio: {
+      drift: ['Ôm sát vô nào!', 'Đường cong đẹp đó!', 'Khéo chưa!'],
+      pad: ['Nhanh nữa lên!', 'Có đà rồi đó!'],
+      top: ['Đường thẳng là của mình!', 'Không ai chắn nổi!'],
+    },
+  },
+  {
+    name: 'Thu', role: 'Bình tĩnh, bám đường', stats: { top: 81, grip: 89, boost: 78 },
+    radio: {
+      drift: ['Cứ từ từ mà cua.', 'Bám chắc lắm.', 'Đẹp, giữ vậy nha.'],
+      pad: ['Tranh thủ chút.', 'Đi trước nha.'],
+      top: ['Vậy là hết ga rồi.', 'Ngồi yên mà vẫn bay.'],
+    },
+  },
+  {
+    name: 'Ruby', role: 'Nóng máy, ham dẫn đầu', stats: { top: 91, grip: 67, boost: 90 },
+    radio: {
+      drift: ['Nhường đường cho mình!', 'Cháy lốp rồi!', 'Nóng rồi nha!'],
+      pad: ['Đốt luôn!', 'Ai cản nổi!'],
+      top: ['Vạch đích đâu rồi?', 'Đỏ đồng hồ luôn!'],
+    },
+  },
+  {
+    name: 'Yuki', role: 'Nhanh gọn, dễ bứt', stats: { top: 86, grip: 75, boost: 87 },
+    radio: {
+      drift: ['Trượt như trên tuyết!', 'Gọn gàng ghê!', 'Lướt cái vèo!'],
+      pad: ['Vèo!', 'Bật lên nào!'],
+      top: ['Tóc bảy màu thành một màu!', 'Nhanh hơn tàu rồi!'],
+    },
+  },
 ];
 
 export const STATS: readonly { key: keyof Driver['stats']; label: string }[] = [

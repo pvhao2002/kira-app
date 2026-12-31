@@ -1,5 +1,6 @@
 """Vehicles -> src/art/vehicles/<name>.hi.bin (next to the camera) and .lo.bin (everyone else), and everybody who can drive them, each in a
 file of their own, so that a race loads only those who are in it -> <name>.<who>.hi.bin and .lo.bin.
+Usage: python build_vehicles.py [vehicle ...] [who ...]     with a who only them, on vehicles that are there already
 They wear what `python guests.py` made last."""
 import json
 import sys
@@ -45,7 +46,7 @@ def split(pieces):
     return solid_, glass
 
 
-def build(name):
+def build(name, whos):
     fn, two = name.replace('-', '_'), name in people.SEATS
     make = getattr(scooters if two else cars, fn)
     drive = people.rider if two else people.driver
@@ -56,14 +57,15 @@ def build(name):
         if glass:
             meshes['glass'] = model(glass)
         files = {}
-        for who in guests.GUESTS:
+        for who in whos:
             ps = drive(name, who)
             files[f'{name}.{who}.{level}'] = {'rider': model(ps, body)}
             if who == 'nam':
                 # Drawn once more from above, black, for the shadow on the road, and by itself from far away: in the plainest of colours.
                 plain = [p if isinstance(p.mat, str) else p.copy(mat='jacket' if (p.mat == 'jacket').mean() > 0.5 else 'jeans') for p in ps]
                 meshes['shade'] = model(coarse(body + glass + plain, 1500))
-        files[f'{name}.{level}'] = meshes
+        if 'shade' in meshes:
+            files[f'{name}.{level}'] = meshes
         (OUT / 'vehicles').mkdir(parents=True, exist_ok=True)
         for file, content in files.items():
             data = pack(content)
@@ -72,6 +74,9 @@ def build(name):
 
 
 if __name__ == '__main__':
-    (OUT / 'people/own.json').write_text(json.dumps({who: guests.ridden(who)[1] for who in guests.GUESTS}) + '\n')
-    for n in sys.argv[1:] or ['sen', 'loc', 'ha-long', 'thang-long', 'cuu-long', 'bao']:
-        build(n)
+    whos = [a for a in sys.argv[1:] if a in guests.GUESTS]
+    own = OUT / 'people/own.json'
+    known = json.loads(own.read_text()) if whos else {}
+    own.write_text(json.dumps(known | {who: guests.ridden(who)[1] for who in whos or guests.GUESTS}) + '\n')
+    for n in [a for a in sys.argv[1:] if a not in guests.GUESTS] or ['sen', 'loc', 'ha-long', 'thang-long', 'cuu-long', 'bao']:
+        build(n, whos or guests.GUESTS)

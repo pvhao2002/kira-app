@@ -453,7 +453,9 @@ button:disabled {
 }
 
 .gantry > button:focus-visible {
+  outline-width: 4px;
   outline-offset: -4px;
+  background: rgb(255 255 255 / 20%);
   border-radius: 10px;
 }
 
@@ -553,6 +555,44 @@ button:disabled {
   grid-template-rows: auto 1fr auto;
 }
 
+/* To the one before or after, on either side of what it turns. */
+.turn {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  margin-top: -23px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(12 27 51 / 82%);
+  color: #fff;
+  font-size: 1.15rem;
+}
+
+.turn:active {
+  transform: scale(0.92);
+}
+
+.turn.before .icon {
+  transform: scaleX(-1);
+}
+
+.lane {
+  position: relative;
+  min-width: 0;
+}
+
+.lane > .turn.before {
+  left: 0;
+}
+
+.lane > .turn.after {
+  right: 0;
+}
+
 .stones {
   position: relative;
   display: flex;
@@ -562,7 +602,8 @@ button:disabled {
   margin-inline: calc(var(--left) * -1) calc(var(--right) * -1);
   padding: 26px var(--right) 12px var(--left);
   overflow-x: auto;
-  scrollbar-width: none;
+  scrollbar-color: #fff rgb(12 27 51 / 45%);
+  scrollbar-width: thin;
 }
 
 .stones::before,
@@ -721,7 +762,7 @@ button:disabled {
   font-size: 1.05rem;
 }
 
-.streets > .stones {
+.streets > .lane {
   justify-self: stretch;
 }
 
@@ -1202,6 +1243,41 @@ button:disabled {
   --far: #7d8bff;
 }
 
+[data-who='4'] {
+  --lit: #ff8fa8;
+  --far: #ffc27a;
+}
+
+[data-who='5'] {
+  --lit: #ff4f92;
+  --far: #9d8cff;
+}
+
+[data-who='6'] {
+  --lit: #3cc4ff;
+  --far: #ffa04a;
+}
+
+[data-who='7'] {
+  --lit: #2fd8c2;
+  --far: #ff7f9c;
+}
+
+[data-who='8'] {
+  --lit: #c9d4e6;
+  --far: #6f9bff;
+}
+
+[data-who='9'] {
+  --lit: #ff4a4f;
+  --far: #ff9a3c;
+}
+
+[data-who='10'] {
+  --lit: #5bd0ff;
+  --far: #e07bff;
+}
+
 .drivers {
   grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;
@@ -1250,46 +1326,117 @@ button:disabled {
 }
 
 .racers {
-  display: flex;
-  justify-content: center;
-  gap: clamp(10px, 1.6cqw, 24px);
-  width: 100%;
+  display: grid;
+  grid-template: minmax(0, 1fr) / auto minmax(0, 1fr);
+  gap: clamp(16px, 3cqw, 44px);
+  width: min(100%, 158cqh);
   min-height: 0;
 }
 
+.front {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  min-height: 0;
+}
+
+.front > .turn.before {
+  left: -14px;
+}
+
+.front > .turn.after {
+  right: -14px;
+}
+
+/* The one who drives, large. */
 .racer {
   --cut: polygon(14% 0, 100% 0, 100% 91%, 88% 100%, 0 100%, 0 13%);
   position: relative;
-  flex: none;
   height: 100%;
-  max-width: 22.5cqw;
+  max-width: 40cqw;
   aspect-ratio: 3 / 4;
   color: #fff;
   text-align: left;
-  transition: transform 0.25s ease-out;
-}
-
-.racer[aria-checked='false'] {
-  transform: scale(0.95);
-}
-
-.racer:focus-visible {
-  outline-offset: 6px;
 }
 
 .racer span {
   display: block;
 }
 
+/* All of them, small: three rows are on the glass, any more are scrolled to. */
+.roster {
+  --between: clamp(7px, 1.2cqmin, 14px);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: calc((100% - 2 * var(--between)) / 3);
+  gap: var(--between);
+  overflow: hidden auto;
+  scrollbar-color: rgb(255 255 255 / 45%) transparent;
+  scrollbar-width: thin;
+  width: 100%;
+  min-height: 0;
+}
+
+.pick {
+  --cut: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  background: rgb(150 170 205 / 45%);
+  clip-path: var(--cut);
+  color: #fff;
+}
+
+.pick[aria-checked='true'] {
+  background: linear-gradient(150deg, var(--lit) 35%, #fff 50%, var(--far) 65%);
+}
+
+/* An outline would be cut off with the corners. */
+.pick:focus-visible {
+  outline: none;
+  background: #fff;
+}
+
+.pick img {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  background: #0a0d18;
+  clip-path: var(--cut);
+  object-fit: cover;
+  object-position: 50% 22%;
+  filter: brightness(0.62);
+  transition: filter 0.2s;
+}
+
+.pick[aria-checked='true'] img {
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  filter: none;
+}
+
+.pick b {
+  position: absolute;
+  inset: auto 3px 3px;
+  padding: 1.1em 4px 3px;
+  background: linear-gradient(transparent, rgb(5 7 16 / 88%) 70%);
+  font-family: var(--plate);
+  font-size: clamp(14px, 2.7cqmin, 22px);
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: uppercase;
+}
+
 .racer .halo {
   position: absolute;
   inset: -11% -14%;
   background: radial-gradient(closest-side, var(--lit) 55%, transparent);
-  opacity: 0;
-  transition: opacity 0.25s;
-}
-
-.racer[aria-checked='true'] .halo {
   opacity: 0.42;
 }
 
@@ -1301,10 +1448,6 @@ button:disabled {
 }
 
 .racer .rim {
-  background: rgb(150 170 205 / 45%);
-}
-
-.racer[aria-checked='true'] .rim {
   background: linear-gradient(150deg, var(--lit) 35%, #fff 50%, var(--far) 65%);
 }
 
@@ -1320,32 +1463,13 @@ button:disabled {
   object-position: 52% 0;
 }
 
-/* The one who is not driving stands in the dark. */
-.racer .glass::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgb(5 7 16 / 42%);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s;
-}
-
-.racer[aria-checked='false'] .glass::after {
-  opacity: 1;
-}
-
-.racer[aria-checked='true'] img {
+.racer img {
   animation: breathe 3.6s ease-in-out infinite alternate;
 }
 
 @media (hover: hover) {
-  .racer[aria-checked='false']:hover .glass::after {
-    opacity: 0.35;
-  }
-
-  .racer:hover img {
-    animation: breathe 1.8s ease-in-out infinite alternate;
+  .pick[aria-checked='false']:hover img {
+    filter: brightness(0.9);
   }
 }
 
@@ -1403,7 +1527,7 @@ button:disabled {
   transform-origin: 0 0;
 }
 
-.racer[aria-checked='true'] .bar::before {
+.racer .bar::before {
   animation: fill 0.5s ease-out;
 }
 
@@ -3020,31 +3144,19 @@ button:disabled {
 
 /* --- small and short screens ---------------------------------------------------------------------------------------------------------- */
 
-@container screen (max-width: 760px) and (orientation: portrait) {
+/* Higher than wide, as on a tablet: the large one above all the others. */
+@container screen (orientation: portrait) {
   .racers {
-    display: grid;
-    grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, 46cqw);
+    grid-template: minmax(0, 1.25fr) minmax(0, 1fr) / minmax(0, 1fr);
+    justify-items: center;
   }
 
   .racer {
-    max-width: none;
-    aspect-ratio: auto;
+    max-width: 88cqw;
   }
+}
 
-  .racer .words {
-    padding-top: 18%;
-  }
-
-  .racer .bars {
-    grid-template-columns: 1fr auto;
-    gap: 3px 8px;
-  }
-
-  .racer .bars > :nth-child(3n + 1) {
-    grid-column: 1 / -1;
-    margin-bottom: -3px;
-  }
-
+@container screen (max-width: 760px) and (orientation: portrait) {
   .gantry > button {
     flex-direction: column;
     gap: 6px;
@@ -3205,9 +3317,13 @@ button:disabled {
   }
 
   .racer {
-    width: 23cqw;
+    width: 27cqw;
     max-width: none;
     aspect-ratio: auto;
+  }
+
+  .front > .turn {
+    top: 34%;
   }
 
   /* All of the face above the name. */

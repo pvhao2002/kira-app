@@ -66,7 +66,7 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       },
     })),
     iphoneHint(),
-    h('p', { class: 'help' }, 'Nhân vật dựng từ mẫu 3D trên Sketchfab, đã chỉnh sửa, giấy phép CC BY 4.0: Alex của Sunny, Elena của OSCAR CREATIVO, Khoa của sherry_arian, Akari của Yudi.Anggara; người đứng trong phố của eventdesignws và kiemtruongkts.'),
+    h('p', { class: 'help' }, 'Nhân vật dựng từ mẫu 3D trên Sketchfab, đã chỉnh sửa, giấy phép CC BY 4.0: Alex của Sunny, Elena của OSCAR CREATIVO, Khoa của sherry_arian, Akari của Yudi.Anggara, Vy, Mia và Na của eventdesignws, Lily và Thu của kiemtruongkts, Ruby của Roberto Domínguez, Yuki của YØD; người đứng trong phố của eventdesignws và kiemtruongkts.'),
     h('p', { class: 'help' }, 'Mười một đường đua mới đo theo bản đồ thật, dữ liệu © OpenStreetMap contributors (ODbL).'),
     h('div', { class: 'row' },
       h('button', { type: 'button', class: 'btn', onclick: hooks.help }, 'Cách chơi'),
@@ -84,7 +84,8 @@ const KEYS: [keys: string[], what: string][] = [
   [['R'], 'Đưa xe về giữa đường'],
   [['1', '…', '8'], 'Thả biểu cảm cho mọi người thấy'],
   [['F5'], 'Sẵn sàng, chọn map, bắt đầu khi đang trong phòng'],
-  [['Backspace'], 'Quay lại'],
+  [['↑', '↓', '←', '→', 'Enter'], 'Trong menu: đi tới nút muốn chọn, rồi bấm nó'],
+  [['Backspace'], 'Quay lại, trong menu Esc cũng được'],
   [['Esc'], 'Tạm dừng'],
 ];
 const THUMBS: [name: string, what: string][] = [

@@ -64,6 +64,16 @@ READY = [Part('head', r'Wolf3D_Head', 'skin', 3700, 2.4, mat='skin'), Part('eyes
          Part('hands', r'Wolf3D_Body', 'skin', None, 0.9, mat='skin'), Part('top', r'Outfit_Top', 'jacket', 2900, 1.2, mat='jacket', dye=True),
          Part('trousers', r'Outfit_Bottom', 'trousers', 2000, 0.9, mat='jeans'), Part('shoes', r'Outfit_Footwear', 'leather', 900, 0.9, mat='shoe')]
 
+
+
+def made(head=2600, neck=300, hair=1900, chest=500, arms=2400, top=2200, trousers=1300, legs=1400, soles=1200, dye=True, lower='gear', shoes='leather'):
+    """The parts of somebody whom graft.py puts together, each with its triangles."""
+    parts = [Part('head', '', 'skin', head, 2.6, mat='skin'), Part('neck', '', 'skin', neck, mat='skin'), Part('hair', '', 'lock', hair, mat='hair'), Part('chest', '', 'skin', chest, 0.9, mat='skin'),
+            Part('arms', '', 'skin', arms, 0.9, mat='skin'), Part('top', '', 'jacket' if dye else 'cloth', top, 1.1, mat='jacket', dye=dye), Part('trousers', '', lower, trousers, mat='jacket', dye=lower == 'jacket'),
+            Part('legs', '', 'skin', legs, 0.8, mat='skin'), Part('shoes', '', shoes, soles, 0.9, mat='shoe')]
+    return [p for p in parts if p.want]
+
+
 GUESTS = {
     'nam': dict(file='3d-character-young-boy.zip', like='nam', tall=1.80, shut='eyesClosed', parts=[*READY, Part('glasses', r'Glasses', 'leather', None, 0.7, mat='black')]),
     'nu': dict(file='girl_cartoon_cyber_by_oscar_creativo.glb', like='nu', tall=1.72, up='y', size=1536, shut='target_16', skip=r'^Object_14|material$', plain=('Image_82', 'Image_85'), parts=[
@@ -84,6 +94,10 @@ GUESTS = {
         Part('trousers', r'Hakama', 'gear', 1900, 0.9, 'new', mat='jeans'), Part('legs', r' 06_Tabi_Socks$', 'gear', 700, 0.6, 'new', mat='jeans'),
         Part('shoes', r'Waraji', 'leather', 900, 0.8, 'new', mat='shoe')]),
     'khoa': dict(file='boy-sherry-arian.zip', like='nam', tall=1.77, shut='eyesClosed', wash=(('Image_8', 0.434, 0.627, 0.045), ('Image_8', 0.80, 0.70, 0.105)), parts=READY),
+    # These come without a skeleton and not whole: graft.py puts them together.
+    **{who: dict(like='nu', size=1536, parts=made(**k)) for who, k in {
+        'nem': dict(chest=0, lower='jacket', shoes='leather'), 'singer': dict(chest=0), 'bather': dict(chest=0, shoes='leather', dye='print'), 'model': dict(chest=0, head=2400, shoes='leather'),
+        'chair': dict(chest=0, neck=200), 'red': dict(chest=0, neck=200, hair=2600, lower='jacket', shoes='leather'), 'japan': dict(chest=0, shoes='leather')}.items()},
 }
 
 
@@ -230,14 +244,14 @@ def remade(o, made):
     o.data = me
 
 
-def hull(o, step):
-    """A closed shape around a thousand cards of hair, where enough of them are."""
+def hull(o, step, least=0.42):
+    """A closed shape around a thousand cards of hair, where enough of them are: least, of what one alone comes to."""
     p, size = scattered(o, 600000)
     lo = p.min(0) - 6 * step
     n = np.ceil((p.max(0) + 6 * step - lo) / step).astype(int)
     thick, _ = np.histogramdd(p, bins=n, range=[(l, l + k * step) for l, k in zip(lo, n)])
     thick = gaussian_filter(np.minimum(thick * size / len(p) / step ** 2, 3.0), 1.1)
-    remade(o, marched(thick - 0.42, lo + step / 2, step))
+    remade(o, marched(thick - least, lo + step / 2, step))
 
 
 def marched(d, lo, step):
@@ -354,8 +368,8 @@ def gathered(name):
 
 THICK = {'spine': 0.13, 'neck02': 0.06, 'head': 0.10, 'upperarm01': 0.055, 'lowerarm01': 0.045, 'wrist': 0.05, 'upperleg01': 0.095, 'lowerleg01': 0.065, 'foot': 0.055}
 # What can move the parts of a model that comes without a skeleton.
-MOVES = {'head': 'head', 'band': 'head', 'hair': 'head', 'neck': 'spine neck02 head', 'arms': 'upperarm01 lowerarm01 wrist', 'top': 'spine upperarm01 lowerarm01', 'straps': 'spine',
-         'trousers': 'spine upperleg01 lowerleg01', 'legs': 'upperleg01 lowerleg01 foot', 'shoes': 'foot'}
+MOVES = {'head': 'head', 'band': 'head', 'hair': 'head', 'neck': 'spine neck02 head', 'arms': 'spine upperarm01 lowerarm01 wrist', 'chest': 'spine neck02 upperarm01 upperleg01', 'top': 'spine upperarm01 lowerarm01 upperleg01', 'straps': 'spine',
+         'trousers': 'spine upperleg01 lowerleg01', 'legs': 'spine upperleg01 lowerleg01 foot', 'shoes': 'foot'}
 
 
 def guessed(part, v, found):
@@ -375,7 +389,23 @@ def guessed(part, v, found):
         q = np.clip((v - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)[:, None]
         near.append((np.linalg.norm(v - a - q * (b - a), axis=1) / THICK[k.split('.')[0]] + 0.35) ** -8.0)
     w = np.array(near).T
-    w /= w.sum(1, keepdims=True)
+    if part in ('top', 'trousers', 'legs'):
+        # Below the hips the thighs lead cloth and skin alike, or one would come through the other when somebody sits down.
+        t = np.clip((v[:, 2] - hips[2] + 0.13) / 0.16, 0, 1)
+        w[:, names.index('spine')] *= t * t * (3 - 2 * t)
+    if part in ('top', 'arms'):
+        # And a sleeve goes with its arm.
+        for s in 'LR':
+            a, b = ends[f'upperarm01.{s}']
+            c = ends[f'lowerarm01.{s}'][1]
+            t = np.clip((v - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+            u = np.clip((v - b) @ (c - b) / ((c - b) @ (c - b)), 0, 1)
+            off = np.minimum(np.linalg.norm(v - a - t[:, None] * (b - a), axis=1), np.linalg.norm(v - b - u[:, None] * (c - b), axis=1))
+            k = np.clip((t - 0.10) / 0.30, 0, 1) * np.clip((0.078 - off) / 0.015, 0, 1)
+            for j, q in enumerate(names):
+                if q == 'spine' or q.startswith('upperleg'):
+                    w[:, j] *= 1 - k
+    w /= np.maximum(w.sum(1, keepdims=True), 1e-9)
     return [{k: float(q) for k, q in zip(names, row) if q > 0.01} for row in w]
 
 
@@ -629,6 +659,9 @@ class Piece:
 def light(name, quick=False):
     """Everything about a guest that does not depend on a pose; kept in the cache."""
     g = GUESTS[name]
+    if 'file' not in g:
+        import graft
+        return graft.light(name, quick)
     opened(name)
     washed(g)
     high, found, rows = gathered(name)
@@ -706,7 +739,14 @@ def pictures(kept, tones):
             # Room for folds that are lighter than the rest, but white has to stay white.
             k = max(0.62, own.max() / 0.95)
             tell = np.array((0.2126, 0.7152, 0.0722))
-            colour[mask] = srgb(np.clip((linear @ tell) / (own @ tell) / 1.65 * k, 0, 1))[:, None]
+            plain = srgb(np.clip((linear @ tell) / (own @ tell) / 1.65 * k, 0, 1))[:, None]
+            if L.dye == 'print':
+                # What is printed on the cloth keeps its own colours.
+                off = np.linalg.norm(linear / (linear.sum(1, keepdims=True) + 0.03) - own / (own.sum() + 0.03), axis=1)
+                takes = 1 - np.clip((off - 0.05) / 0.07, 0, 1)
+                alpha[mask] = takes
+                plain = colour[mask] + (plain - colour[mask]) * takes[:, None]
+            colour[mask] = plain
             own = own / k
     return np.dstack([colour, alpha]), np.dstack([kept['bumps'][..., 0], 1 - kept['bumps'][..., 1], free]), own
 
@@ -715,7 +755,7 @@ def pictures(kept, tones):
 
 OWNS = 8            # colours a rider brings along, see `own1` ... in palette.py
 # Triangles next to the camera, by what it is.
-SHARE = {'head': 420, 'eyes': 60, 'band': 120, 'hair': 420, 'neck': 120, 'hands': 1000, 'arms': 900, 'gloves': 1100, 'top': 1500, 'straps': 260, 'suit': 1100, 'trousers': 1000, 'legs': 300, 'shoes': 380,
+SHARE = {'head': 420, 'eyes': 60, 'band': 120, 'hair': 420, 'neck': 120, 'hands': 1000, 'chest': 300, 'arms': 900, 'gloves': 1100, 'top': 1500, 'straps': 260, 'suit': 1100, 'trousers': 1000, 'legs': 300, 'shoes': 380,
          'boots': 1300, 'glasses': 160}
 
 

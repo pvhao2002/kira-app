@@ -27,20 +27,8 @@ export function ridePage(app: App): Screen {
       topBar('Gọi xe', back, coins(app)), stand,
       h('nav', { class: 'sign gantry', 'aria-label': 'Khách hay tài xế' }, first, card('Tài xế', 'Nhận cuốc, chở khách, lấy xu', 'right', driver))),
     stand, back, focus: first,
-    key(e) {
-      const go = e.key === 'ArrowLeft' ? guest : e.key === 'ArrowRight' ? driver : null;
-      if (!go) return;
-      e.preventDefault();
-      go();
-    },
   };
 }
-
-const arrows = (move: (by: number) => void) => (e: KeyboardEvent): void => {
-  if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || (e.target as Element).closest('select')) return;
-  e.preventDefault();
-  move(e.key === 'ArrowLeft' ? -1 : 1);
-};
 
 /** From where to where, and on what. */
 export function bookPage(app: App): Screen {
@@ -97,7 +85,7 @@ export function bookPage(app: App): Screen {
           draw();
         })),
         start)),
-    back, focus: start, key: arrows(row.move),
+    back, focus: start, key: (e) => row.key(e, start),
   };
 }
 
@@ -120,7 +108,7 @@ export function workPage(app: App): Screen {
     el: h('main', { class: 'page maps' },
       topBar('Chạy xe', back, coins(app)), row.el,
       h('div', { class: 'sheet options' }, about, start)),
-    back, focus: start, key: arrows(row.move),
+    back, focus: start, key: (e) => row.key(e, start),
   };
 }
 

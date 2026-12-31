@@ -26,6 +26,10 @@ export interface Choice<T> {
   label: string;
 }
 
+/** A round button beside a row: to the one before, or after. */
+export const turn = (label: string, by: 1 | -1, go: (by: number) => void): HTMLElement =>
+  h('button', { type: 'button', class: by < 0 ? 'turn before' : 'turn after', 'aria-label': label, title: label, onclick: () => go(by) }, icon('chevron'));
+
 /** A row of options of which one is on. */
 export function choices<T>(label: string, options: readonly Choice<T>[], value: T, change: (value: T) => void): HTMLElement {
   const buttons = options.map((o) =>
@@ -73,6 +77,8 @@ export interface Stones {
   el: HTMLElement;
   /** To the next stone in the row; past its end comes the next group. */
   move(by: number): void;
+  /** The arrows to the sides, while the row or the button `go` that starts it all has the keyboard. */
+  key(e: KeyboardEvent, go: HTMLElement): void;
 }
 
 /** A look down each street, taken in the game (art/README.md). */
@@ -133,12 +139,23 @@ export function stones(selected: number, best: Record<string, number>, change: (
     row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
     change(next);
   };
-  show();
-  return {
-    el: h('div', { class: 'streets' }, cities, row),
-    move(by) {
-      const row = chance ? ROW : SHOWN;
-      pick(row[(row.indexOf(map) + by + row.length) % row.length]);
-    },
+  const move = (by: number): void => {
+    const all = chance ? ROW : SHOWN;
+    pick(all[(all.indexOf(map) + by + all.length) % all.length]);
   };
+  row.addEventListener('wheel', (e) => {
+    if (row.scrollWidth <= row.clientWidth || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+    e.preventDefault();
+    row.scrollLeft += e.deltaY;
+  }, { passive: false });
+  const key = (e: KeyboardEvent, go: HTMLElement): void => {
+    const by = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    const [has, here] = [document.activeElement, row.contains(document.activeElement)];
+    if (!by || !(here || has === go || has === document.body)) return;
+    e.preventDefault();
+    move(by);
+    if (here) row.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+  };
+  show();
+  return { key, el: h('div', { class: 'streets' }, cities, h('div', { class: 'lane' }, turn('Đường trước', -1, move), row, turn('Đường kế', 1, move))), move };
 }
