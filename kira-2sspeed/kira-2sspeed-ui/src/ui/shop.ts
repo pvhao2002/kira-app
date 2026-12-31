@@ -49,7 +49,11 @@ export function garagePage(app: App): Screen {
       if (color !== null && !cycle) dot.style.background = css(color);
       return h('button', {
         type: 'button', role: 'option', 'aria-selected': String(i === index), class: owns(profile, kind, i) ? 'owned' : undefined,
-        onclick: () => pick(i),
+        onclick: (e: MouseEvent) => {
+          pick(i);
+          // With Enter: on to the button that buys it or puts it on.
+          if (e.detail === 0) (detail.querySelector<HTMLElement>('.btn:not(:disabled)') ?? (list.children[i] as HTMLElement)).focus();
+        },
       }, kind === 'who' ? null : dot, h('span', {}, item.name, h('small', {}, status(kind, i))));
     }));
   };
@@ -120,12 +124,11 @@ export function garagePage(app: App): Screen {
       h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Loại hàng' }, tabs),
       h('section', { class: 'shelf' }, list, detail)),
     stand, back: leave, focus: tabs[0],
-    key(e) {
-      const by = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
-      if (!by) return;
-      e.preventDefault();
-      const n = listOf(kind).length;
-      pick((index + by + n) % n);
+    // Whatever the keyboard gets to is tried on at once.
+    moved(to) {
+      const i = [...list.children].indexOf(to);
+      if (i < 0 || i === index) return;
+      pick(i);
       (list.children[index] as HTMLElement).focus();
     },
     leave() {

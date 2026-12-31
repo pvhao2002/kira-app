@@ -43,6 +43,25 @@ describe('the row of kilometre stones', () => {
     expect(seen).toEqual(['ben-thanh', 'dong-khoi', 'nguyen-hue']);
   });
 
+  it('takes the arrows to the sides unless something else has the keyboard', () => {
+    const seen: string[] = [];
+    const row = stones(at('dong-khoi'), {}, (map) => seen.push(MAPS[map].id), false);
+    const [start, other] = [document.createElement('button'), document.createElement('button')];
+    document.body.replaceChildren(row.el, start, other);
+    const press = (key: string): boolean => {
+      const e = new KeyboardEvent('keydown', { key, cancelable: true });
+      row.key(e, start);
+      return e.defaultPrevented;
+    };
+    start.focus();
+    expect([press('ArrowRight'), press('ArrowDown'), seen.length]).toEqual([true, false, 1]);
+    row.el.querySelector<HTMLElement>('.stone[aria-checked="true"]')!.focus();
+    expect([press('ArrowRight'), seen.length]).toEqual([true, 2]);
+    expect((document.activeElement as HTMLElement).getAttribute('aria-checked')).toBe('true');
+    other.focus();
+    expect([press('ArrowLeft'), seen.length]).toEqual([false, 2]);
+  });
+
   it('goes sideways with the wheel of a mouse, and leaves the wheel alone where nothing is left to see', () => {
     const { el } = stones(0, {}, () => {});
     const row = el.querySelector<HTMLElement>('.stones')!;

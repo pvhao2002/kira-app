@@ -453,7 +453,9 @@ button:disabled {
 }
 
 .gantry > button:focus-visible {
+  outline-width: 4px;
   outline-offset: -4px;
+  background: rgb(255 255 255 / 20%);
   border-radius: 10px;
 }
 

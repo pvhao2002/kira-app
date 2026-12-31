@@ -78,6 +78,23 @@ describe('the page where the driver is chosen', () => {
     expect(look[6]).toBe(0);
   });
 
+  it('goes from row to row with the arrows up and down, and out of the board at its edges', () => {
+    const { press, checked, cards, page } = open(0);
+    document.body.replaceChildren(page.el);
+    page.focus!.focus();
+    expect(press('ArrowUp').defaultPrevented).toBe(false);
+    cards[0].focus();
+    press('ArrowRight');
+    expect(document.activeElement).toBe(cards[1]);
+    expect(press('ArrowUp').defaultPrevented).toBe(false);
+    if (DRIVERS.length > 5) {
+      press('ArrowDown');
+      expect(checked()).toEqual([5]);
+      press('ArrowUp');
+    }
+    expect(checked()).toEqual([1]);
+  });
+
   it('has a button on either side of the large one that goes to the next', () => {
     const { page, checked } = open(0);
     const [before, after] = page.el.querySelectorAll<HTMLElement>('.turn');

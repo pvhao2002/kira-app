@@ -6,6 +6,8 @@ import { h } from './dom';
 import { topBar, turn } from './parts';
 
 const WHO = KINDS.indexOf('who');
+/** Faces beside each other on the board, as in `.roster`. */
+const ACROSS = 4;
 
 /** Pictures the owner of the game supplied, cut by the driver's name: whole for the card, the face for small frames. */
 const PICTURES = import.meta.glob<string>('../art/drivers/*.webp', { eager: true, query: '?url', import: 'default' });
@@ -66,10 +68,18 @@ export function driverPage(app: App, next: () => void, back: () => void, on = 'V
       go),
     mode: 'room', back, focus: go, ready: next,
     key(e) {
-      const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (!by) return;
+      const [has, here] = [document.activeElement, roster.contains(document.activeElement)];
+      if (!here && has !== go && has !== document.body) return;
+      if (e.key === 'ArrowRight') move(1);
+      else if (e.key === 'ArrowLeft') move(-1);
+      else {
+        // Up and down inside the board; past its edge the page goes on.
+        const to = profile.look[WHO] + (e.key === 'ArrowDown' ? ACROSS : e.key === 'ArrowUp' ? -ACROSS : 0);
+        if (!here || to === profile.look[WHO] || !DRIVERS[to]) return;
+        pick(to);
+      }
       e.preventDefault();
-      move(by);
+      if (here) cards[profile.look[WHO]].focus();
     },
   };
 }

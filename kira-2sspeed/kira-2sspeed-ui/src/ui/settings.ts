@@ -84,7 +84,8 @@ const KEYS: [keys: string[], what: string][] = [
   [['R'], 'Đưa xe về giữa đường'],
   [['1', '…', '8'], 'Thả biểu cảm cho mọi người thấy'],
   [['F5'], 'Sẵn sàng, chọn map, bắt đầu khi đang trong phòng'],
-  [['Backspace'], 'Quay lại'],
+  [['↑', '↓', '←', '→', 'Enter'], 'Trong menu: đi tới nút muốn chọn, rồi bấm nó'],
+  [['Backspace'], 'Quay lại, trong menu Esc cũng được'],
   [['Esc'], 'Tạm dừng'],
 ];
 const THUMBS: [name: string, what: string][] = [

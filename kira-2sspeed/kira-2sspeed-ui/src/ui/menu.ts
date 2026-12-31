@@ -87,7 +87,6 @@ export function homePage(app: App): Screen {
   const stand = h('div', { class: 'stand' });
   const won = medalsIn(app.profile.best);
   preload();
-  const keys: Record<string, () => void> = { ArrowUp: race, ArrowLeft: today, ArrowRight: shop, ArrowDown: rides };
   return {
     el: h('main', { class: 'page home' },
       h('header', { class: 'top' }, logo(), coins(app),
@@ -103,12 +102,6 @@ export function homePage(app: App): Screen {
         lane('down', 'Gọi xe', 'Làm khách hoặc tài xế', rides), lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
     ),
     stand, focus: now,
-    key(e) {
-      const go = keys[e.key];
-      if (!go) return;
-      e.preventDefault();
-      go();
-    },
   };
 }
 
@@ -182,11 +175,6 @@ export function mapPage(app: App): Screen {
         skills, way,
         start,
       )),
-    mode: 'room', back, focus: start, ready: go, leave: off,
-    key(e) {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      row.move(e.key === 'ArrowLeft' ? -1 : 1);
-    },
+    mode: 'room', back, focus: start, ready: go, leave: off, key: (e) => row.key(e, start),
   };
 }

@@ -19,7 +19,10 @@ export interface Screen {
   back?: () => void;
   /** F5. */
   ready?: () => void;
+  /** Any key first comes here; what it does not take, `roam` gets. */
   key?: (e: KeyboardEvent) => void;
+  /** The arrows have brought the keyboard to this button. */
+  moved?: (to: HTMLElement) => void;
   /** What gets the keyboard first. */
   focus?: HTMLElement;
   leave?: () => void;

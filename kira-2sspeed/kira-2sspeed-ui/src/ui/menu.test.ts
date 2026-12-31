@@ -14,4 +14,8 @@ describe('the front page', () => {
     page.focus!.click();
     expect(a.quick).toHaveBeenCalledOnce();
   });
+
+  it('leaves the arrows to the choice between its buttons', () => {
+    expect(homePage(app()).key).toBeUndefined();
+  });
 });

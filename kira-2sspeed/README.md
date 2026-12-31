@@ -198,6 +198,9 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `F5` | Sẵn sàng, chọn map, bắt đầu (trong phòng) |
 | `Backspace` / `Esc` | Quay lại / tạm dừng |
 
+Menu dùng bàn phím được hết: mũi tên đưa ô sáng tới nút muốn chọn, `Enter` để bấm, `Esc` để quay lại. Ở trang chọn nhân vật và chọn map
+`←` `→` đổi luôn, rồi `Enter` để đi tiếp; dùng chuột thì có nút ‹ › hai bên và lăn chuột để cuộn.
+
 Khi đi bộ:
 
 | Phím | Tác dụng |
