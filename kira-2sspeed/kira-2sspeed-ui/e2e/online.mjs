@@ -17,7 +17,7 @@ check((await host.locator('.tag:visible').count()) === 8, 'until somebody comes,
 
 // The link is all a friend needs: it asks who drives and leads into the room.
 const guest = await visit(browser, 'phone', { name: 'Bảo Trâm' }, host.url());
-await guest.locator('.racer', { hasText: 'Elena' }).click();
+await guest.locator('.pick', { hasText: 'Elena' }).click();
 await guest.locator('.drivers .go').click();
 await guest.waitForSelector('.room');
 await host.locator('.tag', { hasText: 'Bảo Trâm' }).waitFor();

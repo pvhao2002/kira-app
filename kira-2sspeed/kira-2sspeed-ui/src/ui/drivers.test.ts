@@ -23,16 +23,29 @@ function open(who: number) {
 }
 
 describe('the page where the driver is chosen', () => {
-  it('shows all of them with their names, what they are good at and their figures', () => {
+  it('shows a face and a name for all of them, and says the rest to who cannot see', () => {
     const { cards } = open(0);
     expect(cards).toHaveLength(DRIVERS.length);
     cards.forEach((card, i) => {
       const { name, role, stats } = DRIVERS[i];
-      expect(card.textContent).toContain(name);
-      expect(card.textContent).toContain(role);
-      const bars = [...card.querySelectorAll<HTMLElement>('.bar')];
-      expect(bars.map((b) => b.style.getPropertyValue('--value'))).toEqual(STATS.map(({ key }) => String(stats[key] / 100)));
+      expect(card.textContent).toBe(name);
+      expect(card.querySelectorAll('img')).toHaveLength(1);
+      expect(card.getAttribute('aria-label')).toContain(role);
       for (const { key, label } of STATS) expect(card.getAttribute('aria-label')).toContain(`${label} ${stats[key]}`);
+    });
+  });
+
+  it('shows only the chosen one large, with what they are good at and their figures', () => {
+    const { page, cards } = open(0);
+    DRIVERS.forEach(({ name, role, stats }, who) => {
+      cards[who].click();
+      const large = page.el.querySelectorAll<HTMLElement>('.racer');
+      expect(large).toHaveLength(1);
+      expect(large[0].dataset.who).toBe(String(who));
+      expect(large[0].querySelector('b')!.textContent).toBe(name);
+      expect(large[0].querySelector('small')!.textContent).toBe(role);
+      const bars = [...large[0].querySelectorAll<HTMLElement>('.bar')];
+      expect(bars.map((b) => b.style.getPropertyValue('--value'))).toEqual(STATS.map(({ key }) => String(stats[key] / 100)));
     });
   });
 
@@ -52,16 +65,28 @@ describe('the page where the driver is chosen', () => {
     expect(app.save).toHaveBeenCalledTimes(1);
   });
 
-  it('listens to the arrows left and right, and to no other key', () => {
+  it('listens to the arrows left and right, round and round, and to no other key', () => {
     const { look, press, checked } = open(0);
     expect(press('ArrowRight').defaultPrevented).toBe(true);
     expect(checked()).toEqual([1]);
-    for (let i = 0; i < DRIVERS.length; i++) press('ArrowRight');
+    press('ArrowLeft');
+    press('ArrowLeft');
     expect(checked()).toEqual([DRIVERS.length - 1]);
-    for (let i = 0; i < DRIVERS.length; i++) press('ArrowLeft');
+    press('ArrowRight');
     expect(checked()).toEqual([0]);
     expect(press('d').defaultPrevented).toBe(false);
     expect(look[6]).toBe(0);
+  });
+
+  it('has a button on either side of the large one that goes to the next', () => {
+    const { page, checked } = open(0);
+    const [before, after] = page.el.querySelectorAll<HTMLElement>('.turn');
+    expect([before, after].map((b) => b.getAttribute('aria-label'))).toEqual(['Người trước', 'Người kế']);
+    after.click();
+    expect(checked()).toEqual([1]);
+    before.click();
+    before.click();
+    expect(checked()).toEqual([DRIVERS.length - 1]);
   });
 
   it('goes on with the button or F5, and back without', () => {

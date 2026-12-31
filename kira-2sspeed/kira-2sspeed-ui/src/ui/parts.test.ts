@@ -32,6 +32,33 @@ describe('the row of kilometre stones', () => {
     expect(linesOf('uit')).toEqual(['UIT – KTX B –', 'BR', 'KTX A']);
   });
 
+  it('has a button on either side that goes to the stone before and after', () => {
+    const seen: string[] = [];
+    const { el } = stones(at('dong-khoi'), {}, (map) => seen.push(MAPS[map].id), false);
+    const [before, after] = el.querySelectorAll<HTMLElement>('.turn');
+    expect([before, after].map((b) => b.getAttribute('aria-label'))).toEqual(['Đường trước', 'Đường kế']);
+    after.click();
+    before.click();
+    before.click();
+    expect(seen).toEqual(['ben-thanh', 'dong-khoi', 'nguyen-hue']);
+  });
+
+  it('goes sideways with the wheel of a mouse, and leaves the wheel alone where nothing is left to see', () => {
+    const { el } = stones(0, {}, () => {});
+    const row = el.querySelector<HTMLElement>('.stones')!;
+    let [wide, left] = [500, 0];
+    Object.defineProperties(row, { scrollWidth: { get: () => wide }, clientWidth: { value: 300 }, scrollLeft: { get: () => left, set: (v: number) => (left = v) } });
+    const turn = (deltaY: number, deltaX = 0): boolean => {
+      const e = new WheelEvent('wheel', { deltaY, deltaX, cancelable: true });
+      row.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect([turn(80), left]).toEqual([true, 80]);
+    expect([turn(2, 50), left]).toEqual([false, 80]);
+    wide = 300;
+    expect([turn(80), left]).toEqual([false, 80]);
+  });
+
   it('comes round through the one that leaves it to chance', () => {
     const seen: number[] = [];
     const row = stones(MAPS.length - 1, {}, (map) => seen.push(map));

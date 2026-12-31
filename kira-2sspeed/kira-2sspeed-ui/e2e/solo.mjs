@@ -71,14 +71,14 @@ await page.keyboard.press('Escape');
 
 // … and the race: first who drives …
 await page.locator('.gantry button', { hasText: 'Đua' }).click();
-const card = (name) => page.locator('.racer', { hasText: name });
+const card = (name) => page.locator('.pick', { hasText: name });
 const chosen = async (name) => (await card(name).getAttribute('aria-checked')) === 'true';
 check((await chosen('Elena')) && !(await chosen('Alex')), 'the one who drove last is chosen');
 await card('Alex').click();
 check((await chosen('Alex')) && (await read(() => window.kira.app.profile.look[6] === 0)), 'a click takes the other one');
 await page.keyboard.press('ArrowRight');
 check(await chosen('Elena'), 'so do the arrows');
-check((await page.locator('.racer').count()) === 4, 'four of them');
+check((await page.locator('.pick').count()) === 4, 'four of them');
 await page.keyboard.press('F5');
 
 // … then the room, where everyone gets ready.
