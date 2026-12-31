@@ -7,6 +7,7 @@ from kira_tts.publisher import Publisher
 from kira_tts.store import Store
 from test_store import Clock
 
+PASSWORD = "mật khẩu của chủ"
 KEYS = {"kira-24gb": "k" * 40, "Kira VPS": "v" * 40}
 
 
@@ -17,9 +18,14 @@ class Site:
         self.clock, self.hub = Clock(), FakeHub()
         self.store = Store(tmp_path / "tts.db", self.clock)
         self.publisher = Publisher(self.store, self.hub, tmp_path)
-        self.app = create_app(self.store, self.hub, self.publisher, KEYS, self.clock)
-        self.page = TestClient(self.app, headers={"X-Kira-Tts": "1"})
+        self.app = create_app(self.store, self.hub, self.publisher, KEYS, PASSWORD, self.clock)
+        self.page = self.visitor()
+        self.page.post("/api/login", json={"password": PASSWORD}).raise_for_status()
         self.worker = TestClient(self.app, headers={"Authorization": f"Bearer {KEYS['kira-24gb']}"})
+
+    def visitor(self):
+        """A browser that has not signed in. https, because the cookie is only sent there."""
+        return TestClient(self.app, base_url="https://testserver", headers={"X-Kira-Tts": "1"}, follow_redirects=False)
 
     def create(self, text="Xin chào.", voice="Mai Anh", **more):
         return self.page.post("/api/jobs", json={"text": text, "voice": voice, **more})

@@ -1,4 +1,4 @@
-"""The server: the page and its API, the worker API, and start-up. nginx asks for the password; this port is local only."""
+"""The server: the page and its API, the worker API, and start-up. This port is local only, behind nginx."""
 import json
 import logging
 import os
@@ -13,12 +13,14 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.requests import HTTPConnection
 
 from .audio import check_flac, settle
 from .hub import HubError, HuggingFaceHub
+from .login import COOKIE, DAYS, Login, TooMany, WrongPassword
 from .publisher import Publisher
 from .store import Store
 from .text import clean_text, default_title
@@ -27,12 +29,17 @@ MAX_UPLOAD = 30 * 2**20
 MAX_TITLE = 200
 ONLINE_SECONDS = 60
 STATIC = Path(__file__).parent / "static"
+OPEN = {"/login", "/login.css", "/login.js", "/style.css", "/api/login"}
 
 
 class NewJob(BaseModel):
     text: str
     voice: str
     title: str | None = None
+
+
+class Password(BaseModel):
+    password: str
 
 
 class Lease(BaseModel):
@@ -43,9 +50,31 @@ class Failure(Lease):
     reason: str
 
 
-def create_app(store: Store, hub, publisher: Publisher, worker_keys: dict[str, str],
+class Gate:
+    """Everything is closed without the login, also what is added later. The workers bring their own keys."""
+
+    def __init__(self, app, login: Login):
+        self.app, self.login = app, login
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and not self._open(scope):
+            answer = RedirectResponse("/login", 303) if scope["path"] in ("/", "/index.html") else \
+                JSONResponse({"message": "Hết phiên đăng nhập."}, 401)
+            return await answer(scope, receive, send)
+        await self.app(scope, receive, send)
+
+    def _open(self, scope) -> bool:
+        path = scope["path"]
+        # ".." because the files of the page would also be found under /worker/../
+        return (path in OPEN or path.startswith("/worker/") and ".." not in path
+                or self.login.valid(HTTPConnection(scope).cookies.get(COOKIE, "")))
+
+
+def create_app(store: Store, hub, publisher: Publisher, worker_keys: dict[str, str], password: str,
                clock: Callable[[], float] = time.time) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    login = Login(password, clock)
+    app.add_middleware(Gate, login=login)
     voices = {v["name"] for v in json.loads((STATIC / "voices.json").read_text("utf-8"))}
 
     @app.exception_handler(HTTPException)
@@ -67,6 +96,29 @@ def create_app(store: Store, hub, publisher: Publisher, worker_keys: dict[str, s
                 store.seen(name)
                 return name
         raise HTTPException(401, "Sai khoá.")
+
+    # The login
+
+    @app.get("/login")
+    def login_page(request: Request):
+        if login.valid(request.cookies.get(COOKIE, "")):
+            return RedirectResponse("/", 303)
+        return FileResponse(STATIC / "login.html")
+
+    @app.post("/api/login", status_code=204, dependencies=[Depends(from_the_page)])
+    def enter(body: Password, response: Response):
+        try:
+            cookie = login.enter(body.password)
+        except WrongPassword as e:
+            raise HTTPException(403, "Sai mật khẩu. Thử lại.") from e
+        except TooMany as e:
+            raise HTTPException(429, "Sai quá nhiều lần. Chờ 15 phút rồi thử lại.") from e
+        # Lax, not strict: strict would ask for the password again after a link in a chat app.
+        response.set_cookie(COOKIE, cookie, max_age=DAYS * 86400, secure=True, httponly=True, samesite="lax")
+
+    @app.post("/api/logout", status_code=204, dependencies=[Depends(from_the_page)])
+    def leave(response: Response):
+        response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="lax")
 
     # The page
 
@@ -173,7 +225,8 @@ def main() -> None:
     store.extend_leases()
     hub = HuggingFaceHub(os.environ["HF_REPO"], os.environ["HF_TOKEN"])
     publisher = Publisher(store, hub, data)
-    app = create_app(store, hub, publisher, read_keys(os.environ["WORKER_KEYS"]))
+    app = create_app(store, hub, publisher, read_keys(os.environ["WORKER_KEYS"]),
+                     os.environ.get("PAGE_PASSWORD", ""))
     # Never stopped: a push cut off half way is repeated to the same path at the next start.
     threading.Thread(target=publisher.run, args=(threading.Event(),), daemon=True).start()
     # Workers ask every three seconds; without this the log is nothing else.

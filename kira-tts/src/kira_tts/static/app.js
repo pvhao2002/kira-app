@@ -19,11 +19,28 @@ async function api(path, method = 'GET', body = undefined) {
   } catch {
     throw new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
   }
+  if (res.status === 401) { signIn(); throw new Error('Hết phiên đăng nhập.'); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message ?? `Máy chủ trả lỗi ${res.status}. Thử lại sau ít phút.`);
   return data;
 }
+
+// The session ended, maybe in the middle of typing: what was typed waits in this tab until the page is back.
+function signIn() {
+  if (form.text.value) sessionStorage.setItem('draft', JSON.stringify([form.text.value, form.title.value]));
+  location.replace('/login');
+}
+
+$('leave').addEventListener('click', async () => {
+  try {
+    await api('logout', 'POST');
+    location.replace('/login');
+  } catch (e) { say(e.message, true); }
+});
+
+// Back after signing out: the browser may show this page as it was left. Not a reload, that would lose what was typed.
+window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
 
 function say(text, failed = false) {
   $('said').textContent = text;
@@ -216,6 +233,10 @@ async function refresh() {
 $('newer').addEventListener('click', () => { page = Math.max(0, page - 1); refresh(); });
 $('older').addEventListener('click', () => { page += 1; refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else refresh(); });
+
+const draft = JSON.parse(sessionStorage.getItem('draft') ?? 'null');
+if (draft) [form.text.value, form.title.value] = draft;
+sessionStorage.removeItem('draft');
 
 loadVoices().catch(() => say('Không tải được danh sách giọng. Tải lại trang.', true));
 measure();

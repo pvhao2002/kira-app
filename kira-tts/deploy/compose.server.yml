@@ -3,6 +3,7 @@
 # server.env (mode 600, never in git):
 #   HF_REPO       owner/name of the private dataset
 #   HF_TOKEN      token that can write to that dataset only
+#   PAGE_PASSWORD the password of the page, at least 10 characters, in single quotes: '...'
 #   WORKER_KEYS   name=key,name=key   one key per machine: openssl rand -hex 24
 name: kira-tts
 

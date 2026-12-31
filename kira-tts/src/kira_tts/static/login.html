@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Đăng nhập - Tạo audio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="login.css">
+  <script src="login.js" defer></script>
+</head>
+<body>
+  <main>
+    <div id="wave" aria-hidden="true"></div>
+    <h1>Tạo audio</h1>
+    <form id="login">
+      <input class="name" name="username" value="kira" autocomplete="username" tabindex="-1" aria-hidden="true" readonly>
+      <label for="password">Mật khẩu</label>
+      <div class="field">
+        <input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" aria-describedby="said" required autofocus>
+        <button type="button" id="show" aria-pressed="false">Hiện</button>
+      </div>
+      <button id="enter" class="main">Vào trang</button>
+      <p id="said" class="error" role="alert"></p>
+    </form>
+  </main>
+  <noscript>Trang này cần bật JavaScript.</noscript>
+</body>
+</html>
