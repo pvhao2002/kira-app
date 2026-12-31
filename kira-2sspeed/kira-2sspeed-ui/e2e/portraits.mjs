@@ -42,6 +42,9 @@ for (const [who, [name, street, turned]] of WHO.entries()) {
     const dark = (i) => d.data[i * 4 + 3] && Math.max(d.data[i * 4], d.data[i * 4 + 1], d.data[i * 4 + 2]) < 3;
     const next = [];
     for (let i = 0; i < N; i++) next.push(i, i * N, i * N + N - 1);
+    // Between an arm and the body one sees the room too, with no way there from the edge: any black square.
+    const B = 14;
+    for (let y = 0; y + B <= N; y += B) for (let x = 0; x + B <= N; x += B) if (Array.from({ length: B * B }, (_, k) => (y + Math.floor(k / B)) * N + x + (k % B)).every(dark)) next.push(y * N + x);
     while (next.length) {
       const i = next.pop();
       if (!dark(i)) continue;

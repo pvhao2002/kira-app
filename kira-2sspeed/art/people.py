@@ -438,9 +438,9 @@ def long_hair(c, R):
     return [solid(f, (-0.13, -0.2, -0.37), (0.13, 0.0, 0.0), 0.0065, 'hair', 6, 900).moved(R, c)]
 
 
-def welded(v, f):
+def welded(v, f, near=1e-4):
     """Corners that were doubled for the picture are one again, or the light would break there. Which ones stay, and the triangles."""
-    _, first, same = np.unique(np.round(v / 1e-4), axis=0, return_index=True, return_inverse=True)
+    _, first, same = np.unique(np.round(v / near), axis=0, return_index=True, return_inverse=True)
     f = same.ravel()[f]
     return first, f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]
 

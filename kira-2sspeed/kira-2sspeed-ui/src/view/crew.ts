@@ -66,7 +66,9 @@ const pos = new Vector3();
 const size = new Vector3();
 const NONE = new Matrix4().makeScale(0, 0, 0);
 
-/** The shape of a person for the graphics card. `part`: what a corner is made of, how open it is to light, and how far it turns with a closing eye. */
+/**
+ * The shape of a person for the graphics card. `part`: what a corner is made of, how open it is to light, how far it turns with a closing eye, and which way the
+ * picture runs there: see `turns` in `art/graft.py`, 0 for nothing known. */
 export function figure(raw: Raw): BufferGeometry {
   const { nv, cols, data } = raw;
   const part = new Uint8Array(nv * 4);
@@ -74,7 +76,7 @@ export function figure(raw: Raw): BufferGeometry {
   const share = new Uint8Array(nv * 4);
   for (let i = 0; i < nv; i++) {
     const d = data!.subarray(i * cols, (i + 1) * cols);
-    part.set([d[0], d[1], d[0] === KIND.SKIN || d[0] === KIND.LASH ? d[1] : 0], i * 4);
+    part.set([d[0], d[1], d[0] === KIND.SKIN || d[0] === KIND.LASH ? d[1] : 0, cols > 8 ? d[8] : 0], i * 4);
     joint.set(d.subarray(2, 5), i * 4);
     share.set(d.subarray(5, 8), i * 4);
   }

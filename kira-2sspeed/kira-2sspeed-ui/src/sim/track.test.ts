@@ -22,7 +22,8 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('map %s', (_, def) => {
   });
 
   it('is a whole race long: in one lap, or in two or three', () => {
-    const [least, most] = def.laps === 1 ? [4800, 5600] : [1100, 2500];
+    // From the market to the bridge is as far as it is in the city; the other long ones are shorter than theirs.
+    const [least, most] = def.laps === 1 ? [3200, 5600] : [1100, 2500];
     expect(t.length).toBeGreaterThan(least);
     expect(t.length).toBeLessThan(most);
   });

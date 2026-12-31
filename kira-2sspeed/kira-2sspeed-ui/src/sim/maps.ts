@@ -5,6 +5,7 @@ import { buildTrack, type MapDef, type Track } from './track';
  * loosely. From the eleventh on, the roads are those of the map: three ways across Saigon at two fifths of their length,
  * the block of Thái Văn Lung a third larger than it is, Trần Duy Hưng at three fifths, the shore of Hồ Tây at one third,
  * Prenn at two thirds, Xuân Lộc and UIT with their straights shortened; the loop of Hà Giang is a digest of its 320 kilometres.
+ * From Bến Thành over the Ba Son bridge every metre is one.
  * Order is wire format (rooms send the index): append, never reorder. The scenery is built from the same data by
  * `kira-2sspeed/art`: after changing a road here, rebuild that map.
  */
@@ -187,6 +188,15 @@ export const MAPS: MapDef[] = [
     heights: [[0, 7], [0.03, 7], [0.055, 6.2], [0.105, 4.6], [0.145, 5], [0.195, 2.4], [0.21, 1.6], [0.25, 1.6], [0.3, 0.6], [0.42, 0.6], [0.455, 2], [0.49, 2.6], [0.55, 7.4], [0.567, 7.6], [0.6, 4], [0.635, 1], [0.69, 0.8], [0.72, 2.6], [0.757, 1.6], [0.8, 3], [0.87, 3.4], [0.94, 6], [0.97, 7]],
     pads: [[0.163, 0], [0.365, 0], [0.655, 0], [0.905, 0]],
     lines: [[0, 'one'], [0.026, 'two'], [0.29, 'pass'], [0.45, 'two'], [0.6, 'pass'], [0.795, 'two'], [0.946, 'one']],
+  },
+  {
+    id: 'ben-thanh-ba-son', city: 'long', name: 'Bến Thành – Ba Son', level: 3, laps: 1, open: true,
+    note: 'Tối Sài Gòn: từ chợ Bến Thành qua phố đi bộ Nguyễn Huệ, dọc bến Bạch Đằng rồi lên cầu Ba Son',
+    path: '125 R44@48 330 L67@28 132 R64@28 70 R92@28 688 L128@34 265 R5@400 90 R5@400 262 R105@55 75 R2@900 785',
+    widths: [[0, 24], [0.055, 24], [0.08, 22], [0.145, 21], [0.16, 19], [0.23, 19], [0.255, 22], [0.45, 23], [0.62, 22], [0.665, 18], [0.725, 18], [0.75, 22], [1, 23]],
+    heights: [[0, 0], [0.645, 0], [0.745, 13.6], [0.79, 15], [0.825, 13.8], [0.922, 0]],
+    pads: [[0.108, 0], [0.335, 0], [0.545, -4], [0.77, 0]],
+    lines: [[0, 'two'], [0.232, 'one'], [0.468, 'two'], [0.64, 'fast'], [0.93, 'two']],
   },
 ];
 

@@ -40,7 +40,8 @@ public final class Streets {
             new Street("chua-chan", "Xuân Lộc – Chứa Chan", 1, 4636, true),
             new Street("uit", "UIT – KTX B – KTX A", 1, 4713, true),
             new Street("prenn", "Đèo Prenn", 1, 5006, true),
-            new Street("lang-dai-hoc", "Làng Đại học", 1, 5262, false));
+            new Street("lang-dai-hoc", "Làng Đại học", 1, 5262, false),
+            new Street("ben-thanh-ba-son", "Bến Thành – Ba Son", 1, 3005, true));
 
     private Streets() {
     }

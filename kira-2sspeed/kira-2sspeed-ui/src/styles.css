@@ -407,7 +407,8 @@ button:disabled {
   margin-left: auto;
 }
 
-.top .coins + .gear {
+/* Only one gap in the row: whatever comes after the coins stands beside them. */
+.top .coins ~ :last-child {
   margin-left: 0;
 }
 
@@ -1567,10 +1568,6 @@ button:disabled {
   display: block;
   width: 100%;
   height: 100%;
-}
-
-.top .coins + .avatar {
-  margin-left: 0;
 }
 
 /* --- today, and the table of the week ---------------------------------------------------------------------------------------------- */

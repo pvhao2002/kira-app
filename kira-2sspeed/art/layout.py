@@ -305,7 +305,7 @@ class Street:
                 e = r.at(q, side * (r.width(q) + s.pave + a[1]))
                 t = r.dir(q)
                 y = side * np.array([-t[1], t[0]])      # it looks at the road
-                c, z, where, plaza = e[:2], s.level(side, q, r.width(q) + s.pave + a[1]), q, a[1] + 3
+                c, z, where, plaza = e[:2] + t * (a[2] if len(a) > 2 else 0), s.level(side, q, r.width(q) + s.pave + a[1]), q, a[1] + 3
             x = np.array([y[1], -y[0]])
             s.marks.append(dict(name=name, front=f, p=np.array([*(c - x * wide / 2), z]), a=turn_to(y), s=float(where), k=f.k))
             s.blocked.append((c, x, wide / 2 + 3, plaza, 16 * f.k))

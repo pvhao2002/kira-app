@@ -14,7 +14,7 @@ const EASE = [1.25, 1.12, 1.05, 1];
 const DIAMOND: Record<string, number> = {
   'nguyen-hue': 57.5, 'dong-khoi': 73.5, 'ben-thanh': 59, 'bui-vien': 57.5, 'bach-dang': 80.5, 'ho-guom': 73.5, 'pho-co': 67, 'trang-tien': 67.5,
   'thanh-nien': 101.5, 'phan-dinh-phung': 63.5, ute: 118, 'thu-duc': 105.5, 'tan-son-nhat': 113, 'thai-van-lung': 61.5, 'tran-duy-hung': 106,
-  'ho-tay': 105.5, 'ha-giang': 119.5, 'chua-chan': 102.5, uit: 104, prenn: 111, 'lang-dai-hoc': 112,
+  'ho-tay': 105.5, 'ha-giang': 119.5, 'chua-chan': 102.5, uit: 104, prenn: 111, 'lang-dai-hoc': 112, 'ben-thanh-ba-son': 65.5,
 };
 
 /** Times in ms, one per medal, to the half second. Empty for a street that is none. */

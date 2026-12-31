@@ -312,7 +312,7 @@ class RoomsTest {
         assertEquals(3, Rooms.laps(16, 3, false));
         assertEquals(1, Rooms.laps(16, 3, true), "so is once round Hà Giang");
         assertEquals(1, Rooms.laps(20, 3, true), "and once round the university village");
-        assertTrue(Rooms.validRace(20, 2, "race", 1) && !Rooms.validRace(21, 2, "race", 1), "the client has twenty-one maps");
+        assertTrue(Rooms.validRace(21, 2, "race", 1) && !Rooms.validRace(22, 2, "race", 1), "the client has twenty-two maps");
         for (int map : new int[]{11, 12, 17, 18, 19}) {
             assertEquals(1, Rooms.laps(map, 3, false));
             assertEquals(1, Rooms.laps(map, 3, true));

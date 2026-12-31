@@ -36,6 +36,7 @@ export const PLACES: readonly (readonly Place[])[] = [
   list(['Cổng UIT', 134], ['Nhà văn hóa Sinh viên', 980], ['Hồ Đá', 1915], ['KTX khu B', 2607], ['Đại học Quốc tế', 4235], ['KTX khu A', 4700]),
   list(['Thác Prenn', 136], ['Rừng thông cây số 7', 1330], ['Máng trượt Datanla', 2647], ['Thác Datanla', 2898], ['Ga cáp treo Robin', 4193], ['Cửa ngõ Đà Lạt', 4796]),
   list(['Nhà văn hóa Sinh viên', 63], ['Trường Nhân Văn', 313], ['Đại học Tự Nhiên', 842], ['Quán cơm tấm Hồ Đá', 1787], ['KTX khu B', 2550], ['Khoa Y', 3473], ['Trường Bách Khoa', 4418], ['KTX khu A', 4734]),
+  list(['Chợ Bến Thành', 100], ['Góc đường Pasteur', 590], ['Ủy ban Thành phố', 740], ['Phố đi bộ Nguyễn Huệ', 1100], ['Bến Bạch Đằng', 1640], ['Cầu Ba Son', 2560], ['Thủ Thiêm', 3010]),
 ];
 
 /** Metres from one place on the road to another, the way the road runs: round again on a loop, `Infinity` when an open road does not lead there. */

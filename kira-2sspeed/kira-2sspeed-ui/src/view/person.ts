@@ -60,7 +60,7 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
       #endif
       ${JOINED}
       uniform vec2 uShut; uniform vec4 uEye;
-      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vLid; varying vec2 vLook; flat varying int vKind;
+      varying vec2 vUv; varying vec3 vN, vP, vT; varying float vOpen, vLid; varying vec2 vLook; flat varying int vKind;
       /** Lids and lashes turn about the middle of the eye. */
       vec3 blink(vec3 p) {
         if (part.z < 0.5) return p;
@@ -79,6 +79,13 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
         vUv = uv;
         vN = mat3(modelMatrix) * (mat3(m) * normal);
         vP = w.xyz;
+        // Which way the picture runs, as an angle about the normal: see turns in art/graft.py.
+        vT = vec3(0.0);
+        if (part.w > 0.5) {
+          vec3 n = normalize(normal);
+          float s = n.z >= 0.0 ? 1.0 : -1.0, a = -1.0 / (s + n.z), b = n.x * n.y * a, turn = (part.w - 1.0) / 254.0 * 6.2831853;
+          vT = mat3(modelMatrix) * (mat3(m) * (cos(turn) * vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x) + sin(turn) * vec3(b, s + n.y * n.y * a, -n.y)));
+        }
         vKind = int(part.x + 0.5);
         // For skin: how much light from behind finds it. The middle of a face gets none, or it would glow on the sides of the nose.
         vOpen = vKind == ${KIND.SKIN} ? smoothstep(0.022, 0.050, abs(position.x)) : part.y / 255.0;
@@ -94,7 +101,7 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
       #ifdef ROAD
         flat varying vec3 vFall;
       #endif
-      varying vec2 vUv; varying vec3 vN, vP; varying float vOpen, vLid; varying vec2 vLook; flat varying int vKind;
+      varying vec2 vUv; varying vec3 vN, vP, vT; varying float vOpen, vLid; varying vec2 vLook; flat varying int vKind;
       /** The room as something dull mirrors it. */
       vec3 room(vec3 r, float lod) {
         return dome(normalize(vec3(r.x, abs(r.y) + 0.08, r.z)), lod) * mix(0.25, 1.0, smoothstep(-0.45, 0.35, r.y));
@@ -121,7 +128,13 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
         float k = inversesqrt(max(max(dot(across, across), dot(up, up)), 1e-20));
         vec3 relief = texture2D(uRelief, vUv).xyz;
         vec2 xy = (relief.xy * 255.0 - 127.5) / 127.5;
-        vec3 n = normalize(across * k * xy.x + up * k * xy.y + flat_ * sqrt(max(0.05, 1.0 - dot(xy, xy))));
+        across *= k;
+        up *= k;
+        if (dot(vT, vT) > 0.01) {
+          across = normalize(vT - flat_ * dot(vT, flat_));
+          up = cross(across, normalize(vN));
+        }
+        vec3 n = normalize(across * xy.x + up * xy.y + flat_ * sqrt(max(0.05, 1.0 - dot(xy, xy))));
         float open = vKind == ${KIND.SKIN} ? mix(relief.z, 1.0, vLid) : relief.z, alpha = 1.0;
         vec3 sun = uSunCol, h = normalize(uSun + v);
         float nl = dot(n, uSun), nv = max(dot(n, v), 0.0), nh = max(dot(n, h), 0.0);
@@ -145,7 +158,8 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
           vec3 wrap = vec3(0.44, 0.20, 0.13);
           vec3 lit = clamp((nl + wrap) / ((1.0 + wrap) * (1.0 + wrap)), 0.0, 1.0);
           vec3 dim = pow(vec3(open), vec3(0.70, 0.95, 1.05));
-          own = t.rgb;
+          // Pale skin in full light stays skin and does not turn into paper.
+          own = t.rgb * mix(0.90, 0.74, smoothstep(0.30, 0.75, t.g));
           c = own * (amb * dim + sun * lit * mix(dim, vec3(1.0), 0.35) * shade);
           c += sun * (pow(nh, 18.0) * 0.045 + pow(nh, 80.0) * 0.10) * max(nl, 0.0) * shade * t.a;
           #ifdef FINE
@@ -198,6 +212,7 @@ export function personMaterial(air: Air, u: PersonUniforms, map: Texture, relief
         if (vKind != ${KIND.EYE}) {
           // Black cloth takes little of it, and next to nothing reaches the floor.
           float much = (vKind == ${KIND.SKIN} ? vOpen : 1.0) * (0.35 + 0.65 * smoothstep(0.0, 0.7, vP.y));
+          if (vKind == ${KIND.SKIN}) much *= 0.45 * (1.0 - nv);
           c += behind(n, nv) * (0.16 + 0.84 * clamp(own * 3.0, 0.0, 1.0)) * open * much;
         }
         #ifdef SMOOTH

@@ -11,6 +11,9 @@ const [LEAP, GRAVITY] = [3.1, 10.7];
 /** Metres one stays away from the walls of the houses, and may go into a side street. */
 const GAP = 0.3;
 const LANE = 13;
+/** Metres one steps aside for something in the way, and has to walk before them at the beginning. */
+const ASIDE = 1.7;
+const VIEW = 6;
 /** A step no longer than this never jumps over something thin. */
 const STEP = 0.08;
 
@@ -56,19 +59,27 @@ export class Foot {
     const { track: t } = this;
     this.i = sample(t, Math.round(metres(t, s) / t.ds));
     const { i } = this;
-    // Outwards from where they were meant to be.
-    search: for (let far = 0; far < 60; far++) {
-      for (const side of far ? [1, -1] : [1]) {
-        for (const on of [0, 1, -1, 2, -2]) {
-          const e = d + side * far * 0.25;
-          const [x, z] = [t.x[i] - t.tz[i] * e + t.tx[i] * on, t.z[i] + t.tx[i] * e + t.tz[i] * on];
-          if (!this.free(x, z)) continue;
-          this.x = x;
-          this.z = z;
-          break search;
+    const [ax, az] = ahead ? [t.tx[i], t.tz[i]] : [-t.tx[i], -t.tz[i]];
+    /** Outwards from where they were meant to be, to the first spot with so many metres to walk before it. */
+    const find = (clear: number, tries: number): boolean => {
+      for (let far = 0; far < tries; far++) {
+        for (const side of far ? [1, -1] : [1]) {
+          for (const on of [0, 1, -1, 2, -2]) {
+            const e = d + side * far * 0.25;
+            const [x, z] = [t.x[i] - t.tz[i] * e + t.tx[i] * on, t.z[i] + t.tx[i] * e + t.tz[i] * on];
+            let free = true;
+            for (let m = 0; free && m <= clear; m += 0.4) free = this.free(x + ax * m, z + az * m);
+            if (!free) continue;
+            this.x = x;
+            this.z = z;
+            return true;
+          }
         }
       }
-    }
+      return false;
+    };
+    // Not behind a tree or a parked car, where the first step would be the last.
+    if (!find(VIEW, 13)) find(0, 60);
     this.yaw = Math.atan2(t.tx[i], t.tz[i]) + (ahead ? 0 : Math.PI);
     this.vx = this.vz = this.speed = this.rise = 0;
     this.stand();
@@ -124,6 +135,20 @@ export class Foot {
         if (!this.free(x + ax, z + az)) continue;
         this.x += ax;
         this.z += az;
+        return;
+      }
+    }
+    // Straight into a trunk or a parked car: round it by the shorter way. A wall is too long for that.
+    const [fx, fz] = [dx / far, dz / far];
+    const open = [true, true];
+    for (let w = STEP; w < ASIDE; w += STEP) {
+      for (const n of [0, 1]) {
+        const side = n ? -1 : 1;
+        const [ax, az] = [fz * side, -fx * side];
+        open[n] &&= this.free(x + ax * w, z + az * w);
+        if (!open[n] || !this.free(x + ax * w + fx * 0.4, z + az * w + fz * 0.4)) continue;
+        this.x += ax * far;
+        this.z += az * far;
         return;
       }
     }

@@ -8,7 +8,7 @@ so playing, testing and deploying need none of this. Run it only to change how s
 Linux x86-64, Python 3.13, Node, git. No graphics card needed.
 
 ```bash
-./setup.sh                        # Python packages with Blender, the body, sign fonts, the twenty-one roads: about 2 GB in .tools
+./setup.sh                        # Python packages with Blender, the body, sign fonts, the twenty-two roads: about 2 GB in .tools
 source .tools/venv/bin/activate
 ```
 
@@ -46,7 +46,8 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `scooters.py`, `cars.py`, `palette.py` | the six vehicles and their materials |
 | `people.py` | riders, drivers and bystanders: body, pose, helmet, seats and steering wheels |
 | `guests.py` | the drivers: takes a model with bones of its own, puts it on our 20 joints, makes the light one and its pictures, lets it stand, get ready and dance, bends it into the seat of a vehicle; `GUESTS` says who is made of what |
-| `graft.py` | the seven drivers whose models had no bones and only one pose: their head, hair and neck on the free body, in clothes cut after the model's; `RECIPES` says how. Their eyes are painted on the skin, so they do not blink |
+| `whole.py`, `rig.py` | the seven drivers whose models had no bones and only one pose: what each needs so that it can stand, drive and walk in its own clothes (limbs cut loose, bags and hats taken away, what they hid made up); a skeleton for such a model. `RECIPES` of `whole.py` says how |
+| `graft.py` | cuts and joins those models and makes the light ones. Their eyes are painted on the skin, so they do not blink |
 | `dancers.py` | the 20 joints of a person on foot, how they stand, get ready and dance |
 | `figures.py` | puts such a person together in full detail and makes the light model of up to 13,000 triangles, for the vehicles with the panels of her suit cut out |
 | `face.py` | two builds and two invented faces, his like a real one, hers half way to a drawing: the free body bent into shape, skin, lips, brows, eyes and make-up painted |
@@ -60,6 +61,7 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `places.py` | the landmarks of the three long roads: university, theme park gate, market, airport, palace, pagoda, towers, bridges, metro stations |
 | `japan.py`, `hanoi.py` | the eating houses and lanterns round Thái Văn Lung; what stands along Trần Duy Hưng and round Hồ Tây: convention centre, ring road, mosaic wall, temple gates, cafés, big wheel, lotus |
 | `hagiang.py`, `dongnai.py`, `dalat.py` | what stands along the Hà Giang loop, between Xuân Lộc and the mountain of Chứa Chan, and on the pass of Prenn; UIT and the dormitories are in `places.py` |
+| `ba_son.py` | from Bến Thành market over Nguyễn Huệ to the Ba Son bridge: its houses, lotus lamps, fountains, the pier, the bridge and the plan |
 | `langdaihoc.py`, `vendors.py` | the university village: its schools, gates, playing fields and plan; food carts, tents of the night market, benches, bicycles |
 | `wild.py` | rocks, quarry walls and banks |
 | `hills.py` | the shape of the land of a road through mountains: slopes, terraces, cliffs, valleys, single peaks, rivers; `src/view/hills.ts` paints it |
@@ -68,7 +70,7 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `folk.py`, `crowd.py` | people beside the road: how a body gets its clothes; who they are, what they do, and the pictures taken of them |
 | `surface.py`, `roadmarks.py` | the ground: repeating pictures of asphalt, grass and three pavings, and one picture of all that lies on it; `src/view/roadmarks.ts` decides what lies where |
 | `sky.py` | skies |
-| `plans.py`, `routes.py`, `mountains.py` | the first ten streets, the six real roads after them and the four after those (the last road is in `langdaihoc.py`): light, sky, houses, trees, furniture, where the landmarks stand |
+| `plans.py`, `routes.py`, `mountains.py` | the first ten streets, the six real roads after them and the four after those (the last two roads are in `langdaihoc.py` and `ba_son.py`): light, sky, houses, trees, furniture, where the landmarks stand |
 | `layout.py` | where everything stands along a road: houses, side streets at the crossings, trees, furniture, people, the metro |
 | `street.py` | photographs the fronts, works out the light and writes the files of a street |
 | `denoise.py` | takes the grain out of that light, with the denoiser inside Blender |
@@ -83,7 +85,7 @@ other.
 - Vehicles are our own designs, shops are invented, people are nobody.
 - The drivers and the three regulars of the streets are models by others, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed by us; the owner chose them and put them into `../glb`.
   Their authors are named in `../README.md` and on the settings page: keep that.
-- Other outside sources, all only used while building: the course of the roads and the heights of buildings along the last ten maps were measured in
+- Other outside sources, all only used while building: the course of the roads and the heights of buildings along the last twelve maps were measured in
   [Overture Maps](https://overturemaps.org) data of December 2026, roads and buildings © OpenStreetMap contributors
   ([ODbL](https://opendatacommons.org/licenses/odbl/)); how high the last four climb was read off the
   [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) on AWS; the MakeHuman base body and rig
