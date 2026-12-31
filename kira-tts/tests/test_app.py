@@ -45,7 +45,7 @@ def test_worker_routes_need_a_key(site):
 
 def test_without_the_password_there_is_only_the_login_page(site):
     visitor = site.visitor()
-    for path in ("/", "/index.html"):
+    for path in ("/", "/index.html", "/pictures.html"):
         answer = visitor.get(path)
         assert (answer.status_code, answer.headers["location"]) == (303, "/login")
     for path in ("/api/jobs", "/app.js", "/voices.json", "/voices/adam.mp3", "/login.html", "/worker/../app.js", "/worker/..%2fvoices.json"):

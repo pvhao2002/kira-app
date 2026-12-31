@@ -1,5 +1,6 @@
-"""The page with a fake hub and a slow fake reader, to look at by hand: python tests/demo.py, then http://127.0.0.1:8095,
+"""The pages with a fake hub, a slow fake reader and a fast fake painter, to look at by hand: python tests/demo.py, then http://127.0.0.1:8095,
 password mat-khau-thu"""
+import contextlib
 import sys
 import tempfile
 import threading
@@ -10,18 +11,21 @@ import httpx
 import uvicorn
 
 sys.path.insert(0, str(Path(__file__).parent))
-from fakes import FakeHub, tone  # noqa: E402
+from fakes import FakeHub, painting, tone  # noqa: E402
 
-from kira_tts import worker  # noqa: E402
+from kira_tts import painter, worker  # noqa: E402
 from kira_tts.app import create_app  # noqa: E402
-from kira_tts.publisher import Publisher  # noqa: E402
+from kira_tts.pictures import Pictures  # noqa: E402
+from kira_tts.publisher import PicturePublisher, Publisher, run  # noqa: E402
 from kira_tts.store import Store  # noqa: E402
 
 data, key = Path(tempfile.mkdtemp()), "k" * 40
 store, hub, stop = Store(data / "tts.db"), FakeHub(), threading.Event()
 hub.link = lambda path, download: "/voices/mai-anh.mp3"
 publisher = Publisher(store, hub, data)
-app = create_app(store, hub, publisher, {"kira-24gb": key, "Kira VPS": "v" * 40}, "mat-khau-thu")
+pictures = Pictures(data / "pictures.db")
+picture_publisher = PicturePublisher(pictures, hub, data)
+app = create_app(store, pictures, hub, publisher, picture_publisher, {"kira-24gb": key, "Kira VPS": "v" * 40}, "mat-khau-thu")
 sound = tone(data / "x", seconds=2).read_bytes()
 
 
@@ -33,6 +37,27 @@ def read(text, voice):
 
 
 client = httpx.Client(base_url="http://127.0.0.1:8095", headers={"Authorization": f"Bearer {key}"})
-threading.Thread(target=publisher.run, args=(stop,), daemon=True).start()
+threading.Thread(target=run, args=([publisher, picture_publisher], stop), daemon=True).start()
 threading.Thread(target=worker.run, args=(client, read, stop), daemon=True).start()
+
+
+def paint(claim, on_step, stopped):
+    for step in range(1, 9):
+        if stopped.wait(2):
+            raise painter.Stopped
+        on_step(step)
+    if "hỏng" in claim["prompt"]:
+        raise painter.PaintError("hết RAM")
+    return painting(claim["width"], claim["height"])
+
+
+def paint_for_ever():
+    painter.BEAT_SECONDS = 1
+    while True:
+        with contextlib.suppress(httpx.HTTPError):
+            painter.work_once(client, paint)
+        time.sleep(2)
+
+
+threading.Thread(target=paint_for_ever, daemon=True).start()
 uvicorn.run(app, port=8095, access_log=False)

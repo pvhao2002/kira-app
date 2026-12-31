@@ -3,7 +3,8 @@ from fastapi.testclient import TestClient
 
 from fakes import FakeHub
 from kira_tts.app import create_app
-from kira_tts.publisher import Publisher
+from kira_tts.pictures import Pictures
+from kira_tts.publisher import PicturePublisher, Publisher
 from kira_tts.store import Store
 from test_store import Clock
 
@@ -18,7 +19,9 @@ class Site:
         self.clock, self.hub = Clock(), FakeHub()
         self.store = Store(tmp_path / "tts.db", self.clock)
         self.publisher = Publisher(self.store, self.hub, tmp_path)
-        self.app = create_app(self.store, self.hub, self.publisher, KEYS, PASSWORD, self.clock)
+        self.pictures = Pictures(tmp_path / "pictures.db", self.clock)
+        self.picture_publisher = PicturePublisher(self.pictures, self.hub, tmp_path)
+        self.app = create_app(self.store, self.pictures, self.hub, self.publisher, self.picture_publisher, KEYS, PASSWORD, self.clock)
         self.page = self.visitor()
         self.page.post("/api/login", json={"password": PASSWORD}).raise_for_status()
         self.worker = TestClient(self.app, headers={"Authorization": f"Bearer {KEYS['kira-24gb']}"})

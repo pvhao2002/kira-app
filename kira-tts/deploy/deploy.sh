@@ -46,6 +46,13 @@ for file in Dockerfile uv.lock deploy/fetch_model.py deploy/compose.worker.yml s
   fi
 done
 
+for file in Dockerfile uv.lock deploy/compose.painter.yml src/kira_tts/painter.py; do
+  if ! cmp -s "kira-tts/$file" "kira-tts.new/$file"; then
+    echo "::warning::$file changed: update the painters on all three machines by hand (kira-tts/deploy/README.md)."
+    break
+  fi
+done
+
 rm -rf kira-tts.previous && mv kira-tts kira-tts.previous && mv kira-tts.new kira-tts
 if start && healthy; then
   docker image prune -f > /dev/null
