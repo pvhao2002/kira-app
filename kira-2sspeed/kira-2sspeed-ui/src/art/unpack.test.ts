@@ -140,7 +140,7 @@ describe('art files', () => {
       crossFade(pose, other, 0.5);
       for (let j = 0; j < pose.length; j += 7) expect(Math.hypot(pose[j], pose[j + 1], pose[j + 2], pose[j + 3])).toBeCloseTo(1, 5);
     }
-  });
+  }, 20_000); // reads all eleven
 
   it('has people light enough for eight in one room, every corner with its place in their picture', () => {
     const size = (name: string): number => statSync(dir + name).size / 1024;

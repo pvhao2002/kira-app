@@ -481,7 +481,7 @@ button:disabled {
 }
 
 .name-page {
-  grid-template: 'logo form' auto 'stand form' 1fr / 1fr minmax(20rem, 26rem);
+  grid-template: 'logo form' auto 'stand form' 1fr / minmax(0, 1fr) minmax(20rem, 26rem);
 }
 
 .name-page .logo {
@@ -498,25 +498,39 @@ button:disabled {
   grid-area: form;
   align-self: center;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-right: clamp(0px, 5cqw, 80px);
 }
 
-.name-page label,
-.name-page h2 {
+.name-page label {
   font-weight: 800;
   font-size: 1.1rem;
 }
 
 .who {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  position: relative;
+  padding: 0 58px;
+  text-align: center;
 }
 
-.who button {
-  min-width: 5.5em;
+.who output {
+  display: grid;
+  min-height: 52px;
+  place-content: center;
+  line-height: 1.25;
+}
+
+.who b {
+  font-size: 1.25rem;
+}
+
+.who .turn.before {
+  left: 0;
+}
+
+.who .turn.after {
+  right: 0;
 }
 
 .plate.big {
@@ -3234,7 +3248,7 @@ button:disabled {
   }
 
   .name-page {
-    grid-template: 'logo' auto 'stand' 1fr 'form' auto / 1fr;
+    grid-template: 'logo' auto 'stand' 1fr 'form' auto / minmax(0, 1fr);
   }
 
   .name-page form {

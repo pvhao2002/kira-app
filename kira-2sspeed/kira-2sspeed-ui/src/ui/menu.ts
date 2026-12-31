@@ -1,6 +1,7 @@
 import { dayOf, doneOn, tasksOf } from '../shop/daily';
 import { cleanName, NAME_MAX } from '../shop/profile';
-import { KINDS, listOf, type Look } from '../shop/catalog';
+import { KINDS, type Look } from '../shop/catalog';
+import { DRIVERS } from '../shop/drivers';
 import { SKILLS } from '../sim/bot';
 import { RANDOM } from '../party';
 import { MAPS } from '../sim/maps';
@@ -8,7 +9,7 @@ import { ALL_MEDALS, medalsIn } from '../sim/medals';
 import type { App, Screen } from './app';
 import { h, icon, type Icon } from './dom';
 import { driverPage, preload } from './drivers';
-import { choices, coins, iphoneHint, lengthOf, nextGoal, stepper, stones, topBar } from './parts';
+import { choices, coins, iphoneHint, lengthOf, nextGoal, stepper, stones, topBar, turn } from './parts';
 import { ridePage } from './ride';
 import { counts, modeOf } from '../sim/modes';
 import { cupOf, openRules, pours, rulesText } from './rules';
@@ -32,11 +33,16 @@ export function namePage(app: App, next: () => void): Screen {
   const help = h('p', { id: 'name-help', class: 'help' }, first ? 'Gõ tên là chơi, khỏi đăng ký. Tên hiện trên biển số và trên bảng tuần, ai cũng thấy. Xe và xu lưu trong trình duyệt này.' : 'Tên này hiện trên biển số, trong lời thách đấu và trên bảng tuần.');
   const stand = h('div', { class: 'stand' });
   const look = [...app.profile.look] as Look;
-  const who = choices('Tay đua', listOf('who').map((w, value) => ({ value, label: w.name })), look[WHO], (value) => {
-    look[WHO] = value;
+  const who = h('output', { 'aria-live': 'polite' });
+  const show = (): void => {
+    const { name, role } = DRIVERS[look[WHO]] ?? DRIVERS[0];
+    who.replaceChildren(h('b', {}, name), h('small', {}, role));
+    app.garage.model({ name: app.profile.name, look, act: 'cool' }, 'clothes');
+  };
+  const move = (by: number): void => {
+    look[WHO] = (look[WHO] + by + DRIVERS.length) % DRIVERS.length;
     show();
-  });
-  const show = (): void => app.garage.model({ name: app.profile.name, look, act: 'cool' }, 'clothes');
+  };
   show();
   const submit = (e: SubmitEvent): void => {
     e.preventDefault();
@@ -60,7 +66,7 @@ export function namePage(app: App, next: () => void): Screen {
         h('label', { for: 'name' }, 'Tên trên biển số'),
         h('div', { class: 'plate big' }, h('small', {}, 'KIRA 2S'), input),
         help,
-        h('div', { class: 'who' }, h('h2', {}, 'Tay đua'), who),
+        h('div', { class: 'who', role: 'group', 'aria-label': 'Tay đua' }, turn('Người trước', -1, move), who, turn('Người kế', 1, move)),
         h('button', { class: 'btn go' }, first ? 'Lên xe' : 'Đổi tên'),
         first ? iphoneHint() : null,
       )),
