@@ -1243,6 +1243,41 @@ button:disabled {
   --far: #7d8bff;
 }
 
+[data-who='4'] {
+  --lit: #ff8fa8;
+  --far: #ffc27a;
+}
+
+[data-who='5'] {
+  --lit: #ff4f92;
+  --far: #9d8cff;
+}
+
+[data-who='6'] {
+  --lit: #3cc4ff;
+  --far: #ffa04a;
+}
+
+[data-who='7'] {
+  --lit: #2fd8c2;
+  --far: #ff7f9c;
+}
+
+[data-who='8'] {
+  --lit: #c9d4e6;
+  --far: #6f9bff;
+}
+
+[data-who='9'] {
+  --lit: #ff4a4f;
+  --far: #ff9a3c;
+}
+
+[data-who='10'] {
+  --lit: #5bd0ff;
+  --far: #e07bff;
+}
+
 .drivers {
   grid-template-rows: auto minmax(0, 1fr) auto;
   justify-items: center;

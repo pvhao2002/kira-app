@@ -10,7 +10,10 @@ import { dressOf, JOINED, PLACE, riderOf } from './vehicle';
 export const KIND = { SKIN: 0, CLOTH: 1, JACKET: 2, HAIR: 3, EYE: 4, LEATHER: 5, METAL: 6, TROUSERS: 7, LASH: 8, GEAR: 9, LOCK: 10 };
 
 /** The lights behind people, to the left and to the right of the picture: embers, neon, morning sun, lanterns. They belong to the person, not to the jacket. */
-const EDGE: Record<Who, readonly [left: number, right: number]> = { nam: [0xff6a1c, 0xc23a78], nu: [0x2f7bff, 0x9a45f5], khoa: [0xffb347, 0x3fb8c8], akari: [0xe0402c, 0x4a5fd0] };
+const EDGE: Record<Who, readonly [left: number, right: number]> = {
+  nam: [0xff6a1c, 0xc23a78], nu: [0x2f7bff, 0x9a45f5], khoa: [0xffb347, 0x3fb8c8], akari: [0xe0402c, 0x4a5fd0],
+  nem: [0xff8fa8, 0xffc27a], singer: [0xd0246a, 0x6a5cff], bather: [0x28b4e8, 0xffa04a], model: [0x19c2b0, 0xff7f9c], chair: [0xc9d4e6, 0x5f86ff], red: [0xff2e38, 0xff9a3c], japan: [0x3fc6ff, 0xe05cff],
+};
 
 /** Joints and colours of one person. */
 export class PersonUniforms {

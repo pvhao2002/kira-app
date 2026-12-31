@@ -66,15 +66,16 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   `hills`, `ground`, `Traffic`; `view/grass.ts`) are off unless asked for: a race must not pay for them. After `art/street.py <id>` run `art/near.py <id>`, too. Budget as
   for a race: ≤ 450k triangles at "Vừa".
 - Two ways do without the room (owner's wish): "Đua ngay", straight into a race on a short street, and "Gọi xe".
-- The way through the game is the owner's: menu (Đua ngay | Hôm nay | Đua | Nhập vai | Gọi xe | Shopping) → driver, one of four → room, wait until all are ready → a
+- The way through the game is the owner's: menu (Đua ngay | Hôm nay | Đua | Nhập vai | Gọi xe | Shopping) → driver, one of eleven → room, wait until all are ready → a
   street or a random one → dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the
   server draws it online. Who comes by a link chooses a driver first, too. The street of the day and a challenge go from the
   driver straight to the race.
-- Alex, Elena, Khoa and Akari are `look.who` 0 to 3 (append only, `WHO` in `art/load.ts` in the same order): portrait (`e2e/portraits.mjs`), model, name in the shop and stats are always one person (`shop/drivers.ts`).
+- Alex, Elena, Khoa, Akari, Vy, Mia, Na, Lily, Thu, Ruby and Yuki are `look.who` 0 to 10 (append only, `WHO` in `art/load.ts` in the same order): portrait (`e2e/portraits.mjs`), model, name in the shop and stats are always one person (`shop/drivers.ts`).
   Stats are what the bars show, 75 is the vehicle as it is; they reach the car only through `specOf`, never `sim/car.ts`, and
   computer drivers have none. `src/shop/drivers.test.ts` drives all of them over every street: nobody may be the better one.
   They come out of the models in `glb` (`art/guests.py`, CC BY 4.0), and so do the regulars of the streets (`art/still.py`): their authors stay named in README.md and on the settings page.
-  Only the people a race or a page shows are fetched.
+  The last seven are the head of a model on our own body, in clothes sewn after the model's (`art/graft.py`): theirs came without bones, in one pose.
+  Only the people a race or a page shows are fetched; ahead of a race only the player's own.
 - All eight start side by side on one line (`gridSpot`). Vehicles differ by a few percent only. After touching physics, a
   map or a vehicle, `npm test` must still show the test driver lapping every map and drifting being worth it on the two
   hardest ones.

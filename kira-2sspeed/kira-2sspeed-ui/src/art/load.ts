@@ -97,7 +97,7 @@ export async function loadVehicle(id: ModelId, level: Level, whos: readonly Who[
 export const loadTraffic = (): Promise<Pack<object>> => once('traffic', () => read<object>('vehicles/traffic.bin', () => {}));
 
 /** The people a player can be, by the names of their files, in the order of `ITEMS.who`. */
-export const WHO = ['nam', 'nu', 'khoa', 'akari'] as const;
+export const WHO = ['nam', 'nu', 'khoa', 'akari', 'nem', 'singer', 'bather', 'model', 'chair', 'red', 'japan'] as const;
 export type Who = (typeof WHO)[number];
 
 export interface PeopleArt {
@@ -285,9 +285,13 @@ export interface StreetArt {
 }
 
 /** Every picture and model a race may ask for, the most telling first; `id` is null while the street is not known. */
-export function filesFor(id: string | null, detail: number): string[] {
+export function filesFor(id: string | null, detail: number, who: Who = WHO[0]): string[] {
   const names = Object.keys(FILES).map((path) => path.slice(2));
-  const vehicles = (level: Level): string[] => names.filter((n) => n.startsWith('vehicles/') && n.endsWith(`.${level}.bin`));
+  // Who else is in the race shows only then.
+  const vehicles = (level: Level): string[] => names.filter((n) => {
+    const [, rider, end] = /^vehicles\/[^.]+\.(?:([^.]+)\.)?(hi|lo)\.bin$/.exec(n) ?? [];
+    return end === level && (!rider || rider === who);
+  });
   return [
     ...(id ? [`streets/${id}.bin`, ...names.filter((n) => n.startsWith(`streets/${id}.`) && n.endsWith('.webp') && !n.includes('.near.'))] : []),
     'streets/kit.bin', ...SHARED.map((n) => `streets/${n}.webp`), ...vehicles('lo'),
@@ -296,9 +300,9 @@ export function filesFor(id: string | null, detail: number): string[] {
 }
 
 /** Has them fetched in quiet moments. Not for people who save data. */
-export function fetchAhead(id: string | null, detail: number): void {
+export function fetchAhead(id: string | null, detail: number, who: Who): void {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean } };
-  if (!connection?.saveData) ahead.want(filesFor(id, detail));
+  if (!connection?.saveData) ahead.want(filesFor(id, detail, who));
 }
 
 /** A race loads now and asks for its files itself. */

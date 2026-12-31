@@ -154,7 +154,7 @@ function start(): void {
   };
 
   /** Has the files of the next race fetched while the player looks around; null while its street is anybody's guess. */
-  const foresee = (map: number | null): void => fetchAhead(map === null ? null : MAPS[map].id, stage.detail);
+  const foresee = (map: number | null): void => fetchAhead(map === null ? null : MAPS[map].id, stage.detail, riderOf(profile.look));
   /** The street of the room. In one with others the service draws it. */
   const foreseeRoom = (): void => {
     const { map, alone } = view();

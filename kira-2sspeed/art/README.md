@@ -16,7 +16,7 @@ source .tools/venv/bin/activate
 
 | Command | Writes | On two cores |
 |---|---|---|
-| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao]` | `vehicles/<name>.{hi,lo}.bin`; and `vehicles/<name>.<person>.{hi,lo}.bin`, one for each driver, and `people/own.json`; run `python guests.py` before, everybody rides in what that made | 1 min each |
+| `python build_vehicles.py [sen loc ha-long thang-long cuu-long bao] [who ...]` | `vehicles/<name>.{hi,lo}.bin`; and `vehicles/<name>.<person>.{hi,lo}.bin`, one for each driver, and `people/own.json`; with a `who` only that driver and not the vehicles; run `python guests.py` before, everybody rides in what that made | 1 min each |
 | `python traffic.py` | `vehicles/traffic.bin`: everybody in the rush hour, light, colours in the corners | 100 s |
 | `python street.py <map id>` | `streets/<map id>.*` | 4–10 min, 1–2 min when its house fronts are known; a road of five kilometres takes about twice that |
 | `python street.py <map id> quick` | the same, coarser | about half of that |
@@ -27,9 +27,9 @@ source .tools/venv/bin/activate
 | `python cutouts.py` | `streets/cutouts.webp`: leaves, and what runs along a road for miles (crowd barrier, guard rail, school fence, hedge, wild growth, bridge railing); then `street.py kit` | 5 min |
 | `python crowd.py` | `streets/crowd.webp`, `crowd.relief.webp`: the people beside the road, each from three sides | 13 min |
 | `python garage.py [quick]` | `garage/room.webp`, `garage/dome.webp` | 10 min |
-| `python guests.py [nam nu khoa akari]` | `people/<name>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) of the drivers, out of the models in `../glb` (Git LFS) | 3–4 min each |
+| `python guests.py [nam nu khoa akari nem singer bather model chair red japan]` | `people/<name>.bin`, `.webp` (colours), `.relief.webp` (folds and shade) of the drivers, out of the models in `../glb` (Git LFS) | 3–4 min each |
 | `python walkers.py [name ...] [--again]` | `people/street.bin`, `.webp`, `.relief.webp`: the people of `crowd.py` in full 3D, for those who go on foot | 1 min each |
-| `python gait.py [nam nu khoa akari]` | `people/<name>.walk.bin`: how the drivers walk, run and jump | 10 s each |
+| `python gait.py [name ...]` | `people/<name>.walk.bin`: how the drivers walk, run and jump | 10 s each |
 | `python still.py [name ...] [--again]` | `people/still.*`: who always stands at one place, out of the models in `../glb` | 1 min each |
 | `python near.py [id ...]` | `streets/<id>.near.webp`, `.near.bin`: the ground floors of a street three times as sharp, with the shops furnished (`inside.py`); after `street.py <id>` | 2–4 min each |
 | `python kit_near.py` | `streets/kit.near.bin`: stools, benches, scooters and trunks for whoever stands next to them | 10 s |
@@ -46,6 +46,7 @@ House fronts are remembered in `.tools/cache`, so moving trees or landmarks does
 | `scooters.py`, `cars.py`, `palette.py` | the six vehicles and their materials |
 | `people.py` | riders, drivers and bystanders: body, pose, helmet, seats and steering wheels |
 | `guests.py` | the drivers: takes a model with bones of its own, puts it on our 20 joints, makes the light one and its pictures, lets it stand, get ready and dance, bends it into the seat of a vehicle; `GUESTS` says who is made of what |
+| `graft.py` | the seven drivers whose models had no bones and only one pose: their head, hair and neck on the free body, in clothes cut after the model's; `RECIPES` says how. Their eyes are painted on the skin, so they do not blink |
 | `dancers.py` | the 20 joints of a person on foot, how they stand, get ready and dance |
 | `figures.py` | puts such a person together in full detail and makes the light model of up to 13,000 triangles, for the vehicles with the panels of her suit cut out |
 | `face.py` | two builds and two invented faces, his like a real one, hers half way to a drawing: the free body bent into shape, skin, lips, brows, eyes and make-up painted |

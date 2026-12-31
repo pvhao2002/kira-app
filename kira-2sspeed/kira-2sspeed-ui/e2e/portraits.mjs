@@ -1,18 +1,20 @@
 // The portraits on the driver page and in the corner of a race -> src/art/drivers/: everybody as they stand in the workshop, before a
-// street of the game. Only after somebody's model has changed: node e2e/portraits.mjs
+// street of the game. Only after somebody's model has changed: node e2e/portraits.mjs [name ...]
 import { writeFile, readFile } from 'node:fs/promises';
 import { launch, visit } from './lib.mjs';
 
 const OUT = process.env.OUT ?? new URL('../src/art/drivers/', import.meta.url).pathname;
 const MAPS = new URL('../src/art/maps/', import.meta.url).pathname;
 /** Name of the file, street behind them, how they are turned. */
-const WHO = [['alex', 'nguyen-hue', 0.30], ['elena', 'bui-vien', -0.12], ['khoa', 'ho-tay', 0.30], ['akari', 'prenn', 0.10]];
+const WHO = [['alex', 'nguyen-hue', 0.30], ['elena', 'bui-vien', -0.12], ['khoa', 'ho-tay', 0.30], ['akari', 'prenn', 0.10], ['vy', 'ho-tay', 0.22], ['mia', 'bui-vien', 0.25],
+  ['na', 'nguyen-hue', -0.2], ['lily', 'prenn', 0.28], ['thu', 'thai-van-lung', -0.18], ['ruby', 'nguyen-hue', 0.2], ['yuki', 'thai-van-lung', 0.24]];
 
 const browser = await launch();
 const page = await visit(browser, 'desktop', { name: 'Hào', races: 5, settings: { quality: 'cao', sound: 0 } });
 await page.setViewportSize({ width: 1500, height: 1500 });
 await page.addStyleTag({ content: 'body > *:not(canvas):not(:has(canvas)), #ui { visibility: hidden !important }' });
 for (const [who, [name, street, turned]] of WHO.entries()) {
+  if (process.argv.length > 2 && !process.argv.includes(name)) continue;
   await page.evaluate(([who, turned]) => {
     const g = window.kira.garage;
     g.stand({ left: 50, top: 50, width: 1400, height: 1400 }, true);

@@ -103,6 +103,13 @@ export const ITEMS: Record<Exclude<Kind, 'car'>, ColorItem[]> = {
     { name: 'Elena', price: 0, color: null },
     { name: 'Khoa', price: 0, color: null },
     { name: 'Akari', price: 0, color: null },
+    { name: 'Vy', price: 0, color: null },
+    { name: 'Mia', price: 0, color: null },
+    { name: 'Na', price: 0, color: null },
+    { name: 'Lily', price: 0, color: null },
+    { name: 'Thu', price: 0, color: null },
+    { name: 'Ruby', price: 0, color: null },
+    { name: 'Yuki', price: 0, color: null },
   ],
 };
 

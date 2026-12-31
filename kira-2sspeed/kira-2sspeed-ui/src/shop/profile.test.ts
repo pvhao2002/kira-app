@@ -62,7 +62,7 @@ describe('catalog', () => {
   });
 
   it('lets everyone drive as a man or a woman, for nothing', () => {
-    expect(ITEMS.who.map((i) => i.name)).toEqual(['Alex', 'Elena', 'Khoa', 'Akari']);
+    expect(ITEMS.who.map((i) => i.name)).toEqual(['Alex', 'Elena', 'Khoa', 'Akari', 'Vy', 'Mia', 'Na', 'Lily', 'Thu', 'Ruby', 'Yuki']);
     const p = fresh();
     for (const who of [1, 0, 1]) {
       expect(equip(p, 'who', who)).toBe(true);

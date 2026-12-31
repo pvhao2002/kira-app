@@ -50,7 +50,7 @@ const newRider = (): string => Array.from(crypto.getRandomValues(new Uint8Array(
 const blank = (): Profile => ({
   name: '',
   coins: 500,
-  owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], wear: [0], who: [0, 1, 2, 3] },
+  owned: { car: [0], paint: [0], smoke: [0], flame: [0], glow: [0], wear: [0], who: [...listOf('who').keys()] },
   look: [0, 0, 0, 0, 0, 0, 0],
   best: {},
   drift: {},

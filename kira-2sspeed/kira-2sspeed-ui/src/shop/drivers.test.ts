@@ -21,7 +21,7 @@ describe('the drivers', () => {
   });
 
   it('drive like the first one when a save names nobody', () => {
-    const broken = [0, 0, 0, 0, 0, 0, 9] as Look;
+    const broken = [0, 0, 0, 0, 0, 0, 99] as Look;
     expect(driverOf(broken)).toBe(DRIVERS[0]);
     expect(specOf(broken)).toEqual(specOf(ALEX));
     expect(specOf([99, 0, 0, 0, 0, 0, 0])).toEqual(specOf(ALEX));
