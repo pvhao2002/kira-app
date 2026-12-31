@@ -2,7 +2,7 @@ import logging
 
 import pytest
 
-from conftest import KEYS
+from conftest import KEYS, PASSWORD
 from fakes import tone
 from kira_tts.app import MAX_UPLOAD, read_keys
 from kira_tts.hub import HubError
@@ -41,6 +41,55 @@ def test_worker_routes_need_a_key(site):
         for method, path in (("POST", "/worker/claim"), ("POST", "/worker/segments/1/heartbeat"),
                              ("POST", "/worker/segments/1/fail"), ("PUT", "/worker/segments/1/audio")):
             assert site.page.request(method, path, headers=headers).status_code == 401
+
+
+def test_without_the_password_there_is_only_the_login_page(site):
+    visitor = site.visitor()
+    for path in ("/", "/index.html"):
+        answer = visitor.get(path)
+        assert (answer.status_code, answer.headers["location"]) == (303, "/login")
+    for path in ("/api/jobs", "/app.js", "/voices.json", "/voices/adam.mp3", "/login.html", "/worker/../app.js", "/worker/..%2fvoices.json"):
+        assert visitor.get(path).status_code == 401, path
+    assert visitor.post("/api/jobs", json={"text": "Chào", "voice": "Adam"}).status_code == 401
+    assert "Mật khẩu" in visitor.get("/login").text
+    for path in ("/style.css", "/login.css", "/login.js"):
+        assert visitor.get(path).status_code == 200, path
+
+
+def test_signing_in_and_out(site):
+    visitor = site.visitor()
+    answer = visitor.post("/api/login", json={"password": "không phải đâu"})
+    assert (answer.status_code, answer.json()["message"]) == (403, "Sai mật khẩu. Thử lại.")
+    assert "set-cookie" not in answer.headers
+    answer = visitor.post("/api/login", json={"password": PASSWORD})
+    assert answer.status_code == 204
+    for part in ("__Host-kira-tts=", "HttpOnly", "Secure", "samesite=lax", "Path=/", "Max-Age=2592000"):
+        assert part.lower() in answer.headers["set-cookie"].lower()
+    assert visitor.get("/").status_code == 200
+    assert visitor.get("/login").headers["location"] == "/"
+    assert visitor.post("/api/logout").status_code == 204
+    assert visitor.get("/api/jobs").status_code == 401
+
+
+def test_waiting_after_many_wrong_passwords(site):
+    visitor = site.visitor()
+    for _ in range(10):
+        visitor.post("/api/login", json={"password": "không phải đâu"})
+    answer = visitor.post("/api/login", json={"password": PASSWORD})
+    assert (answer.status_code, answer.json()["message"]) == (429, "Sai quá nhiều lần. Chờ 15 phút rồi thử lại.")
+    assert site.page.get("/api/jobs").status_code == 200
+
+
+def test_another_site_cannot_sign_in(site):
+    answer = site.visitor().post("/api/login", json={"password": PASSWORD}, headers={"X-Kira-Tts": ""})
+    assert answer.status_code == 403 and "set-cookie" not in answer.headers
+
+
+def test_the_password_stays_out_of_the_logs(site, caplog):
+    caplog.set_level(logging.DEBUG)
+    for word in (PASSWORD, "không phải đâu"):
+        site.visitor().post("/api/login", json={"password": word})
+        assert word not in "\n".join(r.getMessage() for r in caplog.records)
 
 
 def test_workers_on_the_page(site):

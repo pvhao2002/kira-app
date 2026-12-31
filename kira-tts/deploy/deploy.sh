@@ -10,11 +10,13 @@ worker() { docker compose --env-file worker.env -f compose.worker.yml -f compose
 start() {  # chained with &&, because set -e does not work inside a condition
   (cd ~/kira-tts/deploy && server up -d --no-build && worker up -d --no-build) && since=$(date +%s)
 }
-healthy() {  # the server answers, and this machine's worker has asked it for work since the start
+healthy() {  # the page answers, and this machine's worker has asked the server for work since the start
   for _ in $(seq 50); do
-    if curl -fsS -m 5 http://127.0.0.1:8095/api/jobs 2>/dev/null | python3 -c "
-import json, sys
-sys.exit(not any(w['name'] == 'kira-24gb' and (w['last_seen'] or 0) > $since for w in json.load(sys.stdin)['workers']))" 2>/dev/null
+    # Asked of the database, because the API needs the login. Works for the version before too, when going back.
+    if curl -fsSL -m 5 -o /dev/null http://127.0.0.1:8095/ 2>/dev/null && docker exec kira-tts-server python -c "
+import sqlite3, sys
+seen = sqlite3.connect('/data/tts.db').execute('select seen from workers where name = ?', ('kira-24gb',)).fetchone()
+sys.exit(not (seen and seen[0] > $since))" 2>/dev/null
     then return 0; fi
     sleep 3
   done
@@ -25,6 +27,10 @@ rm -rf kira-tts.new && mkdir kira-tts.new
 tar xzf "/tmp/kira-tts-$SHA.tgz" -C kira-tts.new --strip-components=1
 rm -f "/tmp/kira-tts-$SHA.tgz"
 cp -p kira-tts/deploy/server.env kira-tts/deploy/worker.env kira-tts.new/deploy/
+if ! grep -q '^PAGE_PASSWORD=.' kira-tts/deploy/server.env; then
+  echo "::error::PAGE_PASSWORD is missing in ~/kira-tts/deploy/server.env (kira-tts/deploy/README.md). Nothing was changed."
+  exit 1
+fi
 
 # Build first: the running containers do not notice, and a failed build changes nothing.
 tag local previous

@@ -17,6 +17,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 header, main { max-width: 62rem; margin: 0 auto; padding: 1.1rem clamp(1rem, 3vw, 2.5rem) 0; }
+header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 main { padding-bottom: 4rem; }
 h1 { font-size: 1.35rem; margin: 0; }
 h2 { font-size: 1.7rem; line-height: 1.2; margin: 2.2rem 0 .4rem; }
