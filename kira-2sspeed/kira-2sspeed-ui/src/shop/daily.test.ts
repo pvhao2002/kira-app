@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../sim/maps';
-import { bonusOf, dayOf, newDaily, playDaily, streetOf, streakOn, tasksOf, type RaceFacts } from './daily';
+import { bonusOf, calendar, dateOf, dayOf, newDaily, noteDay, playDaily, streetOf, streakOn, tasksOf, type RaceFacts } from './daily';
 
 const race = (over: Partial<RaceFacts> = {}): RaceFacts => ({ map: 0, finished: true, rank: 4, field: 8, drift: 0, nitros: 0, walls: 3, ...over });
 /** A day with the task that is wanted. */
@@ -77,5 +77,26 @@ describe('races of a day', () => {
     expect(streakOn(daily, 20_010)).toBe(0);
     playDaily(daily, 20_011, race({ map: streetOf(20_011) }));
     expect(daily.streak).toBe(1);
+  });
+});
+
+describe('the calendar', () => {
+  it('shows two weeks, today last', () => {
+    const all = calendar(20_000);
+    expect(all).toHaveLength(14);
+    expect(all.at(-1)).toBe(20_000);
+    expect(all[0]).toBe(19_987);
+  });
+
+  it('keeps the fastest time of each day, and forgets what is no longer shown', () => {
+    const days: Record<string, number> = { 19_980: 70_000, 19_990: 80_000 };
+    noteDay(days, 19_990, 75_000, 20_000);
+    noteDay(days, 19_990, 90_000, 20_000);
+    noteDay(days, 20_000, 88_000, 20_000);
+    expect(days).toEqual({ 19_990: 75_000, 20_000: 88_000 });
+  });
+
+  it('calls a day by its date in Vietnam', () => {
+    expect(dateOf(dayOf(Date.UTC(2026, 11, 31, 18)))).toBe('1/1');
   });
 });

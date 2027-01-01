@@ -43,6 +43,21 @@ const POOL: readonly Task[] = [
 /** Days since 1970 on a calendar in Vietnam, where the day is the same for everyone. */
 export const dayOf = (now: number): number => Math.floor((now + 7 * 3_600_000) / 86_400_000);
 
+/** Days the calendar goes back, today included. */
+const SHOWN_DAYS = 14;
+export const calendar = (today: number): number[] => Array.from({ length: SHOWN_DAYS }, (_, i) => today - SHOWN_DAYS + 1 + i);
+/** 31/12 */
+export const dateOf = (day: number): string => {
+  const date = new Date(day * 86_400_000);
+  return `${date.getUTCDate()}/${date.getUTCMonth() + 1}`;
+};
+
+/** A time on the street of that day: the fastest one stays as long as the calendar shows it. */
+export function noteDay(days: Record<string, number>, day: number, ms: number, today: number): void {
+  days[day] = Math.min(ms, days[day] ?? Infinity);
+  for (const old of Object.keys(days)) if (Number(old) <= today - SHOWN_DAYS) delete days[old];
+}
+
 /** From one day to the next: a step that comes by every street before it comes by one again. */
 const STEP = ((): number => {
   const common = (a: number, b: number): number => (b ? common(b, a % b) : a);

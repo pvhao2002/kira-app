@@ -12,7 +12,7 @@ import { Pad } from './pad';
 import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/api';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
 import { CARS, KINDS, type Look, type ModelId } from './shop/catalog';
-import { dayOf, playDaily, streetOf } from './shop/daily';
+import { dayOf, noteDay, playDaily, streetOf } from './shop/daily';
 import { honour, stamp } from './shop/deeds';
 import { PLACES } from './sim/places';
 import { Film, filmName } from './clip/film';
@@ -269,9 +269,9 @@ function start(): void {
   };
 
   /** Against seven computer drivers nobody has met yet, over the usual distance. */
-  const solo = (map: number): void => {
+  const solo = (map: number, day?: number): void => {
     const { members } = new Party(Math.random, performance.now()).view({ name: profile.name, look: profile.look }, null, null, performance.now());
-    race({ map, laps: MAPS[map].laps, skill: null, mode: 'race', quick: true, entrants: members.map(({ slot, name, look, kind }) => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })) });
+    race({ map, laps: MAPS[map].laps, skill: null, mode: 'race', quick: true, day, entrants: members.map(({ slot, name, look, kind }) => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })) });
   };
 
   const app: App = {
@@ -322,7 +322,7 @@ function start(): void {
       race({ map: on, laps: mode === 'stroll' ? Infinity : lapsOn(MAPS[on], laps, chance), skill: skill ?? skillOf(profile), mode, rain: pours(mode, rain), entrants, cup: legs > 1 });
     },
     quick: () => solo(swift),
-    today: () => solo(streetOf(dayOf(Date.now()))),
+    today: (day = dayOf(Date.now())) => solo(streetOf(day), day),
     duel: (id) => void duel(id),
     ride, walk,
     ahead: foresee,
@@ -379,6 +379,8 @@ function start(): void {
     cup?: boolean;
     /** Begun on the front page, so that is the way out. */
     quick?: boolean;
+    /** The street of this day, as in `dayOf`. */
+    day?: number;
   };
 
   /** Out of a race and what belongs to it. */
@@ -779,6 +781,7 @@ function start(): void {
     if (run && plain) keepRun(store, run);
     const { record: faster, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
     const record = points === undefined || !board || board === 'race' ? faster : setup.laps === def.laps && tops(profile, board, def.id, points);
+    if (usual && ms !== null && (setup.day !== undefined || setup.map === streetOf(day))) noteDay(profile.days, setup.day ?? day, ms, day);
     const titles = honour(profile);
     const place = standing ? standing.table.findIndex((s) => s.slot === slot) + 1 : 0;
     const won = last ? prize(place, standing.legs, setup.net !== undefined) : 0;

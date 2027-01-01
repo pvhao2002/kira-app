@@ -225,6 +225,10 @@ describe('saving', () => {
     expect(fresh().rider).not.toBe(fresh().rider);
   });
 
+  it('keeps the times of the last days', () => {
+    expect(stored({ days: { 20000: 61_000, x: 5, 19999: -1, 19998: 'a' } }).days).toEqual({ 20000: 61_000 });
+  });
+
   it('keeps the form and against whom one likes to race', () => {
     expect(fresh().form).toBe(FORM.start);
     expect(skillOf(fresh())).toBeNull();

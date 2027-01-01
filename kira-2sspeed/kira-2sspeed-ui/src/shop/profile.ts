@@ -50,6 +50,8 @@ export interface Profile {
   /** Most points in the rush hour, likewise. */
   rush: Record<string, number>;
   daily: Daily;
+  /** The fastest time on the street of each of the last days, by `dayOf`. */
+  days: Record<string, number>;
   /** Races finished so far. */
   races: number;
   stats: Stats;
@@ -82,6 +84,7 @@ const blank = (): Profile => ({
   drift: {},
   rush: {},
   daily: newDaily(),
+  days: {},
   races: 0,
   stats: noStats(),
   titles: [],
@@ -145,6 +148,7 @@ export function loadProfile(store: Store | null): Profile {
     p.daily = { day: natural(day), done: [0, 1, 2].map((i) => (Array.isArray(done) && Number.isFinite(done[i]) ? Math.max(0, done[i] as number) : 0)), streak: natural(streak), last: natural(last) };
   }
   p.races = natural(raw.races);
+  if (isObject(raw.days)) for (const [day, ms] of Object.entries(raw.days)) if (/^\d{5}$/.test(day) && typeof ms === 'number' && ms > 0) p.days[day] = ms;
   if (isObject(raw.stats)) {
     for (const key of Object.keys(p.stats) as (keyof Stats)[]) {
       const n = raw.stats[key];

@@ -134,6 +134,8 @@ muốn bật tắt lúc nào cũng được thì vào Cài đặt.
 **Đua với chính mình:** lượt nhanh nhất của bạn trên mỗi đường được giữ trong máy. Lần sau đua với máy trên đường đó, một chiếc xe mờ chạy lại
 đúng lượt ấy, và trên màn hình báo đang nhanh hay chậm hơn bao nhiêu giây. Tắt được trong Cài đặt.
 
+**Lịch** (trong trang Hôm nay): đường của mười bốn ngày gần nhất, ngày nào lỡ thì chạy bù; giữ thời gian nhanh nhất của từng ngày.
+
 **Hồ sơ** (nút cúp ở trang chính): số trận, số lần về nhất, quãng đường, số cuốc và 18 danh hiệu, mỗi cái thưởng xu một lần.
 **Sổ tay phố phường** nằm trong đó: đi bộ hoặc dạo xe ngang một chỗ đáng xem là được đóng dấu, 20 xu một dấu, đủ cả phố thêm 150 xu.
 
