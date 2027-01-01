@@ -18,6 +18,9 @@
   --gap: clamp(10px, 2.4vmin, 22px);
   --top: max(var(--gap), env(safe-area-inset-top));
   --map: clamp(112px, 25vmin, 190px);
+  /* How far the player has moved the steering to the middle and up, `ui/hands.ts`. */
+  --in: 0px;
+  --up: 0px;
   --right: max(var(--gap), env(safe-area-inset-right));
   --bottom: max(var(--gap), env(safe-area-inset-bottom));
   --left: max(var(--gap), env(safe-area-inset-left));
@@ -2187,6 +2190,69 @@ h1 + .talk small {
   line-height: 1.1;
 }
 
+/* The whole glass, to drag the steering about. */
+.dialog.hands {
+  width: 100cqw;
+  height: 100cqh;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  background: #16294a;
+  color: #fff;
+}
+
+.hands .glass {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.hands .hint {
+  position: absolute;
+  top: 12cqh;
+  left: 50%;
+  display: grid;
+  gap: 12px;
+  width: min(30rem, 62cqw);
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.hands .row {
+  justify-content: center;
+}
+
+.hands .hint .btn {
+  pointer-events: auto;
+}
+
+.hands .actions,
+.hands .pace {
+  opacity: 0.35;
+}
+
+.hands .pace {
+  position: absolute;
+  bottom: var(--bottom);
+  left: 50%;
+  font: 700 40px / 1 var(--plate);
+  transform: translateX(-50%);
+}
+
+/* In the race the display draws it. */
+.hands .touch:not(.arrows) .steer::before {
+  content: '';
+  position: absolute;
+  left: var(--left);
+  bottom: var(--bottom);
+  box-sizing: border-box;
+  width: var(--wheel);
+  height: var(--wheel);
+  border: 14px solid rgb(255 255 255 / 70%);
+  border-radius: 50%;
+}
+
 .content {
   display: grid;
   gap: 14px;
@@ -2388,6 +2454,29 @@ h1 + .talk small {
 .hud:has(+ .touch),
 .touch {
   --wheel: clamp(136px, 40vmin, 190px);
+  /* Half of what shows the speed, below the car. */
+  --dash: 184px;
+  /* Where the player has moved the steering, as far as there is room: beside the speed, and below the small buttons at the top. */
+  --go: min(var(--in), max(0px, 50cqw - var(--dash) - var(--left) - var(--wheel)));
+  --rise: min(var(--up), max(0px, 100cqh - var(--top) - var(--bottom) - var(--wheel) - clamp(62px, 18vmin, 84px) - 142px));
+}
+
+/* Two buttons may pass the speed, but above it: once moved, they climb as soon as they would touch it. */
+.hud:has(+ .arrows),
+.arrows {
+  --arrow: clamp(76px, 23vmin, 100px);
+  --go: var(--in);
+  --climb: clamp(0px, (var(--left) + var(--in) + 2 * var(--arrow) + 12px + var(--dash) - 50cqw) * 99, min(48px, var(--in) * 99));
+  --rise: min(max(var(--up), var(--climb)), max(0px, 100cqh - var(--top) - var(--bottom) - var(--arrow) - clamp(84px, 25vmin, 120px) - 124px));
+}
+
+/* A tablet waits for swipes at its very edge, and has no notch that keeps the button away from it. */
+@container screen (min-height: 521px) {
+  .hud:has(+ .arrows),
+  .arrows {
+    --go: calc(max(0px, 48px - var(--left)) + var(--in));
+    --climb: clamp(0px, (var(--left) + var(--go) + 2 * var(--arrow) + 12px + var(--dash) - 50cqw) * 99, min(48px, var(--in) * 99));
+  }
 }
 
 .hud {
@@ -3221,8 +3310,8 @@ h1 + .talk small {
 /* Glass over the wheel. It is larger than the wheel, so the thumb finds it without a look. */
 .steer {
   position: absolute;
-  left: 0;
-  bottom: 0;
+  left: var(--go);
+  bottom: var(--rise);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3251,13 +3340,6 @@ h1 + .talk small {
   padding: 28px var(--left) var(--bottom);
 }
 
-/* A tablet waits for swipes at its very edge, and has no notch that keeps the button away from it. */
-@container screen (min-height: 521px) {
-  .arrows .steer {
-    padding-left: max(var(--left), 48px);
-  }
-}
-
 .arrow {
   --size: clamp(76px, 23vmin, 100px);
 }
@@ -3270,7 +3352,7 @@ h1 + .talk small {
 
 .hud:has(+ .arrows) .wheel {
   --wheel: clamp(84px, 25vmin, 120px);
-  bottom: calc(var(--bottom) + clamp(76px, 23vmin, 100px) + 12px);
+  bottom: calc(var(--bottom) + var(--rise) + clamp(76px, 23vmin, 100px) + 12px);
 }
 
 /* The corner belongs to the thumb: the driver looks out from right above it. */
@@ -3279,7 +3361,7 @@ h1 + .talk small {
 }
 
 .hud:has(+ .touch) .driver {
-  bottom: calc(var(--bottom) + var(--wheel) + 2px);
+  bottom: calc(var(--bottom) + var(--rise) + var(--wheel) + 2px);
 }
 
 .hud:has(+ .touch) .driver b {
@@ -3287,7 +3369,7 @@ h1 + .talk small {
 }
 
 .hud:has(+ .arrows) .driver {
-  bottom: calc(var(--bottom) + clamp(76px, 23vmin, 100px) + 12px);
+  bottom: calc(var(--bottom) + var(--rise) + clamp(76px, 23vmin, 100px) + 12px);
 }
 
 /* Close to the portrait: on a low screen the reset button hangs right above. */
@@ -3296,7 +3378,8 @@ h1 + .talk small {
 }
 
 .hud:has(+ .touch:not(.arrows)) .wheel {
-  left: var(--left);
+  left: calc(var(--left) + var(--go));
+  bottom: calc(var(--bottom) + var(--rise));
 }
 
 .hud:has(+ .touch:not(.arrows)) .radio {
@@ -3894,6 +3977,11 @@ h1 + .talk small {
 
 /* The smallest phones: speed and gauge have to fit between the thumbs. */
 @container screen (max-width: 740px) and (orientation: landscape) {
+  .hud:has(+ .touch),
+  .touch {
+    --dash: 132px;
+  }
+
   /* On one line, or it pushes the streets up over the cities. */
   .options {
     flex-wrap: nowrap;

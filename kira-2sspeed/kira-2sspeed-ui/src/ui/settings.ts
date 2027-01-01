@@ -1,6 +1,7 @@
 import type { Profile, QualityChoice, Settings } from '../shop/profile';
 import { canTakeScreen, takeScreen } from '../screen';
 import { h, type Child } from './dom';
+import { openHands } from './hands';
 import { choices, iphoneHint } from './parts';
 
 /** A modal sign. Escape and the browser's own close work; `closed` runs either way. */
@@ -54,6 +55,9 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
       settings.wheel = wheel;
       hooks.changed();
     })) : null,
+    hooks.touch ? h('div', { class: 'field' }, 'Vị trí nút lái', h('button', {
+      type: 'button', class: 'btn', onclick: () => openHands(settings.hands, settings.wheel, () => hooks.changed()),
+    }, 'Kéo chỉnh')) : null,
     h('div', { class: 'field' }, 'Trang trí Tết', choices('Trang trí Tết', TET, settings.tet, (tet) => {
       settings.tet = tet;
       hooks.changed();
