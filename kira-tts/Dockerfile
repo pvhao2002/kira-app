@@ -35,8 +35,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 RUN git clone --filter=blob:none https://github.com/leejet/stable-diffusion.cpp /src \
  && cd /src && git checkout 400a53052b71177602590abfb33f8a39829d7d0a \
  && git submodule update --init --depth 1 ggml
-RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_OPENSSL=OFF \
- && cmake --build /build --target sd-cli -j "$(nproc)" && strip /build/bin/sd-cli
+RUN cmake -S /src -B /build -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_OPENSSL=OFF
+# One compiler for every 2 GB of free memory: four at once brought Kira VPS, which has no swap, to a standstill.
+RUN jobs=$(awk -v cores="$(nproc)" '/^MemAvailable/ { n = int($2 / 2000000); print (n < 1 ? 1 : n > cores ? cores : n) }' /proc/meminfo) \
+ && cmake --build /build --target sd-cli -j "$jobs" && strip /build/bin/sd-cli
 
 # Qwen-Image-2.1-Turbo, for research only (Qwen Research License). q8 is closer to the original, q4 needs 3 GB less.
 FROM base AS words
@@ -53,8 +55,9 @@ ADD --chmod=644 --checksum=sha256:8940e8b522af886e0c0f5afddf720e82dd223cb9a43580
   https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF/resolve/bd53e520a64472adaff780da0b2f2d7eb1605e30/qwen-image-2.1-turbo-Q4_K_M.gguf /models/picture.gguf
 
 FROM model-${QUANT} AS painter
-RUN uv sync --frozen --no-dev --no-cache --no-install-project
+# First, so that nothing else runs while the engine is being built.
 COPY --from=engine /build/bin/sd-cli /usr/local/bin/
+RUN uv sync --frozen --no-dev --no-cache --no-install-project
 # ADD --chmod=644 made the folder with 644 too, and then nobody but root can open what is in it.
 RUN sd-cli --version && chmod 755 /models
 COPY src src
