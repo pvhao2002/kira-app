@@ -6,7 +6,7 @@ require (
 	fyne.io/fyne/v2 v2.8.2
 	github.com/shopspring/decimal v1.5.0
 	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/text v0.37.0
+	golang.org/x/text v0.39.0
 )
 
 require (
