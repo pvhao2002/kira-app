@@ -3,6 +3,7 @@ import json
 import subprocess
 
 import pytest
+from PIL import Image
 
 from fakes import painting, tone
 from kira_tts.video import Broken, captions, cuts, inspect, render, subtitles
@@ -82,3 +83,15 @@ def test_a_clip_that_cannot_be_used_is_an_error_not_a_half_video(tmp_path):
     with pytest.raises(Broken):
         render([clip], [(tone(tmp_path / "0.flac"), 0, "Một.")], tmp_path / "final.mp4", lambda n: None)
     assert not (tmp_path / "final.mp4").exists()
+
+
+def test_the_product_keeps_its_colour(tmp_path):
+    Image.new("RGB", (900, 1600), (230, 90, 30)).save(tmp_path / "a", "JPEG", quality=95)
+    render([tmp_path / "a"], [(tone(tmp_path / "0.flac"), 0, "Một.")], tmp_path / "final.mp4", lambda n: None)
+    picture = about(tmp_path / "final.mp4")[0]
+    assert {picture.get(k) for k in ("color_space", "color_transfer", "color_primaries")} == {"bt709"}
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(tmp_path / "final.mp4"), "-vf", "scale=in_color_matrix=bt709", "-frames:v", "1",
+                    str(tmp_path / "frame.png")], check=True)
+    with Image.open(tmp_path / "frame.png") as frame:
+        shown = frame.convert("RGB").getpixel((540, 300))
+    assert all(abs(a - b) <= 5 for a, b in zip(shown, (230, 90, 30))), shown

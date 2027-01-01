@@ -162,7 +162,7 @@ def _scene(path: Path, work: Path, n: int, first: int, frames: int) -> None:
     times = 1 if medium.moving else 2
     size = f"{WIDTH * times}:{HEIGHT * times}"
     normal = (",zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
-              if medium.hdr else "")
+              if medium.hdr else ",scale=out_color_matrix=bt709:out_range=tv")  # a photo has other numbers for the same colour
     if 0.5 < medium.width / medium.height < 0.63:  # upright already: fill the picture
         shape = f"scale={size}:force_original_aspect_ratio=increase,crop={size}{normal},format=yuv420p"
     else:  # all of it, in front of itself out of focus; a little above the middle, because the captions are below
@@ -178,7 +178,9 @@ def _scene(path: Path, work: Path, n: int, first: int, frames: int) -> None:
     begin = f"fps={FPS}," if medium.moving else ""
     _ffmpeg(work, *source, "-format_whitelist", FORMATS, "-i", str(path), "-an", "-filter_complex",
             f"[0:v]{begin}{shape}{move},setsar=1,setpts=(N+{first})/{FPS}/TB,"
-            f"ass=f=captions.ass:fontsdir='{FONTS}',setpts=N/{FPS}/TB", "-frames:v", str(frames), "-r", str(FPS), *CODEC, f"scene-{n}.mp4")
+            f"ass=f=captions.ass:fontsdir='{FONTS}',setpts=N/{FPS}/TB,"
+            "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
+            "-frames:v", str(frames), "-r", str(FPS), *CODEC, f"scene-{n}.mp4")
 
 
 def _ffmpeg(work: Path, *args: str) -> None:
