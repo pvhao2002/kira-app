@@ -28,6 +28,7 @@ services:
     tmpfs: ["/tmp:size=256m"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 512m
+    cpus: 2  # for putting videos together; the page itself needs next to nothing
+    mem_limit: 2g
     logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
     restart: unless-stopped

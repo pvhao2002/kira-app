@@ -1,6 +1,6 @@
 import pytest
 
-from kira_tts.text import clean_text, default_title, slugify, split_text
+from kira_tts.text import clean_text, default_title, slugify, split_sentences, split_text
 
 SENTENCE = "Hôm nay trời đẹp, mình đi dạo quanh hồ rồi ghé quán cà phê đầu ngõ. "
 P600 = ("Câu này dài đúng năm mươi ký tự để dễ đếm số lượng. " * 12).strip()
@@ -70,3 +70,9 @@ def test_lines_wrapped_by_a_pdf_are_joined():
 
 def test_broken_characters_can_be_stored():
     clean_text("chữ \ud800 hỏng").encode("utf-8")
+
+
+def test_for_a_video_every_sentence_is_its_own():
+    parts = split_sentences("Ê! Nhìn nè. Cái này hay lắm đó nha.\n***\nMua đi, đừng chờ nữa nhé các bạn.")
+    assert [p.text for p in parts] == ["Ê! Nhìn nè. Cái này hay lắm đó nha.", "Mua đi, đừng chờ nữa nhé các bạn."]
+    assert [p.gap_after for p in parts] == [0.6, 0]

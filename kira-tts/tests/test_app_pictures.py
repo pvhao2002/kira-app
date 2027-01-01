@@ -74,7 +74,8 @@ def test_painter_routes_need_a_key(site):
 
 def test_pictures_need_the_login(site):
     visitor = site.visitor()
-    for path in ("/pictures.js", "/pictures.css", "/voices.js", "/common.js", "/api/pictures", "/api/pictures/x/preview"):
+    for path in ("/pictures.js", "/pictures.css", "/voices.js", "/voice-list.js", "/videos.js", "/videos.css", "/common.js", "/api/videos",
+                 "/api/videos/x/file", "/api/pictures", "/api/pictures/x/preview"):
         assert visitor.get(path).status_code == 401, path
 
 

@@ -1,4 +1,4 @@
-/* The page of the pictures, on top of style.css: the pictures are large, the words stay small. */
+/* The pages of the pictures and the videos, on top of style.css: the pictures are large, the words stay small. */
 fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
 legend { color: var(--soft); font-size: .9rem; padding: 0; margin-bottom: .2rem; }
 .bar fieldset label {
@@ -16,8 +16,8 @@ fieldset i { border: 2px solid currentColor; border-radius: 2px; }
 .bar label.number { flex: 0 0 6rem; }
 #create { margin-left: auto; }
 
-#pictures { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1.6rem 1.2rem; }
-#pictures li { display: grid; align-content: start; gap: .3rem; min-width: 0; }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 1.6rem 1.2rem; }
+.cards li { display: grid; align-content: start; gap: .3rem; min-width: 0; }
 .frame { position: relative; display: grid; place-items: center; aspect-ratio: 1; padding: 0; overflow: hidden; width: 100%; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; }
 .frame:disabled { opacity: 1; }
 .frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -26,7 +26,7 @@ fieldset i { border: 2px solid currentColor; border-radius: 2px; }
 .frame.ready::before { display: none; }
 .frame span { position: relative; color: var(--soft); font-size: 1.5rem; }
 .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-#pictures .actions { grid-row: auto; grid-column: auto; margin-top: .3rem; }
-#pictures .actions button { min-height: 2.2rem; padding: .2rem .7rem; }
+.cards .actions { grid-row: auto; grid-column: auto; margin-top: .3rem; }
+.cards .actions button { min-height: 2.2rem; padding: .2rem .7rem; }
 @media (max-width: 38rem) { #create { flex: 1 1 100%; margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .frame::before { transition: none; } }

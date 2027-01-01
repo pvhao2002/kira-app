@@ -11,7 +11,23 @@ function tellVoice(text, failed = false) {
   $('voice-said').className = failed ? 'error' : '';
 }
 
-/** The first seconds with sound in them, as one channel. */
+/** Where somebody speaks. A click or a knock is too short to count, and of a pause only the edges stay. */
+function speech(wave, rate) {
+  const step = Math.round(rate / 50);
+  const loud = [];
+  for (let at = 0; at + step <= wave.length; at += step) {
+    let sum = 0;
+    for (let i = at; i < at + step; i += 1) sum += wave[i] * wave[i];
+    loud.push(Math.sqrt(sum / step));
+  }
+  const level = loud.toSorted((a, b) => a - b)[Math.floor(loud.length * 0.95)] * 0.15;
+  const kept = loud.flatMap((_, n) => (loud.slice(Math.max(0, n - 10), n + 11).filter((v) => v > level).length > 5 ? [n * step] : []));
+  const out = new Float32Array(Math.min(kept.length * step, CLIP_SECONDS * rate));
+  kept.slice(0, Math.floor(out.length / step)).forEach((at, n) => out.set(wave.subarray(at, at + step), n * step));
+  return out;
+}
+
+/** The first seconds in which somebody speaks, as one channel. */
 async function cut(file) {
   if (file.size > LONGEST_FILE) throw new Error('File quá lớn. Cắt ngắn lại, chỉ cần vài giây có tiếng nói.');
   const context = new OfflineAudioContext(1, 1, 44100); // decodes to this rate; makes no sound
@@ -28,8 +44,7 @@ async function cut(file) {
   }
   const loudest = wave.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
   if (loudest < 0.01) throw new Error('File này không có tiếng.');
-  const start = Math.max(0, wave.findIndex((v) => Math.abs(v) > loudest * 0.05) - 2205);
-  const clip = wave.slice(start, start + CLIP_SECONDS * sound.sampleRate);
+  const clip = speech(wave, sound.sampleRate);
   if (clip.length < LEAST_SECONDS * sound.sampleRate) throw new Error(`Cần ít nhất ${LEAST_SECONDS} giây có tiếng nói.`);
   return wav(clip, sound.sampleRate);
 }

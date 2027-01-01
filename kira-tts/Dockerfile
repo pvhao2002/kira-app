@@ -9,6 +9,7 @@ RUN useradd --uid 10001 --no-create-home app
 COPY pyproject.toml uv.lock ./
 
 FROM base AS server
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 RUN uv sync --frozen --no-dev --no-cache --extra server --no-install-project
 COPY src src
 RUN uv sync --frozen --no-dev --no-cache --extra server && mkdir /data && chown app /data

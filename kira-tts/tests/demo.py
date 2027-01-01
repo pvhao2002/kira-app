@@ -1,4 +1,4 @@
-"""The pages with a fake hub, a slow fake reader and a fast fake painter, to look at by hand: python tests/demo.py, then http://127.0.0.1:8095,
+"""The pages with a fake hub, a slow fake reader, a fast fake painter and real videos (needs ffmpeg), to look at by hand: python tests/demo.py, then http://127.0.0.1:8095,
 password mat-khau-thu"""
 import contextlib
 import sys
@@ -6,9 +6,12 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 import uvicorn
+from starlette.responses import Response
+from starlette.routing import Route
 
 sys.path.insert(0, str(Path(__file__).parent))
 from fakes import FakeHub, painting, tone  # noqa: E402
@@ -16,16 +19,21 @@ from fakes import FakeHub, painting, tone  # noqa: E402
 from kira_tts import painter, worker  # noqa: E402
 from kira_tts.app import create_app  # noqa: E402
 from kira_tts.pictures import Pictures  # noqa: E402
-from kira_tts.publisher import PicturePublisher, Publisher, run  # noqa: E402
+from kira_tts.publisher import PicturePublisher, Publisher, VideoMaker, VideoPublisher, run  # noqa: E402
 from kira_tts.store import Store  # noqa: E402
+from kira_tts.videos import Videos  # noqa: E402
 
 data, key = Path(tempfile.mkdtemp()), "k" * 40
 store, hub, stop = Store(data / "tts.db"), FakeHub(), threading.Event()
-hub.link = lambda path, download: "/voices/mai-anh.mp3"
+hub.link = lambda path, download: f"/worker/demo.mp4?{path}" if path.endswith(".mp4") else "/voices/mai-anh.mp3"
 publisher = Publisher(store, hub, data)
 pictures = Pictures(data / "pictures.db")
 picture_publisher = PicturePublisher(pictures, hub, data)
-app = create_app(store, pictures, hub, publisher, picture_publisher, {"kira-24gb": key, "Kira VPS": "v" * 40}, "mat-khau-thu")
+videos = Videos(data / "tts.db")
+video_publisher = VideoPublisher(videos, hub, data)
+app = create_app(store, pictures, videos, hub, publisher, picture_publisher, video_publisher,
+                 {"kira-24gb": key, "Kira VPS": "v" * 40}, "mat-khau-thu")
+app.router.routes.insert(0, Route("/worker/demo.mp4", lambda request: Response(hub.files[unquote(request.url.query)], media_type="video/mp4")))
 sound = tone(data / "x", seconds=2).read_bytes()
 
 
@@ -37,7 +45,8 @@ def read(text, voice):
 
 
 client = httpx.Client(base_url="http://127.0.0.1:8095", headers={"Authorization": f"Bearer {key}"})
-threading.Thread(target=run, args=([publisher, picture_publisher], stop), daemon=True).start()
+threading.Thread(target=run, args=([publisher, picture_publisher, video_publisher], stop), daemon=True).start()
+threading.Thread(target=run, args=([VideoMaker(videos, video_publisher)], stop), daemon=True).start()
 threading.Thread(target=worker.run, args=(client, read, stop), daemon=True).start()
 
 

@@ -1,0 +1,17 @@
+/* The page of the videos, on top of pictures.css: upright frames, and the row of files that become the scenes. */
+.label { color: var(--soft); font-size: .9rem; }
+#files { list-style: none; margin: .2rem 0 .6rem; padding: 0; display: flex; flex-wrap: wrap; gap: .8rem; }
+#files:empty { display: none; }
+#files li { width: 8.5rem; display: grid; gap: .3rem; align-content: start; }
+.shot { position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; overflow: hidden; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; }
+.shot canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.shot span { padding: .5rem; text-align: center; color: var(--soft); font-size: .9rem; overflow-wrap: anywhere; max-height: 100%; overflow: hidden; }
+.shot b { position: absolute; top: .3rem; left: .3rem; min-width: 1.6rem; padding: .05rem .4rem; text-align: center; background: var(--ink); color: var(--paper); border-radius: 4px; font-size: .9rem; }
+.move { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .3rem; }
+.move button { padding: 0; min-height: 2.2rem; }
+form.over { outline: 2px dashed var(--blue); outline-offset: 10px; border-radius: 4px; }
+#choose + input + .note { margin-bottom: 1.2rem; }
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); }
+.cards .frame { aspect-ratio: 9 / 16; }
+.cards .frame video { width: 100%; height: 100%; display: block; background: #000; }
+@media (max-width: 38rem) { .cards { grid-template-columns: 1fr 1fr; gap: 1.4rem .8rem; } #files li { width: calc(50% - .4rem); } }

@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import secrets
+import shutil
 import threading
 import time
 from collections.abc import Callable
@@ -13,11 +14,12 @@ from urllib.parse import unquote
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi import Path as InPath
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from starlette.requests import HTTPConnection
 
 from .audio import check_clip, check_flac, settle
@@ -25,16 +27,22 @@ from .hub import HubError, HuggingFaceHub
 from .image import check_png, write_preview
 from .login import COOKIE, DAYS, Login, TooMany, WrongPassword
 from .pictures import MAX_COUNT, Pictures, clean_prompt
-from .publisher import PicturePublisher, Publisher, run
+from .publisher import PicturePublisher, Publisher, VideoMaker, VideoPublisher, run
 from .store import Store, Table
 from .text import clean_text, default_title
+from .video import Broken, inspect
+from .videos import MAX_FILES, Videos, check_script
 
 MAX_UPLOAD = 30 * 2**20
+MAX_FILE = 200 * 2**20  # a photo or a clip for a video
+MAX_PIECE = 2**20  # nginx lets no more through
+LEAST_FREE_DISK = 3 * 2**30
 MAX_TITLE = 200
 MAX_VOICE_NAME = 60
 ONLINE_SECONDS = 60
 STATIC = Path(__file__).parent / "static"
-PAGES = {"/", "/index.html", "/pictures.html"}
+PAGES = {"/", "/index.html", "/pictures.html", "/videos.html"}
+FILE_ID = "^[0-9a-f]{16}$"  # the server made it up, so it is safe as a file name
 OPEN = {"/login", "/login.css", "/login.js", "/style.css", "/api/login"}
 
 
@@ -43,6 +51,10 @@ class NewJob(BaseModel):
     voice: str
     title: str | None = None
     clip: str | None = None  # a voice of the owner, in place of voice
+
+
+class NewVideo(NewJob):
+    files: list[Annotated[str, StringConstraints(pattern=FILE_ID)]] = Field(min_length=1, max_length=MAX_FILES)
 
 
 class NewPictures(BaseModel):
@@ -87,11 +99,12 @@ class Gate:
                 or self.login.valid(HTTPConnection(scope).cookies.get(COOKIE, "")))
 
 
-def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, picture_publisher: PicturePublisher,
-               worker_keys: dict[str, str], password: str, clock: Callable[[], float] = time.time) -> FastAPI:
+def create_app(store: Store, pictures: Pictures, videos: Videos, hub, publisher: Publisher, picture_publisher: PicturePublisher,
+               video_publisher: VideoPublisher, worker_keys: dict[str, str], password: str, clock: Callable[[], float] = time.time) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     login = Login(password, clock)
     app.add_middleware(Gate, login=login)
+    uploads = publisher.uploads
     voices = {v["name"] for v in json.loads((STATIC / "voices.json").read_text("utf-8"))}
 
     @app.exception_handler(HTTPException)
@@ -176,6 +189,10 @@ def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, pict
 
     @app.post("/api/jobs", status_code=201, dependencies=[Depends(from_the_page)])
     def create(job: NewJob):
+        title, voice, text = wanted(job)
+        return {"id": store.create_job(title, voice, text, job.clip)}
+
+    def wanted(job: NewJob) -> tuple[str, str, str]:
         voice = own_voice(job.clip) if job.clip else job.voice if job.voice in voices else None
         if not voice:
             raise HTTPException(422, "Không có giọng này.")
@@ -187,7 +204,7 @@ def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, pict
             title = clean_text((job.title or "")[:MAX_TITLE]).replace("\n", " ")
         except ValueError:
             title = default_title(text)
-        return {"id": store.create_job(title, voice, text, job.clip)}
+        return title, voice, text
 
     @app.get("/api/jobs")
     def jobs(page: Annotated[int, Query(ge=0, le=10**6)] = 0):
@@ -293,6 +310,83 @@ def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, pict
             raise HTTPException(404, "Ảnh này chưa vẽ xong.")
         return FileResponse(picture_publisher.preview_file(picture_id))
 
+    # The page of the videos. A file comes in pieces, because nginx and Cloudflare refuse large ones.
+
+    @app.post("/api/uploads", status_code=201, dependencies=[Depends(from_the_page)])
+    def begin_upload():
+        for file in uploads.iterdir():
+            if clock() - file.stat().st_mtime > 86400:  # chosen, but never made into a video
+                file.unlink(missing_ok=True)
+        if shutil.disk_usage(uploads).free < LEAST_FREE_DISK:
+            raise HTTPException(507, "Máy chủ gần hết chỗ. Xoá bớt video cũ rồi thử lại.")
+        file_id = secrets.token_hex(8)
+        (uploads / file_id).touch()
+        return {"id": file_id}
+
+    @app.put("/api/uploads/{file_id}", status_code=204, dependencies=[Depends(from_the_page)])
+    async def upload_piece(file_id: Annotated[str, InPath(pattern=FILE_ID)], at: Annotated[int, Query(ge=0)], request: Request):
+        piece = bytearray()
+        async for chunk in request.stream():
+            piece += chunk
+            if len(piece) > MAX_PIECE or at + len(piece) > MAX_FILE:
+                raise HTTPException(413, "File quá lớn.")
+        await run_in_threadpool(keep_piece, uploads / file_id, at, bytes(piece))
+
+    def keep_piece(path: Path, at: int, piece: bytes) -> None:
+        if not path.exists():
+            raise HTTPException(404, "File này không còn trên máy chủ. Bấm Tạo video lại.")
+        with path.open("r+b") as file:
+            if file.seek(0, os.SEEK_END) < at:
+                raise HTTPException(409, "Thiếu một phần của file. Bấm Tạo video lại.")
+            file.seek(at)  # the same piece again, when its answer was lost
+            file.write(piece)
+
+    @app.post("/api/videos", status_code=201, dependencies=[Depends(from_the_page)])
+    def make_video(new: NewVideo):
+        title, voice, text = wanted(new)
+        try:
+            check_script(text)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        if len(set(new.files)) < len(new.files):
+            raise HTTPException(422, "Một file được gửi hai lần.")
+        for n, file_id in enumerate(new.files, 1):
+            try:
+                inspect(uploads / file_id)
+            except Broken as e:
+                raise HTTPException(422, f"File thứ {n}: {e}.") from e
+        video_id = videos.new_id()
+        video_publisher.final(video_id).parent.mkdir()
+        for file_id in new.files:
+            (uploads / file_id).rename(video_publisher.medium_file(video_id, file_id))
+        videos.create(video_id, title, voice, text, new.clip, new.files)
+        return {"id": video_id}
+
+    @app.get("/api/videos")
+    def video_list(page: Annotated[int, Query(ge=0, le=10**6)] = 0):
+        items, total = videos.items(page)
+        return {"items": items, "total": total, "workers": online(store)}
+
+    @app.post("/api/videos/{video_id}/retry", status_code=204, dependencies=[Depends(from_the_page)])
+    def retry_video(video_id: str):
+        if not videos.retry(video_id):
+            raise HTTPException(404, "Video này không còn lỗi hoặc đã xoá.")
+
+    @app.delete("/api/videos/{video_id}", status_code=204, dependencies=[Depends(from_the_page)])
+    def delete_video(video_id: str):
+        if not videos.request_delete(video_id):
+            raise HTTPException(404, "Video này đã xoá.")
+
+    @app.get("/api/videos/{video_id}/file")
+    def video_file(video_id: str, download: bool = False):
+        return address(videos, video_id, download, "Video này chưa có trên Hugging Face.")
+
+    @app.get("/api/videos/{video_id}/preview")
+    def video_preview(video_id: str):
+        if not videos.rendered(video_id):
+            raise HTTPException(404, "Video này chưa ghép xong.")
+        return FileResponse(video_publisher.preview_file(video_id))
+
     # The workers
 
     @app.post("/worker/claim")
@@ -371,11 +465,14 @@ def main() -> None:
     pictures = Pictures(data / "pictures.db")
     pictures.extend_leases()
     hub = HuggingFaceHub(os.environ["HF_REPO"], os.environ["HF_TOKEN"])
+    videos = Videos(data / "tts.db")
     publisher, picture_publisher = Publisher(store, hub, data), PicturePublisher(pictures, hub, data)
-    app = create_app(store, pictures, hub, publisher, picture_publisher, read_keys(os.environ["WORKER_KEYS"]),
-                     os.environ.get("PAGE_PASSWORD", ""))
+    video_publisher = VideoPublisher(videos, hub, data)
+    app = create_app(store, pictures, videos, hub, publisher, picture_publisher, video_publisher,
+                     read_keys(os.environ["WORKER_KEYS"]), os.environ.get("PAGE_PASSWORD", ""))
     # Never stopped: a push cut off half way is repeated to the same path at the next start.
-    threading.Thread(target=run, args=([publisher, picture_publisher], threading.Event()), daemon=True).start()
+    for together in ([publisher, picture_publisher, video_publisher], [VideoMaker(videos, video_publisher)]):
+        threading.Thread(target=run, args=(together, threading.Event()), daemon=True).start()
     # Workers ask every three seconds; without this the log is nothing else.
     uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=8095, access_log=False)
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 MAX_CHARS = 10_000
 SEGMENT_MIN, SEGMENT_MAX = 500, 800
+SHORT_SENTENCE = 15
 GAP_PARAGRAPH, GAP_SENTENCE, GAP_INSIDE = 0.6, 0.25, 0.15
 
 
@@ -44,6 +45,22 @@ def split_text(text: str) -> list[Segment]:
                 segments[-1] = Segment(joined, piece.gap_after)
                 continue
         segments.append(piece)
+    segments[-1] = Segment(segments[-1].text, 0)
+    return segments
+
+
+def split_sentences(text: str) -> list[Segment]:
+    """For a video: one segment for each sentence, so the time of every sentence is known. Very short ones are read with the next."""
+    segments: list[Segment] = []
+    for piece in _pieces(text):
+        last = segments[-1] if segments else None
+        if not _readable(piece.text):
+            if last:
+                segments[-1] = Segment(last.text, max(last.gap_after, piece.gap_after))
+        elif last and len(last.text) < SHORT_SENTENCE:
+            segments[-1] = Segment(f"{last.text} {piece.text}", piece.gap_after)
+        else:
+            segments.append(piece)
     segments[-1] = Segment(segments[-1].text, 0)
     return segments
 

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .text import slugify, split_text
+from .text import Segment, slugify, split_text
 
 LEASE_SECONDS = 120
 MAX_READ_ERRORS = 3
@@ -24,7 +24,8 @@ create table if not exists jobs (
   created_at real not null, seconds real, error text,
   failed integer not null default 0, push_started integer not null default 0, pushed integer not null default 0,
   deleting integer not null default 0, attempts integer not null default 0, next_at real not null default 0,
-  clip text);  -- a voice of the owner; not a reference, because the job outlives it
+  clip text,  -- a voice of the owner; not a reference, because the job outlives it
+  video text);  -- the files to show, see videos.py; null for an audio
 create table if not exists voices (id text primary key, name text not null, created_at real not null);
 create table if not exists segments (
   id integer primary key autoincrement,  -- never reused: a late worker must not hit another job's segment
@@ -46,6 +47,7 @@ class Claim:
 class Table:
     """What jobs and pictures have in common: the database, the machines, and the way to Hugging Face."""
     TABLE = SCHEMA = ""
+    ONLY = "1"  # which rows of the table are meant
 
     # ponytail: one connection behind one lock; fine for one owner and seven readers.
     def __init__(self, path: Path, clock: Callable[[], float] = time.time):
@@ -95,7 +97,7 @@ class Table:
 
     def to_delete(self) -> list[dict]:
         return [{"id": r["id"], "hub_path": r["hub_path"] if r["push_started"] else None} for r in self._run(
-            f"select id, hub_path, push_started from {self.TABLE} where deleting = 1 and next_at <= ?", self._clock())]
+            f"select id, hub_path, push_started from {self.TABLE} where {self.ONLY} and deleting = 1 and next_at <= ?", self._clock())]
 
     def delete_failed(self, item_id: str, reason: str) -> None:
         self._run(f"update {self.TABLE} set next_at = ?, error = ? where id = ?", self._clock() + DELETE_WAIT, reason, item_id)
@@ -105,12 +107,13 @@ class Table:
 
 
 class Store(Table):
-    TABLE, SCHEMA = "jobs", SCHEMA
+    TABLE, SCHEMA, ONLY = "jobs", SCHEMA, "video is null"
 
     def __init__(self, path: Path, clock: Callable[[], float] = time.time):
         super().__init__(path, clock)
-        if "clip" not in {c["name"] for c in self._run("pragma table_info(jobs)")}:  # a database from before the owner's voices
-            self._run("alter table jobs add column clip text")
+        there = {c["name"] for c in self._run("pragma table_info(jobs)")}
+        for column in {"clip", "video"} - there:  # a database from before the owner's voices, or the videos
+            self._run(f"alter table jobs add column {column} text")
 
     # The page
 
@@ -127,26 +130,33 @@ class Store(Table):
             where j.clip = voices.id and j.failed = 0 and j.deleting = 0 and s.done = 0)) returning id""", voice_id, force))
 
     def create_job(self, title: str, voice: str, text: str, clip: str | None = None) -> str:
-        job_id, now = secrets.token_hex(4), self._clock()
-        month = datetime.fromtimestamp(now, VIETNAM).strftime("%Y/%m")
+        job_id = secrets.token_hex(4)
+        month = datetime.fromtimestamp(self._clock(), VIETNAM).strftime("%Y/%m")
         # The path is fixed here, so pushing twice overwrites instead of leaving two copies.
-        hub_path = f"audio/{month}/{job_id}-{slugify(title)}.mp3"
-        with self._lock, self._db:
-            self._db.execute("insert into jobs (id, title, voice, text, hub_path, created_at, clip) values (?,?,?,?,?,?,?)",
-                             (job_id, title, voice, text, hub_path, now, clip))
-            self._db.executemany("insert into segments (job_id, idx, text, gap) values (?,?,?,?)",
-                                 [(job_id, i, s.text, s.gap_after) for i, s in enumerate(split_text(text))])
+        self._add(job_id, title, voice, text, f"audio/{month}/{job_id}-{slugify(title)}.mp3", clip, split_text(text))
         return job_id
 
-    def list_jobs(self, page: int, size: int = 20) -> tuple[list[dict], int]:
-        rows = self._run("""
+    def _add(self, job_id: str, title: str, voice: str, text: str, hub_path: str, clip: str | None, segments: list[Segment],
+             video: str | None = None) -> None:
+        with self._lock, self._db:
+            self._db.execute("""insert into jobs (id, title, voice, text, hub_path, created_at, clip, video)
+                                values (?,?,?,?,?,?,?,?)""", (job_id, title, voice, text, hub_path, self._clock(), clip, video))
+            self._db.executemany("insert into segments (job_id, idx, text, gap) values (?,?,?,?)",
+                                 [(job_id, i, s.text, s.gap_after) for i, s in enumerate(segments)])
+
+    def _page(self, page: int, size: int) -> tuple[list[sqlite3.Row], int]:
+        return self._run(f"""
             select j.*, count(*) as total, sum(s.done) as finished, count(s.lease) as leased
-            from jobs j join segments s on s.job_id = j.id
-            group by j.id order by j.created_at desc, j.rowid desc limit ? offset ?""", size, page * size)
+            from jobs j join segments s on s.job_id = j.id where {self.ONLY}
+            group by j.id order by j.created_at desc, j.rowid desc limit ? offset ?""", size, page * size
+                         ), self._run(f"select count(*) from jobs where {self.ONLY}")[0][0]
+
+    def list_jobs(self, page: int, size: int = 20) -> tuple[list[dict], int]:
+        rows, total = self._page(page, size)
         jobs = [{"id": r["id"], "title": r["title"], "voice": r["voice"], "state": _state(r), "done": r["finished"],
                  "total": r["total"], "error": r["error"], "seconds": r["seconds"], "created_at": r["created_at"]}
                 for r in rows]
-        return jobs, self._run("select count(*) from jobs")[0][0]
+        return jobs, total
 
     def retry(self, job_id: str) -> bool:
         with self._lock, self._db:
@@ -209,9 +219,9 @@ class Store(Table):
     # The publisher
 
     def to_push(self) -> list[dict]:
-        rows = self._run("""
+        rows = self._run(f"""
             select id, title, text, hub_path, seconds from jobs
-            where failed = 0 and pushed = 0 and deleting = 0 and next_at <= ?
+            where {self.ONLY} and failed = 0 and pushed = 0 and deleting = 0 and next_at <= ?
               and not exists (select 1 from segments where job_id = jobs.id and done = 0)
             order by created_at""", self._clock())
         return [dict(r) | {"gaps": [s["gap"] for s in self._run(

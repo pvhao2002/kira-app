@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Tạo video</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pictures.css">
+  <link rel="stylesheet" href="videos.css">
+  <script src="common.js" defer></script>
+  <script src="voice-list.js" defer></script>
+  <script src="videos.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Tạo video</h1>
+    <nav aria-label="Trang"><a href="/">Tạo audio</a><a href="pictures.html">Tạo ảnh</a><a href="videos.html" aria-current="page">Tạo video</a></nav>
+    <button type="button" id="leave">Đăng xuất</button>
+  </header>
+  <main>
+    <form id="new">
+      <div id="files-label" class="label">Ảnh và clip, theo thứ tự xuất hiện</div>
+      <ol id="files" aria-labelledby="files-label"></ol>
+      <button type="button" id="choose">Chọn ảnh, clip</button>
+      <input type="file" id="picker" accept="image/*,video/*" multiple hidden>
+      <p class="note">Ảnh, clip thật của sản phẩm là tốt nhất. Kéo thả file vào đây cũng được. Clip sẽ được tắt tiếng.</p>
+      <label for="text">Lời thoại</label>
+      <textarea id="text" name="text" rows="6" aria-describedby="count" placeholder="Mỗi sáng bạn mất bao lâu để pha cà phê? Chiếc máy này chỉ cần đúng một phút."></textarea>
+      <p id="count" class="note"></p>
+      <div class="bar">
+        <label class="grow">Tiêu đề (để trống thì lấy câu đầu)<input name="title" maxlength="200" autocomplete="off"></label>
+        <label>Giọng<select name="voice"></select></label>
+        <button type="button" id="sample">Nghe thử giọng</button>
+        <button id="create" class="main" disabled>Tạo video</button>
+      </div>
+      <p id="said" role="status"></p>
+    </form>
+    <section aria-labelledby="recent">
+      <h2 id="recent">Video gần đây</h2>
+      <p id="machines" class="note"></p>
+      <ul id="videos" class="cards"></ul>
+      <p id="empty" class="note" hidden>Chưa có video nào. Chọn ảnh, viết lời thoại rồi bấm Tạo video.</p>
+      <div class="pager" id="pager" hidden>
+        <button type="button" id="newer">Trang trước</button><span id="page"></span><button type="button" id="older">Trang sau</button>
+      </div>
+      <p class="note">Khi đăng TikTok, bật nhãn nội dung do AI tạo vì video dùng giọng đọc AI.</p>
+    </section>
+  </main>
+  <noscript>Trang này cần bật JavaScript.</noscript>
+</body>
+</html>

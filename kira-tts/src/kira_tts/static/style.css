@@ -55,6 +55,9 @@ button.main { background: var(--ink); color: var(--paper); border-color: var(--i
 #jobs audio { grid-column: 1 / -1; width: 100%; margin-top: .3rem; }
 .pager { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; }
 @media (max-width: 38rem) {
+  header { gap: .6rem; }
+  nav { gap: .7rem; font-size: 1rem; white-space: nowrap; }
+  #leave { padding-inline: .5rem; font-size: .9rem; white-space: nowrap; }
   .actions { grid-row: auto; grid-column: 1; margin-top: .3rem; }
   #jobs li { grid-template-columns: 1fr; }
   .bar button { flex: 1 1 auto; }

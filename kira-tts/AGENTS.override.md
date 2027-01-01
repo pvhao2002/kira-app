@@ -1,12 +1,15 @@
 # kira-tts — module rules
 
-Scope: `kira-tts/` only. Two pages for one owner: paste Vietnamese text and get an MP3, or describe a picture and get a PNG, in
-a private Hugging Face dataset. Python 3.12. Designs: `docs/superpowers/specs/2026-12-30-kira-tts-design.md` and
-`2026-12-31-kira-tts-gen-anh-design.md` at the repo root.
+Scope: `kira-tts/` only. Three pages for one owner: paste Vietnamese text and get an MP3, describe a picture and get a PNG, or give
+photos, clips and a script and get an MP4, in a private Hugging Face dataset. Python 3.12, ffmpeg. Designs: `docs/superpowers/specs/*-kira-tts-*.md`
+at the repo root.
 
-- `store.py` holds every rule about jobs, segments and leases, `pictures.py` those about pictures; only these two have SQL.
-  `app.py` is HTTP only. `publisher.py` is the only thread that joins, pushes and deletes. `worker.py` and `painter.py` keep nothing
+- `store.py` holds every rule about jobs, segments and leases, `pictures.py` those about pictures, `videos.py` those about videos; only these three have SQL.
+  `app.py` is HTTP only. `publisher.py` has the two threads: one joins, pushes and deletes, the other puts videos together (`video.py`, ffmpeg). `worker.py` and `painter.py` keep nothing
   and never need the server's code.
+- A video is a job with files: the workers read its sentences and know nothing of it. `video.py` is given paths the server made up, never a
+  name or words on a command line.
+- Videos are for selling things, so nothing in them may be for research only: not the font, the voice, or a default picture.
 - `login.py` holds the login. `Gate` in `app.py` closes every address that is not in `OPEN` or under `/worker/`; keep it that way.
 - The server must not import `vieneu`; only `hub.py` sees the Hugging Face token.
 - Worker API changes touch `app.py` and `worker.py` or `painter.py` together. They are updated one machine at a time, so an old one must keep
@@ -20,5 +23,5 @@ a private Hugging Face dataset. Python 3.12. Designs: `docs/superpowers/specs/20
 
 ## Verification
 
-`uv run pytest -q` in this directory (about ten seconds, no model, no network). For the page: `uv run python tests/demo.py`, then
+`uv run pytest -q` in this directory (under a minute; needs ffmpeg, no model, no network). For the page: `uv run python tests/demo.py`, then
 http://127.0.0.1:8095 (password `mat-khau-thu`). Do not build the images or deploy unless asked; `deploy/README.md` says how.

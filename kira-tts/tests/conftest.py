@@ -4,8 +4,9 @@ from fastapi.testclient import TestClient
 from fakes import FakeHub
 from kira_tts.app import create_app
 from kira_tts.pictures import Pictures
-from kira_tts.publisher import PicturePublisher, Publisher
+from kira_tts.publisher import PicturePublisher, Publisher, VideoMaker, VideoPublisher
 from kira_tts.store import Store
+from kira_tts.videos import Videos
 from test_store import Clock
 
 PASSWORD = "mật khẩu của chủ"
@@ -21,7 +22,11 @@ class Site:
         self.publisher = Publisher(self.store, self.hub, tmp_path)
         self.pictures = Pictures(tmp_path / "pictures.db", self.clock)
         self.picture_publisher = PicturePublisher(self.pictures, self.hub, tmp_path)
-        self.app = create_app(self.store, self.pictures, self.hub, self.publisher, self.picture_publisher, KEYS, PASSWORD, self.clock)
+        self.videos = Videos(tmp_path / "tts.db", self.clock)
+        self.video_publisher = VideoPublisher(self.videos, self.hub, tmp_path)
+        self.video_maker = VideoMaker(self.videos, self.video_publisher)
+        self.app = create_app(self.store, self.pictures, self.videos, self.hub, self.publisher, self.picture_publisher,
+                              self.video_publisher, KEYS, PASSWORD, self.clock)
         self.page = self.visitor()
         self.page.post("/api/login", json={"password": PASSWORD}).raise_for_status()
         self.worker = TestClient(self.app, headers={"Authorization": f"Bearer {KEYS['kira-24gb']}"})

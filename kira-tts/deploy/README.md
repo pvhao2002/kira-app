@@ -57,6 +57,8 @@ The model is Qwen-Image-2.1-Turbo under the Qwen Research License: research and 
   then they keep working only if the calls under `/worker/` did not change, so change those in two steps: server first.
 - **The owner's voices** (button Thêm giọng) are short recordings in the volume `kira-tts_data`, under `voices/`. They are not on
   Hugging Face, so losing the volume loses them. Only workers that know `clips=1` get jobs in such a voice.
+- **Videos** are put together in the server, with at most two cores and 2 GB. Photos and clips wait in the volume, under `uploads/` (a day at most)
+  and `jobs/`, until the video is on Hugging Face. With less than 3 GB of free disk the page takes no more files.
 - A segment being read while its worker restarts is read again after two minutes.
 - **New painter code**: the run warns when it changed. The painter is never updated by the run, also not on kira-24gb: do the steps
   for the painter again when it has nothing to paint. The model is not downloaded again.
@@ -67,5 +69,5 @@ The model is Qwen-Image-2.1-Turbo under the Qwen Research License: research and 
 - **New Hugging Face token**: change `HF_TOKEN`, `up -d`, then press Thử lại on the page for jobs that failed.
 - **Raise `vieneu`**: read the comment in `load_voice()` first, make `voices.json` and the samples again
   (`python -m kira_tts.worker --samples <folder>` in the worker image), listen, and update all machines together.
-- **Backup**: finished audio and its text are on Hugging Face. Pictures too. The volume `kira-tts_data` holds
-  the lists, the small pictures and what is not pushed yet; losing it loses those, not what was finished.
+- **Backup**: finished audio, pictures and videos with their text are on Hugging Face. The volume `kira-tts_data` holds
+  the lists, the small pictures, the owner's voices and what is not pushed yet; losing it loses those, not what was finished.
