@@ -98,14 +98,15 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   `Backspace` answer an offer while driving passengers). `A S D` stay
   free in a race; on foot they walk, `E` talks, `F` waves, `G` dances, `M` lists the places. `Ctrl + W` closes the tab and cannot be stopped, so `Keys` has the browser ask first while Ctrl is held in a race. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
   wheel on the screen is `Keys.steer`.
+- On a touch screen the throttle holds itself from before the green light, so nobody gets the start boost for nothing (owner's rule).
 - What a thumb presses in a race takes `touchstart` at once (`atOnce` in `ui/touch.ts`) and on a tablet stays 44 pixels off the left edge: an iPad holds
   touches there back, waiting for a swipe to the page before. The player can move the steering (`ui/hands.ts`, `--in` and `--up` in the styles): what stands
   above or beside it has to count these in, and its glass and what is drawn stay around one middle.
 - On a phone the game is wide and takes the whole screen (owner's rule). While the phone is held upright `src/screen.ts`
   turns `#screen`, so nothing may measure the window: sizes are `display.width` / `height`, places go through `display.at`
   and `display.box`, CSS uses `cqw` / `cqh` and `@container screen`. A page with a text field is `upright`. Thumbs steer,
-  drift, fire N2O and brake; the throttle, the start boost and the mini boost come by themselves (`Game.thumbs`).
-- `settings.take` has a driver take every offer after `SOON` seconds. It never answers for somebody who has not touched a key for
+  drift, fire N2O and brake; the throttle and the mini boost come by themselves (`Game.thumbs`).
+- `settings.take` has a driver take every offer at once, with hardly a pause between two (owner's wish). It never answers for somebody who has not touched a key for
   `GONE` seconds (`src/ride.ts`): the passenger may be another player, who would wait for a vehicle that never comes.
 - On a tablet people steer with a finger on each button, and the system may take the glass without a `pointerup`: nothing on the
   screen may wait for a finger to lift before it hears the next one. An iPad never gets `requestFullscreen` (`canTakeScreen`):

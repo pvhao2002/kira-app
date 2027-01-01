@@ -72,7 +72,7 @@ await page.getByRole('radio', { name: /km Nguyễn Huệ/ }).tap();
 await page.locator('.options > .btn.go').tap();
 await racing(page);
 
-// Nobody touches anything: at the green light it goes by itself, and well.
+// Nobody touches anything: at the green light it goes by itself, no better than one who holds the key down.
 await read(() => {
   const { game } = window.kira;
   const { step } = game;
@@ -82,7 +82,7 @@ await read(() => {
   };
 });
 await page.waitForFunction(() => window.kira.game.raceMs > 500, null, { timeout: 60_000 });
-check(await read(() => window.boosted > 0 && window.kira.game.car.speed > 3), 'it starts by itself at the green light, with the boost');
+check(await read(() => !window.boosted && window.kira.game.car.speed > 1), `it starts by itself at the green light, without the boost (${await read(() => window.kira.game.car.speed.toFixed(1))} m/s)`);
 
 // Thumbs. The game stands still for this, so that a slow machine does not lose the vehicle.
 await read(() => (window.kira.game.frame = () => {}));

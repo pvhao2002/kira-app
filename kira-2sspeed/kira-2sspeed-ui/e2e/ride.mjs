@@ -101,5 +101,32 @@ await driver.evaluate(() => window.kira.app.home());
 await guest.waitForFunction(() => !window.kira.game.online && window.kira.game.found);
 check((await phase(guest)) === 'coming', 'a computer driver goes on when the real one has left');
 await until(guest, 'riding', 60_000);
+
+// Alone with the passengers of the computer: one after the other, without a question.
+await open(driver, 'Tài xế');
+await driver.locator('.options .btn.go').click();
+await racing(driver);
+await blind(driver);
+await driver.evaluate(() => {
+  const { game } = window.kira;
+  const { step } = game;
+  Object.assign(window, { asked: 0, free: 0, waits: [] });
+  game.step = function timed(dt) {
+    step.call(this, dt);
+    if (document.querySelector('.phone.offer')) window.asked++;
+    if (!this.trip) window.free += dt;
+    else if (window.free) {
+      window.waits.push(Number(window.free.toFixed(1)));
+      window.free = 0;
+    }
+  };
+});
+await until(driver, 'coming');
+await pull(driver);
+await until(driver, 'riding');
+await pull(driver);
+await driver.waitForFunction(() => window.waits.length > 1, null, { timeout: 30_000 });
+const [waits, asked] = await driver.evaluate(() => [window.waits, window.asked]);
+check(asked === 0 && waits[0] < 1.5 && waits[1] < 4, `the next passenger is taken as soon as the last one has paid (after ${waits.join(' and ')} s)`);
 check([driver, guest].every((page) => page.problems.length === 0), `no errors in either console ${[...driver.problems, ...guest.problems].join(' | ')}`);
 await browser.close();
