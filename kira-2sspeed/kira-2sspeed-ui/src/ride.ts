@@ -88,6 +88,8 @@ const GONE = 30;
 const [SEARCH, THINKING, ALONE, LONGEST] = [15, 18, 3, 60];
 /** What the receipt stays, and how long a real passenger may think about the stars. */
 const [READ, STARS_BY] = [4.5, 12];
+/** The same for a driver who takes every passenger, and how long the street is free for a real one before the computer calls. */
+const [GLANCE, NEXT] = [2.5, 1];
 /** What a computer driver drives at, m/s, and what a word from behind changes. */
 const [PACE, STEP, SLOWEST, FASTEST] = [17, 4, 9, 29];
 
@@ -160,7 +162,11 @@ export class Ride extends Road {
     this.labels.push(this.marker.group, this.bubbles.mesh);
     scene.add(...this.labels);
     this.chase = new ChaseCamera(stage.camera, this.calm, wheels === 2);
-    this.board = new Board(map, setup.take, hooks.taking);
+    this.board = new Board(map, setup.take, (all) => {
+      hooks.taking(all);
+      if (all) this.wait = Math.min(this.wait, NEXT);
+    });
+    if (setup.take) this.wait = NEXT;
 
     if (order) {
       this.car = null;
@@ -424,7 +430,7 @@ export class Ride extends Road {
       this.paid = STARS_BY;
     } else this.judged(starsFor(trip!));
     this.trip = null;
-    this.wait = 6 + Math.random() * 6;
+    this.lull(6 + Math.random() * 6);
     hud.brief(null);
   }
 
@@ -437,7 +443,13 @@ export class Ride extends Road {
     if (!this.live) this.speak(1, stars === 5 ? 4 : stars >= 3 ? 0 : 2);
     this.walker.do(stars === 5 ? 'dance' : 'idle');
     this.live = false;
-    this.paid = READ;
+    this.paid = this.board.auto ? GLANCE : READ;
+    this.lull(this.wait);
+  }
+
+  /** So long nobody calls; whoever takes every passenger wants the next one as soon as the last one has been seen off. */
+  private lull(seconds: number): void {
+    this.wait = this.board.auto ? Math.max(0, this.paid) + NEXT : seconds;
   }
 
   private leave(): void {
@@ -462,6 +474,7 @@ export class Ride extends Road {
   private withdrawn(): void {
     if (!this.asked?.id && !this.taken) return;
     this.asked = this.taken = null;
+    this.lull(this.wait);
     this.board.clear();
     this.hud.say('Khách không đợi nữa', 1800);
   }
@@ -503,7 +516,7 @@ export class Ride extends Road {
     this.marker.show(null);
     this.fleet.board(0, null);
     this.walker.hide();
-    this.wait = 5;
+    this.lull(5);
   }
 
   /** The driver has gone away: a computer driver goes on from there. */
@@ -578,6 +591,7 @@ export class Ride extends Road {
 
   private begin(o: Offer): void {
     this.sound.play('click');
+    if (this.board.auto) this.hud.say(`Đã nhận cuốc của ${o.name}`, 2200);
     this.guest = { name: o.name, look: o.look };
     this.fare = o.fare;
     this.plan(o.from, o.to);

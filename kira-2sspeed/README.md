@@ -144,8 +144,8 @@ muốn bật tắt lúc nào cũng được thì vào Cài đặt.
 - **Khách:** chọn đường, điểm đón, điểm đến và loại xe. Tài xế chạy tới, khách đội nón leo lên xe, được chở tới nơi, trả tiền rồi
   chấm sao.
 - **Tài xế:** chạy dạo đợi cuốc. Có cuốc thì nhận hoặc từ chối trong 15 giây, tới đón, chở khách tới nơi, nhận tiền rồi đợi cuốc sau. Chạy
-  êm và nhanh thì được thêm tiền boa. Bật **Tự nhận** (ở trang Chạy xe hoặc nút cạnh nút tạm dừng) thì cuốc tới là nhận sau 3 giây, trong
-  lúc đó vẫn từ chối được. Lâu không đụng tay lái thì game hỏi lại.
+  êm và nhanh thì được thêm tiền boa. Bật **Tự nhận** (ở trang Chạy xe hoặc nút cạnh nút tạm dừng) thì cuốc tới là nhận
+  ngay, trả khách xong là có cuốc mới. Lâu không đụng tay lái thì game hỏi lại.
 
 Máy chủ ghép khách với tài xế đang đợi trên cùng con đường. Không có người thật thì máy đóng vai còn lại.
 
