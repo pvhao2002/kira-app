@@ -241,7 +241,7 @@ Khi đi bộ:
 Cầm dọc hay ngang đều được, game tự nằm ngang và mở toàn màn hình. Trên iPhone và iPad thì trong
 Safari bấm **Chia sẻ**, chọn **Thêm vào Màn hình chính**, rồi mở game từ biểu tượng đó.
 
-Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
+Xe tự ga, chỉ còn phải lái và drift. Lúc xuất phát xe tăng tốc từ từ như khi giữ `↑` trên máy tính:
 
 | Nút | Tác dụng |
 |---|---|
