@@ -234,14 +234,14 @@ Khi đi bộ:
 
 ![Trên điện thoại](docs/images/dien-thoai.jpg)
 
-Cầm dọc hay ngang đều được, game tự nằm ngang và mở toàn màn hình. iPhone không cho trang web mở toàn màn hình: trong
+Cầm dọc hay ngang đều được, game tự nằm ngang và mở toàn màn hình. Trên iPhone và iPad thì trong
 Safari bấm **Chia sẻ**, chọn **Thêm vào Màn hình chính**, rồi mở game từ biểu tượng đó.
 
 Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 
 | Nút | Tác dụng |
 |---|---|
-| `←` `→` | Rẽ, trượt ngón cái qua lại được. Thích vô lăng thì đổi ở Cài đặt, mục Lái bằng |
+| `←` `→` | Rẽ, trượt ngón cái qua lại hoặc đặt mỗi nút một ngón đều được. Thích vô lăng thì đổi ở Cài đặt, mục Lái bằng |
 | Drift | Vừa rẽ vừa giữ: bình N2O đầy dần. Thả ra rồi bẻ ngược là phun nhỏ |
 | Bình | Xả N2O (đua đạo cụ thì là nút Xài) |
 | Phanh | Giữ để chậm lại hoặc lùi |

@@ -97,6 +97,12 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   turns `#screen`, so nothing may measure the window: sizes are `display.width` / `height`, places go through `display.at`
   and `display.box`, CSS uses `cqw` / `cqh` and `@container screen`. A page with a text field is `upright`. Thumbs steer,
   drift, fire N2O and brake; the throttle, the start boost and the mini boost come by themselves (`Game.thumbs`).
+- On a tablet people steer with a finger on each button, and the system may take the glass without a `pointerup`: nothing on the
+  screen may wait for a finger to lift before it hears the next one. An iPad never gets `requestFullscreen` (`canTakeScreen`):
+  there Safari takes quick thumbs for typing and covers the game with a warning.
+- While a text field has the keyboard on a wide screen, `#screen` ends where the keyboard begins (`Display.fit`), and dialogs
+  follow with `--from` and `cqh`. The page never zooms (owner's wish): `src/zoom.ts`, `touch-action` on every element, and text
+  fields of at least 16px.
 - Vehicles are our own designs. No badge, name, mascot or shape that stands for a real make, in the game or in its texts.
   Shop signs are invented (`art/signs.py`), and so is what is written on hotels, towers and buses; names of places are real.
   No real shop, no real person: photos may suggest a haircut or a jacket, never a face.
@@ -124,7 +130,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - UI: `cd kira-2sspeed/kira-2sspeed-ui && npm test && npm run build`
 - Service: `cd kira-2sspeed/kira-2sspeed-service && mvn -q verify` (JDK 25; with 21 add `-Djava.version=21`)
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
-  `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/keys.mjs` (menus with the keyboard only), `e2e/online.mjs`, `e2e/challenge.mjs`, `e2e/daily.mjs`, `e2e/ride.mjs`, `e2e/walk.mjs`, `e2e/served.mjs` (after `npm run build`: the build with the headers of `nginx.conf`, which the dev server does not send),
+  `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/tablet.mjs`, `e2e/keys.mjs` (menus with the keyboard only), `e2e/online.mjs`, `e2e/challenge.mjs`, `e2e/daily.mjs`, `e2e/ride.mjs`, `e2e/walk.mjs`, `e2e/served.mjs` (after `npm run build`: the build with the headers of `nginx.conf`, which the dev server does not send),
   `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs` and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
 - Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s

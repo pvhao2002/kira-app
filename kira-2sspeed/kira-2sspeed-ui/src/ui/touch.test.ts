@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { Keys } from '../input';
-import { touchControls, wheelTurn } from './touch';
+import { touchControls, walkControls, wheelTurn } from './touch';
 
 /** The left side of a phone, 200 pixels wide, and a way to put fingers on it. */
-function glass(keys: Keys, wheel: boolean): { page: HTMLElement; finger: (type: string, pointerId: number, clientX?: number) => void } {
+function glass(keys: Keys, wheel: boolean): { page: HTMLElement; finger: (type: string, pointerId: number, clientX?: number, isPrimary?: boolean) => void } {
   keys.mode = 'race';
   const page = touchControls(keys, wheel, false);
   const pad = page.querySelector<HTMLElement>('.steer')!;
@@ -12,9 +12,9 @@ function glass(keys: Keys, wheel: boolean): { page: HTMLElement; finger: (type: 
   pad.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 200, right: 200, bottom: 200, x: 0, y: 0, toJSON: () => '' });
   return {
     page,
-    finger(type, pointerId, clientX = 0) {
+    finger(type, pointerId, clientX = 0, isPrimary = false) {
       const e = new MouseEvent(type, { clientX, cancelable: true });
-      Object.assign(e, { pointerId });
+      Object.assign(e, { pointerId, isPrimary });
       pad.dispatchEvent(e);
     },
   };
@@ -46,6 +46,24 @@ describe('steering with two buttons', () => {
     expect(keys.input.right).toBe(true);
     finger('pointermove', 1, 98);
     expect(keys.input.right).toBe(true);
+  });
+
+  it('takes a finger for each, as on a tablet that lies on a table: the last one counts', () => {
+    const keys = new Keys();
+    const { finger } = glass(keys, false);
+    const way = (): boolean[] => [keys.input.left, keys.input.right];
+    finger('pointerdown', 1, 40);
+    finger('pointerdown', 2, 160);
+    expect(way()).toEqual([false, true]);
+    // The first one lifts only now, as when two fingers take turns.
+    finger('pointerup', 1);
+    expect(way()).toEqual([false, true]);
+    finger('pointerdown', 3, 40);
+    expect(way()).toEqual([true, false]);
+    finger('pointerup', 3);
+    expect(way()).toEqual([false, true]);
+    finger('pointerup', 2);
+    expect(way()).toEqual([false, false]);
   });
 
   it('has the same other buttons as the wheel', () => {
@@ -83,5 +101,41 @@ describe('steering with a thumb on the wheel', () => {
     expect(keys.input.turn).toBe(-1);
     finger('pointerup', 1);
     expect(keys.input.turn).toBe(0);
+  });
+});
+
+describe('a finger whose lifting nobody told', () => {
+  // A warning of the system or a gesture with five fingers takes the glass away, and some browsers say nothing.
+  it.each([['buttons', false], ['wheel', true]] as const)('does not hold the %s for ever', (_, wheel) => {
+    const keys = new Keys();
+    const { finger } = glass(keys, wheel);
+    finger('pointerdown', 1, 20, true);
+    finger('pointerdown', 7, 180, true); // the first finger on the glass again, so the other is gone
+    expect(wheel ? keys.input.turn < 0 : keys.input.right && !keys.input.left).toBe(true);
+    finger('pointerup', 7);
+    expect([keys.input.left, keys.input.right, Math.abs(keys.input.turn)]).toEqual([false, false, 0]);
+  });
+
+  it('does not hold the stick of a walk either', () => {
+    const keys = new Keys();
+    keys.mode = 'walk';
+    const pad = walkControls(keys).querySelector<HTMLElement>('.stick')!;
+    pad.setPointerCapture = () => {};
+    const finger = (type: string, pointerId: number, clientX: number): void =>
+      void pad.dispatchEvent(Object.assign(new MouseEvent(type, { clientX, cancelable: true }), { pointerId, isPrimary: true }));
+    finger('pointerdown', 1, 50);
+    finger('pointermove', 1, 100);
+    finger('pointerdown', 2, 50);
+    finger('pointermove', 2, 0);
+    expect(keys.walk.right).toBeLessThan(0);
+  });
+
+  it('is forgotten with the keys when the window loses the eye', () => {
+    const keys = new Keys();
+    const { finger } = glass(keys, false);
+    finger('pointerdown', 1, 40, true);
+    keys.releaseAll();
+    finger('pointerdown', 2, 40, true);
+    expect(keys.input.left).toBe(true);
   });
 });

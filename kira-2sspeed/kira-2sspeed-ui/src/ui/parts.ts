@@ -19,7 +19,7 @@ export function topBar(title: string, back: () => void, ...right: (Child | Child
 
 /** The only way to the whole screen there. Coins and vehicles do not move along, so it is best done before the first race. */
 export const iphoneHint = (): Child =>
-  (barsStay() ? h('p', { class: 'help' }, 'Muốn chơi toàn màn hình trên iPhone: trong Safari bấm Chia sẻ, chọn "Thêm vào Màn hình chính", rồi mở game từ biểu tượng đó.') : null);
+  (barsStay() ? h('p', { class: 'help' }, 'Muốn chơi toàn màn hình trên iPhone, iPad: trong Safari bấm Chia sẻ, chọn "Thêm vào Màn hình chính", rồi mở game từ biểu tượng đó.') : null);
 
 export interface Choice<T> {
   value: T;
