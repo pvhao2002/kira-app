@@ -28,6 +28,7 @@ import { RushPlay } from './play/rush';
 import { StrollPlay } from './play/stroll';
 import { TeamPlay } from './play/team';
 import { TetPlay } from './play/tet';
+import { TrialPlay } from './play/trial';
 import { Road } from './road';
 import type { Traffic } from './sim/traffic';
 import type { Sound } from './sound';
@@ -50,6 +51,8 @@ export interface Entrant {
   kind: 'own' | 'bot' | 'remote' | 'ghost';
   /** One of `TEAMS`. */
   team?: number;
+  /** How good this computer driver is, whatever the others are. */
+  skill?: number;
 }
 
 export interface RaceSetup {
@@ -63,6 +66,8 @@ export interface RaceSetup {
   /** Which of them is, for a cup; otherwise it is another one every time. */
   seed?: number;
   mode: Mode;
+  /** Which of `TRIALS`, where that is the mode. */
+  trial?: number;
   /** Tết decorations and lucky money. */
   tet: boolean;
   rain?: boolean;
@@ -106,7 +111,7 @@ export interface Contender {
   gone: boolean;
 }
 
-const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay, rush: RushPlay, team: TeamPlay, hunt: HuntPlay };
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay, rush: RushPlay, team: TeamPlay, hunt: HuntPlay, trial: TrialPlay };
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
@@ -206,7 +211,7 @@ export class Game extends Road {
       // Beside the ghost, not inside of it.
       const { s, d } = gridSpot(rival && entrant.kind === 'own' && Math.abs(rival.d - gridSpot(i).d) < 2 ? i + 1 : i);
       const ghost = entrant.kind === 'ghost' ? rival : null;
-      const bot = entrant.kind === 'bot' ? new Bot(this.track, skills[i], 1 + Math.floor(Math.random() * 1e6), setup.rain) : null;
+      const bot = entrant.kind === 'bot' ? new Bot(this.track, entrant.skill ?? skills[i], 1 + Math.floor(Math.random() * 1e6), setup.rain) : null;
       const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
       const placed = new Car(this.track, specOf(entrant.look));
       const { two } = FRAMES[carOf(entrant.look).model];

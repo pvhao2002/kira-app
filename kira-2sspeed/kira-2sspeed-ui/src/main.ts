@@ -14,7 +14,9 @@ import { Online, type ResultRow, type RoomView, type Status } from './net/online
 import { CARS, KINDS, type Look, type ModelId } from './shop/catalog';
 import { dayOf, noteDay, playDaily, streetOf } from './shop/daily';
 import { honour, stamp } from './shop/deeds';
+import { solve } from './shop/stars';
 import { PLACES } from './sim/places';
+import { TRIALS } from './sim/trials';
 import { Film, filmName } from './clip/film';
 import { clipFormat, endingOf } from './clip/reel';
 import { award, forPoints, loadProfile, reward, saveProfile, skillOf, STORE_KEY, tops } from './shop/profile';
@@ -51,6 +53,7 @@ import { openHelp, openPause, openSettings } from './ui/settings';
 import { bookPage, paidPage } from './ui/ride';
 import { RideLine } from './net/rides';
 import { topPage } from './ui/top';
+import { trialPage, trialsPage } from './ui/trials';
 import { emoteButton } from './ui/emotes';
 import { seat as seatHands } from './ui/hands';
 import { Talk, WHY } from './ui/talk';
@@ -275,6 +278,18 @@ function start(): void {
     race({ map, laps: MAPS[map].laps, skill: null, mode: 'race', quick: true, day, entrants: members.map(({ slot, name, look, kind }) => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })) });
   };
 
+  /** One of the short trials, with somebody to pass where it asks for that. */
+  const attempt = (n: number, again = false): void => {
+    const { map, rivals = [] } = TRIALS[n];
+    const { members } = new Party(Math.random, performance.now()).view({ name: profile.name, look: profile.look }, null, null, performance.now());
+    const own = members.find((m) => m.kind === 'own')!;
+    const others = members.filter((m) => m !== own).slice(0, rivals.length);
+    race({ map, laps: trackOf(map).open ? 1 : 3, skill: null, mode: 'trial', trial: n, again, entrants: [
+      { slot: own.slot, name: own.name, look: own.look, kind: 'own' },
+      ...others.map(({ slot, name, look }, i): Entrant => ({ slot, name, look, kind: 'bot', skill: rivals[i] })),
+    ] });
+  };
+
   const app: App = {
     profile, online, garage, sound, talk,
     speaking: () => voice.speaking(),
@@ -324,6 +339,7 @@ function start(): void {
     },
     quick: () => solo(swift),
     today: (day = dayOf(Date.now())) => solo(streetOf(day), day),
+    trial: (n, again) => attempt(n, again),
     duel: (id) => void duel(id),
     ride, walk,
     ahead: foresee,
@@ -385,14 +401,14 @@ function start(): void {
   };
 
   /** Out of a race and what belongs to it. */
-  const leave = (plan: Plan): void => (plan.net || plan.rival || plan.quick ? home() : meet());
+  const leave = (plan: Plan): void => (plan.trial !== undefined ? show(trialsPage(app, plan.trial)) : plan.net || plan.rival || plan.quick ? home() : meet());
 
   const race = (setup: Plan): void => {
     void build(setup).catch((e: unknown) => lostWay(e, () => leave(setup)));
   };
 
   /** The street and everyone's vehicle. The player's own comes in full detail, and on a fast machine all of them. */
-  const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'> & { mode?: Mode }, progress: (share: number) => void): Promise<RaceSetup['art']> => {
+  const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'> & { mode?: Mode; trial?: number }, progress: (share: number) => void): Promise<RaceSetup['art']> => {
     const { detail } = stage;
     const all = plan.entrants.map((e) => e.look);
     const fine = detail === 2 ? all : plan.entrants.filter((e) => e.kind === 'own').map((e) => e.look);
@@ -404,7 +420,7 @@ function start(): void {
       }
       return new Map(await Promise.all([...seats].map(async ([m, whos]) => [m, await loadVehicle(m, level, [...whos])] as const)));
     };
-    const [street, hi, lo, traffic] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo'), plan.mode === 'rush' ? loadTraffic() : undefined]);
+    const [street, hi, lo, traffic] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo'), plan.mode === 'rush' || (plan.trial !== undefined && TRIALS[plan.trial].task === 'rush') ? loadTraffic() : undefined]);
     return { street, garage: { hi, lo }, traffic };
   };
 
@@ -507,7 +523,7 @@ function start(): void {
     // Its vehicle may be one that nobody else drives today.
     const seen = past ? { ...plan, entrants: [...plan.entrants, { slot: -1, name: '', look: past.look, kind: 'ghost' as const }] } : plan;
     const there = await travel(plan.map, plan.entrants, (progress) => fetchArt(seen, progress), (art) => {
-      const setup: RaceSetup = { ...plan, past, skill: plan.skill ?? profile.form, seed: plan.cup ? cup?.seed : undefined, art, tet: festive(), film: format !== null && plan.laps !== Infinity, coach: profile.races < 2 ? steering() : undefined };
+      const setup: RaceSetup = { ...plan, past, skill: plan.skill ?? profile.form, seed: plan.cup ? cup?.seed : undefined, art, tet: festive() && plan.trial === undefined, film: format !== null && plan.laps !== Infinity && plan.trial === undefined, coach: profile.races < 2 && plan.trial === undefined ? steering() : undefined };
       const next: Game = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, next, rows, run), pause: () => pause({ stroll: plan.laps === Infinity, restart: plan.net || plan.laps === Infinity ? undefined : () => race({ ...plan, again: true }), quit: () => leave(plan) }), photograph: () => photograph(goOn), seen: (place) => noted(plan.map, place) }, governor);
       return next;
     }, { again: plan.again, tip: tipFor(steering(), tips++) });
@@ -733,7 +749,26 @@ function start(): void {
   /** The own time in the table of the week; only the usual number of laps counts there. */
   const enlist = (run: Run | null, board: Board): Promise<number> | undefined => (run && run.points !== 0 && run.laps === MAPS[run.map].laps ? postTop(run, profile.rider, board) : undefined);
 
+  /** After a trial: stars, and whatever it has done for the tasks of the day. */
+  const tried = (n: number, raced: Game): void => {
+    const { tally, points = 0 } = raced;
+    const won = solve(profile, n, points);
+    const daily = playDaily(profile.daily, dayOf(Date.now()), { map: TRIALS[n].map, finished: false, rank: 1, field: 1, ...tally });
+    profile.stats.drift += tally.drift;
+    profile.stats.nitros += tally.nitros;
+    profile.coins += daily.coins;
+    const titles = honour(profile);
+    app.save();
+    clearSigns();
+    show(trialPage(app, n, {
+      value: points, ...won, coins: won.coins + daily.coins + titles.coins,
+      news: [...(titles.names.length ? [`Danh hiệu mới: ${titles.names.join(', ')}, thưởng ${digits(titles.coins)} xu`] : []), ...daily.lines],
+    }));
+    sound.play('coin');
+  };
+
   const over = (setup: Plan, raced: Game, rows: ResultRow[], run: Run | null): void => {
+    if (setup.trial !== undefined) return tried(setup.trial, raced);
     const slot = setup.entrants.find((e) => e.kind === 'own')!.slot;
     const at = rows.findIndex((r) => r.slot === slot);
     if (at < 0) return missed();

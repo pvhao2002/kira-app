@@ -1,8 +1,10 @@
 import { MAPS } from '../sim/maps';
 import { ALL_MEDALS, medalOf, medalsIn } from '../sim/medals';
 import { PLACES } from '../sim/places';
+import { ALL_STARS } from '../sim/trials';
 import { CARS } from './catalog';
 import type { Profile } from './profile';
+import { starsIn } from './stars';
 
 /** What a player has done so far, apart from what the profile knows already. */
 export interface Stats {
@@ -59,9 +61,11 @@ export const TITLES: readonly Title[] = [
   { id: 'nhat-10', name: 'Quen mặt ở bục', text: 'Về nhất 10 trận', goal: 10, coins: 300, have: (p) => p.stats.wins },
   { id: 'km-200', name: 'Mòn lốp', text: 'Đua 200 km', goal: 200, coins: 400, have: (p) => p.stats.metres / 1000 },
   { id: 'xe-6', name: 'Chủ bãi xe', text: `Có đủ ${CARS.length} chiếc xe`, goal: CARS.length, coins: 500, have: (p) => p.owned.car.length },
+  { id: 'sao-20', name: 'Nhặt sao', text: 'Được 20 sao ở Thử thách', goal: 20, coins: 300, have: starsIn },
   { id: 'dua-100', name: 'Dân đua', text: 'Chạy 100 trận', goal: 100, coins: 500, have: (p) => p.races },
   { id: 'nhat-50', name: 'Khó chịu nhất phố', text: 'Về nhất 50 trận', goal: 50, coins: 800, have: (p) => p.stats.wins },
   { id: 'huy-chuong', name: 'Cổ đeo nặng trĩu', text: 'Có huy chương trên mọi con đường', goal: MAPS.length, coins: 800, have: medalled },
+  { id: 'sao-het', name: 'Hái hết sao', text: 'Đủ ba sao mọi màn Thử thách', goal: ALL_STARS, coins: 1000, have: starsIn },
   { id: 'pho-het', name: 'Thổ địa', text: 'Đủ dấu mọi con đường', goal: MAPS.length, coins: 1000, have: fullStreets },
   { id: 'kim-cuong', name: 'Huyền thoại đường phố', text: 'Đủ bốn huy chương trên mọi con đường', goal: ALL_MEDALS, coins: 2000, have: (p) => medalsIn(p.best) },
 ];

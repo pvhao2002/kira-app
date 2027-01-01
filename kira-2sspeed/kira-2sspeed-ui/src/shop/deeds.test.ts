@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAPS } from '../sim/maps';
+import { TRIALS } from '../sim/trials';
 import { PLACES } from '../sim/places';
 import { FULL_COINS, honour, STAMP_COINS, stamp, stampsIn, TITLES } from './deeds';
 import { loadProfile, saveProfile } from './profile';
@@ -23,6 +24,7 @@ describe('titles', () => {
     for (const k of Object.keys(p.stats) as (keyof typeof p.stats)[]) p.stats[k] = 1e9;
     for (const { id } of MAPS) p.best[id] = 1;
     MAPS.forEach((_, map) => PLACES[map].forEach((_p, n) => stamp(p, map, n)));
+    for (const t of TRIALS) p.trials[t.id] = t.stars[2];
     p.daily.streak = 7;
     p.owned.car = [0, 1, 2, 3, 4, 5];
     honour(p);

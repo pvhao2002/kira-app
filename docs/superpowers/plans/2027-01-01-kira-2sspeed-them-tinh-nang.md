@@ -14,7 +14,7 @@ Luật chung: `kira-2sspeed/AGENTS.override.md`. Mỗi món có test trước, c
 | 3 | Còi và góc nhìn | `H` bấm còi (mỗi xe một tiếng, cả phòng nghe), `C` đổi góc nhìn gần, xa, trước mũi xe, giữ `B` nhìn sau | Xong |
 | 4 | Hồ sơ | Số liệu của mình và các danh hiệu, có thưởng xu một lần | Xong |
 | 5 | Sổ tay phố phường | Đi bộ hoặc dạo phố ngang chỗ đáng xem thì được đóng dấu, đủ dấu một phố có thưởng | Xong |
-| 6 | Thử thách ngắn | Các màn dưới một phút, chấm 3 sao: lách cọc, drift đủ điểm, thắng xe, giữ phở không đổ… | |
+| 6 | Thử thách ngắn | Các màn dưới một phút, chấm 3 sao: lách cọc, drift đủ điểm, thắng xe, giữ phở không đổ… | Xong |
 | 7 | Xuyên map và giao hàng | Người dùng yêu cầu 1/1/2027: tài xế, shipper chạy tới chỗ nối là sang map kế, không hỏi; cuốc xe và đơn hàng đi được từ map này sang map khác. Giao hàng: lấy món ở quán, giao kịp giờ, chạy ẩu thì đổ. Làm ngay sau món 1 | Xong |
 | 8 | Đua đội | Hai đội, cộng điểm theo thứ hạng; với máy và trong phòng | Xong |
 | 9 | Rượt bắt | Một xe đi bắt, ai bị chạm thì về phe bắt; với máy và trong phòng | Xong |

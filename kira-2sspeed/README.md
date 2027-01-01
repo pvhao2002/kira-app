@@ -112,6 +112,10 @@ Character People Girl 001 (Lily) và [Beautiful girl sitting on a chair](https:/
   thì được nhân tới 5 lần. Tông một cái là hết lượt, nhưng điểm vẫn vào bảng tuần riêng.
 - **Dạo phố:** chạy một mình, không tính giờ, có báo tên những chỗ đáng xem phía trước.
 
+**Thử thách** (ngoài trang chính) có 15 màn dưới một phút, mỗi màn chấm tối đa 3 sao: chui cổng, gom điểm drift, vượt ba xe,
+bưng phở không đổ, qua máy đo thật nhanh, lách giờ tan tầm, chạy một đoạn đèo. Mỗi sao mới được 40 xu, trả một lần; chơi lại bao
+nhiêu lần cũng được.
+
 | Món | Tác dụng |
 |---|---|
 | Nước mía | Tăng tốc ngay |

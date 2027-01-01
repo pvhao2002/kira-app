@@ -1,4 +1,5 @@
-export type Mode = 'race' | 'knock' | 'drift' | 'stroll' | 'items' | 'rush' | 'team' | 'hunt';
+/** 'trial' has a page of its own instead of a place in the picker. */
+export type Mode = 'race' | 'knock' | 'drift' | 'stroll' | 'items' | 'rush' | 'team' | 'hunt' | 'trial';
 /** The tables of the week: best times, most drift points, most points in the rush hour. */
 export type Board = 'race' | 'drift' | 'rush';
 

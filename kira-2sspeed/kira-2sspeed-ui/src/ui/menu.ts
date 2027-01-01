@@ -2,7 +2,9 @@ import { dayOf, doneOn, tasksOf } from '../shop/daily';
 import { cleanName, NAME_MAX, type Rivals } from '../shop/profile';
 import { KINDS, type Look } from '../shop/catalog';
 import { DRIVERS } from '../shop/drivers';
+import { starsIn } from '../shop/stars';
 import { SKILLS } from '../sim/bot';
+import { ALL_STARS } from '../sim/trials';
 import { RANDOM } from '../party';
 import { MAPS } from '../sim/maps';
 import { ALL_MEDALS, medalsIn } from '../sim/medals';
@@ -15,6 +17,7 @@ import { counts, modeOf } from '../sim/modes';
 import { cupOf, openRules, pours, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
+import { trialsPage } from './trials';
 import { walkPage } from './walk';
 import { recordPage } from './record';
 import { topPage } from './top';
@@ -106,6 +109,7 @@ export function homePage(app: App): Screen {
         now),
       h('nav', { class: 'sign gantry', 'aria-label': 'Chọn lối đi' },
         lane('left', 'Hôm nay', `${doneOn(app.profile.daily, day).filter((n, i) => n >= tasksOf(day)[i].goal).length}/3 nhiệm vụ`, today), lane('up', 'Đua', won ? `${won}/${ALL_MEDALS} huy chương` : 'Với bạn hoặc với máy', race),
+        lane('star', 'Thử thách', `${starsIn(app.profile)}/${ALL_STARS} sao`, () => app.show(trialsPage(app))),
         lane('walk', 'Nhập vai', 'Đi bộ dạo phố', walk),
         lane('down', 'Gọi xe', 'Làm khách hoặc tài xế', rides), lane('right', 'Shopping', 'Xe, sơn, áo mũ, đèn', shop)),
     ),

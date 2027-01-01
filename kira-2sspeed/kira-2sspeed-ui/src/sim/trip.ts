@@ -50,7 +50,7 @@ export const LEAVE = 1.6;
 /** Between two bumps that count. */
 const AGAIN = 0.5;
 /** How much of a meal a bump spills, and a second of sliding. */
-const [SPLASH, SLOSH] = [0.14, 0.035];
+export const [SPLASH, SLOSH] = [0.14, 0.035];
 
 /** What has happened on the way so far. */
 export interface Since {

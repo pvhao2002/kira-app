@@ -4,6 +4,7 @@ import { MAPS } from '../sim/maps';
 import { bonusFor, medalOf } from '../sim/medals';
 import { clamp } from '../sim/math';
 import { PLACES } from '../sim/places';
+import { TRIALS } from '../sim/trials';
 import { newDaily, type Daily } from './daily';
 import { noStats, TITLES, type Stats } from './deeds';
 import { KINDS, listOf, type Kind, type Look } from './catalog';
@@ -49,6 +50,8 @@ export interface Profile {
   drift: Record<string, number>;
   /** Most points in the rush hour, likewise. */
   rush: Record<string, number>;
+  /** The best go at each of `TRIALS`, by its id. */
+  trials: Record<string, number>;
   daily: Daily;
   /** The fastest time on the street of each of the last days, by `dayOf`. */
   days: Record<string, number>;
@@ -83,6 +86,7 @@ const blank = (): Profile => ({
   best: {},
   drift: {},
   rush: {},
+  trials: {},
   daily: newDaily(),
   days: {},
   races: 0,
@@ -140,6 +144,12 @@ export function loadProfile(store: Store | null): Profile {
     for (const { id } of MAPS) {
       const v = list[id];
       if (typeof v === 'number' && Number.isFinite(v) && v > 0) p[key][id] = v;
+    }
+  }
+  if (isObject(raw.trials)) {
+    for (const { id } of TRIALS) {
+      const v = raw.trials[id];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) p.trials[id] = v;
     }
   }
   const natural = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);

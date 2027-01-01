@@ -471,7 +471,7 @@ button:disabled {
   border-radius: 10px;
 }
 
-/* Five lanes on a small screen: the arrow above the words. */
+/* Six lanes on a small screen: the arrow above the words. */
 @container screen (max-width: 1180px) and (min-height: 521px) {
   .gantry > button {
     flex-direction: column;
@@ -1817,6 +1817,49 @@ h1 + .talk small {
 
 .day small:has(.icon) {
   color: var(--go);
+}
+
+/* The short trials: bigger cards than those of the days, for there is something to read. */
+.trials .days {
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+
+.trial {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 8px 8px 10px;
+  font-size: 0.95rem;
+}
+
+.trial b {
+  font-size: 1.1rem;
+}
+
+.trial .stars,
+.tried .stars {
+  justify-content: center;
+}
+
+.tried .board .stars {
+  font-size: 3.4rem;
+}
+
+.tried .board .stars .icon {
+  color: rgb(255 255 255 / 28%);
+}
+
+.tried .board .stars .icon.on {
+  color: var(--warn);
+}
+
+.tried .reached {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.hud.trial .lap,
+.hud.trial .place {
+  display: none;
 }
 
 .tasks {
@@ -4013,13 +4056,13 @@ h1 + .talk small {
   }
 
   .gantry > button {
-    padding: 9px 18px 6px;
-    font-size: 24px;
+    padding: 5px 16px 3px;
+    font-size: 20px;
   }
 
   .gantry small {
-    margin-top: 1px;
-    font-size: 0.9rem;
+    margin-top: 0;
+    font-size: 0.85rem;
   }
 
   .gantry > button + button {
