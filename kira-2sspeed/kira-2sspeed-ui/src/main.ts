@@ -837,7 +837,7 @@ function start(): void {
     const { clip } = raced.highlights ?? { clip: null };
     const page = resultPage({
       map: setup.map, rows, slot, coins: coins + bonus + together + titles.coins, purse, record, points, cup: standing ?? undefined, teams,
-      news: [...(together ? [`Đội ${TEAMS[teamOf(slot)].name} thắng, thưởng ${digits(together)} xu`] : []), ...(titles.names.length ? [`Danh hiệu mới: ${titles.names.join(', ')}, thưởng ${digits(titles.coins)} xu`] : []), ...(setup.rival ? [verdict(ms, setup.rival.run)] : past && ms !== null ? [verdict(ms, { name: 'lượt cũ', ms: past.ms })] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
+      news: [...(together ? [`Đội ${TEAMS[teamOf(slot)].name} thắng, thưởng ${digits(together)} xu`] : []), ...(setup.rival ? [verdict(ms, setup.rival.run)] : past && ms !== null ? [verdict(ms, { name: 'lượt cũ', ms: past.ms })] : []), ...(titles.names.length ? [`Danh hiệu mới: ${titles.names.join(', ')}, thưởng ${digits(titles.coins)} xu`] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
       medal,
       goal: usual ? nextGoal(def.id, profile.best[def.id]) : undefined,
       week: board && (plain || points !== undefined) ? enlist(run, board) : undefined,

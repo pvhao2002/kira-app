@@ -4,8 +4,8 @@ import { check, launch, racing, visit } from './lib.mjs';
 const browser = await launch();
 const COINS = 60;
 const [driver, guest] = await Promise.all([
-  visit(browser, 'desktop', { name: 'Hào', coins: COINS, races: 5 }),
-  visit(browser, 'phone', { name: 'Trâm', coins: COINS, races: 5 }),
+  visit(browser, 'desktop', { name: 'Hào', coins: COINS, races: 5, titles: ['dua-1'] }),
+  visit(browser, 'phone', { name: 'Trâm', coins: COINS, races: 5, titles: ['dua-1'] }),
 ]);
 // Nothing is drawn, so both run in real time on any machine.
 const blind = (page) => page.evaluate(() => (window.kira.stage.renderer.render = () => {}));

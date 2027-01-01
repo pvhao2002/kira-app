@@ -99,7 +99,11 @@ Character People Girl 001 (Lily) và [Beautiful girl sitting on a chair](https:/
 |---|---|---|
 | ![Đua đạo cụ](docs/images/dao-cu.jpg) | ![Loại trực tiếp](docs/images/loai-truc-tiep.jpg) | ![Điểm drift](docs/images/diem-drift.jpg) |
 
-Ở trang chọn map bấm nút kiểu chơi trên đầu trang. Ba kiểu đầu chơi được với máy và với bạn trong phòng, chủ phòng chọn.
+| Đua đội | Rượt bắt | Thử thách |
+|---|---|---|
+| ![Đua đội](docs/images/dua-doi.jpg) | ![Rượt bắt](docs/images/ruot-bat.jpg) | ![Thử thách](docs/images/thu-thach.jpg) |
+
+Ở trang chọn map bấm nút kiểu chơi trên đầu trang. Năm kiểu đầu chơi được với máy và với bạn trong phòng, chủ phòng chọn.
 
 - **Đua thường:** ai về đích trước thì thắng. Chỉ kiểu này, lúc trời khô, mới tính kỷ lục, huy chương, bảng tuần và thách đấu.
 - **Loại trực tiếp:** qua mỗi mốc, xe cuối bị loại. Hai xe còn lại đua về đích. Trong phòng, ai bị loại thì xem xe dẫn đầu.
