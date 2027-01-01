@@ -28,6 +28,14 @@
   box-sizing: border-box;
 }
 
+/*
+ * Moving along, yes; making the page larger, no. It has to be on every element: in Safari each one that can be scrolled starts
+ * anew. A slider knows best itself.
+ */
+:where(:not([type='range'])) {
+  touch-action: pan-x pan-y;
+}
+
 html,
 body {
   position: fixed;
@@ -71,7 +79,6 @@ button {
   padding: 0;
   background: none;
   cursor: pointer;
-  touch-action: manipulation;
   user-select: none;
 }
 
@@ -1153,7 +1160,6 @@ button:disabled {
   gap: 2px;
   padding: 4px 2px;
   border-radius: 10px;
-  touch-action: manipulation;
 }
 
 .faces button:hover {
@@ -1885,7 +1891,7 @@ button:disabled {
   width: min(100%, 34rem);
 }
 
-.dialog input[type="text"] {
+.dialog :not(.plate) > input[type="text"] {
   width: 100%;
   margin-top: 10px;
   padding: 10px 12px;
@@ -1894,6 +1900,8 @@ button:disabled {
   background: rgb(255 255 255 / 14%);
   color: inherit;
   font: inherit;
+  /* An iPhone makes the page larger for anything smaller. */
+  font-size: max(16px, 1em);
 }
 
 /* --- result and dialogs --------------------------------------------------------------------------------------------------------- */
@@ -2007,8 +2015,8 @@ button:disabled {
 }
 
 .dialog {
-  /* In the middle of the glass, whichever way the page lies. */
-  top: 50%;
+  /* In the middle of the page, which ends where a keyboard begins. */
+  top: calc(var(--from, 0px) + 50cqh);
   right: auto;
   bottom: auto;
   left: 50%;
@@ -2024,6 +2032,7 @@ button:disabled {
 }
 
 .turned .dialog {
+  top: 50%;
   transform: translate(-50%, -50%) rotate(90deg);
 }
 
@@ -3173,6 +3182,11 @@ button:disabled {
   margin-top: 0;
 }
 
+/* The faces hang right below. */
+.hud:has(+ .touch) .rank {
+  font-size: 24px;
+}
+
 .hud:has(+ .touch) .order {
   display: none;
 }
@@ -4024,7 +4038,6 @@ button:disabled {
   font-size: 20px;
   -webkit-text-stroke: 0;
   text-shadow: none;
-  touch-action: manipulation;
 }
 
 .deed:hover {

@@ -54,6 +54,7 @@ import { Governor, startStep } from './view/quality';
 import { Stage } from './view/stage';
 import { FONT } from './view/textures';
 import { carOf, riderOf } from './view/vehicle';
+import { holdZoom } from './zoom';
 
 /** The dance goes on at least this long, however fast the street arrives. */
 const DANCE_MS = 5000;
@@ -892,8 +893,13 @@ function start(): void {
   const reshape = (): void => {
     refit();
     place();
+    const at = document.activeElement;
+    if (at instanceof HTMLInputElement && at.type === 'text') at.scrollIntoView({ block: 'nearest' });
   };
   addEventListener('resize', reshape);
+  // A keyboard that lies over the page tells only these.
+  for (const type of ['resize', 'scroll'] as const) window.visualViewport?.addEventListener(type, reshape);
+  holdZoom(document);
   // A text field takes and gives back the keyboard.
   for (const type of ['focusin', 'focusout'] as const) page.addEventListener(type, () => setTimeout(reshape));
   addEventListener('hashchange', () => void joinFromLink());

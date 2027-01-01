@@ -2,7 +2,7 @@
  * Browser checks, run by hand against the dev server:
  *   npm run dev                                (and the service on port 8092 for online.mjs)
  *   npm i --no-save playwright-core            (needs an installed Chrome)
- *   node e2e/solo.mjs && node e2e/phone.mjs && node e2e/keys.mjs && node e2e/online.mjs
+ *   node e2e/solo.mjs && node e2e/phone.mjs && node e2e/tablet.mjs && node e2e/keys.mjs && node e2e/online.mjs
  * They use `window.kira`, which only the dev server exposes. Without a graphics card everything is slower, not wrong.
  */
 import { chromium } from 'playwright-core';
@@ -11,6 +11,7 @@ const URL = process.env.GAME_URL ?? 'http://localhost:4212/';
 const SCREENS = {
   desktop: { viewport: { width: 1280, height: 720 } },
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+  tablet: { viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true },
 };
 const KEY = 'kira-2sspeed:v2';
 

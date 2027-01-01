@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { barsStay, Display, freeScreen, takeScreen } from './screen';
+import { barsStay, canTakeScreen, Display, freeScreen, takeScreen } from './screen';
 
 const resize = (w: number, h: number): void => void Object.assign(window, { innerWidth: w, innerHeight: h });
 const rect = (left: number, top: number, width: number, height: number): DOMRect =>
@@ -72,6 +72,61 @@ describe('the screen of the game', () => {
   });
 });
 
+describe('a keyboard over the page', () => {
+  let display: Display;
+  let page: HTMLElement;
+  const seen = (height: number, offsetTop = 0, scale = 1): void => void Object.defineProperty(window, 'visualViewport', { configurable: true, value: { height, offsetTop, scale } });
+  const from = (): string => document.documentElement.style.getPropertyValue('--from');
+  beforeEach(() => {
+    page = document.createElement('div');
+    page.innerHTML = '<input type="text" id="code"><button></button>';
+    document.body.replaceChildren(page);
+    display = new Display();
+    resize(1180, 820);
+    seen(820);
+    display.mount(page, true);
+    page.querySelector('input')!.focus();
+  });
+  afterEach(() => Reflect.deleteProperty(window, 'visualViewport'));
+
+  it('leaves the game what is above it on a wide screen', () => {
+    seen(420);
+    display.fit();
+    expect([display.width, display.height]).toEqual([1180, 420]);
+    expect(page.style.height).toBe('420px');
+  });
+
+  it('is followed when the browser moves the page for it', () => {
+    seen(420, 130);
+    display.fit();
+    expect([page.style.top, from()]).toEqual(['130px', '130px']);
+    expect(display.at(30, 140)).toEqual([30, 10]);
+    page.getBoundingClientRect = () => rect(0, 130, 1180, 420);
+    expect(display.box(page)).toEqual({ left: 0, top: 0, width: 1180, height: 420 });
+  });
+
+  it('gives all of it back when the typing ends', () => {
+    seen(420, 130);
+    display.fit();
+    page.querySelector('input')!.blur();
+    display.fit();
+    expect([display.height, page.style.top, from()]).toEqual([820, '0px', '0px']);
+  });
+
+  it('is not what makes the page smaller when somebody zooms', () => {
+    seen(410, 200, 2);
+    display.fit();
+    expect([display.height, page.style.top]).toEqual([820, '0px']);
+  });
+
+  it('is left to the browser while a phone is held upright: the page is long enough there', () => {
+    resize(390, 844);
+    seen(500);
+    display.fit();
+    expect(display.height).toBe(844);
+  });
+});
+
 describe('taking the whole screen', () => {
   const lock = vi.fn(async () => {});
   const unlock = vi.fn(() => {});
@@ -86,6 +141,7 @@ describe('taking the whole screen', () => {
   afterEach(() => {
     Reflect.deleteProperty(document, 'fullscreenEnabled');
     Reflect.deleteProperty(document, 'fullscreenElement');
+    Reflect.deleteProperty(navigator, 'standalone');
   });
   const browser = (enabled: boolean | undefined, now: Element | null = null): void => {
     Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: enabled });
@@ -133,8 +189,17 @@ describe('taking the whole screen', () => {
     };
     expect(phone(false)).toBe(true);
     expect(phone(true)).toBe(false);
-    expect(phone(false, true)).toBe(false); // an iPad can
     expect(phone(undefined, true)).toBe(false);
+  });
+
+  it('leaves an iPad alone: in full screen it takes quick thumbs for typing and covers the game with a warning', async () => {
+    browser(true);
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: false });
+    expect([canTakeScreen(), barsStay()]).toEqual([false, true]);
+    await takeScreen();
+    expect(ask).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    expect([canTakeScreen(), barsStay()]).toEqual([false, false]);
   });
 
   it('lives with a no', async () => {

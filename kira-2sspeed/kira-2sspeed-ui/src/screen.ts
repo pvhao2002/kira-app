@@ -19,6 +19,8 @@ export class Display {
   upright = false;
   /** Someone types, now or soon: the page stays as the phone is held, because the keyboard comes that way. */
   free = false;
+  /** So far down the glass the game begins: the browser has moved the page for the keyboard. */
+  private from = 0;
   private el: HTMLElement | null = null;
   private phone = false;
 
@@ -30,37 +32,51 @@ export class Display {
 
   /** Call when the window or the keyboard has changed. */
   fit(): void {
-    const [w, h] = [Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)];
+    const w = Math.max(1, window.innerWidth);
+    let h = Math.max(1, window.innerHeight);
     const at = document.activeElement;
-    this.free = this.upright || (at instanceof HTMLInputElement && at.type === 'text');
+    const typing = at instanceof HTMLInputElement && at.type === 'text';
+    this.free = this.upright || typing;
+    // The keyboard of a tablet or an iPhone lies over the page and tells only this. On a wide screen it hides half of it.
+    const seen = typing && w > h ? window.visualViewport : null;
+    const left = seen ? Math.round(seen.height * seen.scale) : h;
+    const over = left < h - 1;
+    this.from = over ? Math.round(seen!.offsetTop) : 0;
+    if (over) h = Math.max(1, left);
     this.turned = this.phone && h > w && !this.free;
     [this.width, this.height] = this.turned ? [h, w] : [w, h];
     document.documentElement.classList.toggle('turned', this.turned);
+    // For dialogs, which lie over everything and not in the page.
+    document.documentElement.style.setProperty('--from', `${this.from}px`);
     if (!this.el) return;
     const { style } = this.el;
     style.width = `${this.width}px`;
     style.height = `${this.height}px`;
+    style.top = `${this.from}px`;
     style.transform = this.turned ? `translateX(${w}px) rotate(90deg)` : '';
   }
 
   /** From a place on the glass, as events tell it, to one in the game. */
   at(x: number, y: number): [x: number, y: number] {
-    return this.turned ? [y, this.height - x] : [x, y];
+    return this.turned ? [y, this.height - x] : [x, y - this.from];
   }
 
   box(el: Element): Box {
     const r = el.getBoundingClientRect();
-    if (!this.turned) return { left: r.left, top: r.top, width: r.width, height: r.height };
+    if (!this.turned) return { left: r.left, top: r.top - this.from, width: r.width, height: r.height };
     return { left: r.top, top: this.height - r.right, width: r.height, height: r.width };
   }
 }
 
 export const display = new Display();
 
-/** Browsers on iPhones do not let a page do this. */
-export const canTakeScreen = (): boolean => document.fullscreenEnabled === true;
+/**
+ * Browsers on iPhones do not let a page do this. An iPad does, but then takes quick thumbs for somebody who types into a false
+ * keyboard: its warning covers the game and takes the fingers off the buttons, again and again. Only those two know `standalone`.
+ */
+export const canTakeScreen = (): boolean => document.fullscreenEnabled === true && !('standalone' in navigator);
 
-/** On an iPhone the bars of the browser only go away when the game is opened from the home screen. */
+/** On an iPhone or iPad the bars of the browser only go away when the game is opened from the home screen. */
 export const barsStay = (): boolean => !canTakeScreen() && (navigator as Navigator & { standalone?: boolean }).standalone === false;
 
 type Turning = Partial<Pick<ScreenOrientation, 'unlock'>> & { lock?: (o: 'landscape') => Promise<void> };

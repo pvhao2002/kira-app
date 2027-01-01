@@ -12,32 +12,43 @@ export function wheelTurn(x: number, radius: number): number {
 
 /**
  * Where the left thumb steers. The glass is larger than what it covers, so that it is found without a look. `move` hears how many
- * pixels right of its middle the thumb is, and half the width.
+ * pixels right of its middle the thumb is, and half the width. `several`: of more fingers the last one counts, otherwise only the
+ * first is heard.
  */
-function glass(content: Node[], move: (x: number, half: number) => void, lift: () => void): HTMLElement {
+function glass(content: Node[], several: boolean, move: (x: number, half: number) => void, lift: () => void): HTMLElement {
   const pad = h('div', { class: 'steer', 'aria-label': 'Lái trái phải' }, content);
-  let finger: number | null = null;
-  const follow = (e: PointerEvent): void => {
+  /** Where in the game each one is, oldest first. */
+  const fingers = new Map<number, number>();
+  const follow = (): void => {
     const { left, width } = display.box(pad);
-    move(display.at(e.clientX, e.clientY)[0] - left - width / 2, width / 2);
+    move([...fingers.values()].at(-1)! - left - width / 2, width / 2);
+  };
+  const across = (e: PointerEvent): number => display.at(e.clientX, e.clientY)[0];
+  const clear = (): void => {
+    fingers.clear();
+    pad.classList.remove('held');
+    lift();
   };
   pad.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (finger !== null) return;
-    finger = e.pointerId;
-    pad.setPointerCapture(e.pointerId);
+    // The first finger on the glass: whoever is still held here has lifted without a word, as when the system took the screen.
+    if (e.isPrimary && fingers.size) clear();
+    if (!several && fingers.size) return;
+    fingers.set(e.pointerId, across(e));
     pad.classList.add('held');
-    follow(e);
+    follow();
+    pad.setPointerCapture(e.pointerId);
   });
   pad.addEventListener('pointermove', (e) => {
-    if (e.pointerId === finger) follow(e);
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, across(e));
+    follow();
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
     pad.addEventListener(type, (e) => {
-      if (e.pointerId !== finger) return;
-      finger = null;
-      pad.classList.remove('held');
-      lift();
+      if (!fingers.delete(e.pointerId)) return;
+      if (fingers.size) follow();
+      else clear();
     });
   }
   return pad;
@@ -45,7 +56,7 @@ function glass(content: Node[], move: (x: number, half: number) => void, lift: (
 
 const SIDES = [['ArrowLeft', 'Rẽ trái', 'left'], ['ArrowRight', 'Rẽ phải', 'right']] as const;
 
-/** Two buttons for the arrow keys. The thumb may slide from one to the other. */
+/** Two buttons for the arrow keys. The thumb may slide from one to the other, and on a tablet each may have its own finger. */
 function arrows(keys: Keys): HTMLElement {
   const buttons = SIDES.map(([, label, name]) => h('span', { class: 'thumb arrow', role: 'button', 'aria-label': label }, icon(name)));
   let held = -1;
@@ -56,7 +67,7 @@ function arrows(keys: Keys): HTMLElement {
     held = side;
     buttons.forEach((b, i) => b.classList.toggle('down', i === side));
   };
-  return glass(buttons, (x, half) => {
+  return glass(buttons, true, (x, half) => {
     // Right between them the last one counts, or it would flutter.
     if (held < 0 || Math.abs(x) > half * 0.1) hold(x < 0 ? 0 : 1);
   }, () => hold(-1));
@@ -64,7 +75,7 @@ function arrows(keys: Keys): HTMLElement {
 
 /** The wheel itself is drawn by the HUD. */
 const wheelGlass = (keys: Keys): HTMLElement =>
-  glass([icon('left'), icon('right')], (x, half) => keys.steer(wheelTurn(x, half)), () => keys.steer(0));
+  glass([icon('left'), icon('right')], false, (x, half) => keys.steer(wheelTurn(x, half)), () => keys.steer(0));
 
 /** A stick for whoever walks: it comes up under the thumb, and pushed all the way it means running. */
 export function walkControls(keys: Keys, ...more: HTMLElement[]): HTMLElement {
@@ -76,7 +87,7 @@ export function walkControls(keys: Keys, ...more: HTMLElement[]): HTMLElement {
   const RADIUS = 52;
   pad.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (finger !== null) return;
+    if (finger !== null && !e.isPrimary) return;
     finger = e.pointerId;
     pad.setPointerCapture(e.pointerId);
     [x, y] = display.at(e.clientX, e.clientY);
