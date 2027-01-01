@@ -22,6 +22,6 @@ services:
     security_opt: ["no-new-privileges:true"]
     cpus: ${READERS:?}
     cpu_shares: 128  # everything else on the machine goes first
-    mem_limit: 3g
+    mem_limit: 3500m  # 1.8 GB for three readers, and for some seconds 1.1 GB more when a voice is copied
     logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
     restart: unless-stopped

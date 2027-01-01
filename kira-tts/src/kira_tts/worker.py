@@ -1,10 +1,12 @@
 """One machine that reads: asks the server for segments, turns them into audio, sends it back. Keeps nothing."""
 import contextlib
+import functools
 import io
 import json
 import logging
 import os
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -23,12 +25,12 @@ LONGEST_WAIT = 30
 LONGEST_READING = 15 * 60  # a segment takes about a minute
 SEND_TRIES = 10
 SAMPLE = "Xin chào, đây là giọng {name}. Mình sẽ đọc bài của bạn bằng giọng này, nghe có vừa ý không?"
-Read = Callable[[str, str], bytes]
+Read = Callable[[str, str | bytes], bytes]  # the voice is a name, or a recording of it
 
 
 def work_once(client: httpx.Client, read: Read, pause: Callable[[float], None] = time.sleep) -> bool:
     """Read one segment. False when there was none."""
-    answer = client.post("/worker/claim")
+    answer = client.post("/worker/claim?clips=1")
     if answer.status_code == 204:
         return False
     answer.raise_for_status()
@@ -51,7 +53,7 @@ def work_once(client: httpx.Client, read: Read, pause: Callable[[float], None] =
     try:
         started = time.monotonic()
         try:
-            audio = read(claim["text"], claim["voice"])
+            audio = read(claim["text"], _clip(client, claim["clip"]) if claim.get("clip") else claim["voice"])
         except Exception as e:  # whatever went wrong, the server decides whether someone tries again
             log.error("segment %s: %s", claim["segment_id"], type(e).__name__)
             client.post(path + "/fail", json=lease | {"reason": f"{type(e).__name__}: {e}"[:200]})
@@ -62,6 +64,14 @@ def work_once(client: httpx.Client, read: Read, pause: Callable[[float], None] =
         return True
     finally:
         finished.set()
+
+
+def _clip(client: httpx.Client, voice_id: str) -> bytes:
+    answer = client.get(f"/worker/voices/{voice_id}")
+    if answer.status_code == 404:
+        raise ValueError("giọng này đã xoá")
+    answer.raise_for_status()
+    return answer.content
 
 
 def _send(client: httpx.Client, path: str, lease: dict, audio: bytes, pause: Callable[[float], None]) -> None:
@@ -103,10 +113,36 @@ def load_voice():
     # The SDK lets one reading run at a time. Each reading keeps its own state and ONNX Runtime sessions may be shared,
     # so all readers use this one model: one core each was 2.5 times faster than three cores on one segment.
     # Checked for vieneu 3.9.2; look again before raising the pin. Forking instead hangs.
-    if not hasattr(tts.engine, "_lock"):
-        raise RuntimeError("vieneu changed: engine._lock is gone, check that readings may still run in parallel")
+    # reader() also relies on the other three.
+    if gone := [name for name in ("_lock", "denoiser", "_load_denoiser", "_sess_codec_enc") if not hasattr(tts.engine, name)]:
+        raise RuntimeError(f"vieneu changed: engine has no {gone}, check that readings may still run in parallel")
     tts.engine._lock = contextlib.nullcontext()
+    tts.engine.denoiser = None
     return tts
+
+
+def reader(tts) -> Read:
+    one_at_a_time = threading.Lock()
+
+    # The two models needed for this keep 900 MB for good, and Kira VPS has none to spare; loading them takes under a second.
+    @functools.lru_cache(maxsize=8)
+    def copy(recording: bytes) -> dict:
+        with tempfile.NamedTemporaryFile(suffix=".wav") as file:
+            file.write(recording)
+            file.flush()
+            tts.engine.denoiser = tts.engine._load_denoiser()
+            try:
+                speaker, codes = tts.encode_reference(file.name)
+            finally:
+                tts.engine.denoiser = tts.engine._sess_codec_enc = None
+        return {"speaker_emb": speaker, "codes": codes}
+
+    def read(text: str, voice: str | bytes) -> bytes:
+        if isinstance(voice, bytes):
+            with one_at_a_time:
+                voice = copy(voice)
+        return encode(tts.infer(text, voice=voice))
+    return read
 
 
 def write_samples(folder: Path) -> None:
@@ -128,9 +164,8 @@ def main() -> None:
         "User-Agent": "kira-tts-worker/1"})  # Cloudflare turns some default Python agents away
     tts, readers = load_voice(), int(os.environ.get("READERS", "1"))
     log.info("ready, %d readers", readers)
-    stop = threading.Event()
-    threads = [threading.Thread(target=run, args=(client, lambda text, voice: encode(tts.infer(text, voice=voice)), stop))
-               for _ in range(readers)]
+    stop, read = threading.Event(), reader(tts)
+    threads = [threading.Thread(target=run, args=(client, read, stop)) for _ in range(readers)]
     for t in threads:
         t.start()
     for t in threads:

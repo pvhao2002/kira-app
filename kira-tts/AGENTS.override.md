@@ -13,6 +13,8 @@ a private Hugging Face dataset. Python 3.12. Designs: `docs/superpowers/specs/20
   working with a new server.
 - `vieneu` and both model revisions are pinned and must be the same on all machines, or segments of one text sound different.
 - The painter's engine and model files are pinned in the `Dockerfile`; `SIGMAS` in `painter.py` belongs to that model.
+- The owner's own voices: the page cuts the recording, the server keeps it in `data/voices/`, the worker copies the voice. Recordings of
+  people never go to Hugging Face or into a log.
 - Never log text, titles, prompts, passwords, keys or tokens, and keep prompts out of command lines. The pages set values as text only.
 - `voices.json` and `static/voices/*.mp3` belong to the pinned `vieneu` version.
 

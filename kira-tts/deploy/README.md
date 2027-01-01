@@ -55,6 +55,8 @@ The model is Qwen-Image-2.1-Turbo under the Qwen Research License: research and 
   `~/kira-tts.previous`. Not shipped: `*.env` and nginx (copy `nginx.conf` by hand, step 4).
 - **New worker code**: the run warns when it changed. Then, on Kira VPS and kira-app, copy the module again and run step 5. Until
   then they keep working only if the calls under `/worker/` did not change, so change those in two steps: server first.
+- **The owner's voices** (button Thêm giọng) are short recordings in the volume `kira-tts_data`, under `voices/`. They are not on
+  Hugging Face, so losing the volume loses them. Only workers that know `clips=1` get jobs in such a voice.
 - A segment being read while its worker restarts is read again after two minutes.
 - **New painter code**: the run warns when it changed. The painter is never updated by the run, also not on kira-24gb: do the steps
   for the painter again when it has nothing to paint. The model is not downloaded again.

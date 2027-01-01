@@ -77,6 +77,13 @@ class Publisher(Shelf):
     KIND, FINAL = "jobs", "final.mp3"
     _store: Store
 
+    def __init__(self, store: Store, hub, data: Path):
+        super().__init__(store, hub, data)
+        self._clips = data / "voices"  # recordings of the owner's voices: never pushed
+
+    def clip_file(self, voice_id: str) -> Path:
+        return self._clips / f"{voice_id}.wav"
+
     def segment_file(self, job_id: str, index: int) -> Path:
         return self._jobs / job_id / f"{index:04}.flac"
 

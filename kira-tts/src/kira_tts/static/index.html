@@ -8,6 +8,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script src="common.js" defer></script>
+  <script src="voices.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -25,6 +26,7 @@
         <label class="grow">Tiêu đề (để trống thì lấy câu đầu)<input name="title" maxlength="200" autocomplete="off"></label>
         <label>Giọng<select name="voice"></select></label>
         <button type="button" id="sample">Nghe thử giọng</button>
+        <button type="button" id="own">Thêm giọng</button>
         <button id="create" class="main" disabled>Tạo audio</button>
       </div>
       <p id="said" role="status"></p>
@@ -38,6 +40,24 @@
         <button type="button" id="newer">Trang trước</button><span id="page"></span><button type="button" id="older">Trang sau</button>
       </div>
     </section>
+    <dialog id="voices" aria-labelledby="voices-title">
+      <form id="voice">
+        <h2 id="voices-title">Thêm giọng của bạn</h2>
+        <p class="note">Chọn file audio hoặc video có một người nói rõ, ít tiếng ồn, không có nhạc nền. Trang lấy 8 giây đầu có tiếng.</p>
+        <label>Tên giọng<input name="name" maxlength="60" required autocomplete="off"></label>
+        <label>File ghi âm<input name="file" type="file" accept="audio/*,video/*" required></label>
+        <label class="agree"><input name="agree" type="checkbox" required>Đây là giọng của tôi, hoặc chủ giọng đã đồng ý cho tôi dùng.</label>
+        <p id="voice-said" role="status"></p>
+        <div class="actions">
+          <button class="main" id="add">Thêm giọng</button>
+          <button type="button" id="close">Đóng</button>
+        </div>
+      </form>
+      <section id="mine" hidden>
+        <h3>Giọng của tôi</h3>
+        <ul id="own-voices"></ul>
+      </section>
+    </dialog>
   </main>
   <noscript>Trang này cần bật JavaScript.</noscript>
 </body>

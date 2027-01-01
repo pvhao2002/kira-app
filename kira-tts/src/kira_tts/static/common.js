@@ -7,11 +7,12 @@ const $ = (id) => document.getElementById(id);
 const form = $('new');
 const count = (n) => Number(n).toLocaleString('vi-VN');
 
-async function api(path, method = 'GET', body = undefined) {
+async function api(path, method = 'GET', body = undefined, headers = {}) {
   let res;
   try {
     res = await fetch(`api/${path}`, {
-      method, headers: { 'X-Kira-Tts': '1', 'Content-Type': 'application/json' }, body: body && JSON.stringify(body),
+      method, headers: { 'X-Kira-Tts': '1', 'Content-Type': 'application/json', ...headers },
+      body: body && (body instanceof Blob ? body : JSON.stringify(body)),
     });
   } catch {
     throw new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');

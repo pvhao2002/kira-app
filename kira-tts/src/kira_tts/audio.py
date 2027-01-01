@@ -19,6 +19,21 @@ def check_flac(path: Path) -> None:
         raise ValueError("not 48 kHz mono FLAC with sound in it")
 
 
+def check_clip(path: Path) -> None:
+    """A recording of a voice, as the page cuts it."""
+    try:
+        info = sf.info(path)
+        if (info.format, info.channels) != ("WAV", 1) or not 16_000 <= info.samplerate <= RATE:
+            raise ValueError("Máy chủ không đọc được đoạn ghi âm này.")
+        if not 3 <= info.duration <= 9:
+            raise ValueError("Đoạn ghi âm phải dài từ 3 giây tới 9 giây.")
+        loudest = np.abs(sf.read(path, dtype="float32")[0]).max()
+    except (sf.SoundFileError, OSError) as e:
+        raise ValueError("Máy chủ không đọc được đoạn ghi âm này.") from e
+    if loudest < 0.01:
+        raise ValueError("Đoạn ghi âm này không có tiếng.")
+
+
 def join(parts: list[tuple[Path, float]], out: Path) -> float:
     unfinished = out.with_suffix(".part")
     frames = 0

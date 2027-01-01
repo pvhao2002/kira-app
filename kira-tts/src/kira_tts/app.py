@@ -9,6 +9,7 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
@@ -19,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.requests import HTTPConnection
 
-from .audio import check_flac, settle
+from .audio import check_clip, check_flac, settle
 from .hub import HubError, HuggingFaceHub
 from .image import check_png, write_preview
 from .login import COOKIE, DAYS, Login, TooMany, WrongPassword
@@ -30,6 +31,7 @@ from .text import clean_text, default_title
 
 MAX_UPLOAD = 30 * 2**20
 MAX_TITLE = 200
+MAX_VOICE_NAME = 60
 ONLINE_SECONDS = 60
 STATIC = Path(__file__).parent / "static"
 PAGES = {"/", "/index.html", "/pictures.html"}
@@ -40,6 +42,7 @@ class NewJob(BaseModel):
     text: str
     voice: str
     title: str | None = None
+    clip: str | None = None  # a voice of the owner, in place of voice
 
 
 class NewPictures(BaseModel):
@@ -173,7 +176,8 @@ def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, pict
 
     @app.post("/api/jobs", status_code=201, dependencies=[Depends(from_the_page)])
     def create(job: NewJob):
-        if job.voice not in voices:
+        voice = own_voice(job.clip) if job.clip else job.voice if job.voice in voices else None
+        if not voice:
             raise HTTPException(422, "Không có giọng này.")
         try:
             text = clean_text(job.text)
@@ -183,7 +187,7 @@ def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, pict
             title = clean_text((job.title or "")[:MAX_TITLE]).replace("\n", " ")
         except ValueError:
             title = default_title(text)
-        return {"id": store.create_job(title, job.voice, text)}
+        return {"id": store.create_job(title, voice, text, job.clip)}
 
     @app.get("/api/jobs")
     def jobs(page: Annotated[int, Query(ge=0, le=10**6)] = 0):
@@ -203,6 +207,49 @@ def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, pict
     @app.get("/api/jobs/{job_id}/audio")
     def audio(job_id: str, download: bool = False):
         return address(store, job_id, download, "Bài này chưa có audio.")
+
+    # The owner's voices
+
+    def own_voice(voice_id: str) -> str | None:
+        return next((v["name"] for v in store.voices() if v["id"] == voice_id), None)
+
+    def clip(voice_id: str) -> FileResponse:
+        if not own_voice(voice_id):
+            raise HTTPException(404, "Giọng này đã xoá.")
+        return FileResponse(publisher.clip_file(voice_id), media_type="audio/wav")
+
+    @app.get("/api/voices")
+    def own_voices():
+        return store.voices()
+
+    # The name is in a header: nginx writes addresses to its log.
+    @app.post("/api/voices", status_code=201, dependencies=[Depends(from_the_page)])
+    async def add_voice(request: Request, x_name: Annotated[str, Header()] = ""):
+        try:
+            name = clean_text(unquote(x_name)).replace("\n", " ")
+        except ValueError as e:
+            raise HTTPException(422, "Đặt tên cho giọng này.") from e
+        if len(name) > MAX_VOICE_NAME:
+            raise HTTPException(422, f"Tên giọng tối đa {MAX_VOICE_NAME} ký tự.")
+        taken = voices | {v["name"] for v in await run_in_threadpool(store.voices)}
+        if name.casefold() in {t.casefold() for t in taken}:
+            raise HTTPException(422, "Đã có giọng tên này, đặt tên khác.")
+        voice_id = secrets.token_hex(4)
+        await receive(request, publisher.clip_file(voice_id), check_clip)
+        await run_in_threadpool(store.add_voice, voice_id, name)
+        return {"id": voice_id}
+
+    @app.get("/api/voices/{voice_id}/clip")
+    def listen_to_clip(voice_id: str):
+        return clip(voice_id)
+
+    @app.delete("/api/voices/{voice_id}", status_code=204, dependencies=[Depends(from_the_page)])
+    def delete_voice(voice_id: str):
+        if not own_voice(voice_id):
+            raise HTTPException(404, "Giọng này đã xoá.")
+        if not store.remove_voice(voice_id):
+            raise HTTPException(409, "Còn bài đang dùng giọng này, chờ đọc xong hoặc xoá bài đó trước.")
+        publisher.clip_file(voice_id).unlink(missing_ok=True)
 
     # The page of the pictures
 
@@ -249,8 +296,12 @@ def create_app(store: Store, pictures: Pictures, hub, publisher: Publisher, pict
     # The workers
 
     @app.post("/worker/claim")
-    def claim(name: Annotated[str, Depends(worker)]):
-        return store.claim(name) or Response(status_code=204)
+    def claim(name: Annotated[str, Depends(worker)], clips: bool = False):
+        return store.claim(name, clips) or Response(status_code=204)
+
+    @app.get("/worker/voices/{voice_id}", dependencies=[Depends(worker)])
+    def clip_for_worker(voice_id: str):
+        return clip(voice_id)
 
     @app.post("/worker/segments/{segment_id}/heartbeat", status_code=204, dependencies=[Depends(worker)])
     def heartbeat(segment_id: int, body: Lease):

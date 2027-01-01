@@ -38,7 +38,7 @@ button:hover:enabled { border-color: var(--blue); }
 button:disabled { opacity: .45; cursor: default; }
 button.main { background: var(--ink); color: var(--paper); border-color: var(--ink); padding-inline: 1.4rem; }
 .bar { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1rem; }
-.bar label { display: grid; gap: .2rem; flex: 1 1 19rem; min-width: 0; }
+.bar label { display: grid; gap: .2rem; flex: 1 1 14rem; min-width: 0; }
 .bar label.grow { flex: 2 1 14rem; }
 .note { color: var(--soft); max-width: 70ch; margin: .4rem 0 1rem; }
 .error { color: var(--red); }
@@ -59,3 +59,16 @@ button.main { background: var(--ink); color: var(--paper); border-color: var(--i
   #jobs li { grid-template-columns: 1fr; }
   .bar button { flex: 1 1 auto; }
 }
+
+dialog { width: min(34rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.4rem; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); border-radius: 6px; }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
+dialog h2 { font-size: 1.35rem; margin: 0; }
+dialog h3 { font-size: 1.1rem; margin: 1.6rem 0 .4rem; }
+dialog label { display: grid; gap: .2rem; margin-top: .8rem; }
+dialog input { width: 100%; }
+dialog .agree { grid-template-columns: auto 1fr; gap: .6rem; align-items: start; color: var(--ink); font-size: 1rem; }
+dialog .agree input { width: 1.2rem; height: 1.2rem; min-height: 0; margin: .1rem 0 0; accent-color: var(--blue); }
+#voice-said { min-height: 1.45em; margin: .8rem 0; }
+#own-voices { list-style: none; margin: 0; padding: 0; background: var(--sheet); border-top: 1px solid var(--rule); }
+#own-voices li { display: flex; align-items: center; gap: 1rem; padding: .5rem .9rem; border-bottom: 1px solid var(--rule); }
+#own-voices span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

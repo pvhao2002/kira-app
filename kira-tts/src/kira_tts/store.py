@@ -23,7 +23,9 @@ create table if not exists jobs (
   id text primary key, title text not null, voice text not null, text text not null, hub_path text not null,
   created_at real not null, seconds real, error text,
   failed integer not null default 0, push_started integer not null default 0, pushed integer not null default 0,
-  deleting integer not null default 0, attempts integer not null default 0, next_at real not null default 0);
+  deleting integer not null default 0, attempts integer not null default 0, next_at real not null default 0,
+  clip text);  -- a voice of the owner; not a reference, because the job outlives it
+create table if not exists voices (id text primary key, name text not null, created_at real not null);
 create table if not exists segments (
   id integer primary key autoincrement,  -- never reused: a late worker must not hit another job's segment
   job_id text not null references jobs on delete cascade, idx integer not null, text text not null, gap real not null,
@@ -38,6 +40,7 @@ class Claim:
     lease: str
     voice: str
     text: str
+    clip: str | None = None
 
 
 class Table:
@@ -104,16 +107,33 @@ class Table:
 class Store(Table):
     TABLE, SCHEMA = "jobs", SCHEMA
 
+    def __init__(self, path: Path, clock: Callable[[], float] = time.time):
+        super().__init__(path, clock)
+        if "clip" not in {c["name"] for c in self._run("pragma table_info(jobs)")}:  # a database from before the owner's voices
+            self._run("alter table jobs add column clip text")
+
     # The page
 
-    def create_job(self, title: str, voice: str, text: str) -> str:
+    def add_voice(self, voice_id: str, name: str) -> None:
+        self._run("insert into voices values (?, ?, ?)", voice_id, name, self._clock())
+
+    def voices(self) -> list[dict]:
+        return [dict(r) for r in self._run("select id, name from voices order by created_at desc, rowid desc")]
+
+    def remove_voice(self, voice_id: str, force: bool = False) -> bool:
+        """False when a job still has to be read with it."""
+        return bool(self._run("""delete from voices where id = ? and (? or not exists (
+            select 1 from jobs j join segments s on s.job_id = j.id
+            where j.clip = voices.id and j.failed = 0 and j.deleting = 0 and s.done = 0)) returning id""", voice_id, force))
+
+    def create_job(self, title: str, voice: str, text: str, clip: str | None = None) -> str:
         job_id, now = secrets.token_hex(4), self._clock()
         month = datetime.fromtimestamp(now, VIETNAM).strftime("%Y/%m")
         # The path is fixed here, so pushing twice overwrites instead of leaving two copies.
         hub_path = f"audio/{month}/{job_id}-{slugify(title)}.mp3"
         with self._lock, self._db:
-            self._db.execute("insert into jobs (id, title, voice, text, hub_path, created_at) values (?,?,?,?,?,?)",
-                             (job_id, title, voice, text, hub_path, now))
+            self._db.execute("insert into jobs (id, title, voice, text, hub_path, created_at, clip) values (?,?,?,?,?,?,?)",
+                             (job_id, title, voice, text, hub_path, now, clip))
             self._db.executemany("insert into segments (job_id, idx, text, gap) values (?,?,?,?)",
                                  [(job_id, i, s.text, s.gap_after) for i, s in enumerate(split_text(text))])
         return job_id
@@ -138,16 +158,18 @@ class Store(Table):
 
     # The workers
 
-    def claim(self, worker: str) -> Claim | None:
+    def claim(self, worker: str, clips: bool = False) -> Claim | None:
+        """Only with clips=True also jobs in a voice of the owner: workers from before that cannot read them."""
         self.expire_leases()  # here too, because the background round can be busy with a slow push
         rows = self._run("""
             update segments set lease = ?, until = ? where id = (
               select s.id from segments s join jobs j on j.id = s.job_id
-              where s.done = 0 and s.lease is null and j.failed = 0 and j.deleting = 0
+              where s.done = 0 and s.lease is null and j.failed = 0 and j.deleting = 0 and (? or j.clip is null)
               order by j.created_at, j.rowid, s.idx limit 1)
-            returning id, lease, text, (select voice from jobs where id = job_id) as voice""",
-                         f"{worker}:{secrets.token_hex(8)}", self._clock() + LEASE_SECONDS)
-        return Claim(rows[0]["id"], rows[0]["lease"], rows[0]["voice"], rows[0]["text"]) if rows else None
+            returning id, lease, text, (select voice from jobs where id = job_id) as voice,
+                      (select clip from jobs where id = job_id) as clip""",
+                         f"{worker}:{secrets.token_hex(8)}", self._clock() + LEASE_SECONDS, clips)
+        return Claim(*(rows[0][k] for k in ("id", "lease", "voice", "text", "clip"))) if rows else None
 
     def heartbeat(self, segment_id: int, lease: str) -> bool:
         return bool(self._run("""update segments set until = ? where id = ? and lease = ? and done = 0
