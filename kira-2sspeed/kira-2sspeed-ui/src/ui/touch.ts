@@ -11,12 +11,21 @@ export function wheelTurn(x: number, radius: number): number {
 }
 
 /**
+ * Takes every touch here at once. Close to the edge an iPad otherwise first waits whether a swipe to the page before comes of it,
+ * and the thumb is heard late or not at all. `pointerdown` cannot refuse that, and no click comes of such a touch.
+ */
+const atOnce = <E extends HTMLElement>(el: E): E => {
+  el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  return el;
+};
+
+/**
  * Where the left thumb steers. The glass is larger than what it covers, so that it is found without a look. `move` hears how many
  * pixels right of its middle the thumb is, and half the width. `several`: of more fingers the last one counts, otherwise only the
  * first is heard.
  */
 function glass(content: Node[], several: boolean, move: (x: number, half: number) => void, lift: () => void): HTMLElement {
-  const pad = h('div', { class: 'steer', 'aria-label': 'Lái trái phải' }, content);
+  const pad = atOnce(h('div', { class: 'steer', 'aria-label': 'Lái trái phải' }, content));
   /** Where in the game each one is, oldest first. */
   const fingers = new Map<number, number>();
   const follow = (): void => {
@@ -81,7 +90,7 @@ const wheelGlass = (keys: Keys): HTMLElement =>
 export function walkControls(keys: Keys, ...more: HTMLElement[]): HTMLElement {
   const knob = h('i');
   const ring = h('span', { class: 'ring' }, knob);
-  const pad = h('div', { class: 'stick', 'aria-label': 'Cần đi bộ' }, ring);
+  const pad = atOnce(h('div', { class: 'stick', 'aria-label': 'Cần đi bộ' }, ring));
   let finger: number | null = null;
   let [x, y] = [0, 0];
   const RADIUS = 52;
@@ -114,7 +123,7 @@ export function walkControls(keys: Keys, ...more: HTMLElement[]): HTMLElement {
       keys.stick(0, 0);
     });
   }
-  const hop = h('button', { type: 'button', class: 'thumb round hop', 'aria-label': 'Nhảy lên', tabindex: -1 }, icon('up'));
+  const hop = atOnce(h('button', { type: 'button', class: 'thumb round hop', 'aria-label': 'Nhảy lên', tabindex: -1 }, icon('up')));
   hop.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     hop.setPointerCapture(e.pointerId);
@@ -133,7 +142,7 @@ export function walkControls(keys: Keys, ...more: HTMLElement[]): HTMLElement {
 /** Thumb controls. The buttons press the same keys as the keyboard. The throttle needs none: it holds itself (`Game.thumbs`). `items`: what one has in the pocket takes the place of N2O. */
 export function touchControls(keys: Keys, wheel: boolean, items: boolean, ...more: HTMLElement[]): HTMLElement {
   const button = (code: string, cls: string, label: string, content: Node | string): HTMLElement => {
-    const el = h('button', { type: 'button', class: `thumb ${cls}`, 'aria-label': label, tabindex: -1 }, content);
+    const el = atOnce(h('button', { type: 'button', class: `thumb ${cls}`, 'aria-label': label, tabindex: -1 }, content));
     const off = (): void => {
       keys.release(code);
       el.classList.remove('down');

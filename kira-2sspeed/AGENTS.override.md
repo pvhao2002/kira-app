@@ -98,6 +98,8 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   `Backspace` answer an offer while driving passengers). `A S D` stay
   free in a race; on foot they walk, `E` talks, `F` waves, `G` dances, `M` lists the places. `Ctrl + W` closes the tab and cannot be stopped, so `Keys` has the browser ask first while Ctrl is held in a race. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
   wheel on the screen is `Keys.steer`.
+- What a thumb presses in a race takes `touchstart` at once (`atOnce` in `ui/touch.ts`) and on a tablet stays 44 pixels off the left edge: an iPad holds
+  touches there back, waiting for a swipe to the page before.
 - On a phone the game is wide and takes the whole screen (owner's rule). While the phone is held upright `src/screen.ts`
   turns `#screen`, so nothing may measure the window: sizes are `display.width` / `height`, places go through `display.at`
   and `display.box`, CSS uses `cqw` / `cqh` and `@container screen`. A page with a text field is `upright`. Thumbs steer,

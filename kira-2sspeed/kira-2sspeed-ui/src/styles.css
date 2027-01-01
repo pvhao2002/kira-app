@@ -3251,6 +3251,13 @@ h1 + .talk small {
   padding: 28px var(--left) var(--bottom);
 }
 
+/* A tablet waits for swipes at its very edge, and has no notch that keeps the button away from it. */
+@container screen (min-height: 521px) {
+  .arrows .steer {
+    padding-left: max(var(--left), 48px);
+  }
+}
+
 .arrow {
   --size: clamp(76px, 23vmin, 100px);
 }

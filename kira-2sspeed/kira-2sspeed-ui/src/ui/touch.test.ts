@@ -139,3 +139,15 @@ describe('a finger whose lifting nobody told', () => {
     expect(keys.input.left).toBe(true);
   });
 });
+
+describe('the edge of a tablet', () => {
+  const taken = (el: Element): boolean => !el.dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }));
+
+  it('takes every touch at once, before the browser waits for a swipe to the page before', () => {
+    const face = document.createElement('button');
+    for (const controls of [touchControls(new Keys(), false, false, face), touchControls(new Keys(), true, true, face), walkControls(new Keys(), face)]) {
+      for (const el of controls.querySelectorAll('.steer, .arrow, .actions .thumb, .reset, .stick, .hop')) expect(taken(el), el.className).toBe(true);
+      expect(taken(face), 'a click still comes of it').toBe(false);
+    }
+  });
+});
