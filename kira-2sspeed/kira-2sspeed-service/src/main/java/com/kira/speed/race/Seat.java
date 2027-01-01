@@ -19,6 +19,11 @@ final class Seat {
     boolean ready;
     long lastEmote = Long.MIN_VALUE / 2;
     long lastUse = Long.MIN_VALUE / 2;
+    /** Talks with the others who do; ends with the connection. */
+    boolean voice;
+    /** What may still be passed on for this one; refilled with time. */
+    double signals = Room.SIGNALS;
+    long signalsAt;
 
     /** Of the cup that is on, and what the last race of it was worth. */
     int points;

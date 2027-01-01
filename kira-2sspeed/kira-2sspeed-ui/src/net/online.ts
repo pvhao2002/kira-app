@@ -1,6 +1,7 @@
 import type { Look } from '../shop/catalog';
 import type { Standing } from '../sim/cup';
 import type { Mode } from '../sim/modes';
+import type { Call, IceServer } from './voice';
 
 export interface SeatView {
   slot: number;
@@ -11,6 +12,8 @@ export interface SeatView {
   away: boolean;
   /** Of the cup that is on. */
   points: number;
+  /** Talks with the others. */
+  voice?: boolean;
 }
 
 export interface RoomView {
@@ -53,6 +56,9 @@ export interface Events {
   use: { race: number; slot: number; item: number; to: number; s: number; d: number };
   /** Somebody else shows a face. */
   emote: { slot: number; n: number };
+  /** For `net/voice.ts`. */
+  ice: { servers: IceServer[] };
+  signal: Call;
   /** Rides: `net/rides.ts` knows what they mean. */
   'ride-offer': { id: number; name: string; look: Look; from: number; to: number };
   'ride-gone': { id: number };
@@ -258,6 +264,8 @@ export class Online {
       case 'out':
       case 'use':
       case 'emote':
+      case 'ice':
+      case 'signal':
       case 'result':
       case 'ride-offer':
       case 'ride-gone':
@@ -324,6 +332,15 @@ export class Online {
   /** One that cannot go out right now would come too late. */
   emote(n: number): void {
     if (this.connected) this.send({ t: 'emote', n });
+  }
+
+  /** Talks with the others in the room, or not any more. The service forgets it with the connection. */
+  voice(on: boolean): void {
+    if (this.connected) this.send({ t: 'voice', on });
+  }
+
+  signal(to: number, kind: Call['kind'], sdp: string): void {
+    if (this.connected) this.send({ t: 'signal', to, kind, sdp });
   }
 
   /** Tells the others what has been thrown or dropped, at `s` along the lap and `d` to the right. */

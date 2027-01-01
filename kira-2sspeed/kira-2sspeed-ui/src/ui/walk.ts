@@ -1,3 +1,4 @@
+import { gatesOf, WORDS } from '../sim/gates';
 import { MAPS, SHOWN } from '../sim/maps';
 import { PLACES } from '../sim/places';
 import type { App, Screen } from './app';
@@ -43,6 +44,10 @@ export function streetPage(app: App): Screen {
 /** Where to go without walking there. `been`: places that have been seen. */
 export function openPlaces(map: number, been: ReadonlySet<number>, go: (place: number) => void, closed: () => void): void {
   let next = closed;
+  const gateAt = (place: number): Node | null => {
+    const gate = gatesOf(map).find((g) => g.place === place);
+    return gate ? h('small', {}, `${WORDS[gate.by]} ${MAPS[gate.to.map].name}`) : null;
+  };
   openSign('Đi tới…', (close) => [
     h('div', { class: 'column places' }, PLACES[map].map(({ name }, n) =>
       h('button', {
@@ -54,7 +59,7 @@ export function openPlaces(map: number, been: ReadonlySet<number>, go: (place: n
           };
           close();
         },
-      }, name))),
+      }, h('span', {}, name), gateAt(n)))),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: close }, 'Đi bộ tiếp')),
   ], () => next());
 }

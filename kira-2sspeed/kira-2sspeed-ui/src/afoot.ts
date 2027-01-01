@@ -6,6 +6,7 @@ import { CALLED, lineFor } from './play/talk';
 import { Road } from './road';
 import type { Pose } from './sim/car';
 import { Foot, RUN, WALK, type Want } from './sim/foot';
+import { Door, doorAt, gatesOf, stepOut, type Gate, type Spot } from './sim/gates';
 import { MAPS } from './sim/maps';
 import { clamp, lerp } from './sim/math';
 import { Passers, PEOPLE, PROMENADES, type Person, type Shown } from './sim/passers';
@@ -18,6 +19,7 @@ import type { Sound } from './sound';
 import { WalkHud } from './ui/walkhud';
 import { Bubbles } from './view/bubbles';
 import { Fleet, type Rider } from './view/fleet';
+import { GatesView } from './view/gates';
 import { PassersView } from './view/passers';
 import { STEPS, type Governor } from './view/quality';
 import { Shoulder } from './view/shoulder';
@@ -31,6 +33,10 @@ export interface AfootSetup {
   me: Rider;
   /** One of `PLACES[map]` to begin at. */
   from: number;
+  /** Comes out of the gate at that place. */
+  through: boolean;
+  /** Places here that the player has been to; they are added as they are reached. */
+  been: Set<number>;
   tet: boolean;
   touch: boolean;
   /** Told how to walk. */
@@ -42,10 +48,16 @@ export interface AfootHooks {
   pause(): void;
   photograph(): void;
   places(): void;
+  /** Close to a gate: the player may go through it soon. */
+  nearing(gate: Gate): void;
+  /** Through a gate to another street. */
+  cross(gate: Gate): void;
 }
 
 /** So close to a place one has been there, metres along the road. */
 const THERE = 16;
+/** Metres from a gate where the street behind it is fetched. */
+const SOON = 45;
 /** Seconds of darkness on the way to a place far off. */
 const FADE = 0.32;
 /** How many come, by detail. */
@@ -63,7 +75,10 @@ export class Afoot extends Road {
   readonly hud: WalkHud;
   protected readonly fleet: Fleet;
   /** Places the player has been to. */
-  readonly been = new Set<number>();
+  readonly been: Set<number>;
+  private readonly gates: readonly { gate: Gate; at: Spot; door: Door }[];
+  private readonly arches: GatesView;
+  private next: Gate | null = null;
   private readonly foot: Foot;
   private readonly passers: Passers;
   private readonly crowd: PassersView;
@@ -89,7 +104,7 @@ export class Afoot extends Road {
   private bird = 4;
   private horn = 6;
 
-  constructor(stage: Stage, private readonly keys: Keys, sound: Sound, readonly setup: AfootSetup, hooks: AfootHooks, governor: Governor) {
+  constructor(stage: Stage, private readonly keys: Keys, sound: Sound, readonly setup: AfootSetup, private readonly hooks: AfootHooks, governor: Governor) {
     super(stage, sound, setup.map, setup.art.street, 1, { tet: setup.tet, afoot: setup.art }, governor);
     const { map, me, from, art, touch } = setup;
     const { track, scene, street: { air } } = this;
@@ -111,16 +126,22 @@ export class Afoot extends Road {
       scene.add(...this.cars.meshes);
     }
     this.foot = new Foot(track, head, (x, z) => solid.blocks(x, z) || this.passers.blocks(x, z) || this.regulars.blocks(x, z) || (this.traffic?.blocks(x, z) ?? false));
+    this.been = setup.been;
+    this.gates = gatesOf(map).map((gate) => {
+      const at = doorAt(this.foot, track, head.pave, gate.place, map);
+      return { gate, at, door: new Door(at.x, at.z) };
+    });
+    this.arches = new GatesView(this.gates.map(({ gate, at }) => ({ at, map: gate.to.map, by: gate.by })));
     this.walker = new Walker(air, () => Promise.resolve(art.person), null, above, { fine: detail > 0, smooth, night }, art.walk);
     this.walker.dress(me.look, me.name);
     this.eye = new Shoulder(this.foot.over);
     const pose = (): Pose => ({ x: 0, y: 0, z: 0, yaw: 0, dir: 0, speed: 0, steer: 0, vy: 0, airborne: false, drifting: false, driftSide: 0, nitroT: 0, boostT: 0, road: 0 });
     this.body = { ...pose(), s: 0, d: 0, i: 0 };
     this.front = pose();
-    this.labels.push(this.bubbles.mesh);
+    this.labels.push(this.bubbles.mesh, this.arches.group);
     scene.add(this.crowd.group, this.faces.group, this.walker.group, ...this.labels);
     this.hud = new WalkHud(name, track, touch, { pause: hooks.pause, photograph: hooks.photograph, places: hooks.places, talk: () => this.talk(), wave: () => this.do('wave'), dance: () => this.do('dance') });
-    this.put(from);
+    this.put(from, setup.through);
     if (setup.fresh) this.hud.coach();
   }
 
@@ -151,13 +172,15 @@ export class Afoot extends Road {
     this.eye.zoom(factor);
   }
 
-  /** On the pavement in front of a place. */
-  private put(place: number): void {
+  /** On the pavement in front of a place, or of the gate there. */
+  private put(place: number, through = false): void {
     const { foot, track, setup: { map, art } } = this;
     const { s } = PLACES[map][place];
     const at = track.open ? clamp(s, 5, track.length - 5) : s;
     const i = Math.round(at / track.ds) % track.n;
-    foot.place(at, track.hw[i] + art.street.pack.head.pave * 0.42);
+    const gate = through && this.gates.find((g) => g.gate.place === place);
+    if (gate) stepOut(foot, gate.at);
+    else foot.place(at, track.hw[i] + art.street.pack.head.pave * 0.42);
     this.eye.snap(foot.yaw);
     this.been.add(place);
   }
@@ -167,6 +190,19 @@ export class Afoot extends Road {
     if (this.leap) return;
     this.leap = { t: 0, go: () => this.put(place) };
     this.hud.dark(true);
+  }
+
+  /** Whether the player stands in a gate, or comes close to one. */
+  private pass(dt: number): void {
+    const { foot, hooks } = this;
+    for (const { gate, at, door } of this.gates) {
+      if (door.step(dt, foot.x, foot.z) && !this.leap) {
+        this.sound.play('pop');
+        this.hud.dark(true);
+        this.leap = { t: 0, go: () => hooks.cross(gate) };
+      }
+      if (this.often && gate !== this.next && Math.hypot(at.x - foot.x, at.z - foot.z) < SOON) hooks.nearing((this.next = gate));
+    }
   }
 
   do(act: 'wave' | 'dance'): void {
@@ -216,7 +252,10 @@ export class Afoot extends Road {
   protected draw(dt: number): void {
     const { foot, walker, passers, traffic, body, front, eye, stage: { camera }, hud } = this;
     this.seconds += dt;
+    if (dt > 0) this.pass(dt);
     if (dt > 0 && this.leap) this.fall(this.leap, dt);
+    // Gone to another street.
+    if (this.dropped) return;
     const ms = this.seconds * 1000;
     traffic?.yield(dt, ms, foot);
     passers.step(this.seconds, dt, foot);
@@ -243,6 +282,7 @@ export class Afoot extends Road {
     this.crowd.update(this.seconds, camera, STEPS[this.stage.step].far);
     this.faces.update(this.seconds, camera, STEPS[this.stage.step].far);
     this.cars?.update(ms, camera);
+    this.arches.update(dt);
     this.bubbles.begin(dt);
     this.bubbles.place(0, foot.x, foot.y + 2.05, foot.z);
     this.scenery(dt, body);
@@ -325,6 +365,7 @@ export class Afoot extends Road {
       const i = Math.round(s / track.ds) % track.n;
       hud.map.dot(track.x[i], track.z[i], been.has(n) ? '#2ee06a' : '#fff');
     });
+    for (const { at } of this.gates) hud.map.dot(at.x, at.z, '#35b8ff');
     hud.map.arrow(foot.x, foot.z, foot.yaw, '#ffc526');
   }
 
@@ -341,5 +382,6 @@ export class Afoot extends Road {
     this.cars?.dispose();
     this.walker.dispose();
     this.bubbles.dispose();
+    this.arches.dispose();
   }
 }

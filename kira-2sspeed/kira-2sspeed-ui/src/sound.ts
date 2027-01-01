@@ -66,6 +66,7 @@ export class Sound {
   private town: { hum: GainNode; talk: GainNode } | null = null;
   private film: MediaStreamAudioDestinationNode | null = null;
   private level = 0.7;
+  private under = false;
 
   get volume(): number {
     return this.level;
@@ -73,7 +74,22 @@ export class Sound {
 
   set volume(v: number) {
     this.level = clamp(v, 0, 1);
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.level * this.level, this.ctx.currentTime, 0.03);
+    this.fade(0.03);
+  }
+
+  /** Lower, as long as somebody speaks. */
+  set quiet(on: boolean) {
+    if (on === this.under) return;
+    this.under = on;
+    this.fade(on ? 0.06 : 0.4);
+  }
+
+  private get gain(): number {
+    return this.level * this.level * (this.under ? 0.3 : 1);
+  }
+
+  private fade(seconds: number): void {
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.gain, this.ctx.currentTime, seconds);
   }
 
   /** Must be called from a key press or a tap: browsers keep sound locked until then. */
@@ -87,7 +103,7 @@ export class Sound {
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     this.ctx = ctx;
     this.master = ctx.createGain();
-    this.master.gain.value = this.level * this.level;
+    this.master.gain.value = this.gain;
     // Eight cars and a wall at once should not crackle.
     const limiter = ctx.createDynamicsCompressor();
     this.master.connect(limiter).connect(ctx.destination);

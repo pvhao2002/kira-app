@@ -65,6 +65,11 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   `people/street.*`, `people/still.*`, `people/<who>.walk.bin`. Its extras in shared code (`buildStreet`, `houses`, `solids`, `personMaterial`,
   `hills`, `ground`, `Traffic`; `view/grass.ts`) are off unless asked for: a race must not pay for them. After `art/street.py <id>` run `art/near.py <id>`, too. Budget as
   for a race: ≤ 450k triangles at "Vừa".
+- The gates between the streets on foot (`sim/gates.ts`): `WAYS` lists every pair once, by map and name of the place, at most one gate for a place.
+  Every map has to be reachable: a new one needs at least one line there. The tests walk in and out of every gate on the real streets.
+- Voices (`net/voice.ts`, `ui/talk.ts`, `ws/Relay`): browsers that talk learn each other's IP address, so only in rooms with a code, never among strangers
+  (`open`) or in rides, and only with somebody who has turned it on. The microphone is never opened without a tap or `V`, and is let go with the room.
+  Nothing of a voice goes through or stays on our host, and nothing (TURN on the VPS, for one) may tell players its address. Never log `signal`, `ice` or the key.
 - Two ways do without the room (owner's wish): "Đua ngay", straight into a race on a short street, and "Gọi xe".
 - The way through the game is the owner's: menu (Đua ngay | Hôm nay | Đua | Nhập vai | Gọi xe | Shopping) → driver, one of eleven → room, wait until all are ready → a
   street or a random one → dance of at least 5 s while it loads → race. A random map is `-1` on the wire (`RANDOM`); only the
@@ -89,7 +94,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   across the road, and weaving on a straight must not beat driving straight on by more than a few percent.
 - Player names are cleaned on both sides (`cleanName`, `Names`) and reach the page only as text: build DOM with `h()`
   from `src/ui/dom.ts`, never `innerHTML`.
-- Keys: arrows, `Shift` drift, `Ctrl` or `Space` N2O or the item, `W` the small boost once `Shift` is let go (owner's wish), `1`–`8` faces, `R` reset, `F5` ready in a room, `Backspace` back (`Enter` and
+- Keys: arrows, `Shift` drift, `Ctrl` or `Space` N2O or the item, `W` the small boost once `Shift` is let go (owner's wish), `1`–`8` faces, `V` microphone, `R` reset, `F5` ready in a room, `Backspace` back (`Enter` and
   `Backspace` answer an offer while driving passengers). `A S D` stay
   free in a race; on foot they walk, `E` talks, `F` waves, `G` dances, `M` lists the places. `Ctrl + W` closes the tab and cannot be stopped, so `Keys` has the browser ask first while Ctrl is held in a race. All of it lives in `src/input.ts`; touch buttons press the same key codes, the
   wheel on the screen is `Keys.steer`.
@@ -133,7 +138,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Service: `cd kira-2sspeed/kira-2sspeed-service && mvn -q verify` (JDK 25; with 21 add `-Djava.version=21`)
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
   `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/tablet.mjs`, `e2e/keys.mjs` (menus with the keyboard only), `e2e/online.mjs`, `e2e/challenge.mjs`, `e2e/daily.mjs`, `e2e/ride.mjs`, `e2e/walk.mjs`, `e2e/served.mjs` (after `npm run build`: the build with the headers of `nginx.conf`, which the dev server does not send),
-  `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs` and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
+  `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs`, `e2e/voice.mjs` and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
 - Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s
   kira-2sspeed/deploy -p 'test_*.py'` from the repo root. Needs nginx.

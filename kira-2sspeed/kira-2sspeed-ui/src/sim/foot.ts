@@ -54,8 +54,8 @@ export class Foot {
     return this.y > this.floor + 0.02 || this.rise > 0;
   }
 
-  /** Puts them `s` metres along the road, as near to `d` metres right of its middle as there is room. */
-  place(s: number, d: number, ahead = true): void {
+  /** Puts them `s` metres along the road, as near to `d` metres right of its middle as there is room. True if the way before them is free. */
+  place(s: number, d: number, ahead = true): boolean {
     const { track: t } = this;
     this.i = sample(t, Math.round(metres(t, s) / t.ds));
     const { i } = this;
@@ -79,9 +79,19 @@ export class Foot {
       return false;
     };
     // Not behind a tree or a parked car, where the first step would be the last.
-    if (!find(VIEW, 13)) find(0, 60);
+    const open = find(VIEW, 13);
+    if (!open) find(0, 60);
     this.yaw = Math.atan2(t.tx[i], t.tz[i]) + (ahead ? 0 : Math.PI);
     this.vx = this.vz = this.speed = this.rise = 0;
+    this.stand();
+    this.y = this.floor;
+    return open;
+  }
+
+  /** So many metres straight on at once, where the way is free. */
+  skip(m: number): void {
+    this.x += Math.sin(this.yaw) * m;
+    this.z += Math.cos(this.yaw) * m;
     this.stand();
     this.y = this.floor;
   }

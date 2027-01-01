@@ -196,6 +196,28 @@ class RaceSocketIT {
     }
 
     @Test
+    void twoFriendsFindEachOtherToTalk() throws Exception {
+        Tab a = new Tab("Hào");
+        a.say("{\"t\":\"create\",\"map\":0,\"laps\":1}");
+        Tab b = new Tab("Bạn");
+        b.say("{\"t\":\"join\",\"room\":\"" + a.hear("joined").get("room").asText() + "\"}");
+        b.hear("joined");
+        for (Tab t : List.of(a, b)) {
+            t.say("{\"t\":\"voice\",\"on\":true}");
+            JsonNode server = t.hear("ice").at("/servers/0");
+            assertTrue(server.at("/urls/0").asText().startsWith("stun:"));
+            assertFalse(server.has("credential"));
+        }
+        // As long as a browser with many network cards makes it.
+        String sdp = "v=0 " + "x".repeat(5_900);
+        a.say("{\"t\":\"signal\",\"to\":1,\"kind\":\"offer\",\"sdp\":\"" + sdp + "\"}");
+        JsonNode heard = b.hear("signal");
+        assertEquals(0, heard.get("from").asInt());
+        assertEquals("offer", heard.get("kind").asText());
+        assertEquals(sdp, heard.get("sdp").asText());
+    }
+
+    @Test
     void aPassengerIsDrivenByAnotherPlayer() throws Exception {
         Tab driver = new Tab("Hào");
         Tab guest = new Tab("Trâm");
@@ -232,7 +254,7 @@ class RaceSocketIT {
         String room = a.hear("joined").get("room").asText();
 
         Tab loud = new Tab("Ồn");
-        loud.say("{\"t\":\"hello\",\"name\":\"" + "x".repeat(5000) + "\"}");
+        loud.say("{\"t\":\"hello\",\"name\":\"" + "x".repeat(9000) + "\"}");
         assertTrue(loud.closed.get(10, TimeUnit.SECONDS).startsWith("1009"), "too big");
         Tab b = new Tab("Bạn");
         b.say("{\"t\":\"join\",\"room\":\"" + room + "\"}");

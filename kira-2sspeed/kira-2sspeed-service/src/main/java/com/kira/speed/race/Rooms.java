@@ -174,6 +174,15 @@ public final class Rooms {
         if (p.seat != null) p.seat.room.emote(p.seat, n, clock.getAsLong());
     }
 
+    /** {@code servers}: where their browser finds the way to the others. */
+    public void voice(Player p, boolean on, List<Messages.Server> servers) {
+        if (p.seat != null) p.seat.room.voice(p.seat, on, servers);
+    }
+
+    public void signal(Player p, int to, String kind, String sdp) {
+        if (p.seat != null) p.seat.room.signal(p.seat, to, kind, sdp, clock.getAsLong());
+    }
+
     public void start(Player p) {
         if (p.seat != null) p.seat.room.start(p.seat, clock.getAsLong());
     }

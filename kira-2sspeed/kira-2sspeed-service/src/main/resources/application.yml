@@ -18,5 +18,10 @@ app:
   allowed-origins: ${ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://*.kira.id.vn}
   # Runs to race against, the table of the week, the numbers of the day.
   data-dir: ${DATA_DIR:./target/data}
+  # Carries voices when no way leads from one player to the other. Without a key they talk directly or not at all.
+  turn:
+    site: https://rtc.live.cloudflare.com
+    key-id: ${TURN_KEY_ID:}
+    key-token: ${TURN_KEY_API_TOKEN:}
   # Address of the game as others see it, for the pictures of a preview.
   site: ${SITE_URL:https://speed.kira.id.vn}

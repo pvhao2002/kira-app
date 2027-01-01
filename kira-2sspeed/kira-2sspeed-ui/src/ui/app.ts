@@ -4,6 +4,7 @@ import type { PartyView } from '../party';
 import type { Order } from '../ride';
 import type { Profile } from '../shop/profile';
 import type { Sound } from '../sound';
+import type { Talk } from './talk';
 import type { Garage } from '../view/garage';
 import type { Rules } from './rules';
 
@@ -40,6 +41,10 @@ export interface App {
   readonly online: Online;
   readonly garage: Garage;
   readonly sound: Sound;
+  /** The microphone, for the bar of the room. */
+  readonly talk: Talk;
+  /** The seats of those who speak right now. */
+  speaking(): number[];
   save(): void;
   show(screen: Screen): void;
   toast(text: string): void;
