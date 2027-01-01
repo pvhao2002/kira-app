@@ -8,6 +8,11 @@ const KEYS = [
   'Bình N2O để dành cho đường thẳng, xả giữa cua dễ đụng rào.',
 ];
 const THUMBS = ['Bình N2O để dành cho đường thẳng, xả giữa cua dễ đụng rào.'];
+const PAD = [
+  'Nhấn RT đúng lúc đèn xanh bật thì xe được đẩy một đoạn.',
+  'Nhả A rồi nhấn B: đầu xe thẳng lại và phun nhỏ. Không tốn bình.',
+  'Cần trái đẩy nhẹ thì lái nhẹ. Vào cua gắt mới cần đẩy hết.',
+];
 const BOTH = [
   'Huy chương tính theo thời gian, về nhì vẫn lấy được vàng.',
   'Mũi tên sáng trên mặt đường đẩy xe đi nhanh hơn. Cán qua hết nha.',
@@ -18,6 +23,6 @@ const BOTH = [
 
 /** Something about the game for race number `n`. */
 export function tipFor(by: Steering, n: number): string {
-  const list = by === 'keys' ? [...KEYS, ...BOTH] : [...THUMBS, ...BOTH];
+  const list = by === 'keys' ? [...KEYS, ...BOTH] : by === 'pad' ? [...PAD, ...THUMBS, ...BOTH] : [...THUMBS, ...BOTH];
   return list[n % list.length];
 }

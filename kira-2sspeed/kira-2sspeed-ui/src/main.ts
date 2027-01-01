@@ -8,6 +8,7 @@ import { Ride, type Bill, type Order } from './ride';
 import type { Road } from './road';
 import { Calm } from './emotes';
 import { Keys } from './input';
+import { Pad } from './pad';
 import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/api';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
 import { CARS, KINDS, type Look, type ModelId } from './shop/catalog';
@@ -325,7 +326,7 @@ function start(): void {
     help: () => help(),
   };
 
-  const steering = (): Steering => (!touch ? 'keys' : profile.settings.wheel ? 'wheel' : 'arrows');
+  const steering = (): Steering => (pad.used ? 'pad' : !touch ? 'keys' : profile.settings.wheel ? 'wheel' : 'arrows');
   const help = (closed?: () => void): void => openHelp(steering(), closed);
 
   const settings = (closed: () => void = () => {}): void => {
@@ -902,6 +903,34 @@ function start(): void {
     if (!document.querySelector('dialog')) app.emote(n);
   };
 
+  const pad = new Pad(keys, {
+    way(key) {
+      const at = document.activeElement;
+      const by = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
+      // The browser moves these for a real key only.
+      if (by && at instanceof HTMLInputElement && at.type === 'range') {
+        by > 0 ? at.stepUp() : at.stepDown();
+        at.dispatchEvent(new Event('input', { bubbles: true }));
+      } else if (by && at instanceof HTMLSelectElement) {
+        at.selectedIndex = (at.selectedIndex + by + at.length) % at.length;
+        at.dispatchEvent(new Event('change', { bubbles: true }));
+      } else type(key);
+    },
+    yes() {
+      const at = document.activeElement;
+      if (type('Enter') || !(at instanceof HTMLElement) || at === document.body) return;
+      if (at instanceof HTMLInputElement && at.type === 'text') at.form?.requestSubmit();
+      else at.click();
+    },
+    back() {
+      const sign = [...document.querySelectorAll('dialog')].at(-1);
+      sign ? sign.close() : type('Escape');
+    },
+    look: (x, y) => game instanceof Ride ? game.look(x) : game instanceof Afoot && game.look(x, y),
+  });
+  /** As if this key had been pressed. True if somebody has made use of it. */
+  const type = (key: string): boolean => !(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
   addEventListener('keydown', (e) => {
     sound.unlock();
     const sign = [...document.querySelectorAll('dialog')].at(-1);
@@ -1002,6 +1031,7 @@ function start(): void {
     requestAnimationFrame(frame);
     const ms = now - before;
     before = now;
+    if (!document.hidden) pad.step(navigator.getGamepads?.() ?? [], Math.min(0.1, Math.max(0, ms) / 1000));
     if (game) {
       if (playing) game.frame(now, ms);
     } else {
