@@ -30,7 +30,7 @@ export function stopAt(t: Track, s: number): Stop {
 }
 
 /** Metres still to go, negative once it was missed. */
-export function ahead(t: Track, s: number, stop: Stop): number {
+export function ahead(t: Track, s: number, stop: Pick<Stop, 's'>): number {
   if (t.open) return stop.s - s;
   const m = distance(t, s, stop.s);
   return m > t.length - MISSED ? m - t.length : m;

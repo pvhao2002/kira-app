@@ -23,6 +23,8 @@ export interface Settings {
   /** Tết decorations: in their season, always or never. */
   tet: 'auto' | 'on' | 'off';
   rivals: Rivals;
+  /** As a driver: every passenger who calls is taken, without asking. */
+  take: boolean;
 }
 
 export interface Profile {
@@ -69,7 +71,7 @@ const blank = (): Profile => ({
   form: FORM.start,
   seen: 0,
   rider: newRider(),
-  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, tet: 'auto', rivals: 'suc' },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, tet: 'auto', rivals: 'suc', take: false },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -131,11 +133,12 @@ export function loadProfile(store: Store | null): Profile {
   p.seen = natural(raw.seen);
   if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
-    const { quality, sound, fps, wheel, tet, rivals } = raw.settings;
+    const { quality, sound, fps, wheel, tet, rivals, take } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
     p.settings.wheel = wheel === true;
+    p.settings.take = take === true;
     if (tet === 'on' || tet === 'off') p.settings.tet = tet;
     const level = SKILLS.find(({ id }) => id === rivals);
     if (level) p.settings.rivals = level.id;

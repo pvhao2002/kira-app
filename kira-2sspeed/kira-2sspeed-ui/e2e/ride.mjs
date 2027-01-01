@@ -79,14 +79,24 @@ await guest.locator('.give button').nth(4).click();
 await driver.locator('.receipt .stars').waitFor({ timeout: 8000 });
 check((await driver.locator('.receipt .stars .on').count()) === 5, 'the stars reach the driver');
 
+// The phone takes passengers by itself, unless nobody has touched the wheel for long.
+await driver.locator('.hud .auto').click();
+check(await driver.evaluate(() => JSON.parse(localStorage.getItem('kira-2sspeed:v2')).settings.take), 'the driver has every passenger taken, and the game remembers it');
+await driver.evaluate(() => Object.assign(window.kira.game, { idleFor: 99, wait: 0, paid: 0 }));
+await driver.locator('.phone.offer', { hasText: 'Còn đó không?' }).waitFor();
+check(true, 'but one who has left the wheel is asked');
+await driver.keyboard.press('Backspace');
+await driver.evaluate(() => (window.kira.game.wait = 1e9));
+await driver.keyboard.press('ArrowUp', { delay: 300 });
+
 // Once more, and the driver goes away in the middle of it.
 await guest.locator('.btn', { hasText: 'Đi chuyến nữa' }).click();
 await guest.locator('.options .btn.go').click();
 await racing(guest);
 await blind(guest);
-await driver.locator('.phone.offer', { hasText: 'Trâm' }).waitFor();
-await driver.keyboard.press('Enter');
-await guest.locator('.driver-card', { hasText: 'Hào' }).waitFor();
+
+await guest.locator('.driver-card', { hasText: 'Hào' }).waitFor({ timeout: 8000 });
+check(true, 'a driver who wants every passenger need not press anything');
 await driver.evaluate(() => window.kira.app.home());
 await guest.waitForFunction(() => !window.kira.game.online && window.kira.game.found);
 check((await phase(guest)) === 'coming', 'a computer driver goes on when the real one has left');

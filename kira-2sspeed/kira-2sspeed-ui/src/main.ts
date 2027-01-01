@@ -501,7 +501,7 @@ function start(): void {
       if (rides) toast(`Chạy ${rides} cuốc, được ${digits(earned)} xu`);
     };
     travel(map, [{ slot: 0, name, look, kind: 'own' }], fetch, (art) => new Ride(stage, keys, sound, {
-      map, me: { name, look }, order, tet: festive(), art,
+      map, me: { name, look }, order, take: profile.settings.take, tet: festive(), art,
       line: (hears) => new RideLine(online, dial, map, order?.wheels ?? CARS[look[0]].wheels, hears),
     }, {
       earned(coins, tip) {
@@ -512,6 +512,10 @@ function start(): void {
       },
       arrived: (bill) => arrived(map, bill),
       cancelled: () => show(bookPage(app)),
+      taking(all) {
+        profile.settings.take = all;
+        app.save();
+      },
       pause: () => pause({ ride: true, quit: stop }),
     }, governor)).catch((e: unknown) => lostWay(e, home));
   }
