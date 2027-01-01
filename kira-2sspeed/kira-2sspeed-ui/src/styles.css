@@ -2457,7 +2457,7 @@ h1 + .talk small {
   /* Half of what shows the speed, below the car. */
   --dash: 184px;
   /* Where the player has moved the steering, as far as there is room: beside the speed, and below the small buttons at the top. */
-  --go: min(var(--in), max(0px, 50cqw - var(--dash) - var(--left) - var(--wheel)));
+  --aside: min(var(--in), max(0px, 50cqw - var(--dash) - var(--left) - var(--wheel)));
   --rise: min(var(--up), max(0px, 100cqh - var(--top) - var(--bottom) - var(--wheel) - clamp(62px, 18vmin, 84px) - 142px));
 }
 
@@ -2465,7 +2465,7 @@ h1 + .talk small {
 .hud:has(+ .arrows),
 .arrows {
   --arrow: clamp(76px, 23vmin, 100px);
-  --go: var(--in);
+  --aside: var(--in);
   --climb: clamp(0px, (var(--left) + var(--in) + 2 * var(--arrow) + 12px + var(--dash) - 50cqw) * 99, min(48px, var(--in) * 99));
   --rise: min(max(var(--up), var(--climb)), max(0px, 100cqh - var(--top) - var(--bottom) - var(--arrow) - clamp(84px, 25vmin, 120px) - 124px));
 }
@@ -2474,8 +2474,8 @@ h1 + .talk small {
 @container screen (min-height: 521px) {
   .hud:has(+ .arrows),
   .arrows {
-    --go: calc(max(0px, 48px - var(--left)) + var(--in));
-    --climb: clamp(0px, (var(--left) + var(--go) + 2 * var(--arrow) + 12px + var(--dash) - 50cqw) * 99, min(48px, var(--in) * 99));
+    --aside: calc(max(0px, 48px - var(--left)) + var(--in));
+    --climb: clamp(0px, (var(--left) + var(--aside) + 2 * var(--arrow) + 12px + var(--dash) - 50cqw) * 99, min(48px, var(--in) * 99));
   }
 }
 
@@ -2920,6 +2920,11 @@ h1 + .talk small {
   font-weight: 700;
 }
 
+.from-to small {
+  display: block;
+  color: var(--sign, #0b4ea2);
+}
+
 .from-to span {
   position: relative;
   padding-left: 1.4em;
@@ -3310,7 +3315,7 @@ h1 + .talk small {
 /* Glass over the wheel. It is larger than the wheel, so the thumb finds it without a look. */
 .steer {
   position: absolute;
-  left: var(--go);
+  left: var(--aside);
   bottom: var(--rise);
   display: flex;
   align-items: center;
@@ -3378,7 +3383,7 @@ h1 + .talk small {
 }
 
 .hud:has(+ .touch:not(.arrows)) .wheel {
-  left: calc(var(--left) + var(--go));
+  left: calc(var(--left) + var(--aside));
   bottom: calc(var(--bottom) + var(--rise));
 }
 

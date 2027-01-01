@@ -60,6 +60,8 @@ export class Keys {
   /** In an online race a reload would give up the seat. */
   online = false;
 
+  /** Keys that are down, whoever they belong to right now. */
+  private readonly touched = new Set<string>();
   /** Keys held, oldest first. */
   private held: string[] = [];
   private current: Mode = 'menu';
@@ -75,10 +77,16 @@ export class Keys {
 
   attach(target: Window): () => void {
     const down = (e: KeyboardEvent): void => this.down(e);
-    const up = (e: KeyboardEvent): void => this.release(e.code);
-    const free = (): void => this.releaseAll();
+    const up = (e: KeyboardEvent): void => {
+      this.touched.delete(e.code);
+      this.release(e.code);
+    };
+    const free = (): void => {
+      this.touched.clear();
+      this.releaseAll();
+    };
     const hidden = (): void => {
-      if (target.document.hidden) this.releaseAll();
+      if (target.document.hidden) free();
     };
     // N2O and then the small boost is Ctrl + W, which closes the tab, and no page may stop that. It may have the browser ask, though.
     const leave = (e: Event): void => {
@@ -100,6 +108,7 @@ export class Keys {
 
   private down(e: KeyboardEvent): void {
     const { code } = e;
+    this.touched.add(code);
     const racing = this.current === 'race';
     if (racing && BINDINGS[code]) {
       // Whatever else is held: Ctrl + R has to reset the car, not reload the page.
@@ -140,6 +149,11 @@ export class Keys {
     if (!known || this.held.includes(code)) return;
     this.held.push(code);
     this.refresh();
+  }
+
+  /** Whatever is still held down counts at once: the road goes on behind a gate. */
+  resume(): void {
+    for (const code of this.touched) this.press(code);
   }
 
   release(code: string): void {

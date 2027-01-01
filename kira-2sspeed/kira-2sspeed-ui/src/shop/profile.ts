@@ -27,6 +27,8 @@ export interface Settings {
   rivals: Rivals;
   /** As a driver: every passenger who calls is taken, without asking. */
   take: boolean;
+  /** What a driver is called for. */
+  jobs: 'all' | 'ride' | 'meal';
 }
 
 export interface Profile {
@@ -73,7 +75,7 @@ const blank = (): Profile => ({
   form: FORM.start,
   seen: 0,
   rider: newRider(),
-  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, hands: { x: 0, y: 0 }, tet: 'auto', rivals: 'suc', take: false },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, hands: { x: 0, y: 0 }, tet: 'auto', rivals: 'suc', take: false, jobs: 'all' },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -135,7 +137,7 @@ export function loadProfile(store: Store | null): Profile {
   p.seen = natural(raw.seen);
   if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
-    const { quality, sound, fps, wheel, hands, tet, rivals, take } = raw.settings;
+    const { quality, sound, fps, wheel, hands, tet, rivals, take, jobs } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
@@ -147,6 +149,7 @@ export function loadProfile(store: Store | null): Profile {
       }
     }
     p.settings.take = take === true;
+    if (jobs === 'ride' || jobs === 'meal') p.settings.jobs = jobs;
     if (tet === 'on' || tet === 'off') p.settings.tet = tet;
     const level = SKILLS.find(({ id }) => id === rivals);
     if (level) p.settings.rivals = level.id;

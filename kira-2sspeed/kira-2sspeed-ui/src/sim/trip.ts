@@ -1,3 +1,4 @@
+import { clamp } from './math';
 import { distance } from './places';
 import { metres, sample, type Track } from './track';
 
@@ -48,6 +49,25 @@ export const BOARD = 2.6;
 export const LEAVE = 1.6;
 /** Between two bumps that count. */
 const AGAIN = 0.5;
+/** How much of a meal a bump spills, and a second of sliding. */
+const [SPLASH, SLOSH] = [0.14, 0.035];
+
+/** What has happened on the way so far. */
+export interface Since {
+  seconds: number;
+  walls: number;
+  spilt: number;
+}
+
+/** For a trip over several streets, the part on one of them. */
+export interface Part {
+  /** It ends at this gate, and goes on behind it. */
+  gate?: Stop | null;
+  /** Of the whole way, if that is longer. */
+  metres?: number;
+  /** It has begun on another street. */
+  since?: Since;
+}
 
 /** One ride, from the moment a driver has taken it. */
 export class Trip {
@@ -56,20 +76,26 @@ export class Trip {
   since = 0;
   seconds = 0;
   walls = 0;
+  /** Share of a meal that is gone. */
+  spilt = 0;
   readonly metres: number;
   readonly pick: Stop;
   readonly drop: Stop;
   private bumped = -1;
 
-  constructor(private readonly track: Track, from: number, to: number) {
+  private readonly gate: Stop | null;
+
+  constructor(private readonly track: Track, from: number, to: number, { gate = null, metres, since }: Part = {}) {
     this.pick = stopAt(track, from);
     this.drop = stopAt(track, to);
-    this.metres = distance(track, from, to);
+    this.gate = gate;
+    this.metres = metres ?? distance(track, from, to);
+    if (since) Object.assign(this, since, { phase: 'riding' });
   }
 
   /** Where the vehicle has to go next. */
   get target(): Stop | null {
-    return this.phase === 'coming' || this.phase === 'boarding' ? this.pick : this.phase === 'riding' || this.phase === 'leaving' ? this.drop : null;
+    return this.phase === 'coming' || this.phase === 'boarding' ? this.pick : this.phase === 'riding' || this.phase === 'leaving' ? (this.gate ?? this.drop) : null;
   }
 
   /** Something was hit. */
@@ -77,6 +103,16 @@ export class Trip {
     if (this.phase !== 'riding' || this.seconds < this.bumped + AGAIN) return;
     this.bumped = this.seconds;
     this.walls++;
+    this.spill(SPLASH);
+  }
+
+  /** Seconds of sliding round a bend. */
+  slide(dt: number): void {
+    if (this.phase === 'riding') this.spill(dt * SLOSH);
+  }
+
+  private spill(share: number): void {
+    this.spilt = clamp(this.spilt + share, 0, 1);
   }
 
   go(phase: Phase): Phase {
@@ -99,7 +135,7 @@ export class Trip {
     switch (this.phase) {
       case 'coming': return there ? this.go('boarding') : null;
       case 'boarding': return this.since >= BOARD ? this.go('riding') : null;
-      case 'riding': return there ? this.go('leaving') : null;
+      case 'riding': return there && !this.gate ? this.go('leaving') : null;
       case 'leaving': return this.since >= LEAVE ? this.go('done') : null;
       case 'done': return null;
     }

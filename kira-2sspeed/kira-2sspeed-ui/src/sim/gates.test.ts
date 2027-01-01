@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { KitHead, StreetHead } from '../art/load';
 import { unpack } from '../art/unpack';
 import { Foot } from './foot';
-import { AWAY, Door, doorAt, gatesOf, NEAR_IT, STAY, stepOut } from './gates';
+import { AWAY, Door, doorAt, gatesOf, NEAR_IT, passes, roadGates, STAY, stepOut } from './gates';
 import { MAPS, trackOf } from './maps';
 import { PLACES } from './places';
 import { Solid } from './solid';
@@ -88,5 +88,35 @@ describe('every gate', () => {
       }
       expect(Math.hypot(foot.x - at.x, foot.z - at.z), name).toBeLessThan(NEAR_IT);
     }
+  });
+});
+
+describe('the gates on the road', () => {
+  it('stand over the left lane, apart from each other and from the stops at the kerb', () => {
+    MAPS.forEach(({ id }, map) => {
+      const t = trackOf(map);
+      const all = roadGates(map);
+      expect(all.length, id).toBe(gatesOf(map).length);
+      for (const g of all) {
+        expect(g.d, id).toBeLessThan(-1);
+        expect(t.hw[g.i] + g.d - g.half, id).toBeGreaterThan(0);
+        expect(g.d + g.half, id).toBeLessThan(0.5);
+        for (const o of all) if (o !== g) expect(Math.abs(o.s - g.s), `${id} ${g.s}`).toBeGreaterThan(40);
+        // On a road with two ends one drives up to it, and has some way to go behind it.
+        if (t.open) expect(g.s > PLACES[map][0].s + 80 && g.s < t.length - 140, `${id} ${g.s}`).toBe(true);
+      }
+    });
+  });
+
+  it('take whoever drives through them, not whoever passes on the right or backwards', () => {
+    const t = trackOf(0);
+    const [g] = roadGates(0);
+    expect(passes(t, g, g.s - 0.4, { s: g.s + 0.2, d: g.d }, false)).toBe(true);
+    expect(passes(t, g, g.s - 0.4, { s: g.s + 0.2, d: 2 }, false)).toBe(false);
+    expect(passes(t, g, g.s - 0.4, { s: g.s + 0.2, d: 2 }, true)).toBe(true);
+    expect(passes(t, g, g.s + 0.2, { s: g.s - 0.4, d: g.d }, true)).toBe(false);
+    expect(passes(t, g, g.s - 9, { s: g.s - 8, d: g.d }, true)).toBe(false);
+    // Set down somewhere else: nobody has driven there.
+    expect(passes(t, g, g.s - 60, { s: g.s + 60, d: g.d }, true)).toBe(false);
   });
 });

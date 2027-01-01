@@ -63,7 +63,8 @@ export class Pad {
     const { keys, down, stale } = this;
     if (keys.mode !== this.mode) {
       this.mode = keys.mode;
-      for (const n of down) stale.add(n);
+      // The triggers left no menu.
+      for (const n of down) if (n !== 6 && n !== 7) stale.add(n);
       this.way = null;
     }
     const { mode } = this;

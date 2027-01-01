@@ -69,6 +69,20 @@ describe('driving keys', () => {
     expect(down('KeyR', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
   });
 
+  it('goes on with what is still held when one street leads to the next', () => {
+    down('ArrowUp');
+    down('ArrowLeft');
+    keys.mode = 'menu';
+    up('ArrowLeft');
+    keys.mode = 'race';
+    expect(keys.input.gas).toBe(false);
+    keys.resume();
+    expect(keys.input).toMatchObject({ gas: true, left: false });
+    window.dispatchEvent(new Event('blur'));
+    keys.resume();
+    expect(keys.input.gas).toBe(false);
+  });
+
   it('fires the small boost with W, and leaves the throttle to the arrow', () => {
     down('ArrowUp');
     expect(keys.input).toMatchObject({ gas: true, mini: false });

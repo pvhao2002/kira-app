@@ -147,6 +147,13 @@ muốn bật tắt lúc nào cũng được thì vào Cài đặt.
   êm và nhanh thì được thêm tiền boa. Bật **Tự nhận** (ở trang Chạy xe hoặc nút cạnh nút tạm dừng) thì cuốc tới là nhận
   ngay, trả khách xong là có cuốc mới. Lâu không đụng tay lái thì game hỏi lại.
 
+**Chạy xuyên các phố:** trên đường có những cổng sáng nằm bên làn trái, trên cổng ghi tên phố kế bên. Đang rảnh mà chạy qua cổng là
+sang phố đó luôn, xe vẫn giữ tốc độ, không có câu hỏi nào. Cuốc do máy gọi có hơn một nửa đi sang phố khác, xa nhất là qua hai cổng;
+khi đó cổng cần qua mở rộng hết mặt đường, cứ chạy thẳng là tới. Mỗi cổng được trả thêm xu. Khách là người thật thì vẫn đi trong một phố.
+
+**Giao đồ ăn:** ghé quán lấy món, giao cho người đang đợi trước khi hết giờ. Đụng tường hay văng đuôi thì món đổ dần, góc trên ghi còn
+bao nhiêu phần trăm. Ở trang Chạy xe chọn **Chở khách**, **Giao đồ ăn** hoặc **Cả hai**.
+
 Máy chủ ghép khách với tài xế đang đợi trên cùng con đường. Không có người thật thì máy đóng vai còn lại.
 
 **Chụp ảnh:** khi dạo phố hoặc tạm dừng lúc chơi một mình, bấm nút máy ảnh để xoay quanh xe, chọn màu rồi lưu tấm hình.
@@ -219,6 +226,10 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `R` | Đưa xe về giữa đường |
 | `F5` | Sẵn sàng, chọn map, bắt đầu (trong phòng) |
 | `Backspace` / `Esc` | Quay lại / tạm dừng |
+
+**Tay cầm** cắm vào là dùng được, trong menu cũng vậy: `RT` `LT` ga và phanh, cần trái lái, `A` drift, `X` xả N2O, `B` phun nhỏ,
+`Select` về giữa đường, `Start` tạm dừng. Trong menu `A` chọn, `B` quay lại. Đi bộ: cần trái đi, cần phải nhìn quanh, `A` nhảy, `X` nói
+chuyện. Bấm một nút trên tay cầm rồi mở **Cách chơi** thì bảng phím đổi theo tay cầm.
 
 Menu dùng bàn phím được hết: mũi tên đưa ô sáng tới nút muốn chọn, `Enter` để bấm, `Esc` để quay lại. Ở trang chọn nhân vật và chọn map
 `←` `→` đổi luôn, rồi `Enter` để đi tiếp; dùng chuột thì có nút ‹ › hai bên và lăn chuột để cuộn.

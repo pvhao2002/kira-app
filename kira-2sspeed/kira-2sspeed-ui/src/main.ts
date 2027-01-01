@@ -4,7 +4,7 @@ import { Afoot } from './afoot';
 import { fetchAhead, loadClose, loadNear, loadPassers, loadPerson, loadRegulars, loadStreet, loadTraffic, loadVehicle, loadWalk, stopAhead, WHO, type VehicleArt, type Who } from './art/load';
 import type { Clip } from './clip/highlights';
 import { Game, type Entrant, type RaceSetup } from './game';
-import { Ride, type Bill, type Order } from './ride';
+import { Ride, type Arrival, type Bill, type Order } from './ride';
 import type { Road } from './road';
 import { Calm } from './emotes';
 import { Keys } from './input';
@@ -512,8 +512,13 @@ function start(): void {
 
   // --- rides ------------------------------------------------------------------------------------------------------------
 
-  function ride(map: number, order?: Order): void {
+  /** What a driver has made since setting out, over all streets. */
+  const shift = { rides: 0, earned: 0 };
+
+  /** `come`: a driver comes from another street. */
+  function ride(map: number, order?: Order, come?: Arrival): void {
     leaveSeat();
+    if (!come) shift.rides = shift.earned = 0;
     const { name } = profile;
     const look = [...profile.look] as Look;
     // Any vehicle of that kind may come.
@@ -525,19 +530,17 @@ function start(): void {
       const [art] = await Promise.all([fetchArt({ map, entrants: looks.map((l, slot) => ({ slot, name, look: l, kind: 'own' })) }, progress), order && people(riderOf(look))]);
       return { ...art, people };
     };
-    let earned = 0;
-    let rides = 0;
     const stop = (): void => {
       home();
-      if (rides) toast(`Chạy ${rides} cuốc, được ${digits(earned)} xu`);
+      if (shift.rides) toast(`Chạy ${shift.rides} cuốc, được ${digits(shift.earned)} xu`);
     };
     travel(map, [{ slot: 0, name, look, kind: 'own' }], fetch, (art) => new Ride(stage, keys, sound, {
-      map, me: { name, look }, order, take: profile.settings.take, tet: festive(), art,
+      map, me: { name, look }, order, take: profile.settings.take, jobs: profile.settings.jobs, come, tet: festive(), art,
       line: (hears) => new RideLine(online, dial, map, order?.wheels ?? CARS[look[0]].wheels, hears),
     }, {
       earned(coins, tip) {
-        earned += coins;
-        if (!tip) rides++;
+        shift.earned += coins;
+        if (!tip) shift.rides++;
         profile.coins += coins;
         app.save();
       },
@@ -548,7 +551,9 @@ function start(): void {
         app.save();
       },
       pause: () => pause({ ride: true, quit: stop }),
-    }, governor)).catch((e: unknown) => lostWay(e, home));
+      nearing: foresee,
+      cross: (to, on) => ride(to, undefined, on),
+    }, governor), come && { again: true, going: 'Đang chạy sang' }).then((there) => there && come && keys.resume()).catch((e: unknown) => lostWay(e, home));
   }
 
   // --- on foot ----------------------------------------------------------------------------------------------------------
