@@ -155,4 +155,13 @@ describe('a computer driver', () => {
       expect(bot.speed).toBeLessThanOrEqual(22.5);
     });
   });
+
+  it('goes round to a stop that lies less than half a lap behind', () => {
+    const stop = stopAt(loop, 30);
+    const bot = new Bot(loop, 0.5, 3);
+    bot.place(stop.s + loop.length * 0.47 - loop.start, 0);
+    bot.call(stop, 22);
+    for (let n = 0; n < 60 * 90 && !stands(loop, bot, stop); n++) bot.step(1 / 60, 1e6, 0);
+    expect(stands(loop, bot, stop)).toBe(true);
+  });
 });

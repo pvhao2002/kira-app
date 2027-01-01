@@ -4,6 +4,8 @@ import { count, h, icon, type Child } from './dom';
 
 /** Seconds a driver has to think it over. */
 export const THINK = 15;
+/** The same when the phone takes it by itself: long enough to say no. */
+export const SOON = 3;
 
 export interface Offer {
   id: number;
@@ -31,10 +33,40 @@ export class Board {
   readonly el = h('div', { class: 'board-app' });
   readonly veil = h('div', { class: 'veil' });
   private readonly bar = h('i');
+  private readonly title = h('h2');
+  private readonly state = h('b');
+  /** Has the phone take every offer, or not. */
+  readonly toggle = h('button', { type: 'button', class: 'auto', tabindex: -1, title: 'Cuốc tới là nhận luôn', onclick: () => this.turn() }, 'Tự nhận', this.state);
+  /** Of the offer: how long it stays, and how much of that is left. */
+  private stays = THINK;
   private ends = 0;
   private late: (() => void) | null = null;
+  /** Somebody is at the wheel, as far as one can tell. */
+  private here = true;
 
-  constructor(private readonly map: number) {}
+  constructor(private readonly map: number, private auto = false, private readonly changed: (auto: boolean) => void = () => {}) {
+    this.mark();
+  }
+
+  private turn(): void {
+    this.auto = !this.auto;
+    this.here = true;
+    this.mark();
+    this.changed(this.auto);
+    if (this.late) this.count();
+  }
+
+  private mark(): void {
+    this.toggle.setAttribute('aria-pressed', String(this.auto));
+    this.state.textContent = this.auto ? 'Bật' : 'Tắt';
+  }
+
+  /** From now on the offer waits, for a word or only for a no. */
+  private count(): void {
+    const { auto, here } = this;
+    this.title.textContent = !auto ? 'Có cuốc mới' : here ? 'Sắp tự nhận' : 'Còn đó không?';
+    this.stays = this.ends = auto && here ? SOON : THINK;
+  }
 
   /** Puts something else on the screen, or nothing. */
   private put(cls: string, ...what: Child[]): void {
@@ -46,23 +78,27 @@ export class Board {
     this.put('');
   }
 
-  /** `answer` hears yes or no, no by itself when the time is up. */
-  offer(o: Offer, away: number, answer: (yes: boolean) => void): void {
+  /**
+   * `answer` hears yes or no. When the time is up it is no, or yes if the phone takes them by itself; but not while nobody is `here`:
+   * the passenger may be another player, who would wait for nothing.
+   */
+  offer(o: Offer, away: number, answer: (yes: boolean) => void, here = true): void {
     const yes = h('button', { type: 'button', class: 'btn go', tabindex: -1, onclick: () => answer(true) }, 'Nhận', h('kbd', {}, 'Enter'));
     const no = h('button', { type: 'button', class: 'btn', tabindex: -1, onclick: () => answer(false) }, 'Từ chối', h('kbd', {}, '⌫'));
-    this.put('offer', h('h2', {}, 'Có cuốc mới'), h('p', { class: 'caller' }, h('b', {}, o.name), ` cách ${km(away)}`),
+    this.put('offer', this.title, h('p', { class: 'caller' }, h('b', {}, o.name), ` cách ${km(away)}`),
       wayText(this.map, o.from, o.to),
       h('p', { class: 'fare' }, h('b', {}, `${count(o.fare)} xu`), ` cho ${km(o.metres)}`),
       h('div', { class: 'wait' }, this.bar), h('div', { class: 'row' }, no, yes));
-    this.ends = THINK;
-    this.late = () => answer(false);
+    this.here = here;
+    this.late = () => answer(this.auto && this.here);
+    this.count();
   }
 
   /** The bar of the offer runs out. */
   step(dt: number): void {
     if (!this.late) return;
     this.ends -= dt;
-    this.bar.style.transform = `scaleX(${Math.max(0, this.ends / THINK).toFixed(3)})`;
+    this.bar.style.transform = `scaleX(${Math.max(0, this.ends / this.stays).toFixed(3)})`;
     if (this.ends <= 0) this.late();
   }
 

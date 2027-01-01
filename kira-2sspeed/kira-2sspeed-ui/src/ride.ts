@@ -12,7 +12,7 @@ import { Car, EV, noInput, type Pose } from './sim/car';
 import { price, starsFor, tipFor } from './sim/fares';
 import { clamp, damp, lerp, smoothstep } from './sim/math';
 import { distance, PLACES, someTrip } from './sim/places';
-import { ahead, PHASES, stopAt, Trip, type Stop } from './sim/trip';
+import { ahead, LONG, PHASES, stopAt, Trip, type Stop } from './sim/trip';
 import type { Sound } from './sound';
 import { Board, km, type Offer } from './ui/board';
 import { Hud } from './ui/hud';
@@ -31,6 +31,8 @@ export interface RideSetup {
   me: Rider;
   /** What a passenger has ordered; without it the player drives. */
   order?: Order;
+  /** A driver takes every passenger who calls. */
+  take: boolean;
   tet: boolean;
   /** To real passengers and drivers. */
   line(hears: Hears): RideLine;
@@ -55,6 +57,8 @@ export interface Bill {
 }
 
 export interface RideHooks {
+  /** The driver has changed their mind about `take`. */
+  taking(all: boolean): void;
   /** The driver has been paid, or got something on top of it. */
   earned(coins: number, tip?: boolean): void;
   /** The passenger has got off. */
@@ -78,6 +82,8 @@ const [RUN_UP, AGAIN] = [300, 60];
 /** Metres past a stop that are a miss, and that nobody would come back from. */
 const [MISSED, LOST] = [12, 250];
 const FADE = 0.32;
+/** Seconds without a key after which a driver may have left the wheel. */
+const GONE = 30;
 /** Seconds until a computer driver takes it: when real ones may be there, when one is thinking about it, when there is no service. At most so many in all. */
 const [SEARCH, THINKING, ALONE, LONGEST] = [15, 18, 3, 60];
 /** What the receipt stays, and how long a real passenger may think about the stars. */
@@ -120,6 +126,8 @@ export class Ride extends Road {
   private readonly controls = noInput();
 
   private raceMs = LONG_AGO;
+  /** Seconds since the driver pressed anything. */
+  private idleFor = 0;
   /** Until the next passenger calls, or the next driver answers. */
   private wait = 5;
   /** A driver has taken the order. */
@@ -152,7 +160,7 @@ export class Ride extends Road {
     this.labels.push(this.marker.group, this.bubbles.mesh);
     scene.add(...this.labels);
     this.chase = new ChaseCamera(stage.camera, this.calm, wheels === 2);
-    this.board = new Board(map);
+    this.board = new Board(map, setup.take, hooks.taking);
 
     if (order) {
       this.car = null;
@@ -175,6 +183,7 @@ export class Ride extends Road {
     this.hud = new Hud([{ slot: 0, name: this.driver.name, color: css(paintOf(this.driver.look)), own: true }], 1, track, wheels, this.driver.look[KINDS.indexOf('who')], hooks.pause);
     this.hud.el.classList.add('ride', order ? 'guest' : 'driving');
     this.hud.el.append(this.board.el);
+    if (!order) this.hud.el.append(this.board.toggle);
     this.hud.el.prepend(this.board.veil);
     this.line = setup.line({
       offer: (o) => {
@@ -292,6 +301,7 @@ export class Ride extends Road {
     this.raceMs += dt * 1000;
     const { car, trip } = this;
     if (car) {
+      this.idleFor = Object.values(this.keys.input).some(Boolean) ? 0 : this.idleFor + dt;
       this.obey(car, dt);
       car.step(dt, this.controls, this.raceMs);
       if (car.events & (EV.WALL | EV.LAND) && trip?.phase === 'riding') this.jolt();
@@ -499,12 +509,19 @@ export class Ride extends Road {
   /** The driver has gone away: a computer driver goes on from there. */
   private relieve(): void {
     const { track, trip, body, hud, bot } = this;
-    if (!trip || trip.phase === 'done') return;
+    const target = trip?.target;
+    if (!trip || !target) return;
     const before = this.driver.name;
     this.driver = { ...this.driver, name: stranger(Math.random, before, 2).name };
-    if (this.heard) bot!.place(body.s - track.start, body.d, body.speed);
-    else this.approach();
-    bot!.call(trip.target, trip.phase === 'coming' ? 15 : this.pace);
+    const left = ahead(track, body.s, target);
+    const coming = trip.phase === 'coming';
+    // One who was still far away, or has driven past, is not worth waiting for: another one sets out nearby.
+    if (coming && (!this.heard || left < -LONG || left > WORTH)) this.approach();
+    else {
+      bot!.place(body.s - track.start, body.d, body.speed);
+      if (left < -LONG) this.jump(() => bot!.place(Math.max(3, target.s - AGAIN) - track.start, 0));
+      bot!.call(target, coming ? 15 : this.pace);
+    }
     this.body = bot!;
     this.remote = null;
     hud.say(`${before} rớt mạng, ${this.driver.name} chở tiếp`, 3000);
@@ -541,7 +558,7 @@ export class Ride extends Road {
     this.asked = o;
     const m = distance(this.track, this.body.s, PLACES[this.setup.map][o.from].s);
     this.sound.play('bottle');
-    this.board.offer(o, m > WORTH ? RUN_UP : m, (yes) => this.decide(yes));
+    this.board.offer(o, m > WORTH ? RUN_UP : m, (yes) => this.decide(yes), this.idleFor < GONE);
   }
 
   private decide(yes: boolean): void {

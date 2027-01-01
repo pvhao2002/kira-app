@@ -103,11 +103,15 @@ export function workPage(app: App): Screen {
   }, false);
   draw();
   const start = h('button', { type: 'button', class: 'btn go', onclick: () => app.ride(map) }, 'Bật nhận cuốc');
+  const taking = choices('Nhận cuốc', [{ value: false, label: 'Hỏi trước' }, { value: true, label: 'Tự nhận' }], app.profile.settings.take, (all) => {
+    app.profile.settings.take = all;
+    app.save();
+  });
   const back = (): void => app.show(ridePage(app));
   return {
     el: h('main', { class: 'page maps' },
       topBar('Chạy xe', back, coins(app)), row.el,
-      h('div', { class: 'sheet options' }, about, start)),
+      h('div', { class: 'sheet options' }, about, h('div', {}, h('h2', {}, 'Nhận cuốc'), taking), start)),
     back, focus: start, key: (e) => row.key(e, start),
   };
 }

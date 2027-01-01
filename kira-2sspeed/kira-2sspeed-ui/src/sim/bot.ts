@@ -1,6 +1,7 @@
 import { fall, SPIN_DRAG, SPIN_SECONDS, spun, type Pose } from './car';
 import { clamp, damp, rng } from './math';
 import { metres, sample, type Track } from './track';
+import { ahead as toGo } from './trip';
 
 /** Shown in the menu, in this order, after the one that follows the player (`form.ts`). The field spreads around them. */
 export const SKILLS = [
@@ -176,8 +177,7 @@ export class Bot implements Pose {
     let want = Math.min(top, this.limit[i] * (0.4 + 0.6 * mood)) * this.hold;
     let left = Infinity;
     if (this.stop) {
-      left = this.stop.s - this.s;
-      if (!t.open && left < -t.length / 2) left += t.length;
+      left = toGo(t, this.s, this.stop);
       want = Math.min(want, Math.sqrt(8 * Math.max(0, left)));
     }
     if (this.spinT > 0) {

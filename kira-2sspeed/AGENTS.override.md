@@ -97,6 +97,8 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   turns `#screen`, so nothing may measure the window: sizes are `display.width` / `height`, places go through `display.at`
   and `display.box`, CSS uses `cqw` / `cqh` and `@container screen`. A page with a text field is `upright`. Thumbs steer,
   drift, fire N2O and brake; the throttle, the start boost and the mini boost come by themselves (`Game.thumbs`).
+- `settings.take` has a driver take every offer after `SOON` seconds. It never answers for somebody who has not touched a key for
+  `GONE` seconds (`src/ride.ts`): the passenger may be another player, who would wait for a vehicle that never comes.
 - On a tablet people steer with a finger on each button, and the system may take the glass without a `pointerup`: nothing on the
   screen may wait for a finger to lift before it hears the next one. An iPad never gets `requestFullscreen` (`canTakeScreen`):
   there Safari takes quick thumbs for typing and covers the game with a warning.

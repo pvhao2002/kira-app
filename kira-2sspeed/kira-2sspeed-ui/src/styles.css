@@ -2592,10 +2592,40 @@ button:disabled {
   left: var(--left);
 }
 
+/* Beside the pause button, where a race has the place. */
+.hud .auto {
+  top: var(--top);
+  left: calc(var(--left) + 56px);
+  display: grid;
+  place-content: center;
+  min-width: 56px;
+  height: 48px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: rgb(11 78 162 / 78%);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 85%);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  pointer-events: auto;
+}
+
+.hud .auto b {
+  font-size: 15px;
+}
+
+.hud .auto[aria-pressed='true'] {
+  background: var(--go);
+}
+
 /* Next to what the thumbs press. */
 .hud:has(+ .touch) .board-app {
   top: var(--top);
-  left: calc(var(--left) + 116px);
+  left: calc(var(--left) + 118px);
 }
 
 .hud:has(+ .touch) .phone {
