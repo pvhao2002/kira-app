@@ -48,6 +48,8 @@ export interface AfootHooks {
   pause(): void;
   photograph(): void;
   places(): void;
+  /** The player has come to this one of `PLACES`; what to tell them about it. */
+  seen(place: number): string | null;
   /** Close to a gate: the player may go through it soon. */
   nearing(gate: Gate): void;
   /** Through a gate to another street. */
@@ -182,7 +184,6 @@ export class Afoot extends Road {
     if (gate) stepOut(foot, gate.at);
     else foot.place(at, track.hw[i] + art.street.pack.head.pave * 0.42);
     this.eye.snap(foot.yaw);
-    this.been.add(place);
   }
 
   /** Behind a dark screen. */
@@ -355,7 +356,7 @@ export class Afoot extends Road {
       all.forEach(({ s, name }, n) => {
         if (been.has(n) || Math.min(distance(track, s, foot.s), distance(track, foot.s, s)) > THERE) return;
         been.add(n);
-        hud.say(been.size === all.length ? `Đi hết các chỗ ở ${MAPS[map].name} rồi!` : `Tới ${name} rồi`);
+        hud.say(this.hooks.seen(n) ?? `Tới ${name} rồi`, 2600);
         this.sound.play('lap');
       });
     }

@@ -419,7 +419,7 @@ button:disabled {
 }
 
 /* Only one gap in the row: whatever comes after the coins stands beside them. */
-.top .coins ~ :last-child {
+.top .coins ~ * {
   margin-left: 0;
 }
 
@@ -1832,6 +1832,89 @@ h1 + .talk small {
 .tasks small {
   justify-self: end;
   font-variant-numeric: tabular-nums;
+}
+
+.facts {
+  display: grid;
+  gap: 6px;
+  justify-self: end;
+  width: min(100%, 34rem);
+  padding: 16px 18px;
+}
+
+.facts h2 {
+  overflow: hidden;
+  font: 700 1.5rem/1.2 var(--plate);
+  text-overflow: ellipsis;
+}
+
+.facts dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 20px;
+  margin: 4px 0 8px;
+}
+
+.facts dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0 3px;
+  border-bottom: 1px solid rgb(255 255 255 / 30%);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.record-page .tasks ul li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.record-page .tasks small {
+  grid-area: 2 / 1;
+  justify-self: start;
+}
+
+.record-page .tasks progress {
+  grid-area: 2 / 2;
+  width: 7rem;
+}
+
+/* Rubber stamps, each a little crooked; an empty ring where one is still missing. */
+.stamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.stamps li {
+  display: grid;
+  place-content: center;
+  width: 92px;
+  aspect-ratio: 1;
+  padding: 8px;
+  border: 2px dashed rgb(12 27 51 / 35%);
+  border-radius: 50%;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.stamps .on {
+  border: 3px double var(--cap);
+  color: var(--cap);
+  font-weight: 800;
+  transform: rotate(-9deg);
+}
+
+.stamps .on:nth-child(even) {
+  transform: rotate(7deg);
 }
 
 .streak {
@@ -3766,6 +3849,23 @@ h1 + .talk small {
     padding: 5px 0 3px;
   }
 
+  .record-page .tasks progress {
+    grid-area: 2 / 2;
+  }
+
+  .stamps {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .stamps li {
+    flex: 0 1 88px;
+    min-width: 0;
+    padding: 4px;
+    font-size: 0.66rem;
+  }
+
   .tasks progress {
     grid-area: 2 / 1 / auto / 4;
     height: 7px;
@@ -4464,6 +4564,11 @@ h1 + .talk small {
   top: calc(var(--top) + 54px);
   left: var(--left);
   max-width: 34cqw;
+}
+
+/* Under what the newcomer is told. */
+.hud.walking .note {
+  top: 34%;
 }
 
 .hud.walking:has(+ .touch) .coach {

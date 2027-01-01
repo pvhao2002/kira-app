@@ -84,6 +84,8 @@ export interface GameHooks {
   pause(): void;
   /** The player wants to take a picture. */
   photograph(): void;
+  /** The player has come by this one of `PLACES`; what to tell them about it, if anything. */
+  seen(place: number): string | null;
 }
 
 export interface Contender {

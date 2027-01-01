@@ -92,7 +92,7 @@ export interface RideHooks {
   /** The driver has changed their mind about `take`. */
   taking(all: boolean): void;
   /** The driver has been paid, or got something on top of it. */
-  earned(coins: number, tip?: boolean): void;
+  earned(coins: number, what: 'ride' | 'meal' | 'tip'): void;
   /** The passenger has got off. */
   arrived(bill: Bill): void;
   /** The passenger does not want to any more. */
@@ -573,7 +573,7 @@ export class Ride extends Road {
   /** Paid, and free for the next one. */
   private settle(): void {
     const { trip, hud, guest, fare } = this;
-    this.hooks.earned(fare);
+    this.hooks.earned(fare, this.job?.meal ? 'meal' : 'ride');
     if (this.live) {
       this.board.receipt(guest.name, fare, null, 0);
       this.sound.play('coin');
@@ -588,7 +588,7 @@ export class Ride extends Road {
   private judged(stars: number): void {
     const { guest, fare } = this;
     const tip = tipFor(fare, stars);
-    if (tip) this.hooks.earned(tip, true);
+    if (tip) this.hooks.earned(tip, 'tip');
     this.board.receipt(guest.name, fare, stars, tip);
     this.sound.play('coin');
     if (!this.live) this.speak(1, stars === 5 ? 4 : stars >= 3 ? 0 : 2);
@@ -661,7 +661,7 @@ export class Ride extends Road {
     if (!trip) return;
     const due = trip.phase === 'riding' || trip.phase === 'leaving';
     hud.say(due ? `${guest.name} rớt mạng, app vẫn trả bạn ${fare} xu` : `${guest.name} hủy chuyến rồi`, 3000);
-    if (due) this.hooks.earned(fare);
+    if (due) this.hooks.earned(fare, 'ride');
     this.finish();
     this.live = this.seated = false;
     this.marker.show(null);

@@ -3,7 +3,9 @@ import { FORM } from '../sim/form';
 import { MAPS } from '../sim/maps';
 import { bonusFor, medalOf } from '../sim/medals';
 import { clamp } from '../sim/math';
+import { PLACES } from '../sim/places';
 import { newDaily, type Daily } from './daily';
+import { noStats, TITLES, type Stats } from './deeds';
 import { KINDS, listOf, type Kind, type Look } from './catalog';
 
 export const STORE_KEY = 'kira-2sspeed:v2';
@@ -50,6 +52,11 @@ export interface Profile {
   daily: Daily;
   /** Races finished so far. */
   races: number;
+  stats: Stats;
+  /** Ids of `TITLES`. */
+  titles: string[];
+  /** Places that have been seen, by map id: numbers in `PLACES`. */
+  stamps: Record<string, number[]>;
   /** How good computer drivers have to be to give this player a good race, as in `FORM`. */
   form: number;
   /** The last day the game was opened, as in `dayOf`. */
@@ -76,6 +83,9 @@ const blank = (): Profile => ({
   rush: {},
   daily: newDaily(),
   races: 0,
+  stats: noStats(),
+  titles: [],
+  stamps: {},
   form: FORM.start,
   seen: 0,
   rider: newRider(),
@@ -135,6 +145,22 @@ export function loadProfile(store: Store | null): Profile {
     p.daily = { day: natural(day), done: [0, 1, 2].map((i) => (Array.isArray(done) && Number.isFinite(done[i]) ? Math.max(0, done[i] as number) : 0)), streak: natural(streak), last: natural(last) };
   }
   p.races = natural(raw.races);
+  if (isObject(raw.stats)) {
+    for (const key of Object.keys(p.stats) as (keyof Stats)[]) {
+      const n = raw.stats[key];
+      if (typeof n === 'number' && Number.isFinite(n) && n > 0) p.stats[key] = n;
+    }
+  }
+  if (Array.isArray(raw.titles)) {
+    const had: unknown[] = raw.titles;
+    p.titles = TITLES.map(({ id }) => id).filter((id) => had.includes(id));
+  }
+  if (isObject(raw.stamps)) {
+    for (const [map, { id }] of MAPS.entries()) {
+      const list = raw.stamps[id];
+      if (Array.isArray(list)) p.stamps[id] = [...PLACES[map].keys()].filter((n) => list.includes(n));
+    }
+  }
   // Saves from before 2027 know the races only.
   if (typeof raw.form === 'number' && raw.form >= FORM.min && raw.form <= FORM.max) p.form = raw.form;
   else if (raw.form === undefined && p.races > 2) p.form = USED;

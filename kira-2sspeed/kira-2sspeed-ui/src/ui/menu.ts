@@ -16,6 +16,7 @@ import { cupOf, openRules, pours, rulesText } from './rules';
 import { garagePage } from './shop';
 import { todayPage } from './today';
 import { walkPage } from './walk';
+import { recordPage } from './record';
 import { topPage } from './top';
 
 /** Place of the driver in a look. */
@@ -96,6 +97,7 @@ export function homePage(app: App): Screen {
   return {
     el: h('main', { class: 'page home' },
       h('header', { class: 'top' }, logo(), coins(app),
+        h('button', { type: 'button', class: 'btn gear', 'aria-label': 'Hồ sơ', title: 'Hồ sơ', onclick: () => app.show(recordPage(app)) }, icon('cup')),
         h('button', { type: 'button', class: 'btn gear', 'aria-label': 'Cài đặt', title: 'Cài đặt', onclick: () => app.settings() }, icon('gear'))),
       stand,
       h('div', { class: 'starts' },
