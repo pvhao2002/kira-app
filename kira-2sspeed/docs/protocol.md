@@ -115,7 +115,7 @@ State, client → server, 36 bytes:
 | Offset | Type | Field |
 |---|---|---|
 | 0 | u8 | kind = 1 |
-| 1 | u8 | flags: 1 drifting, 2 drifting to the left, 4 N2O, 8 boost, 16 in the air |
+| 1 | u8 | flags: 1 drifting, 2 drifting to the left, 4 N2O, 8 boost, 16 in the air, 32 sounds the horn |
 | 2 | i8 | steering, −100 (right) … 100 (left) |
 | 3 | u8 | 0 |
 | 4 | f32 | race time, ms since GO |

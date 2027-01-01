@@ -16,6 +16,7 @@ import { dayOf, playDaily, streetOf } from './shop/daily';
 import { Film, filmName } from './clip/film';
 import { clipFormat, endingOf } from './clip/reel';
 import { award, forPoints, loadProfile, reward, saveProfile, skillOf, STORE_KEY, tops } from './shop/profile';
+import { bestRun, keepRun } from './shop/runs';
 import { drawMap, drawShort, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
 import type { By } from './sim/gates';
@@ -56,6 +57,7 @@ import { tipFor } from './ui/tips';
 import { openPlaces } from './ui/walk';
 import { Garage } from './view/garage';
 import { Governor, startStep } from './view/quality';
+import { VIEWS } from './view/chase';
 import { Stage } from './view/stage';
 import { FONT } from './view/textures';
 import { carOf, riderOf } from './view/vehicle';
@@ -412,12 +414,20 @@ function start(): void {
     sound.dance(false);
   };
 
+  /** The road from somewhere else. */
+  const look = (): void => {
+    if (!game || !playing) return;
+    game.sight = profile.settings.view = (profile.settings.view + 1) % VIEWS.length;
+    game.hud.say(`Góc nhìn: ${VIEWS[game.sight].name.toLowerCase()}`, 900);
+    app.save();
+  };
+
   /** What the thumbs press, over the race and right after its display. Whoever is taken along has nothing to steer. */
   const thumbs = (): void => {
     ui.querySelector('.touch')?.remove();
     if (!touch || game instanceof Film) return;
     const faces = emoteButton(app.emote, false);
-    ui.append(game instanceof Afoot ? walkControls(keys, faces) : game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, game instanceof Game && game.setup.mode === 'items', faces));
+    ui.append(game instanceof Afoot ? walkControls(keys, faces) : game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, game instanceof Game && game.setup.mode === 'items', look, faces));
   };
 
   /** On to the street `map`, once it is loaded; until then `crew` dances. `make` puts everybody on the road, null when something else has begun. */
@@ -460,6 +470,7 @@ function start(): void {
     garage.leave();
     const next = (game = make(art));
     next.thumbs = touch;
+    next.sight = profile.settings.view;
     await next.warmUp();
     if (mine !== starts) return null;
     ui.replaceChildren(next.hud.el);
@@ -479,9 +490,19 @@ function start(): void {
     return tet === 'on' || (tet === 'auto' && tetOn(dayOf(Date.now())));
   };
 
+  /** The own fastest run, where it is wanted and comparable. */
+  const pastOf = (plan: Plan): Run | undefined => {
+    if (!profile.settings.self || plan.net || plan.rival || plan.rain || !counts(plan.mode)) return undefined;
+    const run = bestRun(store, plan.map, plan.laps);
+    return run && usable(run) ? run : undefined;
+  };
+
   const build = async (plan: Plan): Promise<void> => {
-    const there = await travel(plan.map, plan.entrants, (progress) => fetchArt(plan, progress), (art) => {
-      const setup: RaceSetup = { ...plan, skill: plan.skill ?? profile.form, seed: plan.cup ? cup?.seed : undefined, art, tet: festive(), film: format !== null && plan.laps !== Infinity, coach: profile.races < 2 ? steering() : undefined };
+    const past = pastOf(plan);
+    // Its vehicle may be one that nobody else drives today.
+    const seen = past ? { ...plan, entrants: [...plan.entrants, { slot: -1, name: '', look: past.look, kind: 'ghost' as const }] } : plan;
+    const there = await travel(plan.map, plan.entrants, (progress) => fetchArt(seen, progress), (art) => {
+      const setup: RaceSetup = { ...plan, past, skill: plan.skill ?? profile.form, seed: plan.cup ? cup?.seed : undefined, art, tet: festive(), film: format !== null && plan.laps !== Infinity, coach: profile.races < 2 ? steering() : undefined };
       const next: Game = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, next, rows, run), pause: () => pause({ stroll: plan.laps === Infinity, restart: plan.net || plan.laps === Infinity ? undefined : () => race({ ...plan, again: true }), quit: () => leave(plan) }), photograph: () => photograph(goOn) }, governor);
       return next;
     }, { again: plan.again, tip: tipFor(steering(), tips++) });
@@ -727,6 +748,8 @@ function start(): void {
     }
     const pay = points === undefined ? reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done }) : forPoints(points, finished);
     const coins = daily.coins + tally.luck * LUCK + (twice ? 2 : 1) * pay;
+    const past = raced.setup.past;
+    if (run && plain) keepRun(store, run);
     const { record: faster, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
     const record = points === undefined || !board || board === 'race' ? faster : setup.laps === def.laps && tops(profile, board, def.id, points);
     const place = standing ? standing.table.findIndex((s) => s.slot === slot) + 1 : 0;
@@ -742,7 +765,7 @@ function start(): void {
     const { clip } = raced.highlights ?? { clip: null };
     const page = resultPage({
       map: setup.map, rows, slot, coins: coins + bonus, purse, record, points, cup: standing ?? undefined,
-      news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
+      news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : past && ms !== null ? [verdict(ms, { name: 'lượt cũ', ms: past.ms })] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
       medal,
       goal: usual ? nextGoal(def.id, profile.best[def.id]) : undefined,
       week: board && (plain || points !== undefined) ? enlist(run, board) : undefined,
@@ -899,6 +922,7 @@ function start(): void {
       else if (command === 'talk') game.talk();
       else game.do(command);
     } else if (command === 'yes' || command === 'no') (game as Partial<Ride> | null)?.answer?.(command === 'yes');
+    else if (command === 'view') look();
     else if (command === 'mic') room && !room.open && void voice.toggle();
     else if (command === 'ready') screen?.ready?.();
     else screen?.back?.();

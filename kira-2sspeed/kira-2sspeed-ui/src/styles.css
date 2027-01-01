@@ -3422,6 +3422,21 @@ h1 + .talk small {
   font-size: 0.86rem;
 }
 
+/* Above the brake, where the thumb rests. */
+.actions .horn {
+  --size: 50px;
+  right: calc(clamp(84px, 25vmin, 112px) + 19px);
+  bottom: 74px;
+}
+
+/* Beside the small map. */
+.touch .view {
+  --size: 48px;
+  position: absolute;
+  top: var(--top);
+  right: calc(var(--right) + clamp(112px, 25vmin, 190px) + 10px);
+}
+
 .touch .reset {
   --size: 48px;
   position: absolute;

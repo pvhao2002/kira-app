@@ -68,6 +68,18 @@ describe('a game pad on the road', () => {
     expect(commands).toEqual(['pause', 'yes', 'no']);
   });
 
+  it('has the horn on Y, the view under the right stick, and looks back with it pulled', () => {
+    pad.step([held(['y'])], 0.016);
+    expect(keys.input.horn).toBe(true);
+    pad.step([held(['r3'])], 0.016);
+    expect(keys.input.horn).toBe(false);
+    expect(commands).toEqual(['view']);
+    pad.step([held([], [0, 0, 0, 1])], 0.016);
+    expect(keys.behind).toBe(true);
+    pad.step([held([], [0, 0, 1, 0.3])], 0.016);
+    expect(keys.behind).toBe(false);
+  });
+
   it('lets everything go when the pad is pulled out', () => {
     pad.step([held(['rt'], [1, 0, 0, 0])], 0.016);
     pad.step([null], 0.016);

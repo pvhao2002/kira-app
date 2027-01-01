@@ -63,6 +63,9 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   people walk through, clear of the stops at the kerb; whoever drives through it is on the other street at the same speed, with the keys
   still down (`Keys.resume`). `sim/errands.ts` finds what the computer's passengers and meals want, over at most two gates, never by plane. With
   somebody on board only the gate they need is open, as wide as the road. What a job has been through goes along as `Arrival` (`ride.ts`).
+- The own fastest plain run over a distance is kept in the browser (`shop/runs.ts`) and drives along see-through when racing alone (`RaceSetup.past`). It is
+  no entrant: no place, no name, no bump, and hidden within 5 m of the player.
+- The horn is a flag of the car state, so the service need not know it; its tones go by the model (`HORNS`, `sound.ts`). The views are `VIEWS` (`view/chase.ts`).
 - A game pad (`src/pad.ts`) presses the same key codes as everybody else; in the menus it sends arrows to `roam`. Something new on a key needs a place there, too.
 - On foot ("Nhập vai", `docs/superpowers/specs/2026-12-30-kira-2sspeed-nhap-vai-design.md`): `Afoot` is a third kind of `Road`. `sim/solid.ts` reads from the
   file of a street what stands in the way, `sim/foot.ts` walks, `sim/passers.ts` are the others on the pavement, `sim/regulars.ts` those
@@ -147,7 +150,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Service: `cd kira-2sspeed/kira-2sspeed-service && mvn -q verify` (JDK 25; with 21 add `-Djava.version=21`)
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
   `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/tablet.mjs`, `e2e/keys.mjs` (menus with the keyboard only), `e2e/online.mjs`, `e2e/challenge.mjs`, `e2e/daily.mjs`, `e2e/ride.mjs`, `e2e/walk.mjs`, `e2e/served.mjs` (after `npm run build`: the build with the headers of `nginx.conf`, which the dev server does not send),
-  `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs`, `e2e/hands.mjs`, `e2e/pad.mjs`, `e2e/rounds.mjs` (a driver over several streets), `e2e/voice.mjs` and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
+  `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs`, `e2e/hands.mjs`, `e2e/pad.mjs`, `e2e/rounds.mjs` (a driver over several streets), `e2e/self.mjs`, `e2e/views.mjs`, `e2e/voice.mjs` and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
 - Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s
   kira-2sspeed/deploy -p 'test_*.py'` from the repo root. Needs nginx.

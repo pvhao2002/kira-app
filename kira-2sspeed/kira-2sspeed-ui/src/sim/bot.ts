@@ -34,6 +34,7 @@ export class Bot implements Pose {
   drifting = false;
   driftSide = 1;
   nitroT = 0;
+  horn = 0;
   boostT = 0;
   road = 0;
   s = 0;

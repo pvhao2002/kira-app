@@ -17,11 +17,11 @@ export interface PadHooks {
 }
 
 /** Buttons by their number in the standard layout: A B X Y, LB RB, LT RT, Select Start, both sticks, the cross. */
-const DRIVE: Record<number, string> = { 7: 'ArrowUp', 6: 'ArrowDown', 0: 'ShiftLeft', 5: 'ShiftRight', 2: 'ControlLeft', 4: 'ControlRight', 1: 'KeyW', 8: 'KeyR', 14: 'ArrowLeft', 15: 'ArrowRight' };
+const DRIVE: Record<number, string> = { 7: 'ArrowUp', 6: 'ArrowDown', 0: 'ShiftLeft', 5: 'ShiftRight', 2: 'ControlLeft', 4: 'ControlRight', 1: 'KeyW', 8: 'KeyR', 3: 'KeyH', 14: 'ArrowLeft', 15: 'ArrowRight' };
 const WALK: Record<number, string> = { 0: 'Space', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' };
 const HOLD: Partial<Record<Mode, Record<number, string>>> = { race: DRIVE, walk: WALK };
 const ONCE: Record<Mode, Record<number, Command>> = {
-  race: { 9: 'pause', 12: 'yes', 13: 'no' },
+  race: { 11: 'view', 9: 'pause', 12: 'yes', 13: 'no' },
   walk: { 2: 'talk', 3: 'wave', 1: 'dance', 8: 'places', 9: 'pause' },
   room: { 9: 'ready' },
   menu: {},
@@ -51,6 +51,7 @@ export class Pad {
   private readonly stale = new Set<number>();
   private mode: Mode = 'menu';
   private steering = false;
+  private back = false;
   private way: (typeof CROSS)[keyof typeof CROSS] | null = null;
   private wait = 0;
 
@@ -100,6 +101,11 @@ export class Pad {
       this.steering = x !== 0 || y !== 0;
     }
     const [lx, ly] = [ease(pad?.axes[2]), ease(pad?.axes[3])];
+    // Pulled towards oneself, and not only turned past there.
+    const back = mode === 'race' && ly > PUSH && Math.abs(lx) < PUSH;
+    if (back) keys.press('KeyB');
+    else if (this.back) keys.release('KeyB');
+    this.back = back;
     if (lx || ly) this.hooks.look(-lx * TURN * dt, -ly * TURN * dt);
   }
 

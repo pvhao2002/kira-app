@@ -28,6 +28,7 @@ export class RemoteCar implements Pose {
   driftSide = 1;
   nitroT = 0;
   boostT = 0;
+  horn = 0;
   road = 0;
   /** Laps, as of now. */
   progress = 0;
@@ -97,6 +98,7 @@ export class RemoteCar implements Pose {
     this.airborne = (s.flags & FLAG.AIR) !== 0;
     this.nitroT = s.flags & FLAG.NITRO ? 1 : 0;
     this.boostT = s.flags & FLAG.BOOST ? 1 : 0;
+    this.horn = s.flags & FLAG.HORN ? 1 : 0;
 
     const age = this.age(raceMs);
     off.x = x - this.guessX(age);

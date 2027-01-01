@@ -29,6 +29,10 @@ export interface Settings {
   take: boolean;
   /** What a driver is called for. */
   jobs: 'all' | 'ride' | 'meal';
+  /** Alone: the own fastest run drives along, see-through. */
+  self: boolean;
+  /** From where the road is seen, one of `VIEWS`. */
+  view: number;
 }
 
 export interface Profile {
@@ -75,7 +79,7 @@ const blank = (): Profile => ({
   form: FORM.start,
   seen: 0,
   rider: newRider(),
-  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, hands: { x: 0, y: 0 }, tet: 'auto', rivals: 'suc', take: false, jobs: 'all' },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, hands: { x: 0, y: 0 }, tet: 'auto', rivals: 'suc', take: false, jobs: 'all', self: true, view: 0 },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -137,7 +141,7 @@ export function loadProfile(store: Store | null): Profile {
   p.seen = natural(raw.seen);
   if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
-    const { quality, sound, fps, wheel, hands, tet, rivals, take, jobs } = raw.settings;
+    const { quality, sound, fps, wheel, hands, tet, rivals, take, jobs, self, view } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
@@ -149,6 +153,8 @@ export function loadProfile(store: Store | null): Profile {
       }
     }
     p.settings.take = take === true;
+    p.settings.self = self !== false;
+    if (view === 1 || view === 2) p.settings.view = view;
     if (jobs === 'ride' || jobs === 'meal') p.settings.jobs = jobs;
     if (tet === 'on' || tet === 'off') p.settings.tet = tet;
     const level = SKILLS.find(({ id }) => id === rivals);

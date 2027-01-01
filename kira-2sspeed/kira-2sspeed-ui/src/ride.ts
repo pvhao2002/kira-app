@@ -11,6 +11,7 @@ import { Bot } from './sim/bot';
 import { Car, EV, noInput, type Pose } from './sim/car';
 import { errandFee, goalOf, someErrand, type Errand } from './sim/errands';
 import { deadline, price, starsFor, starsForMeal, tipFor } from './sim/fares';
+import { Horns } from './sim/horns';
 import { passes, roadGates, type RoadGate } from './sim/gates';
 import { MAPS } from './sim/maps';
 import { clamp, damp, lerp, smoothstep } from './sim/math';
@@ -178,6 +179,7 @@ export class Ride extends Road {
   private readonly bubbles = new Bubbles(2);
   private readonly chase: ChaseCamera;
   private readonly controls = noInput();
+  private readonly horns = new Horns(1);
 
   private raceMs = LONG_AGO;
   /** Seconds since the driver pressed anything. */
@@ -466,6 +468,7 @@ export class Ride extends Road {
     c.nitro = !still && input.nitro;
     c.mini = !still && input.mini;
     c.reset = !still && input.reset;
+    c.horn = input.horn;
     c.gas = !still && (input.gas || (car.autoMini && !input.brake));
     // Nobody drives off while somebody has one leg in the air.
     if (still) car.speed *= 1 - damp(9, dt);
@@ -811,6 +814,7 @@ export class Ride extends Road {
 
     if (car) this.happen(car, dt);
     else this.sit(dt);
+    if (dt > 0 && this.horns.step(0, (body.horn ?? 0) > 0, dt)) this.sound.honk(carOf(this.driver.look).model, 1);
     this.film(dt);
     this.scenery(dt, body);
     if (dt > 0) this.sound.drive(there ? body : null, car ? this.controls.gas : body.speed > 3);
@@ -891,7 +895,11 @@ export class Ride extends Road {
   /** Beside the road while the passenger waits, behind the vehicle once it goes. */
   private film(dt: number): void {
     const { chase, body, trip, setup: { order }, stage: { camera } } = this;
-    if (!order) return chase.update(dt, body);
+    if (!order) {
+      chase.view = this.sight;
+      chase.behind = this.keys.behind;
+      return chase.update(dt, body);
+    }
     this.near = clamp(this.near + (this.seated || trip?.phase === 'leaving' ? dt / 1.3 : 0), 0, 1);
     const q = smoothstep(0, 1, this.near);
     if (q === 0) chase.snap(body);

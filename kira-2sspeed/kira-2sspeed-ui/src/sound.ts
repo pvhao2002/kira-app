@@ -1,4 +1,5 @@
 import type { Pose } from './sim/car';
+import type { ModelId } from './shop/catalog';
 import { clamp, wrapAngle } from './sim/math';
 
 /** [waveform, start Hz, end Hz, delay s, length s, loudness] */
@@ -35,6 +36,16 @@ const EFFECTS = {
     ],
   },
 } satisfies Record<string, { tones?: readonly Tone[]; hiss?: readonly Hiss[] }>;
+
+/** Everybody knows by its horn what comes from behind. */
+const HORNS: Record<ModelId, readonly Tone[]> = {
+  sen: [['square', 440, 432, 0, 0.26, 0.1]],
+  loc: [['square', 587, 580, 0, 0.12, 0.1], ['square', 587, 580, 0.15, 0.13, 0.1]],
+  'ha-long': [['square', 494, 490, 0, 0.3, 0.08], ['square', 622, 617, 0, 0.3, 0.07]],
+  'thang-long': [['sawtooth', 349, 349, 0, 0.33, 0.13], ['sawtooth', 440, 440, 0, 0.33, 0.11]],
+  'cuu-long': [['sawtooth', 196, 196, 0, 0.35, 0.15], ['sawtooth', 247, 247, 0, 0.35, 0.13], ['sawtooth', 294, 294, 0, 0.35, 0.1]],
+  bao: [['sawtooth', 466, 466, 0, 0.15, 0.13], ['sawtooth', 622, 622, 0.16, 0.18, 0.13]],
+};
 
 export type Effect = keyof typeof EFFECTS;
 
@@ -135,6 +146,13 @@ export class Sound {
     const effect: { tones?: readonly Tone[]; hiss?: readonly Hiss[] } = EFFECTS[name];
     for (const t of effect.tones ?? []) this.tone(ctx, master, ctx.currentTime, t);
     for (const t of effect.hiss ?? []) this.hiss(ctx, master, ctx.currentTime, t);
+  }
+
+  /** A horn, as loud as it is near: 0 to 1. */
+  honk(model: ModelId, near: number): void {
+    const { ctx, master } = this;
+    if (!ctx || !master || this.level === 0 || near < 0.02 || ctx.state !== 'running') return;
+    for (const [type, from, to, delay, length, loud] of HORNS[model]) this.tone(ctx, master, ctx.currentTime, [type, from, to, delay, length, loud * near]);
   }
 
   private envelope(ctx: AudioContext, out: AudioNode, at: number, length: number, loud: number): GainNode {

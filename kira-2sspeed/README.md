@@ -131,6 +131,9 @@ ngay trên máy bạn, chỉ rời máy khi bạn bấm gửi hoặc lưu.
 **Trời mưa** thì đường trơn, phanh dài hơn, mặt đường phản chiếu đèn. Gần Tết ngoài phố có đồ trang trí và lì xì để nhặt;
 muốn bật tắt lúc nào cũng được thì vào Cài đặt.
 
+**Đua với chính mình:** lượt nhanh nhất của bạn trên mỗi đường được giữ trong máy. Lần sau đua với máy trên đường đó, một chiếc xe mờ chạy lại
+đúng lượt ấy, và trên màn hình báo đang nhanh hay chậm hơn bao nhiêu giây. Tắt được trong Cài đặt.
+
 **Huy chương:** mỗi đường có đồng, bạc, vàng, kim cương theo thời gian chạy, thưởng 100, 200, 400 và 800 xu, mỗi cái một lần.
 
 ## Gọi xe
@@ -219,6 +222,8 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `↑` `↓` `←` `→` | Ga, phanh, lái |
 | `Shift` + `←` / `→` | Drift: đuôi văng ra, bình N2O đầy dần (giữ tối đa 2 bình). Nhả `Shift` mà giữ hướng thì trượt tiếp, bẻ ngược thì thẳng đầu xe ngay |
 | `Ctrl` (hoặc phím cách) | Xả N2O, hoặc xài món đồ khi đua đạo cụ |
+| `H` | Bấm còi, mỗi xe một tiếng; trong phòng ai ở gần cũng nghe |
+| `C` / giữ `B` | Đổi góc nhìn: gần, xa, trước mũi xe / nhìn lại phía sau |
 | `1` … `8` | Thả biểu cảm |
 | `V` | Bật, tắt micro (trong phòng có bạn bè) |
 | `W` khi vừa nhả `Shift` | Phun nhỏ, kéo luôn đầu xe cho thẳng. Trong khoảng một giây sau đó nháy drift thêm một cái rồi nhấn `W` nữa là phun đôi. Lúc đó đừng giữ `Ctrl`, vì `Ctrl` + `W` là phím đóng tab; xả N2O bằng `Space` thì khỏi lo |
@@ -228,7 +233,7 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `Backspace` / `Esc` | Quay lại / tạm dừng |
 
 **Tay cầm** cắm vào là dùng được, trong menu cũng vậy: `RT` `LT` ga và phanh, cần trái lái, `A` drift, `X` xả N2O, `B` phun nhỏ,
-`Select` về giữa đường, `Start` tạm dừng. Trong menu `A` chọn, `B` quay lại. Đi bộ: cần trái đi, cần phải nhìn quanh, `A` nhảy, `X` nói
+`Y` bấm còi, nhấn cần phải đổi góc nhìn, kéo cần phải về phía mình để nhìn lại sau, `Select` về giữa đường, `Start` tạm dừng. Trong menu `A` chọn, `B` quay lại. Đi bộ: cần trái đi, cần phải nhìn quanh, `A` nhảy, `X` nói
 chuyện. Bấm một nút trên tay cầm rồi mở **Cách chơi** thì bảng phím đổi theo tay cầm.
 
 Menu dùng bàn phím được hết: mũi tên đưa ô sáng tới nút muốn chọn, `Enter` để bấm, `Esc` để quay lại. Ở trang chọn nhân vật và chọn map

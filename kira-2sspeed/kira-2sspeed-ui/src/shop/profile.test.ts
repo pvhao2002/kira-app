@@ -211,7 +211,7 @@ describe('saving', () => {
     expect(p.owned.paint).toEqual([0]);
     expect(p.look).toEqual([0, 0, 0, 0, 0, 0, 1]); // paint 1 was never owned
     expect(p.best).toEqual({ 'nguyen-hue': 61000 });
-    expect(p.settings).toEqual({ quality: 'auto', sound: 1, fps: false, wheel: false, hands: { x: 1, y: 0 }, tet: 'auto', rivals: 'suc', take: false, jobs: 'all' });
+    expect(p.settings).toEqual({ quality: 'auto', sound: 1, fps: false, wheel: false, hands: { x: 1, y: 0 }, tet: 'auto', rivals: 'suc', take: false, jobs: 'all', self: true, view: 0 });
   });
 
   it('keeps the day, the streak and the number of the rider', () => {

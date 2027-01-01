@@ -83,6 +83,24 @@ describe('driving keys', () => {
     expect(keys.input.gas).toBe(false);
   });
 
+  it('sounds the horn with H, changes the view with C and looks back with B', () => {
+    down('KeyH');
+    expect(keys.input.horn).toBe(true);
+    down('KeyB');
+    expect(keys.behind).toBe(true);
+    up('KeyH');
+    up('KeyB');
+    expect([keys.input.horn, keys.behind]).toEqual([false, false]);
+    expect(down('KeyC').defaultPrevented).toBe(true);
+    down('KeyC', { repeat: true });
+    expect(commands).toEqual(['view']);
+    down('KeyB');
+    keys.mode = 'menu';
+    expect(keys.behind).toBe(false);
+    down('KeyC');
+    expect(commands).toEqual(['view']);
+  });
+
   it('fires the small boost with W, and leaves the throttle to the arrow', () => {
     down('ArrowUp');
     expect(keys.input).toMatchObject({ gas: true, mini: false });
