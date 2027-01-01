@@ -135,7 +135,8 @@ function start(): void {
     talk.el.hidden = !among || (voice.state === 'off' && !game?.online && !screen?.refresh);
     if (ui.contains(talk.el)) return;
     const title = ui.querySelector('.top h1');
-    title ? title.after(talk.el) : ui.append(talk.el);
+    // Before the display of a race: the styles know the thumbs as what comes right after that.
+    title ? title.after(talk.el) : ui.prepend(talk.el);
   };
 
   // --- pages ------------------------------------------------------------------------------------------------------------

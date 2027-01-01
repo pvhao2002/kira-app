@@ -51,6 +51,7 @@ await Promise.all([hears(host, 1), hears(guest, 0)]);
 check(true, 'and they go on talking in the race');
 await host.locator('.talk li', { hasText: 'Trâm' }).waitFor();
 check(true, 'where the name of the one who speaks stands beside the microphone');
+check((await guest.evaluate(() => document.querySelector('.hud').nextElementSibling.className)).startsWith('touch'), 'the display makes room for the thumbs as ever');
 await shot(host, 'voice-race');
 await shot(guest, 'voice-race-guest');
 await guest.locator('.hang').click();
