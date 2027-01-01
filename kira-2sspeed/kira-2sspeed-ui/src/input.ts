@@ -3,7 +3,7 @@ import { noInput, type Input } from './sim/car';
 /** `room` waits in a lobby. In `menu` and `room` the arrows belong to the page. `walk`: on foot. */
 export type Mode = 'menu' | 'room' | 'race' | 'walk';
 /** `yes` and `no` answer a question on the road; from `talk` on they are for whoever walks. */
-export type Command = 'ready' | 'back' | 'pause' | 'yes' | 'no' | 'talk' | 'wave' | 'dance' | 'places';
+export type Command = 'ready' | 'back' | 'pause' | 'yes' | 'no' | 'talk' | 'wave' | 'dance' | 'places' | 'mic';
 
 /** Everything that is either on or off. */
 type Control = Exclude<keyof Input, 'turn'>;
@@ -117,6 +117,8 @@ export class Keys {
     const digit = /^(?:Digit|Numpad)([1-8])$/.exec(code);
     if (digit && this.current !== 'menu' && !e.ctrlKey && !e.altKey && !e.metaKey && !isField(e.target)) {
       if (!e.repeat) this.onEmote(Number(digit[1]) - 1);
+    } else if (code === 'KeyV' && (this.current === 'room' || (racing && this.online)) && !e.ctrlKey && !e.altKey && !e.metaKey && !isField(e.target)) {
+      if (!e.repeat) this.onCommand('mic');
     } else if (code === 'F5' && !e.ctrlKey && !e.shiftKey) {
       if (this.current !== 'room' && !(racing && this.online)) return;
       e.preventDefault();

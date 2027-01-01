@@ -157,9 +157,10 @@ Máy chủ ghép khách với tài xế đang đợi trên cùng con đường. 
 |---|---|---|
 | ![Đi bộ dạo phố](docs/images/di-bo.jpg) | ![Bắt chuyện](docs/images/bat-chuyen.jpg) | ![Đi bộ trên điện thoại](docs/images/di-bo-dien-thoai.jpg) |
 
-Ở menu chọn **Nhập vai**, chọn nhân vật, chọn một trong 21 nơi và chỗ bắt đầu, rồi đi bộ. Người đi lại, đứng nói chuyện, ngồi quán;
+Ở menu chọn **Nhập vai**, chọn nhân vật, chọn một trong 22 nơi và chỗ bắt đầu, rồi đi bộ. Người đi lại, đứng nói chuyện, ngồi quán;
 lại gần ai đó thì bắt chuyện được. Xe chạy hai chiều và dừng lại nhường khi bạn băng qua. Mỗi nơi có vài chỗ để ghé, bấm **Đi tới**
-để tới thẳng chỗ khác. Một mình một phố, không tính giờ, không cần máy chủ.
+để tới thẳng chỗ khác. Vòm sáng bên đường là cổng sang con phố khác: đi bộ qua nếu hai nơi gần nhau, xa thì lên xe khách hoặc máy bay;
+biển trên cổng và danh sách **Đi tới** ghi rõ nơi đến, chấm xanh trên bản đồ nhỏ chỉ chỗ có cổng. Một mình một phố, không tính giờ, không cần máy chủ.
 
 ## Vào trận
 
@@ -168,6 +169,7 @@ Bấm **Đua ngay** để vào thẳng một trận với máy trên một con p
 1. Ở menu chọn **Đua** (hoặc **Shopping** để mua xe, sơn, áo mũ).
 2. Chọn tay đua trong gara: bấm vào thẻ hoặc dùng `←` `→`. Trong phòng chờ bấm vào chân dung ở góc trên để đổi.
 3. Vào phòng chờ. Một mình thì máy ngồi 7 chỗ; bấm **Mời bạn** để gửi link phòng, có người vào là máy nhường chỗ.
+   Trong phòng vào bằng mã hoặc link, bấm **Nói chuyện** (phím `V`) để bật micro và nghe nhau, từ phòng chờ vào tới trong trận.
 4. Mọi người sẵn sàng thì chủ phòng chọn phố, hoặc để **Ngẫu nhiên**, rồi **Bắt đầu**.
 5. Cả phòng nhảy với nhau khoảng 5 giây trong lúc đường đua tải, xong là ra vạch xuất phát. Tải xong thì nhấn `Enter` hoặc
    chạm màn hình để vào luôn. **Đua lại** trên cùng đường thì vào thẳng vạch, không nhảy nữa.
@@ -211,6 +213,7 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `Shift` + `←` / `→` | Drift: đuôi văng ra, bình N2O đầy dần (giữ tối đa 2 bình). Nhả `Shift` mà giữ hướng thì trượt tiếp, bẻ ngược thì thẳng đầu xe ngay |
 | `Ctrl` (hoặc phím cách) | Xả N2O, hoặc xài món đồ khi đua đạo cụ |
 | `1` … `8` | Thả biểu cảm |
+| `V` | Bật, tắt micro (trong phòng có bạn bè) |
 | `W` khi vừa nhả `Shift` | Phun nhỏ, kéo luôn đầu xe cho thẳng. Trong khoảng một giây sau đó nháy drift thêm một cái rồi nhấn `W` nữa là phun đôi. Lúc đó đừng giữ `Ctrl`, vì `Ctrl` + `W` là phím đóng tab; xả N2O bằng `Space` thì khỏi lo |
 | `↑` đúng lúc đèn xanh | Xuất phát nhanh |
 | `R` | Đưa xe về giữa đường |

@@ -1,5 +1,7 @@
 package com.kira.speed.race;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.util.List;
 
 /** What the server says, field by field as in {@code docs/protocol.md}. {@code t} names the type on the wire. */
@@ -13,7 +15,7 @@ public final class Messages {
         }
     }
 
-    public record SeatView(int slot, String name, List<Integer> look, boolean ready, boolean racing, boolean away, int points) {
+    public record SeatView(int slot, String name, List<Integer> look, boolean ready, boolean racing, boolean away, int points, boolean voice) {
     }
 
     /** {@code cup}: how many races it goes over, 1 for a single one; {@code leg}: how many of them are done. */
@@ -79,6 +81,25 @@ public final class Messages {
     public record Emote(String t, int slot, int n) {
         Emote(int slot, int n) {
             this("emote", slot, n);
+        }
+    }
+
+    /** Helps browsers to find each other, {@code RTCIceServer} in the browser. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Server(List<String> urls, String username, String credential) {
+    }
+
+    /** To somebody who wants to talk. */
+    public record Ice(String t, List<Server> servers) {
+        Ice(List<Server> servers) {
+            this("ice", servers);
+        }
+    }
+
+    /** From the browser of another one who talks, for that of this one: {@code kind} is offer or answer. */
+    public record Signal(String t, int from, String kind, String sdp) {
+        Signal(int from, String kind, String sdp) {
+            this("signal", from, kind, sdp);
         }
     }
 

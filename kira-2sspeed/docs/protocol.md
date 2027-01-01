@@ -26,6 +26,8 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `leave` | | Leaves the room, also in the middle of a race |
 | `choose` | `map`, `laps`, `mode`, `rain`, `cup` | Host only, in the lobby. Another `cup` than before drops the points so far |
 | `ready` | `on` | In the lobby |
+| `voice` | `on` | Talks with the others in a room that is not `open`, or not any more. Ends with the connection; say it again after `joined` |
+| `signal` | `to`, `kind`, `sdp` | For the browser in seat `to`, if both talk: `kind` is `offer` or `answer`, `sdp` at most 6,000 characters. 14 at once, then one every two seconds; the rest is dropped |
 | `emote` | `n` | Shows face 0–7 (`src/emotes.ts`) to everyone else in the room, once a second at most |
 | `start` | | Host only, in the lobby, at least 2 players present |
 | `loaded` | `race` | The map is built, ready for the countdown |
@@ -45,13 +47,15 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `t` | Fields | Meaning |
 |---|---|---|
 | `joined` | `room`, `slot`, `key` | You have a seat. `key` is the secret for `back` |
-| `room` | `code`, `open`, `map`, `laps`, `mode`, `rain`, `cup`, `leg`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away, points}`. `leg` is how many races of the cup are done, `points` what somebody has in it |
+| `room` | `code`, `open`, `map`, `laps`, `mode`, `rain`, `cup`, `leg`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away, points, voice}`. `leg` is how many races of the cup are done, `points` what somebody has in it |
 | `load` | `race`, `map`, `laps`, `mode`, `rain`, `grid` | Build the map. `grid` lists the slots in starting order. `race` numbers the races of a room |
 | `go` | `race`, `startAt` | Everyone has loaded: GO is at `startAt` (server clock) |
 | `fin` | `race`, `slot`, `ms`, `closeAt` | Someone finished. The race closes at `closeAt` (server clock) |
 | `out` | `race`, `slot`, `ms` | In `knock`: this one is out since `ms`, also the receiver. Said once more to whoever comes back |
 | `use` | `race`, `slot`, `item`, `to`, `s`, `d` | Somebody else uses an item |
 | `result` | `race`, `map`, `laps`, `rows`, `cup` | Final order: `{slot, name, ms, progress, out}`, `ms` null when not finished. `cup` is null after a single race, otherwise `{leg, legs, table}` with a `{slot, name, points, won}` for everybody in the room, the best first |
+| `ice` | `servers` | After `voice` with `on`, before the `room` that says so: what `RTCPeerConnection` takes as `iceServers` |
+| `signal` | `from`, `kind`, `sdp` | From the browser in seat `from` |
 | `emote` | `slot`, `n` | Somebody else shows a face |
 | `ride-offer` | `id`, `name`, `look`, `from`, `to` | To a driver: somebody wants to be driven |
 | `ride-gone` | `id` | That offer does not stand any more |
@@ -128,7 +132,7 @@ speed ≤ 150 m/s), or progress grows faster than one lap per 15 s.
 
 ## Limits
 
-Text frames up to 2 KB, binary up to 64 bytes, 60 messages per second with bursts of 120, 45 s of silence closes the
+Text frames up to 8 KB, binary up to 64 bytes, 60 messages per second with bursts of 120, 45 s of silence closes the
 socket (send `ping`), 200 rooms.
 
 ## HTTP

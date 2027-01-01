@@ -29,6 +29,7 @@ async function go(name, open, there) {
   const came = await page.locator(there).waitFor({ timeout: 60_000 }).then(() => true, () => false);
   check(came, `${name}: gets there`);
   // The service is not here, and nobody misses it.
+  if (name === 'walk') check(await page.evaluate(() => document.featurePolicy.allowsFeature('microphone')), 'friends may talk');
   const wrong = page.problems.filter((p) => !/status of 404/.test(p));
   check(wrong.length === 0, `${name}: no errors ${wrong.join(' | ').slice(0, 400)}`);
   await page.context().close();

@@ -743,6 +743,88 @@ class RoomsTest {
         assertNull(all[0].wire.last(Emote.class));
     }
 
+    // --- voices ------------------------------------------------------------------------------------------------------
+
+    private static final List<Messages.Server> SERVERS = List.of(new Messages.Server(List.of("stun:x"), null, null));
+
+    private List<Integer> voices(Client c) {
+        return c.wire.last(RoomView.class).seats().stream().filter(Messages.SeatView::voice).map(Messages.SeatView::slot).toList();
+    }
+
+    @Test
+    void bringsThoseTogetherWhoWantToTalk() {
+        Client[] all = group(3);
+        rooms.voice(all[0].player, true, SERVERS);
+        assertEquals(SERVERS, all[0].wire.last(Messages.Ice.class).servers());
+        assertNull(all[1].wire.last(Messages.Ice.class));
+        rooms.voice(all[2].player, true, SERVERS);
+        assertEquals(List.of(0, 2), voices(all[1]));
+
+        rooms.signal(all[0].player, 2, "offer", "v=0");
+        assertEquals(new Messages.Signal(0, "offer", "v=0"), all[2].wire.last(Messages.Signal.class));
+        assertNull(all[1].wire.last(Messages.Signal.class));
+
+        rooms.voice(all[0].player, false, SERVERS);
+        assertEquals(List.of(2), voices(all[1]));
+    }
+
+    @Test
+    void passesNothingToSomebodyWhoDoesNotTalkNorAnythingStrange() {
+        Client[] all = group(3);
+        rooms.voice(all[0].player, true, SERVERS);
+        rooms.signal(all[0].player, 1, "offer", "v=0");
+        rooms.signal(all[1].player, 0, "offer", "v=0");
+        rooms.voice(all[1].player, true, SERVERS);
+        rooms.signal(all[0].player, 0, "offer", "v=0");
+        rooms.signal(all[0].player, 7, "offer", "v=0");
+        rooms.signal(all[0].player, -1, "offer", "v=0");
+        rooms.signal(all[0].player, 1, "hang", "v=0");
+        rooms.signal(all[0].player, 1, "offer", null);
+        rooms.signal(all[0].player, 1, "offer", "v".repeat(Room.SDP + 1));
+        for (Client c : all) assertNull(c.wire.last(Messages.Signal.class));
+    }
+
+    @Test
+    void doesNotCarryMoreThanItTakesToFindEachOther() {
+        Client[] all = group(2);
+        for (Client c : all) rooms.voice(c.player, true, SERVERS);
+        for (int i = 0; i < 200; i++) rooms.signal(all[0].player, 1, "offer", "v=0");
+        long heard = all[1].wire.messages.stream().filter(Messages.Signal.class::isInstance).count();
+        assertEquals(Room.SIGNALS, heard);
+        now += 60_000;
+        rooms.signal(all[0].player, 1, "offer", "later");
+        assertEquals("later", all[1].wire.last(Messages.Signal.class).sdp());
+    }
+
+    /** They would learn each other's address. */
+    @Test
+    void strangersDoNotTalk() {
+        Client a = new Client("A");
+        Client b = new Client("B");
+        rooms.quick(a.player);
+        rooms.quick(b.player);
+        rooms.voice(a.player, true, SERVERS);
+        rooms.voice(b.player, true, SERVERS);
+        rooms.signal(a.player, 1, "offer", "v=0");
+        assertNull(a.wire.last(Messages.Ice.class));
+        assertNull(b.wire.last(Messages.Signal.class));
+        assertEquals(List.of(), voices(a));
+    }
+
+    @Test
+    void aLostLineEndsTheTalkUntilItIsAskedForAgain() {
+        Client[] all = group(2);
+        for (Client c : all) rooms.voice(c.player, true, SERVERS);
+        Joined seat = all[1].wire.last(Joined.class);
+        Client again = new Client("again");
+        rooms.back(again.player, seat.room(), seat.key());
+        assertEquals(List.of(0), voices(all[0]));
+        rooms.voice(again.player, true, SERVERS);
+        assertEquals(List.of(0, 1), voices(all[0]));
+        rooms.disconnect(again.player);
+        assertEquals(List.of(0), voices(all[0]));
+    }
+
     // --- ways to play ------------------------------------------------------------------------------------------------
 
     private Client[] racing(int size, String mode) {

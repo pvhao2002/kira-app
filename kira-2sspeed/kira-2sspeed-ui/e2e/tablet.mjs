@@ -72,6 +72,7 @@ const middle = async (what) => {
 };
 const way = () => read(() => { const { left, right } = window.kira.keys.input; return left ? 'left' : right ? 'right' : '-'; });
 const [left, right] = [[...(await middle('[aria-label="Rẽ trái"]')), 0], [...(await middle('[aria-label="Rẽ phải"]')), 1]];
+check((await page.locator('[aria-label="Rẽ trái"]').boundingBox()).x >= 44, 'the left button keeps clear of the edge, where the tablet waits for a swipe');
 const ways = [];
 // A script can lift all fingers here but not one of them: for that see `touch.test.ts`.
 for (const points of [[left], [left, right], [left, right, [left[0], left[1], 2]], []]) {

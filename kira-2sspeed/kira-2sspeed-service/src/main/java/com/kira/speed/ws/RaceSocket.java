@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Turns socket traffic into calls on the game loop. The protocol is in {@code docs/protocol.md}. */
 @Component
 class RaceSocket extends AbstractWebSocketHandler {
-    private static final int MAX_TEXT = 2048;
+    private static final int MAX_TEXT = 8192;
     private static final int MAX_BINARY = 64;
     private static final double MESSAGES_PER_SECOND = 60;
     private static final double BURST = 120;
@@ -47,11 +47,13 @@ class RaceSocket extends AbstractWebSocketHandler {
 
     private final GameLoop loop;
     private final ObjectMapper json;
+    private final Relay relay;
     private final Map<String, Link> links = new ConcurrentHashMap<>();
 
-    RaceSocket(GameLoop loop, ObjectMapper json) {
+    RaceSocket(GameLoop loop, ObjectMapper json, Relay relay) {
         this.loop = loop;
         this.json = json;
+        this.relay = relay;
         loop.every(5_000, this::closeSilent);
     }
 
@@ -121,6 +123,8 @@ class RaceSocket extends AbstractWebSocketHandler {
             case "choose" -> loop.run(rooms -> rooms.choose(link.player, number(m, "map"), number(m, "laps"), text(m, "mode"), m.path("rain").asBoolean(), m.has("cup") ? number(m, "cup") : 1));
             case "ready" -> loop.run(rooms -> rooms.ready(link.player, m.path("on").asBoolean()));
             case "emote" -> loop.run(rooms -> rooms.emote(link.player, number(m, "n")));
+            case "voice" -> loop.run(rooms -> rooms.voice(link.player, m.path("on").asBoolean(), relay.servers()));
+            case "signal" -> loop.run(rooms -> rooms.signal(link.player, number(m, "to"), text(m, "kind"), text(m, "sdp")));
             case "start" -> loop.run(rooms -> rooms.start(link.player));
             case "loaded" -> loop.run(rooms -> rooms.loaded(link.player, number(m, "race")));
             case "use" -> loop.run(rooms -> rooms.use(link.player, number(m, "race"), number(m, "item"), number(m, "to"), m.path("s").asDouble(Double.NaN), m.path("d").asDouble(Double.NaN)));

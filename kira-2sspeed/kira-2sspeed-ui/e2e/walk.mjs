@@ -79,6 +79,21 @@ async function stroll(screen) {
   told(await page.evaluate(() => window.kira.game.deed?.act === 'dance'), 'dances');
   await look('dance');
 
+  // Into the next street.
+  const other = await page.evaluate(() => {
+    const { game } = window.kira;
+    const { at, gate } = game.gates[0];
+    Object.assign(game.foot, { x: at.x, z: at.z });
+    return gate.to;
+  });
+  await pass(1.5);
+  await page.locator('.loading').waitFor({ timeout: 20_000 });
+  await racing(page);
+  await page.evaluate(() => (window.kira.game.frame = () => {}));
+  const { map: there, from: door } = await page.evaluate(() => window.kira.game.setup);
+  told(there === other.map && door === other.place, 'comes out in another street through a gate');
+  await look('through');
+
   // Stops, takes a picture, goes home.
   if (screen === 'desktop') await page.keyboard.press('Escape');
   else await page.locator('.hud .pause').tap();

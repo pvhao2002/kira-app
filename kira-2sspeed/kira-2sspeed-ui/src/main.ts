@@ -17,6 +17,7 @@ import { clipFormat, endingOf } from './clip/reel';
 import { award, forPoints, loadProfile, reward, saveProfile, skillOf, STORE_KEY, tops } from './shop/profile';
 import { drawMap, drawShort, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
+import type { By } from './sim/gates';
 import { lapsOn, MAPS } from './sim/maps';
 import { PROMENADES } from './sim/passers';
 import { nextForm } from './sim/form';
@@ -46,6 +47,8 @@ import { bookPage, paidPage } from './ui/ride';
 import { RideLine } from './net/rides';
 import { topPage } from './ui/top';
 import { emoteButton } from './ui/emotes';
+import { Talk, WHY } from './ui/talk';
+import { Voice } from './net/voice';
 import { touchControls, walkControls } from './ui/touch';
 import { tipFor } from './ui/tips';
 import { openPlaces } from './ui/walk';
@@ -58,6 +61,8 @@ import { holdZoom } from './zoom';
 
 /** The dance goes on at least this long, however fast the street arrives. */
 const DANCE_MS = 5000;
+/** What is said on the way through a gate. */
+const GOING: Record<By, string> = { walk: 'Đang sang', coach: 'Đang ngồi xe khách đi', plane: 'Đang bay tới' };
 
 const page = document.getElementById('screen')!;
 const ui = document.getElementById('ui')!;
@@ -115,6 +120,25 @@ function start(): void {
   let paused = false;
   const calm = new Calm();
 
+  // --- voices -----------------------------------------------------------------------------------------------------------
+
+  const voice = new Voice({ voice: (on) => online.voice(on), signal: (to, kind, sdp) => online.signal(to, kind, sdp) });
+  const talk = new Talk(voice, (slot) => room?.seats.find((s) => s.slot === slot)?.name, 0, (on) => (sound.quiet = on));
+  voice.onProblem = (why) => toast(WHY[why]);
+  voice.onChange = () => {
+    talk.draw();
+    offerTalk();
+  };
+  /** Friends in a room have the microphone in the lobby and on the road, and wherever they go while it is in use. */
+  const offerTalk = (): void => {
+    const among = Voice.possible && room !== null && !room.open;
+    talk.el.hidden = !among || (voice.state === 'off' && !game?.online && !screen?.refresh);
+    if (ui.contains(talk.el)) return;
+    const title = ui.querySelector('.top h1');
+    // Before the display of a race: the styles know the thumbs as what comes right after that.
+    title ? title.after(talk.el) : ui.prepend(talk.el);
+  };
+
   // --- pages ------------------------------------------------------------------------------------------------------------
 
   /** The window, the phone or the page has changed its shape. */
@@ -145,6 +169,7 @@ function start(): void {
     screen?.leave?.();
     screen = next;
     ui.replaceChildren(next.el);
+    offerTalk();
     display.upright = next.upright === true;
     refit();
     widen();
@@ -213,6 +238,7 @@ function start(): void {
 
   const leaveSeat = (): void => {
     if (!seat) return;
+    voice.off();
     seat = room = null;
     online.leave();
     forgetLink();
@@ -242,7 +268,8 @@ function start(): void {
   };
 
   const app: App = {
-    profile, online, garage, sound,
+    profile, online, garage, sound, talk,
+    speaking: () => voice.speaking(),
     save() {
       if (!saveProfile(store, profile)) toast('Trình duyệt không cho lưu, tắt trang là mất xu và xe.');
     },
@@ -391,7 +418,7 @@ function start(): void {
   };
 
   /** On to the street `map`, once it is loaded; until then `crew` dances. `make` puts everybody on the road, null when something else has begun. */
-  const travel = async <A>(map: number, crew: Entrant[], fetch: (progress: (share: number) => void) => Promise<A>, make: (art: A) => Road, { film, again, tip }: { film?: boolean; again?: boolean; tip?: string } = {}): Promise<Road | null> => {
+  const travel = async <A>(map: number, crew: Entrant[], fetch: (progress: (share: number) => void) => Promise<A>, make: (art: A) => Road, { film, again, tip, going = 'Đang ra' }: { film?: boolean; again?: boolean; tip?: string; going?: string } = {}): Promise<Road | null> => {
     clearSigns();
     dropGame();
     whole = touch;
@@ -411,7 +438,7 @@ function start(): void {
     // Everyone who is going to race dances until the street is there.
     const skipped = new Promise<void>((done) => (skip = done));
     ui.replaceChildren(h('main', { class: 'page loading', onpointerdown: () => skip?.() }, dancing,
-      h('div', { class: 'sign', role: 'status' }, h('p', {}, film ? 'Đang dựng lại pha hay ở ' : 'Đang ra ', h('b', {}, MAPS[map].name)), hint, h('div', { class: 'way' }, bar), tip ? h('p', { class: 'tip' }, tip) : null)));
+      h('div', { class: 'sign', role: 'status' }, h('p', {}, film ? 'Đang dựng lại pha hay ở ' : `${going} `, h('b', {}, MAPS[map].name)), hint, h('div', { class: 'way' }, bar), tip ? h('p', { class: 'tip' }, tip) : null)));
     garage.gather([...crew].sort((a, b) => Number(b.kind === 'own') - Number(a.kind === 'own')).map((e) => ({ name: e.name, look: e.look, act: 'dance' })));
     garage.dance(true);
     sound.dance(true);
@@ -433,6 +460,7 @@ function start(): void {
     await next.warmUp();
     if (mine !== starts) return null;
     ui.replaceChildren(next.hud.el);
+    offerTalk();
     thumbs();
     keys.mode = next.mode;
     keys.online = next.online;
@@ -525,7 +553,11 @@ function start(): void {
   /** Told once a visit how to walk. */
   let walked = false;
 
-  function walk(map: number, from: number): void {
+  /** Places that have been seen, by street. */
+  const been = MAPS.map(() => new Set<number>());
+
+  /** `by`: through a gate from another street, and how. */
+  function walk(map: number, from: number, by?: By): void {
     leaveSeat();
     const { name } = profile;
     const look = [...profile.look] as Look;
@@ -539,12 +571,13 @@ function start(): void {
       return { street, near, close, passers, regulars, person, walk: steps, traffic };
     };
     travel(map, [{ slot: 0, name, look, kind: 'own' }], fetch, (art) => {
-      const next: Afoot = new Afoot(stage, keys, sound, { map, me: { name, look }, from, tet: festive(), touch, fresh: !walked, art }, {
+      const next: Afoot = new Afoot(stage, keys, sound, { map, me: { name, look }, from, through: by !== undefined, been: been[map], tet: festive(), touch, fresh: !walked, art }, {
         pause: () => pause({ stroll: true, quit: home }), photograph: () => photograph(goOn), places: () => places(next),
+        nearing: ({ to }) => foresee(to.map), cross: ({ to, by: way }) => walk(to.map, to.place, way),
       }, governor);
       walked = true;
       return next;
-    }).catch((e: unknown) => lostWay(e, home));
+    }, by && { again: true, going: GOING[by] }).catch((e: unknown) => lostWay(e, home));
   }
 
   const places = (there: Afoot): void => {
@@ -729,6 +762,7 @@ function start(): void {
   online.on('status', (s) => {
     const lost = line === 'retrying';
     line = s;
+    if (s === 'retrying') voice.lost();
     if (s === 'closed' && inviting) {
       inviting = false;
       toast('Không nối được máy chủ nên chưa mời được. Đua với máy thì vẫn chơi được.');
@@ -738,15 +772,19 @@ function start(): void {
     else if (s === 'open' && lost) game.hud.say('Đã nối lại');
   });
   online.on('joined', (e) => {
-    if (seat?.room === e.room && seat.slot === e.slot) return;
+    if (seat?.room === e.room && seat.slot === e.slot) return voice.back();
+    voice.off();
     seat = { room: e.room, slot: e.slot };
     room = null;
+    talk.seat = e.slot;
     history.replaceState(null, '', `#/phong/${e.room}`);
     if (inviting) void share(e.room);
     inviting = false;
     if (!screen?.refresh) meet();
   });
   online.on('err', () => (inviting = false));
+  online.on('ice', ({ servers }) => voice.ice(servers));
+  online.on('signal', (call) => void voice.signal(call));
   online.on('emote', ({ slot, n }) => screen?.emote?.(slot, n));
   online.on('room', (r) => {
     const before = room?.seats.length ?? 1;
@@ -757,6 +795,8 @@ function start(): void {
     else if (r.leg !== room.leg) choice = { ...choice, map: r.map };
     if (r.seats.length > 1) cup = null;
     room = r;
+    if (seat) voice.room(seat.slot, r.seats.filter((s) => s.voice).map((s) => s.slot));
+    offerTalk();
     if (moved && !game && !dancing) foreseeRoom();
     const mine = r.seats.find((s) => s.slot === seat?.slot);
     if (game && !game.online && r.seats.length > before) game.hud.say(`${r.seats[r.seats.length - 1].name} vừa vào phòng`);
@@ -777,6 +817,7 @@ function start(): void {
   online.on('left', ({ reason }) => {
     if (!seat) return;
     const racing = game !== null && !game.online;
+    voice.off();
     seat = room = null;
     forgetLink();
     if (racing) return; // a race against computer drivers needs no room
@@ -850,6 +891,7 @@ function start(): void {
       else if (command === 'talk') game.talk();
       else game.do(command);
     } else if (command === 'yes' || command === 'no') (game as Partial<Ride> | null)?.answer?.(command === 'yes');
+    else if (command === 'mic') room && !room.open && void voice.toggle();
     else if (command === 'ready') screen?.ready?.();
     else screen?.back?.();
   };

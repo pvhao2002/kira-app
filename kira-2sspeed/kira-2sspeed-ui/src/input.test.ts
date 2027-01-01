@@ -178,6 +178,23 @@ describe('F5', () => {
   });
 });
 
+describe('V', () => {
+  it('is the microphone in a room and in a race with others, not elsewhere', () => {
+    down('KeyV');
+    keys.mode = 'race';
+    keys.online = false;
+    down('KeyV');
+    expect(commands).toEqual([]);
+    keys.online = true;
+    down('KeyV');
+    down('KeyV', { repeat: true });
+    keys.mode = 'room';
+    down('KeyV');
+    down('KeyV', { ctrlKey: true });
+    expect(commands).toEqual(['mic', 'mic']);
+  });
+});
+
 describe('number keys', () => {
   it('show a face in a race and in a room, not in the menu or while typing', () => {
     const said: number[] = [];

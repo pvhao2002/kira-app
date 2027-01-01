@@ -21,12 +21,16 @@ export interface Member {
   away: boolean;
   /** Of the cup that is on. */
   points: number;
+  /** Talks with the others. */
+  voice: boolean;
 }
 
 /** The room as this player sees it now. */
 export interface PartyView {
   /** What friends type to come in; null while the room exists only here. */
   code: string | null;
+  /** Among friends: people can talk. Strangers would learn each other's address. */
+  talk: boolean;
   /** This player first. */
   members: Member[];
   /** This player picks the street and starts. */
@@ -95,19 +99,19 @@ export class Party {
     const busy = room !== null && room.phase !== 'LOBBY';
     const host = room === null || room.host === slot;
     const mine = slot ?? 0;
-    const own: Member = { slot: mine, name: me.name, look: me.look, kind: 'own', host, ready: host || (seats.find((s) => s.slot === slot)?.ready ?? false), away: false, points: alone ? points(mine) : (seats.find((s) => s.slot === slot)?.points ?? 0) };
+    const own: Member = { slot: mine, name: me.name, look: me.look, kind: 'own', host, ready: host || (seats.find((s) => s.slot === slot)?.ready ?? false), away: false, points: alone ? points(mine) : (seats.find((s) => s.slot === slot)?.points ?? 0), voice: seats.find((s) => s.slot === slot)?.voice ?? false };
     let others: Member[];
     if (alone) {
       const free = Array.from({ length: SEATS }, (_, i) => i).filter((i) => i !== mine);
       const strangers = this.bots.filter((b) => b.name.toLowerCase() !== me.name.toLowerCase()).slice(0, SEATS - 1);
-      others = strangers.map(({ name, look, readyAt }, i) => ({ slot: free[i], name, look, kind: 'bot', host: false, ready: now >= readyAt, away: false, points: points(free[i]) }));
+      others = strangers.map(({ name, look, readyAt }, i) => ({ slot: free[i], name, look, kind: 'bot', host: false, ready: now >= readyAt, away: false, points: points(free[i]), voice: false }));
     } else {
-      const friend = ({ slot, name, look, ready, away, points: sum }: SeatView): Member => ({ slot, name, look, kind: 'friend', host: slot === room!.host, ready: ready || slot === room!.host, away, points: sum ?? 0 });
+      const friend = ({ slot, name, look, ready, away, points: sum, voice }: SeatView): Member => ({ slot, name, look, kind: 'friend', host: slot === room!.host, ready: ready || slot === room!.host, away, points: sum ?? 0, voice: voice ?? false });
       others = seats.filter((s) => s.slot !== slot).map(friend);
     }
     const waiting = others.filter((m) => !m.ready && !m.away);
     return {
-      code: room?.code ?? null, members: [own, ...others], host, hostName: seats.find((s) => s.slot === room?.host)?.name ?? me.name,
+      code: room?.code ?? null, talk: room !== null && !room.open, members: [own, ...others], host, hostName: seats.find((s) => s.slot === room?.host)?.name ?? me.name,
       alone, waiting, settled: !busy && waiting.length === 0, busy, map: room?.map ?? RANDOM, laps: room?.laps ?? 2, mode: modeOf(room?.mode).id, rain: room?.rain ?? false, cup: room?.cup ?? 1, leg: room?.leg ?? 0,
     };
   }

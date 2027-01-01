@@ -65,7 +65,8 @@ export function roomPage(app: App, notice = ''): Screen {
     const name = document.createTextNode('');
     const role = h('small');
     const said = h('div');
-    return { el: h('li', { class: 'tag', hidden: true }, h('i', { class: 'lamp' }), h('span', {}, name), role, said), name, role, said };
+    const mic = icon('mic');
+    return { el: h('li', { class: 'tag', hidden: true }, h('i', { class: 'lamp' }), h('span', {}, name), mic, role, said), name, role, said };
   });
   const line = h('p', { class: 'help', role: 'status' });
   const code = h('p', { class: 'plate code', hidden: true });
@@ -95,6 +96,7 @@ export function roomPage(app: App, notice = ''): Screen {
 
   const draw = (): void => {
     const now = performance.now();
+    const speaking = app.speaking();
     view = app.party();
     const { members, host, waiting, settled, busy, alone } = view;
     garage.gather(members.map((m) => ({ name: m.name, look: m.look, act: act(m, now) })));
@@ -105,7 +107,7 @@ export function roomPage(app: App, notice = ''): Screen {
       if (name.data !== m.name) name.data = m.name;
       const what = m.away ? 'Mất mạng' : nextLeg(view) ? `${m.points} điểm` : m.host ? 'Chủ phòng' : '';
       if (role.textContent !== what) role.textContent = what;
-      el.className = `tag${m.kind === 'own' ? ' own' : ''}${m.ready ? ' ready' : ''}${m.away ? ' away' : ''}`;
+      el.className = `tag${m.kind === 'own' ? ' own' : ''}${m.ready ? ' ready' : ''}${m.away ? ' away' : ''}${m.voice ? ' voice' : ''}${speaking.includes(m.slot) ? ' loud' : ''}`;
       el.setAttribute('aria-label', `${m.name}, ${m.ready ? 'sẵn sàng' : 'chưa sẵn sàng'}`);
     });
     code.hidden = view.code === null;
@@ -160,7 +162,7 @@ export function roomPage(app: App, notice = ''): Screen {
   draw();
   return {
     el: h('main', { class: 'page room' },
-      topBar('Phòng chờ', () => app.leaveRoom(), code, coins(app), emoteButton(app.emote, !matchMedia('(pointer: coarse)').matches), swap),
+      topBar('Phòng chờ', () => app.leaveRoom(), code, coins(app), app.talk.el, emoteButton(app.emote, !matchMedia('(pointer: coarse)').matches), swap),
       stand,
       h('ul', { class: 'tags', 'aria-label': 'Người trong phòng' }, tags.map((t) => t.el)),
       h('div', { class: 'sheet line' }, line,

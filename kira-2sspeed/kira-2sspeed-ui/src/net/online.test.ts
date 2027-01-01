@@ -265,4 +265,20 @@ describe('Online', () => {
     socket().hear({ t: 'emote', slot: 4, n: 6 });
     expect(seen).toEqual([{ t: 'emote', slot: 4, n: 6 }]);
   });
+
+  it('carries the calls of those who talk, and none into a dead line', () => {
+    const heard: unknown[] = [];
+    online.on('ice', (e) => heard.push(e));
+    online.on('signal', (e) => heard.push(e));
+    online.voice(true);
+    socket().open();
+    expect(socket().said('voice')).toEqual([]);
+    online.voice(true);
+    online.signal(2, 'offer', 'v=0');
+    expect(socket().said('voice')).toEqual([{ t: 'voice', on: true }]);
+    expect(socket().said('signal')).toEqual([{ t: 'signal', to: 2, kind: 'offer', sdp: 'v=0' }]);
+    socket().hear({ t: 'ice', servers: [] });
+    socket().hear({ t: 'signal', from: 2, kind: 'answer', sdp: 'v=1' });
+    expect(heard).toMatchObject([{ servers: [] }, { from: 2, kind: 'answer', sdp: 'v=1' }]);
+  });
 });

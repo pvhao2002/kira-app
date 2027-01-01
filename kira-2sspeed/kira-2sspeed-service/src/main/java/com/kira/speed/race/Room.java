@@ -27,6 +27,10 @@ final class Room {
     /** Length of the list in {@code src/emotes.ts}. */
     private static final int EMOTES = 8;
     private static final long EMOTE_PAUSE = 1_000;
+    /** Longest description of a browser's end of a line, and how many of them at once: twice for each of the others. */
+    static final int SDP = 6_000;
+    static final int SIGNALS = 2 * (Rooms.SEATS - 1);
+    private static final double SIGNALS_PER_MS = 1 / 2_000.0;
     /** Length of the list in {@code src/sim/items.ts}. Between two rows of boxes there are seconds. */
     private static final int ITEMS = 6;
     private static final long USE_PAUSE = 500;
@@ -132,6 +136,7 @@ final class Room {
         seat.player = null;
         seat.awaySince = now;
         seat.ready = false;
+        seat.voice = false;
         seat.gapFrom = Math.min(seat.gapFrom, now - startAt);
         announce();
         moveOn(now);
@@ -148,6 +153,7 @@ final class Room {
         }
         seat.player = p;
         seat.lastAction = now;
+        seat.voice = false;
         p.seat = seat;
         p.out.send(new Messages.Joined(code, seat.slot, seat.key));
         announce();
@@ -202,6 +208,24 @@ final class Room {
         if (n < 0 || n >= EMOTES || now - seat.lastEmote < EMOTE_PAUSE) return;
         seat.lastEmote = now;
         present().filter(s -> s != seat).forEach(s -> s.send(new Messages.Emote(seat.slot, n)));
+    }
+
+    /** Only among those who came by a code: browsers that talk learn each other's address. */
+    void voice(Seat seat, boolean on, List<Messages.Server> servers) {
+        if (open || seat.voice == on) return;
+        if (on) seat.send(new Messages.Ice(servers));
+        seat.voice = on;
+        announce();
+    }
+
+    void signal(Seat seat, int to, String kind, String sdp, long now) {
+        if (!seat.voice || to < 0 || to >= seats.length || to == seat.slot || seats[to] == null || !seats[to].voice) return;
+        if (!"offer".equals(kind) && !"answer".equals(kind) || sdp == null || sdp.length() > SDP) return;
+        seat.signals = Math.min(SIGNALS, seat.signals + (now - seat.signalsAt) * SIGNALS_PER_MS);
+        seat.signalsAt = now;
+        if (seat.signals < 1) return;
+        seat.signals--;
+        seats[to].send(new Messages.Signal(seat.slot, kind, sdp));
     }
 
     // --- race --------------------------------------------------------------------------------------------------------
@@ -423,7 +447,7 @@ final class Room {
         Seat host = host();
         if (host == null) return;
         var view = new Messages.RoomView(code, open, map, laps, mode, rain, cup, leg, phase.name(), host.slot, all()
-                .map(s -> new Messages.SeatView(s.slot, s.name, s.look, s.ready, s.racing, !s.present(), s.points))
+                .map(s -> new Messages.SeatView(s.slot, s.name, s.look, s.ready, s.racing, !s.present(), s.points, s.voice))
                 .toList());
         present().forEach(s -> s.send(view));
     }

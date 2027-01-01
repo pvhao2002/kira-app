@@ -43,6 +43,14 @@ MatchMind's site is the `default_server` there, so a domain without a site of it
 | `ALLOWED_ORIGINS` | `https://*.kira.id.vn` | pages that may open the game socket; change it for another domain |
 | `SITE_URL` | `https://speed.kira.id.vn` | address in the previews of links; change it for another domain |
 | `UI_PORT` | `4212` | loopback port of the nginx container |
+| `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | empty | a TURN key of Cloudflare Realtime, for voices in a room; see below |
+
+### Voices
+Voices go from browser to browser, never through this host: the service only passes on who calls whom. Without a TURN key that
+works for most people; between some networks (often mobile data on both sides) no way is found, and the game says with whom it
+could not connect. With a key Cloudflare carries those voices: dashboard → Realtime → TURN Server → create, then put both values into
+`.env` and start the service again. Cloudflare charges by traffic above a free monthly amount. The service asks for passwords
+that are good for a day; the key itself never leaves it. Do not run a TURN server on this host: players would see its address.
 
 ## Capacity
 - One service instance only: rooms are in its memory. 200 rooms of 8 at most (`Rooms.MAX_ROOMS`); the next one is told

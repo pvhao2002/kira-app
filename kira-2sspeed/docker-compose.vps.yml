@@ -10,6 +10,9 @@ services:
     environment:
       # Pages that may open the game socket.
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://*.kira.id.vn}
+      # Optional: carries voices where no way leads from one player to the other, see docs/deployment.md.
+      TURN_KEY_ID: ${TURN_KEY_ID:-}
+      TURN_KEY_API_TOKEN: ${TURN_KEY_API_TOKEN:-}
       # In the previews of links.
       SITE_URL: ${SITE_URL:-https://speed.kira.id.vn}
     # Challenges, the table of the week, the numbers of the day. It outlives every deploy.

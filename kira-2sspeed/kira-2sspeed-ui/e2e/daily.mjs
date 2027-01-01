@@ -2,7 +2,8 @@
 import { autopilot, check, hurry, launch, racing, visit } from './lib.mjs';
 
 const browser = await launch();
-const page = await visit(browser, process.env.PHONE ? 'phone' : 'desktop', { name: 'Hào' });
+// The browser remembers 250 files, and the dev server sends every module as one.
+const page = await visit(browser, process.env.PHONE ? 'phone' : 'desktop', { name: 'Hào' }, undefined, () => performance.setResourceTimingBufferSize(2000));
 const shot = async (name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${process.env.PHONE ? 'p-' : ''}${name}.jpg`, type: 'jpeg' });
 await page.locator('.gantry').waitFor();
 await shot('home');
