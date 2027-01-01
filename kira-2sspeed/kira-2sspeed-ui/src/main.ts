@@ -47,6 +47,7 @@ import { bookPage, paidPage } from './ui/ride';
 import { RideLine } from './net/rides';
 import { topPage } from './ui/top';
 import { emoteButton } from './ui/emotes';
+import { seat as seatHands } from './ui/hands';
 import { Talk, WHY } from './ui/talk';
 import { Voice } from './net/voice';
 import { touchControls, walkControls } from './ui/touch';
@@ -145,6 +146,7 @@ function start(): void {
   const refit = (): void => {
     const { width, height, free } = display;
     display.fit();
+    seatHands(profile.settings.hands);
     if (display.free && !free) freeScreen();
     else if (free && !display.free && document.fullscreenElement) void takeScreen();
     if (width !== display.width || height !== display.height) stage.resize();

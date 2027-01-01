@@ -20,6 +20,8 @@ export interface Settings {
   fps: boolean;
   /** A thumb turns the wheel on the screen; otherwise it presses one of two buttons. */
   wheel: boolean;
+  /** Where that is, `ui/hands.ts`. */
+  hands: { x: number; y: number };
   /** Tết decorations: in their season, always or never. */
   tet: 'auto' | 'on' | 'off';
   rivals: Rivals;
@@ -71,7 +73,7 @@ const blank = (): Profile => ({
   form: FORM.start,
   seen: 0,
   rider: newRider(),
-  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, tet: 'auto', rivals: 'suc', take: false },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, hands: { x: 0, y: 0 }, tet: 'auto', rivals: 'suc', take: false },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -133,11 +135,17 @@ export function loadProfile(store: Store | null): Profile {
   p.seen = natural(raw.seen);
   if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
-    const { quality, sound, fps, wheel, tet, rivals, take } = raw.settings;
+    const { quality, sound, fps, wheel, hands, tet, rivals, take } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
     p.settings.wheel = wheel === true;
+    if (isObject(hands)) {
+      for (const way of ['x', 'y'] as const) {
+        const far = hands[way];
+        if (typeof far === 'number' && Number.isFinite(far)) p.settings.hands[way] = clamp(far, 0, 1);
+      }
+    }
     p.settings.take = take === true;
     if (tet === 'on' || tet === 'off') p.settings.tet = tet;
     const level = SKILLS.find(({ id }) => id === rivals);

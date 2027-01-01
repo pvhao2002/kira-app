@@ -14,8 +14,10 @@ export function wheelTurn(x: number, radius: number): number {
  * Takes every touch here at once. Close to the edge an iPad otherwise first waits whether a swipe to the page before comes of it,
  * and the thumb is heard late or not at all. `pointerdown` cannot refuse that, and no click comes of such a touch.
  */
-const atOnce = <E extends HTMLElement>(el: E): E => {
-  el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+export const atOnce = <E extends HTMLElement>(el: E): E => {
+  el.addEventListener('touchstart', (e) => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
   return el;
 };
 

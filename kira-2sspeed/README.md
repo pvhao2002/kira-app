@@ -245,7 +245,7 @@ Xe tự ga và tự xuất phát nhanh, chỉ còn phải lái và drift:
 
 | Nút | Tác dụng |
 |---|---|
-| `←` `→` | Rẽ, trượt ngón cái qua lại hoặc đặt mỗi nút một ngón đều được. Thích vô lăng thì đổi ở Cài đặt, mục Lái bằng |
+| `←` `→` | Rẽ, trượt ngón cái qua lại hoặc đặt mỗi nút một ngón đều được. Thích vô lăng thì đổi ở Cài đặt, mục Lái bằng. Nút nằm không vừa tay thì kéo đi chỗ khác ở mục Vị trí nút lái |
 | Drift | Vừa rẽ vừa giữ: bình N2O đầy dần. Thả ra rồi bẻ ngược là phun nhỏ |
 | Bình | Xả N2O (đua đạo cụ thì là nút Xài) |
 | Phanh | Giữ để chậm lại hoặc lùi |
