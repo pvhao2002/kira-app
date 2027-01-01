@@ -3,6 +3,7 @@
  *   npm run dev                                (and the service on port 8092 for online.mjs)
  *   npm i --no-save playwright-core            (needs an installed Chrome)
  *   node e2e/solo.mjs && node e2e/phone.mjs && node e2e/tablet.mjs && node e2e/keys.mjs && node e2e/online.mjs
+ * and the others next to them: modes, rooms, cup, daily, record, self, views, rounds, ride, walk, pad, hands, voice, clip, challenge.
  * They use `window.kira`, which only the dev server exposes. Without a graphics card everything is slower, not wrong.
  */
 import { chromium } from 'playwright-core';

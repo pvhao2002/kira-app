@@ -2669,6 +2669,31 @@ h1 + .talk small {
   color: var(--warn);
 }
 
+/* Two sides: red and blue. */
+.order [data-side='0']::before {
+  color: #ff8a80;
+}
+
+.order [data-side='1']::before {
+  color: #8cc4ff;
+}
+
+.tag[data-side='0'] {
+  box-shadow: 0 5px 0 #e2322b;
+}
+
+.tag[data-side='1'] {
+  box-shadow: 0 5px 0 #2f7fe6;
+}
+
+.board tr[data-side] td:first-child {
+  border-left: 7px solid #2f7fe6;
+}
+
+.board tr[data-side='0'] td:first-child {
+  border-left-color: #e2322b;
+}
+
 .clock {
   top: var(--top);
   left: 50%;

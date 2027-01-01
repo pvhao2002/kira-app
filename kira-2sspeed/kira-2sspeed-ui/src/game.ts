@@ -19,12 +19,14 @@ import { gapOf, Story } from './sim/story';
 import type { StreetArt } from './art/load';
 import type { Pack } from './art/unpack';
 import { DriftPlay } from './play/drift';
+import { HuntPlay } from './play/hunt';
 import { ItemsPlay } from './play/items';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
 import { RainPlay } from './play/rain';
 import { RushPlay } from './play/rush';
 import { StrollPlay } from './play/stroll';
+import { TeamPlay } from './play/team';
 import { TetPlay } from './play/tet';
 import { Road } from './road';
 import type { Traffic } from './sim/traffic';
@@ -46,6 +48,8 @@ export interface Entrant {
   look: Look;
   /** `ghost` repeats the run of `RaceSetup.rival`. */
   kind: 'own' | 'bot' | 'remote' | 'ghost';
+  /** One of `TEAMS`. */
+  team?: number;
 }
 
 export interface RaceSetup {
@@ -65,7 +69,7 @@ export interface RaceSetup {
   /** Everything there is to see, already loaded. */
   art: { street: StreetArt; garage: Garage; traffic?: Pack<object> };
   /** Set when the server owns the clock and the result. */
-  net?: { online: Online; race: number };
+  net?: { online: Online; race: number; it: number };
   /** Somebody's earlier run to beat; checked with `usable`. */
   rival?: { run: Run };
   /** The own fastest run so far, to be seen but not in the race; checked with `usable`. */
@@ -102,7 +106,7 @@ export interface Contender {
   gone: boolean;
 }
 
-const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay, rush: RushPlay };
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay, rush: RushPlay, team: TeamPlay, hunt: HuntPlay };
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
@@ -172,6 +176,7 @@ export class Game extends Road {
   private stuck = 0;
   private bumpT = 0;
   private done = false;
+  private closed: number | null = null;
 
   constructor(
     stage: Stage,
@@ -226,7 +231,7 @@ export class Game extends Road {
     this.car.wet = setup.rain === true;
     this.race = new Race(setup.laps, this.field.map((c) => c.racer));
     this.banter = this.bots.length ? new Banter(this.own.entrant.slot, Math.random) : null;
-    this.story = this.field.length > 1 ? new Story() : null;
+    this.story = this.field.length > 1 && setup.mode !== 'hunt' ? new Story() : null;
     this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
     this.chase.snap(this.car);
 
@@ -251,7 +256,20 @@ export class Game extends Road {
 
   /** Race time at which the own race was over, at the finish or before it. */
   get ended(): number | null {
-    return this.own.racer.finishMs ?? this.own.racer.out ?? null;
+    return this.own.racer.finishMs ?? this.own.racer.out ?? this.closed;
+  }
+
+  /** There is nothing left to do for the player. */
+  close(): void {
+    this.closed ??= Math.round(this.raceMs);
+  }
+
+  /** In another colour: on the small map, above the vehicle and in the list. `side`: red is 0, blue 1. */
+  colour(n: number, color: string, side: number): void {
+    const c = this.field[n];
+    c.color = color;
+    if (n !== this.ownIndex) this.tags.paint(n, color);
+    this.hud.side(c.entrant.slot, side);
   }
 
   /** A blow the player feels. */
@@ -374,7 +392,7 @@ export class Game extends Road {
     this.bumpT -= dt;
     if (this.raceMs > 0) this.touch();
     own.racer.progress = car.progress;
-    if (!finished && car.progress >= this.setup.laps) this.finish(dt);
+    if (!finished && own.racer.hunting === undefined && car.progress >= this.setup.laps) this.finish(dt);
     for (const p of this.plays) p.step?.(dt);
   }
 
@@ -658,7 +676,7 @@ export class Game extends Road {
     // A road with two ends has no laps: there the last stretch is announced.
     const { open, span } = this.track;
     const lap = open ? Number(car.progress * span > span - LAST_STRETCH) : Math.floor(car.progress);
-    if (lap > this.lap) {
+    if (lap > this.lap && this.own.racer.hunting === undefined) {
       this.lap = lap;
       sound.play('lap');
       if (open) hud.say(`${LAST_STRETCH} m cuối`);
@@ -679,13 +697,13 @@ export class Game extends Road {
   }
 
   private show(): void {
-    const { hud, car, race, field, frames, raceMs } = this;
+    const { hud, car, race, field, frames, raceMs, setup } = this;
     const { ended } = this;
     const close = this.closeAt > 0 && this.startAt !== null ? this.closeAt - this.startAt - raceMs : 0;
     hud.update(ended ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, ended === null && car.offers, close);
     hud.wheel.set(car.steer);
     if (frames % 6 === 0) hud.standings(race.order, this.own.entrant.slot);
-    if (frames % 30 === 0) hud.gap(ended === null && raceMs > CRUSH_MS ? gapOf(race.order, this.own.entrant.slot, this.track.span, car.speed) : null);
+    if (frames % 30 === 0) hud.gap(ended === null && setup.mode !== 'hunt' && raceMs > CRUSH_MS ? gapOf(race.order, this.own.entrant.slot, this.track.span, car.speed) : null);
     if (frames % 3 !== 0) return;
     hud.map.clear();
     for (let n = 0; n < field.length; n++) {
@@ -710,8 +728,9 @@ export class Game extends Road {
       this.race.update(ms);
       for (const p of this.plays) p.settle?.(ms);
     }
+    const more = this.plays.find((p) => p.caught);
     return this.race.order.map((r) => ({
-      slot: r.slot, name: this.field.find((c) => c.entrant.slot === r.slot)!.entrant.name, ms: r.finishMs, progress: Math.min(laps, r.progress), out: r.out !== undefined,
+      slot: r.slot, name: this.field.find((c) => c.entrant.slot === r.slot)!.entrant.name, ms: r.finishMs, progress: Math.min(laps, r.progress), out: r.out !== undefined, ...more?.caught!(r.slot),
     }));
   }
 

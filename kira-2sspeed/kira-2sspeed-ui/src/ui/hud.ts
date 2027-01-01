@@ -14,6 +14,8 @@ export interface Rider {
   name: string;
   /** For the small map. */
   color: string;
+  /** Which of two sides, where there are. */
+  side?: number;
   own: boolean;
 }
 
@@ -188,6 +190,12 @@ export class Hud {
     if (this.behind.textContent !== text) this.behind.textContent = text;
   }
 
+  /** Red is 0, blue 1, in the list of places. */
+  side(slot: number, side: number): void {
+    this.names.get(slot)!.side = side;
+    this.shownOrder.fill(-1);
+  }
+
   standings(order: readonly Racer[], own: number): void {
     for (let i = 0; i < order.length; i++) {
       const { slot } = order[i];
@@ -195,6 +203,7 @@ export class Hud {
       this.shownOrder[i] = slot;
       this.rows[i].name.data = this.names.get(slot)?.name ?? '';
       this.rows[i].el.classList.toggle('own', slot === own);
+      this.rows[i].el.dataset.side = String(this.names.get(slot)?.side ?? '');
     }
     for (let i = 0; i < order.length; i++) {
       if (order[i].slot !== own || this.shownRank === i + 1) continue;

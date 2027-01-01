@@ -26,6 +26,7 @@ import { lapsOn, MAPS, trackOf } from './sim/maps';
 import { PROMENADES } from './sim/passers';
 import { nextForm } from './sim/form';
 import { Cup, prize, type Standing } from './sim/cup';
+import { TEAM_COINS, TEAMS, teamScore } from './sim/teams';
 import { MEDALS } from './sim/medals';
 import { counts, modeOf, type Mode, type Board } from './sim/modes';
 import { LUCK } from './play/tet';
@@ -316,7 +317,7 @@ function start(): void {
       if (!alone) return online.start();
       const legs = cupOf(choice);
       if (legs > 1) cup ??= new Cup(legs);
-      const entrants = members.filter(({ kind }) => kind === 'own' || modeOf(mode).rivals).map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
+      const entrants = members.filter(({ kind }) => kind === 'own' || modeOf(mode).rivals).map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })).map((e, i) => (mode === 'team' ? { ...e, team: i % 2 } : e));
       const chance = map === RANDOM;
       const on = chance ? drawn : map;
       race({ map: on, laps: mode === 'stroll' ? Infinity : lapsOn(MAPS[on], laps, chance), skill: skill ?? skillOf(profile), mode, rain: pours(mode, rain), entrants, cup: legs > 1 });
@@ -741,22 +742,23 @@ function start(): void {
     const def = MAPS[setup.map];
     const finished = ms !== null;
     /** Whoever was taken out has raced to their end too. */
-    const done = finished || rows[at].out === true;
+    const caught = setup.mode === 'hunt' && rows[at].caught != null;
+    const done = finished || rows[at].out === true || caught;
     const { board, early } = modeOf(setup.mode);
     const plain = counts(setup.mode) && !setup.rain;
     const usual = plain && setup.laps === def.laps;
     const day = dayOf(Date.now());
     const { tally } = raced;
-    const daily = playDaily(profile.daily, day, { map: setup.map, finished, rank: at + 1, field: rows.length, ...tally });
+    const daily = playDaily(profile.daily, day, { map: setup.map, finished: finished || caught, rank: at + 1, field: rows.length, ...tally });
     const twice = (finished || early === true) && setup.map === streetOf(day);
-    if (finished || early) {
+    if (finished || early || caught) {
       if (profile.races === 0) count('first');
       profile.races++;
       count('race');
     }
     const { stats } = profile;
     const friends = setup.net !== undefined && setup.entrants.some((e) => e.kind === 'remote');
-    const first = finished && at === 0;
+    const first = done && at === 0;
     if (first && rows.length > 1 && !setup.rival) stats.wins++;
     if (first && friends) stats.rooms++;
     if (setup.rival && ms !== null && ms < setup.rival.run.ms) stats.duels++;
@@ -782,6 +784,10 @@ function start(): void {
     const { record: faster, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
     const record = points === undefined || !board || board === 'race' ? faster : setup.laps === def.laps && tops(profile, board, def.id, points);
     if (usual && ms !== null && (setup.day !== undefined || setup.map === streetOf(day))) noteDay(profile.days, setup.day ?? day, ms, day);
+    const teamOf = (who: number): number => setup.entrants.find((e) => e.slot === who)?.team ?? 0;
+    const teams = setup.mode === 'team' ? { score: teamScore(rows, teamOf), of: teamOf } : undefined;
+    const together = teams && done && teams.score[teamOf(slot)] > teams.score[1 - teamOf(slot)] ? TEAM_COINS : 0;
+    profile.coins += together;
     const titles = honour(profile);
     const place = standing ? standing.table.findIndex((s) => s.slot === slot) + 1 : 0;
     const won = last ? prize(place, standing.legs, setup.net !== undefined) : 0;
@@ -795,8 +801,8 @@ function start(): void {
     const honours = last ? podiumPage(app, { standing, slot, looks: standing.table.map((s) => lookOf(s.slot)), coins: won, back: toRoom, out: home }) : null;
     const { clip } = raced.highlights ?? { clip: null };
     const page = resultPage({
-      map: setup.map, rows, slot, coins: coins + bonus + titles.coins, purse, record, points, cup: standing ?? undefined,
-      news: [...(titles.names.length ? [`Danh hiệu mới: ${titles.names.join(', ')}, thưởng ${digits(titles.coins)} xu`] : []), ...(setup.rival ? [verdict(ms, setup.rival.run)] : past && ms !== null ? [verdict(ms, { name: 'lượt cũ', ms: past.ms })] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
+      map: setup.map, rows, slot, coins: coins + bonus + together + titles.coins, purse, record, points, cup: standing ?? undefined, teams,
+      news: [...(together ? [`Đội ${TEAMS[teamOf(slot)].name} thắng, thưởng ${digits(together)} xu`] : []), ...(titles.names.length ? [`Danh hiệu mới: ${titles.names.join(', ')}, thưởng ${digits(titles.coins)} xu`] : []), ...(setup.rival ? [verdict(ms, setup.rival.run)] : past && ms !== null ? [verdict(ms, { name: 'lượt cũ', ms: past.ms })] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
       medal,
       goal: usual ? nextGoal(def.id, profile.best[def.id]) : undefined,
       week: board && (plain || points !== undefined) ? enlist(run, board) : undefined,
@@ -872,9 +878,9 @@ function start(): void {
     const { seats } = room;
     const entrants = e.grid.flatMap((slot): Entrant[] => {
       const s = seats.find((v) => v.slot === slot);
-      return s ? [{ slot, name: s.name, look: s.look, kind: slot === own ? 'own' : 'remote' }] : [];
+      return s ? [{ slot, name: s.name, look: s.look, kind: slot === own ? 'own' : 'remote', team: s.team }] : [];
     });
-    if (entrants.some((v) => v.kind === 'own')) race({ map: e.map, laps: e.laps, skill: 0, mode: modeOf(e.mode).id, rain: e.rain, entrants, net: { online, race: e.race } });
+    if (entrants.some((v) => v.kind === 'own')) race({ map: e.map, laps: e.laps, skill: 0, mode: modeOf(e.mode).id, rain: e.rain, entrants, net: { online, race: e.race, it: e.it } });
   });
   online.on('left', ({ reason }) => {
     if (!seat) return;

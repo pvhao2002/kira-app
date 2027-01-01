@@ -53,6 +53,18 @@ describe('a room of your own', () => {
   });
 });
 
+describe('two teams', () => {
+  it('are to be seen among friends who are going to race that way', () => {
+    const party = new Party(rng(1), 0);
+    const seats = [seat(0, 'Tâm'), seat(1, 'Hào', { team: 1 })];
+    const view = party.view(me, room(seats, { mode: 'team' }), 1, 9000);
+    expect(view.teams).toBe(true);
+    expect(view.members.map((m) => m.team)).toEqual([1, 0]);
+    expect(party.view(me, room(seats), 1, 9000).teams).toBe(false);
+    expect(party.view(me, room([seats[1]], { mode: 'team' }), 1, 9000).teams).toBe(false);
+  });
+});
+
 describe('a cup', () => {
   it('shows what everybody has: from the service among friends, counted here against the computer', () => {
     const party = new Party(rng(1), 0);

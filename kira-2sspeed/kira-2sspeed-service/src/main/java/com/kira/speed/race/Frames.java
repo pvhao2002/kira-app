@@ -12,6 +12,11 @@ public final class Frames {
     private static final byte SNAPSHOT = 2;
     private static final int PROGRESS_AT = 32;
     private static final float MAX_SPEED = 150;
+    /** Metres within which somebody is caught, and seconds a state is carried on at most. */
+    private static final double ALONG = 5.2;
+    private static final double ACROSS = 2.6;
+    private static final double ABOVE = 2.5;
+    private static final double MAX_AHEAD = 0.5;
     private static final VarHandle FLOAT = MethodHandles.byteArrayViewVarHandle(float[].class, ByteOrder.LITTLE_ENDIAN);
 
     private Frames() {
@@ -31,6 +36,24 @@ public final class Frames {
 
     static float progress(byte[] frame) {
         return at(frame, PROGRESS_AT);
+    }
+
+    /**
+     * Whether a vehicle touches another one at race time {@code ms}, or nearly: each goes on from where it was last seen.
+     * {@code src/sim/hunt.ts} has the same.
+     */
+    static boolean reaches(byte[] by, byte[] other, double ms) {
+        double dx = ahead(other, 8, 20, ms) - ahead(by, 8, 20, ms);
+        double dz = ahead(other, 16, 24, ms) - ahead(by, 16, 24, ms);
+        double sin = Math.sin(at(by, 28));
+        double cos = Math.cos(at(by, 28));
+        double along = (dx * sin + dz * cos) / ALONG;
+        double across = (dx * cos - dz * sin) / ACROSS;
+        return along * along + across * across < 1 && Math.abs(at(other, 12) - at(by, 12)) < ABOVE;
+    }
+
+    private static double ahead(byte[] frame, int place, int speed, double ms) {
+        return at(frame, place) + at(frame, speed) * Math.clamp((ms - at(frame, 4)) / 1000, 0, MAX_AHEAD);
     }
 
     private static float at(byte[] frame, int offset) {

@@ -103,6 +103,9 @@ Character People Girl 001 (Lily) và [Beautiful girl sitting on a chair](https:/
 
 - **Đua thường:** ai về đích trước thì thắng. Chỉ kiểu này, lúc trời khô, mới tính kỷ lục, huy chương, bảng tuần và thách đấu.
 - **Loại trực tiếp:** qua mỗi mốc, xe cuối bị loại. Hai xe còn lại đua về đích. Trong phòng, ai bị loại thì xem xe dẫn đầu.
+- **Đua đội:** đội Đỏ gặp đội Xanh, về hạng nào được điểm hạng đó, cộng lại. Trong phòng ai cũng đổi đội được; đội ít người vẫn
+  công bằng vì điểm tính theo trung bình.
+- **Rượt bắt:** một người đi bắt, ai bị chạm thì đi bắt cùng, về tới đích là thoát. Thoát được 5 điểm, mỗi người bắt được 2 điểm.
 - **Đạo cụ:** chạy qua hộp quà để lấy một món, bấm `Ctrl` (nút **Xài** trên điện thoại) để dùng. Càng ở sau càng dễ bốc món mạnh.
 - **Điểm drift:** chạy một mình, trượt càng dài càng nhiều điểm, đụng tường là mất chuỗi. Có bảng tuần riêng.
 - **Giờ tan tầm:** chạy một mình giữa đường đông xe máy, xe buýt, ba gác. Lách càng sát, chạy càng nhanh càng nhiều điểm, lách liên tục

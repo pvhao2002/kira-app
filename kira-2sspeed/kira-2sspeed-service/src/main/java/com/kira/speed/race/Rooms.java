@@ -25,7 +25,7 @@ public final class Rooms {
     static final long GO_LEAD = 4_500;
     private static final int MAX_LAPS = 5;
     /** The ways to play that {@code src/sim/modes.ts} has for rooms. */
-    private static final Set<String> MODES = Set.of("race", "knock", "items");
+    private static final Set<String> MODES = Set.of("race", "knock", "items", "team", "hunt");
     /** Races of a cup; a single one is none. {@code src/sim/cup.ts} has the same. */
     private static final Set<Integer> CUPS = Set.of(1, 3, 4, 5);
     /** No I, O, 0 or 1: codes are read out loud. */
@@ -168,6 +168,10 @@ public final class Rooms {
 
     public void ready(Player p, boolean on) {
         if (p.seat != null) p.seat.room.ready(p.seat, on, clock.getAsLong());
+    }
+
+    public void team(Player p, int team) {
+        if (p.seat != null) p.seat.room.team(p.seat, team, clock.getAsLong());
     }
 
     public void emote(Player p, int n) {

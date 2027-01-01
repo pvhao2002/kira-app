@@ -166,6 +166,8 @@ export class Car implements Pose {
   autoMini = false;
   /** Rain: less grip, longer to stop, longer slides. */
   wet = false;
+  /** How much faster than it is, for those who catch the others. */
+  zeal = 1;
   /** Without it sliding fills no bottles. */
   tank = true;
   spinT = 0;
@@ -407,14 +409,14 @@ export class Car implements Pose {
   private accelerate(dt: number, input: Input): void {
     if (this.airborne) return;
     const slip = Math.sin(this.slip);
-    let top = this.spec.vMax;
+    let top = this.spec.vMax * this.zeal;
     let push = input.gas ? 17 * this.spec.accel : 0;
     if (this.boostT > 0) {
       top *= this.boostTop;
       push += this.boostPush;
     }
     if (this.nitroT > 0) {
-      top = Math.max(top, this.spec.vMax * 1.34);
+      top = Math.max(top, this.spec.vMax * this.zeal * 1.34);
       push += 28;
     }
     if (this.drifting) push *= 0.75 * Math.cos(this.slip);

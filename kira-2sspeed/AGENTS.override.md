@@ -50,7 +50,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
   road belong together. `src/art/unpack.test.ts` checks that every file is there and whole.
 - Every way to play is one entry of `MODES` (`sim/modes.ts`) and one `Play` (`src/play`); `Game` knows none of them by name.
   Records, medals, challenges and the table of the week are for `race` in dry weather only; drift points and the rush hour have tables of their own (`board`).
-  Those with `room` are listed in `Rooms.MODES`, too. In a room the service is the referee of a knockout; items are only passed on,
+  Those with `room` are listed in `Rooms.MODES`, too. In a room the service is the referee of a knockout and of a hunt (`Hunt` for the computer's races, `Room.hunt`/`Frames.reaches` for rooms: same numbers); items are only passed on,
   and everybody judges whether their own vehicle is hit.
 - The rush hour: `sim/traffic.ts` says where everybody is at any moment of a race from that moment alone (no steps, no chance), which is
   why a film can show it again; keep it so. The order of `STREAM` goes with the names in `play/rush.ts` and the models of `art/traffic.py`.
@@ -151,7 +151,7 @@ to Hà Giang and Đà Lạt, scooters and cars, a shop, computer drivers, online
 - Service: `cd kira-2sspeed/kira-2sspeed-service && mvn -q verify` (JDK 25; with 21 add `-Djava.version=21`)
 - After changes to pages, driving, art or online play, look at them: run the service (`mvn spring-boot:run`) and
   `npm run dev` (launch config `kira-2sspeed`, port 4212), then `e2e/solo.mjs`, `e2e/phone.mjs`, `e2e/tablet.mjs`, `e2e/keys.mjs` (menus with the keyboard only), `e2e/online.mjs`, `e2e/challenge.mjs`, `e2e/daily.mjs`, `e2e/ride.mjs`, `e2e/walk.mjs`, `e2e/served.mjs` (after `npm run build`: the build with the headers of `nginx.conf`, which the dev server does not send),
-  `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs`, `e2e/hands.mjs`, `e2e/pad.mjs`, `e2e/rounds.mjs` (a driver over several streets), `e2e/self.mjs`, `e2e/views.mjs`, `e2e/record.mjs`, `e2e/voice.mjs` and `e2e/rooms.mjs knock|items` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
+  `e2e/modes.mjs` (weight of every way to play), `e2e/rush.mjs`, `e2e/cup.mjs`, `e2e/cup.mjs room`, `e2e/clip.mjs`, `e2e/hands.mjs`, `e2e/pad.mjs`, `e2e/rounds.mjs` (a driver over several streets), `e2e/self.mjs`, `e2e/views.mjs`, `e2e/record.mjs`, `e2e/voice.mjs` and `e2e/rooms.mjs knock|items|team|hunt` (see `e2e/lib.mjs`). `phone.mjs` draws two whole races and takes minutes without a graphics card.
 - Touching a Dockerfile: `python3 -m unittest discover -s scripts -p test_java_security.py` from the repo root.
 - Touching `deploy/` (the site on the server's nginx, which other apps share): `python3 -m unittest discover -s
   kira-2sspeed/deploy -p 'test_*.py'` from the repo root. Needs nginx.
