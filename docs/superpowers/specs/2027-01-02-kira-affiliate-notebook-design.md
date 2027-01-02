@@ -28,11 +28,12 @@ Not in it: lip sync, posting to TikTok, getting round the shops' bot protection,
 |---|---|---|
 | Script and prompts | Qwen3.5-9B, 4 bit | sees photos, writes Vietnamese, fits one T4 |
 | Presenter, shots | FLUX.2 klein 4B | takes the presenter and up to 3 product photos as references, 4 steps |
-| Clips, "Đẹp" | Wan 2.2 I2V 14B + 4 step LoRA | best motion with a free licence; 544x960, 16 frames a second |
+| Clips, "Đẹp" | Wan 2.2 I2V 14B, lightx2v's 4 step version | best motion with a free licence; 544x960, 16 frames a second |
 | Clips, "Nháp nhanh" | FastWan 2.2 5B | 3 steps |
 | Smooth, sharp | RIFE, then RelayVSR x2 | 32 frames a second at 1088x1920 in one step |
 | Voice | VieNeu 3.9.2 | the same as kira-tts |
 
+The separate 4 step LoRAs are not used: mixing them in while loading ran out of 15 GB of RAM, the ready mixed files did not.
 Left out: Wan2.2-TI2V-5B-Turbo (CC BY-NC-SA), MiniMax-H3 (not licensed in the USA, the EU, the UK and Korea, where Colab's machines may be),
 Qwen-Image-2.1 and FLUX.2 klein 9B (non-commercial).
 

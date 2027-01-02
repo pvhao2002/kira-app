@@ -39,11 +39,12 @@ FAST = _WAN | {
     "vae/wan2.2_vae.safetensors": ("Comfy-Org/Wan-2.2", "split_files/vae/wan2.2_vae.safetensors", 1.5),
 }
 FINE = _WAN | {
-    f"{folder}/{name}.safetensors": ("Comfy-Org/Wan-2.2", f"split_files/{folder}/{name}.safetensors", size)
-    for folder, name, size in (
-        ("diffusion_models", "wan2.2_i2v_high_noise_14B_fp8_scaled", 14.3), ("diffusion_models", "wan2.2_i2v_low_noise_14B_fp8_scaled", 14.3),
-        ("loras", "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise", 1.3), ("loras", "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise", 1.3),
-        ("vae", "wan_2.1_vae", 0.3))
+    # The four step LoRAs are already inside: mixing them in while loading would need a second copy of the weights in RAM.
+    "diffusion_models/wan2.2_i2v_high_4step.safetensors":
+        ("lightx2v/Wan2.2-Distill-Models", "wan2.2_i2v_A14b_high_noise_scaled_fp8_e4m3_lightx2v_4step_comfyui_1030.safetensors", 15.0),
+    "diffusion_models/wan2.2_i2v_low_4step.safetensors":
+        ("lightx2v/Wan2.2-Distill-Models", "wan2.2_i2v_A14b_low_noise_scaled_fp8_e4m3_lightx2v_4step_comfyui.safetensors", 15.0),
+    "vae/wan_2.1_vae.safetensors": ("Comfy-Org/Wan-2.2", "split_files/vae/wan_2.1_vae.safetensors", 0.3),
 }
 SHARPENER = {
     "diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors": ("Comfy-Org/RelayVSR", "diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors", 5.2),
@@ -350,16 +351,14 @@ def fast_graph(prompt: str, picture: str, size: tuple[int, int], frames: int, se
 
 
 def fine_graph(prompt: str, picture: str, size: tuple[int, int], frames: int, seed: int, name: str) -> dict:
-    """Wan 2.2 14B with the four step LoRAs: two steps with each of its halves; 16 frames a second."""
+    """Wan 2.2 14B made for four steps: two steps with each of its halves; 16 frames a second."""
     graph = _wan(prompt, picture, "wan_2.1_vae.safetensors") | {
         "begin": node("WanImageToVideo", positive=["yes", 0], negative=["no", 0], vae=["vae", 0], width=size[0], height=size[1], length=frames,
                       batch_size=1, start_image=["load", 0])}
     for half, start, end, before in (("high", 0, 2, ["begin", 2]), ("low", 2, 4, ["draw-high", 0])):
         graph |= {
-            f"model-{half}": node("UNETLoader", unet_name=f"wan2.2_i2v_{half}_noise_14B_fp8_scaled.safetensors", weight_dtype="default"),
-            f"lora-{half}": node("LoraLoaderModelOnly", model=[f"model-{half}", 0], strength_model=1.0,
-                                 lora_name=f"wan2.2_i2v_lightx2v_4steps_lora_v1_{half}_noise.safetensors"),
-            f"shift-{half}": node("ModelSamplingSD3", model=[f"lora-{half}", 0], shift=5.0),
+            f"model-{half}": node("UNETLoader", unet_name=f"wan2.2_i2v_{half}_4step.safetensors", weight_dtype="default"),
+            f"shift-{half}": node("ModelSamplingSD3", model=[f"model-{half}", 0], shift=5.0),
             f"draw-{half}": node("KSamplerAdvanced", model=[f"shift-{half}", 0], add_noise="enable" if half == "high" else "disable", noise_seed=seed,
                                  steps=4, cfg=1.0, sampler_name="euler", scheduler="simple", positive=["begin", 0], negative=["begin", 1],
                                  latent_image=before, start_at_step=start, end_at_step=end,
