@@ -49,9 +49,20 @@ def show(title: str, file: Path) -> None:
     from IPython.display import HTML, Image, Video, display
     display(HTML(f"<b>{title}</b>"))
     if file.suffix in (".mp4",):
-        display(Video(str(file), embed=True, width=270))
+        display(Video(data=small_film(file), embed=True, mimetype="video/mp4", width=270))
     else:
         display(Image(data=_small(file), width=270))
+
+
+def small_film(file: Path, width: int = 360) -> bytes:
+    """What is shown is kept inside the notebook, and some of these files are larger than a browser likes."""
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "xem.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(file), "-vf", f"scale={width}:-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out)], stdin=subprocess.DEVNULL, check=True)
+        return out.read_bytes()
 
 
 def _small(file: Path) -> bytes:
@@ -101,8 +112,9 @@ class Form:
 def deliver(folder: Path) -> None:
     """Shows the video and hands over the files."""
     from IPython.display import FileLink, Image, Video, display
-    display(Video(str(folder / "video.mp4"), embed=True, width=360))
-    display(Image(filename=str(folder / "anh-bia.jpg"), width=180))
+    display(Video(data=small_film(folder / "video.mp4", 540), embed=True, mimetype="video/mp4", width=360))
+    print("Ở trên là bản xem thử cho nhẹ. Bản nét 1080x1920 nằm trong file tải về.")
+    display(Image(data=_small(folder / "anh-bia.jpg"), width=180))
     print((folder / "bai-dang.txt").read_text("utf-8"))
     pack = folder / f"{folder.name}.zip"
     if where() == "colab":

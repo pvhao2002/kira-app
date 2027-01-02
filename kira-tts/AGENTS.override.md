@@ -10,6 +10,7 @@ at the repo root.
 - A video is a job with files: the workers read its sentences and know nothing of it. `video.py` is given paths the server made up, never a
   name or words on a command line.
 - Videos are for selling things, so nothing in them may be for research only: not the font, the voice, or a default picture.
+- `video.py`, `audio.py` and the font are also in the notebook of `kira-affiliate`: after a change run `python build.py` there. They must work with FFmpeg 4.4.
 - `login.py` holds the login. `Gate` in `app.py` closes every address that is not in `OPEN` or under `/worker/`; keep it that way.
 - The server must not import `vieneu`; only `hub.py` sees the Hugging Face token.
 - Worker API changes touch `app.py` and `worker.py` or `painter.py` together. They are updated one machine at a time, so an old one must keep

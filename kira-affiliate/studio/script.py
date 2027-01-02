@@ -14,7 +14,7 @@ KINDS = {
            "The presenter eats the product. Shots: appetising close view of the food; lifting a bite toward the mouth; biting or chewing with a happy face; "
            "holding the package beside the face. The food is already at the lips or in the hand in the image, so the movement is small."),
     "Uống": ("drinking the product",
-             "The presenter drinks the product. Shots: pouring or opening it; holding the bottle or glass near the lips; sipping; a satisfied smile with the product beside the face."),
+             "The presenter drinks the product. Shots: opening it; holding the bottle or glass near the lips; sipping; a satisfied smile with the product beside the face."),
     "Ngồi review": ("sitting at a table and showing the product",
                     "The presenter sits at a desk or table and shows the product to the camera. Shots: holding the product at chest height; turning it slowly to show its sides; "
                     "pointing at a detail or using it; the product standing on the table in front of the smiling presenter."),
@@ -85,12 +85,14 @@ Return this JSON:
 
 Rules for the lines:
 - Line 1 stops the viewer with a problem, a question or a surprising sight. The last line asks to open the link or the cart and says nothing else.
+- Be concrete: each line in the middle tells one different fact from the data or the photos, such as what is in the box, the size, the material or how to use it.{' Say the price once.' if product.price else ''}
 - Say only what the data or the photos show. No invented numbers, discounts, sales, materials, awards or reviews.{'' if product.price else ' The price is unknown: do not mention one.'}
 - Never claim that the presenter has used the product, and never promise health, weight, skin or medical effects.
 - Natural southern Vietnamese, short words. No emoji, no English words where a Vietnamese one is usual, no quotation marks.
 Rules for the pictures:
 - Every shot shows the same person in the same place, and the product as it looks in the photos.
-- Both hands and the product must be easy to draw: one clear pose, nothing crossing in front of the face."""
+- Both hands and the product must be easy to draw: one clear pose, nothing crossing in front of the face.
+- Movements that a camera catches well: lifting, turning, touching, a small bite, a smile. Nothing is shaken, poured out or thrown, and nobody points at the screen."""
 
 
 def read_answer(text: str, kind: str, shots: int, own_person: bool) -> Script:
@@ -121,7 +123,7 @@ def read_answer(text: str, kind: str, shots: int, own_person: bool) -> Script:
         raise ValueError("no description")
     tags = ["#" + re.sub(r"\W", "", str(t)) for t in data.get("hashtags") or []]
     return Script(chosen, get("product"), "the person in image 1" if own_person else get("person"), get("place") or "a bright tidy living room in Vietnam",
-                  _line(get("hook"))[:60], found, get("caption"), list(dict.fromkeys(t for t in tags if len(t) > 1))[:8])
+                  _line(get("hook")).rstrip(".")[:60], found, get("caption"), list(dict.fromkeys(t for t in tags if len(t) > 1))[:8])
 
 
 def write(answer: Callable[[int], str], kind: str, shots: int, own_person: bool, tries: int = 4) -> Script:

@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 VERSION = "v0.50.0"
@@ -143,13 +143,14 @@ class Engine:
             list(pool.map(lambda item: _download(item[1][0], item[1][1], self.models / item[0]), missing.items()))
 
     def run(self, graphs: list[dict], done: Callable[[int, list], None], say: Callable[[str], None] = print) -> None:
-        """Runs the workflows and calls ``done(number, files or texts)`` after each, in whatever order they end."""
+        """Runs the workflows and calls ``done(number, files or texts)`` after each, in whatever order they end, in the thread of the caller:
+        a notebook shows what comes from others in the wrong place."""
         self.start(say)
         with ThreadPoolExecutor(max(1, len(self.running))) as pool:
-            jobs = [pool.submit(self._one, graph, lambda found, n=n: done(n, found)) for n, graph in enumerate(graphs)]
+            jobs = {pool.submit(self._one, graph): n for n, graph in enumerate(graphs)}
             try:
-                for job in jobs:
-                    job.result()
+                for job in as_completed(jobs):
+                    done(jobs[job], job.result())
             except BaseException:  # the stop button too: what has not begun must not begin
                 pool.shutdown(wait=False, cancel_futures=True)
                 self.stop()
@@ -200,10 +201,10 @@ class Engine:
     def _last_words(self, port: int) -> str:
         return self.logs[port].read_text("utf-8", "replace")[-800:]
 
-    def _one(self, graph: dict, done: Callable[[list], None]) -> None:
+    def _one(self, graph: dict) -> list:
         port = self._free.get()
         try:
-            done(self._work(port, graph))
+            return self._work(port, graph)
         finally:
             self._free.put(port)
 

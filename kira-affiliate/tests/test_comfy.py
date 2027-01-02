@@ -45,7 +45,10 @@ def engine(tmp_path):
 
 def test_work_is_shared_between_the_cards(engine):
     found = {}
-    engine.run([{"what": f"w{n}"} for n in range(8)], lambda n, files: found.update({n: files[0]}), lambda text: None)
+    def done(n, files):
+        assert threading.current_thread() is threading.main_thread()
+        found[n] = files[0]
+    engine.run([{"what": f"w{n}"} for n in range(8)], done, lambda text: None)
     assert [found[n].name for n in range(8)] == [f"w{n}.png" for n in range(8)]
     assert len({f.read_text() for f in found.values()}) == 2
 
