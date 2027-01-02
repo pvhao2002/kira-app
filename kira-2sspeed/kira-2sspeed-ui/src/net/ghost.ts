@@ -145,6 +145,21 @@ export class Ghost implements Pose {
     }
   }
 
+  /** Race time at which it was that far, `Infinity` if it never was. */
+  when(progress: number): number {
+    const { places: { progress: p }, count: n } = this;
+    let [a, b] = [0, n - 1];
+    if (progress > p[b]) return Infinity;
+    while (a < b) {
+      const m = (a + b) >> 1;
+      if (p[m] < progress) a = m + 1;
+      else b = m;
+    }
+    if (a === 0) return 0;
+    const way = p[a] - p[a - 1];
+    return (a - 1 + (way > 0 ? clamp((progress - p[a - 1]) / way, 0, 1) : 1)) * EVERY_MS;
+  }
+
   step(raceMs: number): void {
     const { places: p, count: n, track } = this;
     const at = clamp(raceMs / EVERY_MS, 0, n - 1);

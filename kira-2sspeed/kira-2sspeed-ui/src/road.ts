@@ -36,6 +36,9 @@ export abstract class Road {
   private readonly spot: Spot = { s: 0, d: 0, tx: 0, tz: 1, wall: 20 };
   private warming = false;
 
+  /** From where the driver sees the road, one of `VIEWS`. */
+  sight = 0;
+
   /** Whose keys count. */
   readonly mode: Mode = 'race';
   abstract readonly hud: Pick<Hud, 'el' | 'say'>;

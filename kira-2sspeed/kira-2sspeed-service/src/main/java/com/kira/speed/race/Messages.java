@@ -15,7 +15,8 @@ public final class Messages {
         }
     }
 
-    public record SeatView(int slot, String name, List<Integer> look, boolean ready, boolean racing, boolean away, int points, boolean voice) {
+    public record SeatView(int slot, String name, List<Integer> look, boolean ready, boolean racing, boolean away, int points, boolean voice,
+                           int team) {
     }
 
     /** {@code cup}: how many races it goes over, 1 for a single one; {@code leg}: how many of them are done. */
@@ -27,9 +28,10 @@ public final class Messages {
         }
     }
 
-    public record Load(String t, int race, int map, int laps, String mode, boolean rain, List<Integer> grid) {
-        Load(int race, int map, int laps, String mode, boolean rain, List<Integer> grid) {
-            this("load", race, map, laps, mode, rain, grid);
+    /** {@code it}: who catches the others, -1 where nobody does. */
+    public record Load(String t, int race, int map, int laps, String mode, boolean rain, List<Integer> grid, int it) {
+        Load(int race, int map, int laps, String mode, boolean rain, List<Integer> grid, int it) {
+            this("load", race, map, laps, mode, rain, grid, it);
         }
     }
 
@@ -52,6 +54,13 @@ public final class Messages {
         }
     }
 
+    /** {@code by} has caught somebody, who catches too from now on. */
+    public record Caught(String t, int race, int slot, int by, int ms) {
+        Caught(int race, int slot, int by, int ms) {
+            this("caught", race, slot, by, ms);
+        }
+    }
+
     /** Somebody else uses item {@code item} at that place of the road, against {@code to} or nobody (-1). */
     public record Use(String t, int race, int slot, int item, int to, double s, double d) {
         Use(int race, int slot, int item, int to, double s, double d) {
@@ -59,7 +68,8 @@ public final class Messages {
         }
     }
 
-    public record Row(int slot, String name, Integer ms, double progress, boolean out) {
+    /** {@code caught}: the race time at which they were, 0 for whoever began with it, null for free. */
+    public record Row(int slot, String name, Integer ms, double progress, boolean out, Integer caught, int catches) {
     }
 
     /** All points of somebody so far, and those of the race that is over just now. */

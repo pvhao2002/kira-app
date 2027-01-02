@@ -1,10 +1,11 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, ShaderMaterial, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Mesh, ShaderMaterial, type Texture } from 'three';
 import { canvasTexture } from './textures';
 import { FONT } from './textures';
 
 const W = 256;
 const H = 56;
 const FAR = 90;
+const WHITE = new Color(0xffffff);
 
 /**
  * Names above the other cars, as small licence plates. All of them are one mesh, turned to the camera by the graphics
@@ -13,6 +14,7 @@ const FAR = 90;
 export class Tags {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly at: BufferAttribute;
+  private readonly tint: BufferAttribute;
   private readonly atlas: Texture;
 
   constructor(names: readonly (string | null)[]) {
@@ -51,13 +53,15 @@ export class Tags {
       index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     }
     g.setAttribute('position', this.at);
+    this.tint = new BufferAttribute(new Float32Array(n * 12).fill(1), 3);
+    g.setAttribute('tint', this.tint);
     g.setAttribute('corner', new BufferAttribute(corner, 2));
     g.setAttribute('uv', new BufferAttribute(uv, 2));
     g.setIndex(index);
     this.mesh = new Mesh(g, new ShaderMaterial({
       uniforms: { map: { value: this.atlas } },
       vertexShader: `
-        attribute vec2 corner; varying vec2 vUv; varying float a;
+        attribute vec2 corner; attribute vec3 tint; varying vec2 vUv; varying vec3 colour; varying float a;
         void main() {
           vec4 p = viewMatrix * vec4(position, 1.0);
           float d = -p.z;
@@ -67,12 +71,13 @@ export class Tags {
           a = (1.0 - smoothstep(${FAR - 25}.0, ${FAR}.0, d)) * smoothstep(2.5, 5.0, d);
           gl_Position = position.y < -900.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * p;
           vUv = uv;
+          colour = tint;
         }`,
       fragmentShader: `
-        uniform sampler2D map; varying vec2 vUv; varying float a;
+        uniform sampler2D map; varying vec2 vUv; varying vec3 colour; varying float a;
         void main() {
           vec4 c = texture2D(map, vUv);
-          gl_FragColor = vec4(c.rgb, c.a * a);
+          gl_FragColor = vec4(c.rgb * colour, c.a * a);
           #include <colorspace_fragment>
         }`,
       transparent: true, depthWrite: false,
@@ -85,6 +90,13 @@ export class Tags {
   place(i: number, x: number, y: number, z: number): void {
     for (let k = 0; k < 4; k++) this.at.setXYZ(i * 4 + k, x, y, z);
     this.at.needsUpdate = true;
+  }
+
+  /** Another plate, light enough to read the name on it. */
+  paint(i: number, color: string): void {
+    const c = new Color(color).lerp(WHITE, 0.25);
+    for (let k = 0; k < 4; k++) this.tint.setXYZ(i * 4 + k, c.r, c.g, c.b);
+    this.tint.needsUpdate = true;
   }
 
   hide(i: number): void {

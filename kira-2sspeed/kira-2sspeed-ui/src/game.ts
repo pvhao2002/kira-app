@@ -2,6 +2,7 @@ import { Highlights } from './clip/highlights';
 import type { Keys } from './input';
 import { pack, unpack, type Run } from './net/api';
 import { encodeState, readSnapshot, STATE_BYTES, type CarState } from './net/frames';
+import { blocked, Horns, loudness } from './sim/horns';
 import { Ghost, Recorder } from './net/ghost';
 import type { Online, ResultRow, RoomView } from './net/online';
 import { RemoteCar } from './net/remote';
@@ -18,13 +19,16 @@ import { gapOf, Story } from './sim/story';
 import type { StreetArt } from './art/load';
 import type { Pack } from './art/unpack';
 import { DriftPlay } from './play/drift';
+import { HuntPlay } from './play/hunt';
 import { ItemsPlay } from './play/items';
 import { KnockPlay } from './play/knock';
 import type { Play } from './play/play';
 import { RainPlay } from './play/rain';
 import { RushPlay } from './play/rush';
 import { StrollPlay } from './play/stroll';
+import { TeamPlay } from './play/team';
 import { TetPlay } from './play/tet';
+import { TrialPlay } from './play/trial';
 import { Road } from './road';
 import type { Traffic } from './sim/traffic';
 import type { Sound } from './sound';
@@ -45,6 +49,10 @@ export interface Entrant {
   look: Look;
   /** `ghost` repeats the run of `RaceSetup.rival`. */
   kind: 'own' | 'bot' | 'remote' | 'ghost';
+  /** One of `TEAMS`. */
+  team?: number;
+  /** How good this computer driver is, whatever the others are. */
+  skill?: number;
 }
 
 export interface RaceSetup {
@@ -58,15 +66,19 @@ export interface RaceSetup {
   /** Which of them is, for a cup; otherwise it is another one every time. */
   seed?: number;
   mode: Mode;
+  /** Which of `TRIALS`, where that is the mode. */
+  trial?: number;
   /** Tết decorations and lucky money. */
   tet: boolean;
   rain?: boolean;
   /** Everything there is to see, already loaded. */
   art: { street: StreetArt; garage: Garage; traffic?: Pack<object> };
   /** Set when the server owns the clock and the result. */
-  net?: { online: Online; race: number };
+  net?: { online: Online; race: number; it: number };
   /** Somebody's earlier run to beat; checked with `usable`. */
   rival?: { run: Run };
+  /** The own fastest run so far, to be seen but not in the race; checked with `usable`. */
+  past?: Run;
   /** The best moment is wanted for a film. */
   film?: boolean;
   /** Once more on the same street: nobody needs to be shown round. */
@@ -81,6 +93,8 @@ export interface GameHooks {
   pause(): void;
   /** The player wants to take a picture. */
   photograph(): void;
+  /** The player has come by this one of `PLACES`; what to tell them about it, if anything. */
+  seen(place: number): string | null;
 }
 
 export interface Contender {
@@ -97,7 +111,7 @@ export interface Contender {
   gone: boolean;
 }
 
-const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay, rush: RushPlay };
+const PLAYS: Partial<Record<Mode, new (game: Game) => Play>> = { knock: KnockPlay, drift: DriftPlay, stroll: StrollPlay, items: ItemsPlay, rush: RushPlay, team: TeamPlay, hunt: HuntPlay, trial: TrialPlay };
 
 /** From the first look at the grid to GO. */
 const INTRO_MS = 4200;
@@ -111,6 +125,10 @@ const CRUSH_MS = 6000;
 const ENCORE_MS = 2500;
 /** Metres before the end of a road that has one. */
 const LAST_STRETCH = 500;
+/** How often during a race the player hears how the own fastest run compares. */
+const MARKS = 12;
+/** Metres: nearer than this the own fastest run would only be in the way. */
+const ASIDE = 5;
 
 /** One race, from building the map to the result. */
 export class Game extends Road {
@@ -142,7 +160,14 @@ export class Game extends Road {
   private readonly plays: Play[] = [];
   /** Looks out for the best moment, where a film can be made of it. */
   readonly highlights: Highlights | null = null;
+  private readonly horns: Horns;
+  /** Seconds until a computer driver loses patience once more. */
+  private patience = 4;
   private readonly recorder = new Recorder();
+  /** The own fastest run. It is the last one of the fleet. */
+  private readonly past: Ghost | null;
+  /** How many of `MARKS` have been passed. */
+  private mark = 0;
   private readonly packet = new DataView(new ArrayBuffer(STATE_BYTES));
 
   /** Server time of GO; null when the race keeps its own time, or while others are still loading. */
@@ -156,6 +181,7 @@ export class Game extends Road {
   private stuck = 0;
   private bumpT = 0;
   private done = false;
+  private closed: number | null = null;
 
   constructor(
     stage: Stage,
@@ -165,24 +191,27 @@ export class Game extends Road {
     readonly hooks: GameHooks,
     governor: Governor,
   ) {
-    super(stage, sound, setup.map, setup.art.street, setup.entrants.length, setup, governor);
+    super(stage, sound, setup.map, setup.art.street, setup.entrants.length + (setup.past ? 1 : 0), setup, governor);
     const { entrants } = setup;
     const { detail, spot, camera } = stage;
     const { night } = setup.art.street.pack.head;
     this.night = night;
-    this.fleet = new Fleet(entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' })), setup.art.garage, detail, this.street.air, night, spot, this.effects);
+    const riders = entrants.map(({ look, name, kind }) => ({ look, name, ghost: kind === 'ghost' }));
+    if (setup.past) riders.push({ look: setup.past.look, name: setup.past.name, ghost: true });
+    this.fleet = new Fleet(riders, setup.art.garage, detail, this.street.air, night, spot, this.effects);
     this.tags = new Tags(entrants.map((e) => (e.kind === 'own' ? null : e.name)));
     this.bubbles = new Bubbles(entrants.length);
     this.labels.push(this.tags.mesh, this.bubbles.mesh);
     this.scene.add(this.fleet.group, ...this.labels);
 
+    this.past = setup.past ? Ghost.of(this.track, unpack(setup.past.path)) : null;
     const rival = setup.rival ? Ghost.of(this.track, unpack(setup.rival.run.path)) : null;
     const skills = fieldOf(setup.skill, entrants.length, rng(setup.seed ?? Math.floor(Math.random() * 1e9)));
     this.field = entrants.map((entrant, i): Contender => {
       // Beside the ghost, not inside of it.
       const { s, d } = gridSpot(rival && entrant.kind === 'own' && Math.abs(rival.d - gridSpot(i).d) < 2 ? i + 1 : i);
       const ghost = entrant.kind === 'ghost' ? rival : null;
-      const bot = entrant.kind === 'bot' ? new Bot(this.track, skills[i], 1 + Math.floor(Math.random() * 1e6), setup.rain) : null;
+      const bot = entrant.kind === 'bot' ? new Bot(this.track, entrant.skill ?? skills[i], 1 + Math.floor(Math.random() * 1e6), setup.rain) : null;
       const remote = entrant.kind === 'remote' ? new RemoteCar(this.track) : null;
       const placed = new Car(this.track, specOf(entrant.look));
       const { two } = FRAMES[carOf(entrant.look).model];
@@ -200,13 +229,14 @@ export class Game extends Road {
       };
     });
     this.bots = this.field.flatMap((c) => c.bot ?? []);
+    this.horns = new Horns(this.field.length);
     this.ownIndex = this.field.findIndex((c) => c.entrant.kind === 'own');
     this.own = this.field[this.ownIndex];
     this.car = this.own.body as Car;
     this.car.wet = setup.rain === true;
     this.race = new Race(setup.laps, this.field.map((c) => c.racer));
     this.banter = this.bots.length ? new Banter(this.own.entrant.slot, Math.random) : null;
-    this.story = this.field.length > 1 ? new Story() : null;
+    this.story = this.field.length > 1 && setup.mode !== 'hunt' ? new Story() : null;
     this.chase = new ChaseCamera(camera, this.calm, carOf(this.own.entrant.look).wheels === 2);
     this.chase.snap(this.car);
 
@@ -231,7 +261,20 @@ export class Game extends Road {
 
   /** Race time at which the own race was over, at the finish or before it. */
   get ended(): number | null {
-    return this.own.racer.finishMs ?? this.own.racer.out ?? null;
+    return this.own.racer.finishMs ?? this.own.racer.out ?? this.closed;
+  }
+
+  /** There is nothing left to do for the player. */
+  close(): void {
+    this.closed ??= Math.round(this.raceMs);
+  }
+
+  /** In another colour: on the small map, above the vehicle and in the list. `side`: red is 0, blue 1. */
+  colour(n: number, color: string, side: number): void {
+    const c = this.field[n];
+    c.color = color;
+    if (n !== this.ownIndex) this.tags.paint(n, color);
+    this.hud.side(c.entrant.slot, side);
   }
 
   /** A blow the player feels. */
@@ -354,7 +397,7 @@ export class Game extends Road {
     this.bumpT -= dt;
     if (this.raceMs > 0) this.touch();
     own.racer.progress = car.progress;
-    if (!finished && car.progress >= this.setup.laps) this.finish(dt);
+    if (!finished && own.racer.hunting === undefined && car.progress >= this.setup.laps) this.finish(dt);
     for (const p of this.plays) p.step?.(dt);
   }
 
@@ -378,6 +421,7 @@ export class Game extends Road {
     c.nitro = input.nitro;
     c.mini = input.mini;
     c.reset = input.reset;
+    c.horn = input.horn;
     // Thumbs are busy steering, so the throttle holds itself, from before the green light on: the start boost is for a key pressed in time.
     c.gas = input.gas || (car.autoMini && !input.brake);
   }
@@ -447,6 +491,7 @@ export class Game extends Road {
       if (n !== ownIndex) tags.place(n, c.body.x, top, c.body.z);
       bubbles.place(n, c.body.x, top + 0.45, c.body.z);
     }
+    if (this.past) this.remember(this.past, dt);
     fleet.commit();
     race.update(raceMs);
     for (const p of this.plays) p.frame(dt);
@@ -455,16 +500,37 @@ export class Game extends Road {
     const word = raceMs > CRUSH_MS && this.ended === null ? this.banter?.step(dt, race.order) : null;
     if (word) this.emote(word.slot, word.n);
 
+    this.honk(dt);
     this.happen(dt);
     const { ended } = this;
     const home = ended === null ? 0 : smoothstep(0, 2500, raceMs - ended);
     const { watched } = this;
+    this.chase.view = this.sight;
+    this.chase.behind = this.keys.behind && ended === null && raceMs > 0;
     this.chase.update(dt, watched.body, raceMs < 0 ? smoothstep(-INTRO_MS, -2700, raceMs) : watched === this.own ? 1 - home * 0.55 : 1);
     this.scenery(dt, watched.body);
     if (dt > 0) this.sound.drive(car, this.controls.gas);
     this.show();
     if (this.startAt !== null && raceMs > -500 && raceMs - this.sentAt >= SEND_MS) this.send();
     this.frames++;
+  }
+
+  /** Everybody's horn, and who uses it among the computer drivers. */
+  private honk(dt: number): void {
+    const { field, car, horns, sound, raceMs, track } = this;
+    if (dt <= 0) return;
+    this.patience -= dt;
+    for (let n = 0; n < field.length; n++) {
+      const { bot, body, gone, entrant } = field[n];
+      if (bot) {
+        bot.horn -= dt;
+        if (this.patience <= 0 && raceMs > CRUSH_MS && this.ended === null && blocked(bot, car, track.length)) {
+          this.patience = 7;
+          bot.horn = 0.5;
+        }
+      }
+      if (!gone && horns.step(n, (body.horn ?? 0) > 0, dt)) sound.honk(carOf(entrant.look).model, loudness(Math.hypot(body.x - car.x, body.z - car.z)));
+    }
   }
 
   /** The ghost is where it was at this moment of its own race. */
@@ -477,6 +543,20 @@ export class Game extends Road {
       c.racer.finishMs = finishMs;
       if (this.own.racer.finishMs === null) this.hud.say(`${c.entrant.name} đã về đích`);
     }
+  }
+
+  /** The own fastest run drives along, unless it is in the way. */
+  private remember(past: Ghost, dt: number): void {
+    const { car, fleet, field, raceMs, hud, setup } = this;
+    past.step(raceMs);
+    const n = field.length;
+    if (past.over || raceMs < 0 || Math.hypot(past.x - car.x, past.z - car.z) < ASIDE || this.blocksView(past)) fleet.hide(n);
+    else fleet.place(n, past, dt, this.spotOf(past), this.far(past));
+    const mark = Math.floor((car.progress / setup.laps) * MARKS);
+    if (mark <= this.mark || this.ended !== null) return;
+    this.mark = mark;
+    const lead = past.when(car.progress) - raceMs;
+    if (Number.isFinite(lead)) hud.brief(`${lead < 0 ? 'Chậm' : 'Nhanh'} hơn lượt cũ ${(Math.abs(lead) / 1000).toFixed(1).replace('.', ',')} giây`);
   }
 
   /** Points, for those ways to play that have them. */
@@ -601,7 +681,7 @@ export class Game extends Road {
     // A road with two ends has no laps: there the last stretch is announced.
     const { open, span } = this.track;
     const lap = open ? Number(car.progress * span > span - LAST_STRETCH) : Math.floor(car.progress);
-    if (lap > this.lap) {
+    if (lap > this.lap && this.own.racer.hunting === undefined) {
       this.lap = lap;
       sound.play('lap');
       if (open) hud.say(`${LAST_STRETCH} m cuối`);
@@ -622,13 +702,13 @@ export class Game extends Road {
   }
 
   private show(): void {
-    const { hud, car, race, field, frames, raceMs } = this;
+    const { hud, car, race, field, frames, raceMs, setup } = this;
     const { ended } = this;
     const close = this.closeAt > 0 && this.startAt !== null ? this.closeAt - this.startAt - raceMs : 0;
     hud.update(ended ?? raceMs, car.progress, car.speed, car.gauge, car.bottles, ended === null && car.offers, close);
     hud.wheel.set(car.steer);
     if (frames % 6 === 0) hud.standings(race.order, this.own.entrant.slot);
-    if (frames % 30 === 0) hud.gap(ended === null && raceMs > CRUSH_MS ? gapOf(race.order, this.own.entrant.slot, this.track.span, car.speed) : null);
+    if (frames % 30 === 0) hud.gap(ended === null && setup.mode !== 'hunt' && raceMs > CRUSH_MS ? gapOf(race.order, this.own.entrant.slot, this.track.span, car.speed) : null);
     if (frames % 3 !== 0) return;
     hud.map.clear();
     for (let n = 0; n < field.length; n++) {
@@ -653,8 +733,9 @@ export class Game extends Road {
       this.race.update(ms);
       for (const p of this.plays) p.settle?.(ms);
     }
+    const more = this.plays.find((p) => p.caught);
     return this.race.order.map((r) => ({
-      slot: r.slot, name: this.field.find((c) => c.entrant.slot === r.slot)!.entrant.name, ms: r.finishMs, progress: Math.min(laps, r.progress), out: r.out !== undefined,
+      slot: r.slot, name: this.field.find((c) => c.entrant.slot === r.slot)!.entrant.name, ms: r.finishMs, progress: Math.min(laps, r.progress), out: r.out !== undefined, ...more?.caught!(r.slot),
     }));
   }
 

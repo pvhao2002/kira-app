@@ -50,7 +50,7 @@ describe('the way to play', () => {
     document.querySelectorAll('dialog').forEach((d) => d.remove());
     openRules({ mode: 'race', rain: false, cup: 1 }, vi.fn(), true);
     const all = [...document.querySelectorAll('dialog .modes [role=radio] b')].map((b) => b.textContent);
-    expect(all).toEqual(['Đua thường', 'Loại trực tiếp', 'Đạo cụ']);
+    expect(all).toEqual(['Đua thường', 'Loại trực tiếp', 'Đạo cụ', 'Đua đội', 'Rượt bắt']);
   });
 
   it('is told in a few words', () => {

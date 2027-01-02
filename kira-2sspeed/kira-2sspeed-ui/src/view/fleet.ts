@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial,
   PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type Material, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 import type { VehicleArt, Who } from '../art/load';
@@ -9,6 +9,7 @@ import { clamp, damp, rng, wrapAngle } from '../sim/math';
 import type { Air } from './air';
 import type { Effects } from './effects';
 import { blot, ShadowPicture } from './shadow';
+import { canvasTexture, FONT } from './textures';
 import { carOf, FRAMES, geometryOf, personOf, riderOf, shadowMaterial, vehicleMaterial, VehicleUniforms, wornBy, type Frame, type VehicleGeometry } from './vehicle';
 
 const random = rng(17);
@@ -113,6 +114,7 @@ export class Fleet {
   private readonly own: { dispose(): void }[] = [];
   private readonly picture: ShadowPicture;
   private time = 0;
+  private crate: Mesh | null = null;
   /** Where shadows are drawn: seen from above. */
   readonly above: Scene;
 
@@ -207,6 +209,34 @@ export class Fleet {
     guest.look = 0;
     if (rider) guest.u.wear(rider.look);
     for (const list of [guest.seats, guest.shades]) for (const [who, mesh] of list) mesh.visible = who === guest.who;
+  }
+
+  /** A box for what is to be delivered, behind whoever rides; there is no seeing it in a car. */
+  load(n: number, on: boolean): void {
+    const unit = this.units[n];
+    if (on && !this.crate && unit.frame.two) {
+      const face = canvasTexture(128, 128, (g) => {
+        g.fillStyle = '#e8502a';
+        g.fillRect(0, 0, 128, 128);
+        g.fillStyle = '#ffe9c9';
+        g.fillRect(0, 50, 128, 40);
+        g.fillStyle = '#b5341a';
+        g.fillRect(0, 0, 128, 12);
+        g.font = `800 27px ${FONT}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('MANG VỀ', 64, 71);
+      });
+      const [shape, skin] = [new BoxGeometry(0.44, 0.4, 0.4), new MeshBasicMaterial({ map: face, color: this.night ? 0x9a93a8 : 0xffffff })];
+      // Nothing is written on the lid and below.
+      const uv = shape.getAttribute('uv');
+      for (let k = 8; k < 16; k++) uv.setXY(k, 0.5, 0.75);
+      this.own.push(face, shape, skin);
+      this.crate = new Mesh(shape, skin);
+      this.crate.position.set(0, unit.frame.hip[1] + 0.2, unit.frame.hip[2] - 0.44);
+      unit.group.add(this.crate);
+    }
+    if (this.crate) this.crate.visible = on;
   }
 
   /** Whoever is taken along turns their head. */

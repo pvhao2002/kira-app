@@ -41,6 +41,13 @@ final class Room {
     private static final double MIN_LAP = 15_000;
     private static final long CLOCK_SLACK = 3_000;
 
+    /** Where somebody catches the others: how long they stand after GO, and how long nobody can who has just been caught. */
+    private static final int HELD = 3_000;
+    private static final int REST = 1_500;
+    /** What it is worth to get home, and to catch somebody; {@code src/sim/hunt.ts} has the same. */
+    private static final int HOME = 5;
+    private static final int CATCH = 2;
+
     /** For the places in a race of a cup; {@code src/sim/cup.ts} has the same. */
     private static final int[] POINTS = {10, 8, 6, 5, 4, 3, 2, 1};
 
@@ -69,6 +76,8 @@ final class Room {
     private int drawn = Rooms.RANDOM;
     private int distance;
     private List<Integer> grid = List.of();
+    /** The seat of whoever begins to catch the others, -1 where nobody does. */
+    private int it = -1;
     /** Everyone who started, including those who left since. */
     private List<Seat> field = List.of();
     private long loadUntil;
@@ -115,6 +124,7 @@ final class Room {
         while (seats[slot] != null) slot++;
         Seat seat = new Seat(this, slot, key, arrivals++, p);
         seat.lastAction = now;
+        seat.team = all().mapToInt(s -> s.team == 0 ? 1 : -1).sum() > 0 ? 1 : 0;
         seats[slot] = seat;
         p.seat = seat;
         p.out.send(new Messages.Joined(code, slot, key));
@@ -158,10 +168,13 @@ final class Room {
         p.out.send(new Messages.Joined(code, seat.slot, seat.key));
         announce();
         if (!seat.racing) return;
-        if (phase == Phase.LOADING) p.out.send(new Messages.Load(race, drawn, distance, mode, rain, grid));
+        if (phase == Phase.LOADING) p.out.send(new Messages.Load(race, drawn, distance, mode, rain, grid, it));
         if (phase != Phase.RACING) return;
         p.out.send(new Messages.Go(race, startAt));
-        for (Seat s : field) if (s.outMs != null) p.out.send(new Messages.Out(race, s.slot, s.outMs));
+        for (Seat s : field) {
+            if (s.outMs != null) p.out.send(new Messages.Out(race, s.slot, s.outMs));
+            if (s.hunting != null && s.hunting > 0) p.out.send(new Messages.Caught(race, s.slot, s.caughtBy, s.hunting));
+        }
     }
 
     // --- lobby -------------------------------------------------------------------------------------------------------
@@ -193,6 +206,13 @@ final class Room {
         if (phase != Phase.LOBBY) return;
         seat.lastAction = now;
         seat.ready = on;
+        announce();
+    }
+
+    void team(Seat seat, int team, long now) {
+        if (phase != Phase.LOBBY || team < 0 || team > 1) return;
+        seat.lastAction = now;
+        seat.team = team;
         announce();
     }
 
@@ -238,6 +258,8 @@ final class Room {
             s.progress = 0;
             s.finishMs = null;
             s.outMs = null;
+            s.hunting = null;
+            s.catches = 0;
             s.state = null;
             s.fresh = false;
             s.gapFrom = Long.MAX_VALUE;
@@ -245,6 +267,12 @@ final class Room {
         List<Integer> order = new ArrayList<>(field.stream().map(s -> s.slot).toList());
         Collections.shuffle(order, random);
         grid = List.copyOf(order);
+        it = mode.equals("hunt") ? order.get(random.nextInt(order.size())) : -1;
+        if (it >= 0) seats[it].hunting = 0;
+        // Nobody to race against: the one who came last goes over.
+        if (mode.equals("team") && field.stream().allMatch(s -> s.team == field.getFirst().team)) {
+            field.stream().max(Comparator.comparingLong(s -> s.order)).ifPresent(s -> s.team = 1 - s.team);
+        }
         race++;
         drawn = map == Rooms.RANDOM ? draw() : map;
         distance = Rooms.laps(drawn, laps, map == Rooms.RANDOM);
@@ -252,7 +280,7 @@ final class Room {
         phase = Phase.LOADING;
         loadUntil = now + LOAD_LIMIT;
         announce();
-        field.forEach(s -> s.send(new Messages.Load(race, drawn, distance, mode, rain, grid)));
+        field.forEach(s -> s.send(new Messages.Load(race, drawn, distance, mode, rain, grid, it)));
     }
 
     /** Any map but the one of the race before. */
@@ -293,6 +321,26 @@ final class Room {
         seat.state = frame;
         seat.fresh = true;
         cut(now);
+        hunt(now);
+    }
+
+    /** Whoever is reached by somebody who catches does so too from now on. It is over when nobody is left. */
+    private void hunt(long now) {
+        if (it < 0) return;
+        int ms = (int) (now - startAt);
+        boolean any = false;
+        for (Seat by : field) {
+            if (by.hunting == null || !by.racing || by.state == null || ms < (by.hunting == 0 ? HELD : by.hunting) + REST) continue;
+            for (Seat s : field) {
+                if (s.hunting != null || s.finishMs != null || !s.racing || s.state == null || !Frames.reaches(by.state, s.state, ms)) continue;
+                s.hunting = ms;
+                s.caughtBy = by.slot;
+                by.catches++;
+                any = true;
+                present().forEach(p -> p.send(new Messages.Caught(race, s.slot, by.slot, ms)));
+            }
+        }
+        if (any) moveOn(now);
     }
 
     /**
@@ -337,7 +385,7 @@ final class Room {
     }
 
     void finish(Seat seat, int race, int ms, long now) {
-        if (phase != Phase.RACING || !seat.racing || seat.finishMs != null || seat.outMs != null || race != this.race) return;
+        if (phase != Phase.RACING || !seat.racing || seat.finishMs != null || seat.outMs != null || seat.hunting != null || race != this.race) return;
         long clock = now - startAt;
         boolean onTime = ms <= clock + CLOCK_SLACK && ms >= Math.min(clock - CLOCK_SLACK, seat.gapFrom);
         if (!onTime || ms < distance * MIN_LAP || seat.progress < distance - 0.1) return;
@@ -352,11 +400,13 @@ final class Room {
 
     private void end(long now) {
         List<Seat> order = field.stream()
-                .sorted(Comparator.comparingInt((Seat s) -> s.finishMs == null ? Integer.MAX_VALUE : s.finishMs)
+                .sorted(Comparator.comparingInt((Seat s) -> it < 0 ? 0 : -s.catches * CATCH - (s.finishMs == null ? 0 : HOME))
+                        .thenComparingInt(s -> s.finishMs == null ? Integer.MAX_VALUE : s.finishMs)
                         .thenComparing(s -> s.outMs == null ? Integer.MIN_VALUE : -s.outMs)
+                        .thenComparing(s -> s.hunting == null ? Integer.MIN_VALUE : -s.hunting)
                         .thenComparing(s -> -s.progress))
                 .toList();
-        List<Messages.Row> rows = order.stream().map(s -> new Messages.Row(s.slot, s.name, s.finishMs, s.progress, s.outMs != null)).toList();
+        List<Messages.Row> rows = order.stream().map(s -> new Messages.Row(s.slot, s.name, s.finishMs, s.progress, s.outMs != null, s.hunting, s.catches)).toList();
         Messages.Cup standing = cup > 1 ? score(order) : null;
         present().forEach(s -> s.send(new Messages.Result(race, drawn, distance, rows, standing)));
         phase = Phase.LOBBY;
@@ -377,7 +427,7 @@ final class Room {
         all().forEach(s -> s.won = 0);
         for (int i = 0; i < order.size(); i++) {
             Seat s = order.get(i);
-            if (s.finishMs == null && s.outMs == null) continue;
+            if (s.finishMs == null && s.outMs == null && s.hunting == null) continue;
             s.won = POINTS[i];
             s.points += s.won;
         }
@@ -402,7 +452,7 @@ final class Room {
             }
             case RACING -> {
                 cut(now);
-                if (field.stream().allMatch(s -> !s.racing || s.finishMs != null || s.outMs != null)) end(now);
+                if (field.stream().allMatch(s -> !s.racing || s.finishMs != null || s.outMs != null || s.hunting != null)) end(now);
             }
         }
     }
@@ -447,7 +497,7 @@ final class Room {
         Seat host = host();
         if (host == null) return;
         var view = new Messages.RoomView(code, open, map, laps, mode, rain, cup, leg, phase.name(), host.slot, all()
-                .map(s -> new Messages.SeatView(s.slot, s.name, s.look, s.ready, s.racing, !s.present(), s.points, s.voice))
+                .map(s -> new Messages.SeatView(s.slot, s.name, s.look, s.ready, s.racing, !s.present(), s.points, s.voice, s.team))
                 .toList());
         present().forEach(s -> s.send(view));
     }

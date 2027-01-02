@@ -14,6 +14,8 @@ export interface SeatView {
   points: number;
   /** Talks with the others. */
   voice?: boolean;
+  /** One of `TEAMS`. */
+  team?: number;
 }
 
 export interface RoomView {
@@ -38,6 +40,9 @@ export interface ResultRow {
   progress: number;
   /** Taken out before the finish. */
   out?: boolean;
+  /** Where somebody catches the others: the race time at which this one was caught, 0 for the first who did, null for free. */
+  caught?: number | null;
+  catches?: number;
 }
 
 export type Status = 'connecting' | 'open' | 'retrying' | 'closed';
@@ -46,12 +51,14 @@ export interface Events {
   status: Status;
   joined: { room: string; slot: number; key: string };
   room: RoomView;
-  load: { race: number; map: number; laps: number; mode: Mode; rain: boolean; grid: number[] };
+  load: { race: number; map: number; laps: number; mode: Mode; rain: boolean; grid: number[]; it: number };
   go: { race: number; startAt: number };
   fin: { race: number; slot: number; ms: number; closeAt: number };
   result: { race: number; map: number; laps: number; rows: ResultRow[]; cup: Standing | null };
   /** Somebody was the last one at a mark, or has left a knockout. */
   out: { race: number; slot: number; ms: number };
+  /** `by` has caught somebody, who catches the others too from now on. */
+  caught: { race: number; slot: number; by: number; ms: number };
   /** Somebody else uses an item, `to`: against which seat, -1 for nobody. */
   use: { race: number; slot: number; item: number; to: number; s: number; d: number };
   /** Somebody else shows a face. */
@@ -262,6 +269,7 @@ export class Online {
       case 'go':
       case 'fin':
       case 'out':
+      case 'caught':
       case 'use':
       case 'emote':
       case 'ice':
@@ -323,6 +331,11 @@ export class Online {
 
   ready(on: boolean): void {
     this.send({ t: 'ready', on });
+  }
+
+  /** Over to the other one of `TEAMS`. */
+  team(to: number): void {
+    this.send({ t: 'team', to });
   }
 
   start(): void {

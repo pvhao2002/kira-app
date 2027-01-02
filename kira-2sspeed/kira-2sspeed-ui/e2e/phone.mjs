@@ -36,7 +36,7 @@ check((await read(() => window.asked.slice(0, 2).join())) === 'full,landscape', 
 check(await inside('.gantry, .home .plate, .gear'), 'everything on it is on the glass');
 
 // A dialog lies the same way and starts at its top.
-await page.locator('.gear').tap();
+await page.getByRole('button', { name: 'Cài đặt' }).tap();
 check(await read(() => {
   const d = document.querySelector('dialog');
   const r = d.getBoundingClientRect();

@@ -1,5 +1,5 @@
 import type { Foot } from './foot';
-import { MAPS } from './maps';
+import { MAPS, trackOf } from './maps';
 import { PLACES } from './places';
 import { sample, type Track } from './track';
 
@@ -125,4 +125,55 @@ export function doorAt(foot: Foot, track: Track, pave: number, place: number, ma
 export function stepOut(foot: Foot, door: Spot): void {
   foot.place(door.s, door.d);
   foot.skip(OUT);
+}
+
+// --- for whoever drives -----------------------------------------------------------------------------------------------------
+
+/** An arch over the left lane: the stops are at the kerb on the right. */
+export interface RoadGate extends Gate {
+  s: number;
+  d: number;
+  /** Half as wide as the arch. */
+  half: number;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  i: number;
+}
+
+/** Metres behind its place; on a road with two ends so far from the first place, and so far before the end. */
+const [BEHIND, FIRST, LAST] = [34, 110, 170];
+/** Between two of them that the ends have pushed together. */
+const APART = 60;
+/** Nobody drives so many metres in one step. */
+const STRIDE = 8;
+
+const ROAD_GATES = new Map<number, readonly RoadGate[]>();
+
+/** In the order of `gatesOf`. */
+export function roadGates(map: number): readonly RoadGate[] {
+  let all = ROAD_GATES.get(map);
+  if (all) return all;
+  const t = trackOf(map);
+  const list = PLACES[map];
+  let before = -Infinity;
+  all = [...gatesOf(map)].sort((a, b) => list[a.place].s - list[b.place].s).map((gate) => {
+    let s = list[gate.place].s + BEHIND;
+    if (t.open) s = Math.max(list[0].s + FIRST, before + APART, Math.min(s, t.length - LAST));
+    before = s;
+    const i = sample(t, Math.round(s / t.ds));
+    const half = t.hw[i] / 2 - 0.3;
+    const d = -t.hw[i] / 2;
+    return { ...gate, s: s % t.length, d, half, i, x: t.x[i] - t.tz[i] * d, y: t.y[i], z: t.z[i] + t.tx[i] * d, yaw: Math.atan2(t.tx[i], t.tz[i]) };
+  });
+  ROAD_GATES.set(map, all);
+  return all;
+}
+
+/** Whether somebody who was at `from` a step ago has driven through it. `wide`: it is the one they want, and spans the whole road. */
+export function passes(t: Track, g: RoadGate, from: number, car: { s: number; d: number }, wide: boolean): boolean {
+  const round = (m: number): number => (t.open ? m : m - Math.round(m / t.length) * t.length);
+  const [was, is] = [round(from - g.s), round(car.s - g.s)];
+  return was < 0 && is >= 0 && is - was < STRIDE && (wide || Math.abs(car.d - g.d) <= g.half + 0.3);
 }

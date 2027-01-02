@@ -40,6 +40,24 @@ describe('an offer on the phone of a driver', () => {
   });
 });
 
+describe('what an offer says', () => {
+  const read = (o: Partial<Offer>): string => {
+    const board = new Board(0);
+    board.offer({ ...OFFER, ...o }, 300, () => {});
+    return board.el.textContent!;
+  };
+
+  it('names the other street when it leads there', () => {
+    const errand = { from: 0, to: 0, metres: 900, way: [{ map: 0, metres: 400, gate: 3 }, { map: 4, metres: 500, gate: null }] };
+    expect(read({ errand, to: 0 })).toContain('Cột cờ Thủ NgữSang Bến Bạch Đằng');
+    expect(read({})).not.toContain('Sang');
+  });
+
+  it('tells a meal from a passenger', () => {
+    expect(read({ meal: 'Cơm tấm' })).toMatch(/Có đơn giao hàng.*Cơm tấm cho Tèo/);
+  });
+});
+
 describe('the switch for it', () => {
   it('shows what it is set to and tells about a change', () => {
     const { board, changed } = calling(false);

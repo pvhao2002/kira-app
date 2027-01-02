@@ -47,6 +47,12 @@ describe('a run that is driven again', () => {
       expect(worst).toBeLessThan(0.6);
     });
 
+    it(`knows when it was at some place, map ${map}`, () => {
+      const ghost = Ghost.of(track, path)!;
+      for (const p of seen) if (p.ms > 3000 && p.ms < ms - 150) expect(Math.abs(ghost.when(p.progress) - p.ms)).toBeLessThan(120);
+      expect(ghost.when(5)).toBe(Infinity);
+    });
+
     it(`is small, map ${map}`, () => {
       expect(path.length).toBeLessThan((ms / 100 + 3) * 10 + 12);
     });

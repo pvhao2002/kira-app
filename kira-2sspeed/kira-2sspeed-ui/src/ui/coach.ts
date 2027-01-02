@@ -1,6 +1,6 @@
 import { EV, type Car } from '../sim/car';
 
-export type Steering = 'keys' | 'arrows' | 'wheel';
+export type Steering = 'keys' | 'arrows' | 'wheel' | 'pad';
 
 /** A hint that is not followed goes away. */
 const PATIENCE = 12;
@@ -11,6 +11,12 @@ const WORDS: Record<Steering, { drive: string; drift: string; mini: string | nul
     drift: 'Vào cua: giữ Shift cùng ← hoặc → để drift',
     mini: 'Nhả Shift, thấy chữ Phun nhỏ thì nhấn W để vọt đi',
     nitro: 'Có bình N2O rồi, nhấn Ctrl để xả',
+  },
+  pad: {
+    drive: 'Giữ RT để chạy, cần trái để lái',
+    drift: 'Vào cua: vừa lái vừa giữ A để drift',
+    mini: 'Nhả A, thấy chữ Phun nhỏ thì nhấn B để vọt đi',
+    nitro: 'Có bình N2O rồi, nhấn X để xả',
   },
   arrows: {
     drive: 'Xe tự chạy. Bấm ← → để lái',

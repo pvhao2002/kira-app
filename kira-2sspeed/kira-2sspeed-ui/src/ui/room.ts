@@ -2,6 +2,7 @@ import type { Status } from '../net/online';
 import { RANDOM, type Member, type PartyView } from '../party';
 import { EMOTE_MS } from '../emotes';
 import { KINDS } from '../shop/catalog';
+import { TEAMS } from '../sim/teams';
 import { courseText, MAPS } from '../sim/maps';
 import type { Act } from '../art/motion';
 import type { App, Screen } from './app';
@@ -105,10 +106,12 @@ export function roomPage(app: App, notice = ''): Screen {
       el.hidden = !m;
       if (!m) return;
       if (name.data !== m.name) name.data = m.name;
-      const what = m.away ? 'Mất mạng' : nextLeg(view) ? `${m.points} điểm` : m.host ? 'Chủ phòng' : '';
+      const what = m.away ? 'Mất mạng' : view.teams ? `Đội ${TEAMS[m.team].name}` : nextLeg(view) ? `${m.points} điểm` : m.host ? 'Chủ phòng' : '';
       if (role.textContent !== what) role.textContent = what;
       el.className = `tag${m.kind === 'own' ? ' own' : ''}${m.ready ? ' ready' : ''}${m.away ? ' away' : ''}${m.voice ? ' voice' : ''}${speaking.includes(m.slot) ? ' loud' : ''}`;
-      el.setAttribute('aria-label', `${m.name}, ${m.ready ? 'sẵn sàng' : 'chưa sẵn sàng'}`);
+      if (view.teams) el.dataset.side = String(m.team);
+      else delete el.dataset.side;
+      el.setAttribute('aria-label', `${m.name}, ${view.teams ? `đội ${TEAMS[m.team].name}, ` : ''}${m.ready ? 'sẵn sàng' : 'chưa sẵn sàng'}`);
     });
     code.hidden = view.code === null;
     code.textContent = view.code ?? '';
@@ -116,6 +119,7 @@ export function roomPage(app: App, notice = ''): Screen {
     main.disabled = busy || (host && !settled && !bored);
     const leg = nextLeg(view);
     street.hidden = !leg || !host;
+    other.hidden = !view.teams || busy;
     elsewhere.hidden = leg > 0;
     label.data = host ? leg ? `Chạy chặng ${leg}` : (bored && !settled ? 'Không đợi nữa, chọn map' : 'Chọn map') : members[0].ready ? 'Khoan đã' : 'Sẵn sàng';
     main.classList.toggle('go', host || !members[0].ready);
@@ -138,6 +142,7 @@ export function roomPage(app: App, notice = ''): Screen {
 
   const elsewhere = h('button', { type: 'button', class: 'btn', onclick: () => openRooms(app) }, 'Phòng khác');
   const street = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => app.show(mapPage(app)) }, 'Đổi đường');
+  const other = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => online.team(1 - view.members[0].team) }, 'Đổi đội');
   const who = app.profile.look[KINDS.indexOf('who')];
   const swap = h('button', {
     type: 'button', class: 'avatar', 'data-who': who, 'aria-label': 'Đổi tay đua', title: 'Đổi tay đua',
@@ -168,7 +173,7 @@ export function roomPage(app: App, notice = ''): Screen {
       h('div', { class: 'sheet line' }, line,
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn', onclick: () => app.invite() }, 'Mời bạn'),
-          elsewhere, street,
+          elsewhere, street, other,
           main))),
     mode: 'room', stand, focus: main, back: () => app.leaveRoom(), ready: next, refresh: draw, emote,
     leave() {

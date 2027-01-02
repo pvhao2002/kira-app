@@ -1,4 +1,5 @@
 import type { Game } from '../game';
+import { PLACES } from '../sim/places';
 import { ahead } from '../sim/tour';
 import { h, icon } from '../ui/dom';
 import type { Play } from './play';
@@ -28,7 +29,10 @@ export class StrollPlay implements Play {
     const { game } = this;
     if (!game.often) return;
     const to = ahead(game.setup.map, game.car.s);
-    if (to && this.next && to.name !== this.next) game.hud.say(this.next, 2200);
+    if (to?.name !== this.next && this.next) {
+      const at = PLACES[game.setup.map].findIndex(({ name }) => name === this.next);
+      game.hud.say(game.hooks.seen(at) ?? this.next, 2400);
+    }
     this.next = to?.name ?? '';
     game.hud.brief(to && `${to.name}, ${Math.ceil(to.metres / 10) * 10} m`);
   }

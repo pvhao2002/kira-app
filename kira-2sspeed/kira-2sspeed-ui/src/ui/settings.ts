@@ -1,6 +1,7 @@
 import type { Profile, QualityChoice, Settings } from '../shop/profile';
 import { canTakeScreen, takeScreen } from '../screen';
 import { h, type Child } from './dom';
+import type { Steering } from './coach';
 import { openHands } from './hands';
 import { choices, iphoneHint } from './parts';
 
@@ -58,6 +59,14 @@ export function openSettings(profile: Profile, hooks: SettingsHooks): void {
     hooks.touch ? h('div', { class: 'field' }, 'Vị trí nút lái', h('button', {
       type: 'button', class: 'btn', onclick: () => openHands(settings.hands, settings.wheel, () => hooks.changed()),
     }, 'Kéo chỉnh')) : null,
+    h('label', { class: 'field' }, 'Đua với lượt nhanh nhất của mình', h('input', {
+      type: 'checkbox', checked: settings.self,
+      onchange: (e: Event) => {
+        settings.self = (e.target as HTMLInputElement).checked;
+        hooks.changed();
+      },
+    })),
+    h('p', { class: 'help' }, 'Khi đua với máy, xe mờ mờ chạy lại đúng lượt nhanh nhất của bạn trên đường đó.'),
     h('div', { class: 'field' }, 'Trang trí Tết', choices('Trang trí Tết', TET, settings.tet, (tet) => {
       settings.tet = tet;
       hooks.changed();
@@ -86,6 +95,9 @@ const KEYS: [keys: string[], what: string][] = [
   [['W'], 'Nhấn khi vừa nhả Shift: phun nhỏ. Nháy drift thêm một cái rồi nhấn nữa: phun đôi'],
   [['↑'], 'Nhấn đúng lúc đèn xanh: xuất phát nhanh'],
   [['R'], 'Đưa xe về giữa đường'],
+  [['H'], 'Bấm còi, mỗi xe một tiếng. Trong phòng ai ở gần cũng nghe'],
+  [['C'], 'Đổi góc nhìn: gần, xa, trước mũi xe'],
+  [['B'], 'Giữ để nhìn lại phía sau'],
   [['1', '…', '8'], 'Thả biểu cảm cho mọi người thấy'],
   [['F5'], 'Sẵn sàng, chọn map, bắt đầu khi đang trong phòng'],
   [['↑', '↓', '←', '→', 'Enter'], 'Trong menu: đi tới nút muốn chọn, rồi bấm nó'],
@@ -96,20 +108,36 @@ const THUMBS: [name: string, what: string][] = [
   ['Drift', 'Vừa rẽ vừa giữ: bình N2O đầy dần. Thả ra rồi bẻ ngược là phun nhỏ'],
   ['Bình', 'Xả N2O khi bình đã đầy. Đua đạo cụ thì đây là nút Xài'],
   ['Phanh', 'Giữ để chậm lại hoặc lùi'],
+  ['Còi', 'Mỗi xe một tiếng. Trong phòng ai ở gần cũng nghe'],
+  ['Con mắt', 'Đổi góc nhìn: gần, xa, trước mũi xe'],
+];
+const PAD: (typeof THUMBS)[number][] = [
+  ['RT, LT', 'Ga, phanh'],
+  ['Cần trái', 'Lái. Trong menu thì đi tới nút muốn chọn'],
+  ['A', 'Giữ để văng đuôi, bình N2O đầy dần. RB cũng được. Trong menu là chọn'],
+  ['X', 'Xả N2O, hoặc xài món đồ khi đua đạo cụ. LB cũng được'],
+  ['B', 'Nhấn khi vừa nhả A: phun nhỏ. Trong menu là quay lại'],
+  ['Y', 'Bấm còi'],
+  ['Nhấn cần phải', 'Đổi góc nhìn. Kéo cần phải về phía mình là nhìn lại sau'],
+  ['Select', 'Đưa xe về giữa đường'],
+  ['Start', 'Tạm dừng, trong phòng là sẵn sàng'],
+  ['↑ ↓', 'Nhận hoặc bỏ cuốc xe khi làm tài xế'],
+  ['Đi bộ', 'Cần trái đi, cần phải nhìn quanh, A nhảy, X nói chuyện, Y vẫy tay, B nhảy múa, Select chọn chỗ'],
 ];
 const WHEEL: (typeof THUMBS)[number] = ['Vô lăng', 'Đặt ngón cái lên, càng xa giữa càng cua gắt'];
 const ARROWS: (typeof THUMBS)[number] = ['← →', 'Giữ để rẽ, trượt ngón cái qua lại được'];
 
 /** `by`: what the player drives with. */
-export function openHelp(by: 'keys' | 'arrows' | 'wheel', closed: () => void = () => {}): void {
-  const touch = by !== 'keys';
+export function openHelp(by: Steering, closed: () => void = () => {}): void {
+  const touch = by === 'arrows' || by === 'wheel';
   openSign('Cách chơi', (close) => [
     h('p', {}, touch ? 'Xe tự ga. Drift qua cua để đầy bình, xả N2O trên đường thẳng, về trước là có nhiều xu.' : 'Drift qua cua để đầy bình, xả N2O trên đường thẳng, về trước là có nhiều xu.'),
     touch
       ? h('dl', { class: 'keys' }, [by === 'wheel' ? WHEEL : ARROWS, ...THUMBS].flatMap(([name, what]) => [h('dt', {}, name), h('dd', {}, what)]))
+      : by === 'pad' ? h('dl', { class: 'keys' }, PAD.flatMap(([name, what]) => [h('dt', {}, name), h('dd', {}, what)]))
       : h('dl', { class: 'keys' }, KEYS.flatMap(([keys, what]) => [h('dt', {}, keys.map((k) => h('kbd', {}, k))), h('dd', {}, what)])),
     h('p', {}, 'Muốn đua loại trực tiếp, đua đạo cụ, tính điểm drift, lách xe giờ tan tầm, dạo phố, chạy trong mưa hay đấu giải nhiều chặng thì bấm nút kiểu chơi ở đầu trang chọn map.'),
-    touch ? null : h('p', { class: 'help' }, 'Windows hiện bảng Sticky Keys khi nhấn Shift liên tục? Chọn No, rồi tắt phím tắt đó trong Cài đặt, mục Trợ năng, Bàn phím.'),
+    by !== 'keys' ? null : h('p', { class: 'help' }, 'Windows hiện bảng Sticky Keys khi nhấn Shift liên tục? Chọn No, rồi tắt phím tắt đó trong Cài đặt, mục Trợ năng, Bàn phím.'),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn go', autofocus: true, onclick: close }, 'Đã hiểu')),
   ], closed);
 }

@@ -25,7 +25,7 @@ export function ridePage(app: App): Screen {
   return {
     el: h('main', { class: 'page home rides' },
       topBar('Gọi xe', back, coins(app)), stand,
-      h('nav', { class: 'sign gantry', 'aria-label': 'Khách hay tài xế' }, first, card('Tài xế', 'Nhận cuốc, chở khách, lấy xu', 'right', driver))),
+      h('nav', { class: 'sign gantry', 'aria-label': 'Khách hay tài xế' }, first, card('Tài xế', 'Chở khách, giao đồ ăn, lấy xu', 'right', driver))),
     stand, back, focus: first,
   };
 }
@@ -94,7 +94,7 @@ export function workPage(app: App): Screen {
   const { name } = carOf(app.profile.look);
   const about = h('p', { class: 'about' });
   const draw = (): void => {
-    about.textContent = `Chạy ${name} ở ${MAPS[map].name}`;
+    about.textContent = `Chạy ${name} từ ${MAPS[map].name}. Qua cổng sáng bên trái đường là sang phố khác`;
     app.ahead(map);
   };
   const row = stones(map, {}, (next) => {
@@ -107,11 +107,15 @@ export function workPage(app: App): Screen {
     app.profile.settings.take = all;
     app.save();
   });
+  const jobs = choices('Chạy gì', [{ value: 'all' as const, label: 'Cả hai' }, { value: 'ride' as const, label: 'Chở khách' }, { value: 'meal' as const, label: 'Giao đồ ăn' }], app.profile.settings.jobs, (kind) => {
+    app.profile.settings.jobs = kind;
+    app.save();
+  });
   const back = (): void => app.show(ridePage(app));
   return {
     el: h('main', { class: 'page maps' },
       topBar('Chạy xe', back, coins(app)), row.el,
-      h('div', { class: 'sheet options' }, about, h('div', {}, h('h2', {}, 'Nhận cuốc'), taking), start)),
+      h('div', { class: 'sheet options' }, about, h('div', {}, h('h2', {}, 'Chạy gì'), jobs), h('div', {}, h('h2', {}, 'Nhận cuốc'), taking), start)),
     back, focus: start, key: (e) => row.key(e, start),
   };
 }
