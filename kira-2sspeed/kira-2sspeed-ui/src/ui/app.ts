@@ -69,8 +69,10 @@ export interface App {
   start(skill?: number): void;
   /** Straight into a race against computer drivers, on a short street drawn by lot. */
   quick(): void;
-  /** Against computer drivers on the street of the day. */
-  today(): void;
+  /** Against computer drivers on the street of today, or of a day that has gone by. */
+  today(day?: number): void;
+  /** One of `TRIALS`. */
+  trial(n: number, again?: boolean): void;
   /** Against the run with this id. */
   duel(run: string): void;
   /** Taken along if there is an order, otherwise out to look for passengers. */

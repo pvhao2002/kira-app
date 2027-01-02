@@ -7,7 +7,7 @@ const HEADER_BYTES = 4;
 const STATE = 1;
 const SNAPSHOT = 2;
 
-export const FLAG = { DRIFT: 1, LEFT: 2, NITRO: 4, BOOST: 8, AIR: 16 } as const;
+export const FLAG = { DRIFT: 1, LEFT: 2, NITRO: 4, BOOST: 8, AIR: 16, HORN: 32 } as const;
 
 export interface CarState {
   slot: number;
@@ -26,7 +26,8 @@ export interface CarState {
 
 export const flagsOf = (car: Pose): number =>
   (car.drifting ? FLAG.DRIFT : 0) | (car.drifting && car.driftSide > 0 ? FLAG.LEFT : 0) |
-  (car.nitroT > 0 ? FLAG.NITRO : 0) | (car.boostT > 0 ? FLAG.BOOST : 0) | (car.airborne ? FLAG.AIR : 0);
+  (car.nitroT > 0 ? FLAG.NITRO : 0) | (car.boostT > 0 ? FLAG.BOOST : 0) | (car.airborne ? FLAG.AIR : 0) |
+  ((car.horn ?? 0) > 0 ? FLAG.HORN : 0);
 
 /** Writes into the caller's buffer: this runs 20 times a second. */
 export function encodeState(view: DataView, car: Pose & { progress: number }, raceMs: number): void {

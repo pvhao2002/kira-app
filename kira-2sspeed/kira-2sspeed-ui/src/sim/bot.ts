@@ -1,5 +1,6 @@
 import { fall, SPIN_DRAG, SPIN_SECONDS, spun, type Pose } from './car';
 import { clamp, damp, rng } from './math';
+import { ZEAL } from './hunt';
 import { metres, sample, type Track } from './track';
 import { ahead as toGo } from './trip';
 
@@ -34,6 +35,7 @@ export class Bot implements Pose {
   drifting = false;
   driftSide = 1;
   nitroT = 0;
+  horn = 0;
   boostT = 0;
   road = 0;
   s = 0;
@@ -42,6 +44,12 @@ export class Bot implements Pose {
   /** Set after the finish: rolls on at an easy pace. */
   cruise = false;
   spinT = 0;
+  /** Set while it is out to catch somebody: metres to the right of the road where that one drives, NaN when nobody is near. */
+  hunt: number | null = null;
+  /** Everybody it is after is behind: it goes slowly. */
+  patient = false;
+  /** Race time before which it does not move. */
+  held = 0;
   /** Seconds it still cannot see far. */
   dazed = 0;
 
@@ -116,6 +124,8 @@ export class Bot implements Pose {
   }
 
   private avoid(other: { progress: number; d: number }, dt: number, bot?: Bot): void {
+    // Nobody makes room for the one they are after.
+    if (this.hunt !== null || (bot && bot.hunt !== null)) return;
     const gap = (this.progress - other.progress) * this.track.span;
     const side = this.d - other.d;
     if (Math.abs(gap) > 9 || Math.abs(side) > 3.4) return;
@@ -154,15 +164,16 @@ export class Bot implements Pose {
 
   step(dt: number, raceMs: number, playerProgress: number): void {
     const t = this.track;
-    if (raceMs < this.reaction) return;
+    if (raceMs < Math.max(this.reaction, this.held)) return;
     const i = sample(t, Math.floor(this.s / t.ds));
 
     // Stay in the player's race without being obvious about it.
-    const gap = (this.progress - playerProgress) * t.span;
+    const gap = this.hunt === null ? (this.progress - playerProgress) * t.span : 0;
     const mercy = AHEAD - (AHEAD - AHEAD_HARD) * clamp(this.skill, 0, 1);
     const mood = gap > 0 ? 1 - mercy * clamp((gap - 30) / 120, 0, 1) : 1 + BEHIND * clamp((-gap - 30) / 120, 0, 1);
     let top = V_MAX * (0.89 + 0.1 * this.skill) * mood;
     let push = 17;
+    if (this.hunt !== null) top *= this.patient ? 0.5 : ZEAL;
     if (this.nitroT > 0) {
       this.nitroT = Math.max(0, this.nitroT - dt);
       top *= 1.32;
@@ -206,7 +217,8 @@ export class Bot implements Pose {
     // Off the grid everyone keeps its own place, squeezed together where the road narrows.
     if (this.settled) this.aim = this.line * t.hw[i] + this.stray;
     const room = t.hw[i] - 2;
-    const target = left < 45 ? clamp(this.stop!.d, -room, room) : clamp(clamp(this.aim, -room, room) * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
+    let target = left < 45 ? clamp(this.stop!.d, -room, room) : clamp(clamp(this.aim, -room, room) * (1 - Math.min(1, Math.abs(ahead) * 40)) + inside + this.crowd, -room, room);
+    if (this.hunt !== null && !Number.isNaN(this.hunt)) target = clamp(this.hunt, -room, room);
     this.dv += ((target - this.d) * 5 - this.dv * 4) * dt;
     // A car goes sideways only as far as it rolls forwards.
     const side = Math.min(7, this.speed * 0.3);

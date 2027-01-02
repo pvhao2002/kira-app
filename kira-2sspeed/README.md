@@ -99,15 +99,26 @@ Character People Girl 001 (Lily) và [Beautiful girl sitting on a chair](https:/
 |---|---|---|
 | ![Đua đạo cụ](docs/images/dao-cu.jpg) | ![Loại trực tiếp](docs/images/loai-truc-tiep.jpg) | ![Điểm drift](docs/images/diem-drift.jpg) |
 
-Ở trang chọn map bấm nút kiểu chơi trên đầu trang. Ba kiểu đầu chơi được với máy và với bạn trong phòng, chủ phòng chọn.
+| Đua đội | Rượt bắt | Thử thách |
+|---|---|---|
+| ![Đua đội](docs/images/dua-doi.jpg) | ![Rượt bắt](docs/images/ruot-bat.jpg) | ![Thử thách](docs/images/thu-thach.jpg) |
+
+Ở trang chọn map bấm nút kiểu chơi trên đầu trang. Năm kiểu đầu chơi được với máy và với bạn trong phòng, chủ phòng chọn.
 
 - **Đua thường:** ai về đích trước thì thắng. Chỉ kiểu này, lúc trời khô, mới tính kỷ lục, huy chương, bảng tuần và thách đấu.
 - **Loại trực tiếp:** qua mỗi mốc, xe cuối bị loại. Hai xe còn lại đua về đích. Trong phòng, ai bị loại thì xem xe dẫn đầu.
+- **Đua đội:** đội Đỏ gặp đội Xanh, về hạng nào được điểm hạng đó, cộng lại. Trong phòng ai cũng đổi đội được; đội ít người vẫn
+  công bằng vì điểm tính theo trung bình.
+- **Rượt bắt:** một người đi bắt, ai bị chạm thì đi bắt cùng, về tới đích là thoát. Thoát được 5 điểm, mỗi người bắt được 2 điểm.
 - **Đạo cụ:** chạy qua hộp quà để lấy một món, bấm `Ctrl` (nút **Xài** trên điện thoại) để dùng. Càng ở sau càng dễ bốc món mạnh.
 - **Điểm drift:** chạy một mình, trượt càng dài càng nhiều điểm, đụng tường là mất chuỗi. Có bảng tuần riêng.
 - **Giờ tan tầm:** chạy một mình giữa đường đông xe máy, xe buýt, ba gác. Lách càng sát, chạy càng nhanh càng nhiều điểm, lách liên tục
   thì được nhân tới 5 lần. Tông một cái là hết lượt, nhưng điểm vẫn vào bảng tuần riêng.
 - **Dạo phố:** chạy một mình, không tính giờ, có báo tên những chỗ đáng xem phía trước.
+
+**Thử thách** (ngoài trang chính) có 15 màn dưới một phút, mỗi màn chấm tối đa 3 sao: chui cổng, gom điểm drift, vượt ba xe,
+bưng phở không đổ, qua máy đo thật nhanh, lách giờ tan tầm, chạy một đoạn đèo. Mỗi sao mới được 40 xu, trả một lần; chơi lại bao
+nhiêu lần cũng được.
 
 | Món | Tác dụng |
 |---|---|
@@ -131,6 +142,14 @@ ngay trên máy bạn, chỉ rời máy khi bạn bấm gửi hoặc lưu.
 **Trời mưa** thì đường trơn, phanh dài hơn, mặt đường phản chiếu đèn. Gần Tết ngoài phố có đồ trang trí và lì xì để nhặt;
 muốn bật tắt lúc nào cũng được thì vào Cài đặt.
 
+**Đua với chính mình:** lượt nhanh nhất của bạn trên mỗi đường được giữ trong máy. Lần sau đua với máy trên đường đó, một chiếc xe mờ chạy lại
+đúng lượt ấy, và trên màn hình báo đang nhanh hay chậm hơn bao nhiêu giây. Tắt được trong Cài đặt.
+
+**Lịch** (trong trang Hôm nay): đường của mười bốn ngày gần nhất, ngày nào lỡ thì chạy bù; giữ thời gian nhanh nhất của từng ngày.
+
+**Hồ sơ** (nút cúp ở trang chính): số trận, số lần về nhất, quãng đường, số cuốc và 18 danh hiệu, mỗi cái thưởng xu một lần.
+**Sổ tay phố phường** nằm trong đó: đi bộ hoặc dạo xe ngang một chỗ đáng xem là được đóng dấu, 20 xu một dấu, đủ cả phố thêm 150 xu.
+
 **Huy chương:** mỗi đường có đồng, bạc, vàng, kim cương theo thời gian chạy, thưởng 100, 200, 400 và 800 xu, mỗi cái một lần.
 
 ## Gọi xe
@@ -146,6 +165,13 @@ muốn bật tắt lúc nào cũng được thì vào Cài đặt.
 - **Tài xế:** chạy dạo đợi cuốc. Có cuốc thì nhận hoặc từ chối trong 15 giây, tới đón, chở khách tới nơi, nhận tiền rồi đợi cuốc sau. Chạy
   êm và nhanh thì được thêm tiền boa. Bật **Tự nhận** (ở trang Chạy xe hoặc nút cạnh nút tạm dừng) thì cuốc tới là nhận
   ngay, trả khách xong là có cuốc mới. Lâu không đụng tay lái thì game hỏi lại.
+
+**Chạy xuyên các phố:** trên đường có những cổng sáng nằm bên làn trái, trên cổng ghi tên phố kế bên. Đang rảnh mà chạy qua cổng là
+sang phố đó luôn, xe vẫn giữ tốc độ, không có câu hỏi nào. Cuốc do máy gọi có hơn một nửa đi sang phố khác, xa nhất là qua hai cổng;
+khi đó cổng cần qua mở rộng hết mặt đường, cứ chạy thẳng là tới. Mỗi cổng được trả thêm xu. Khách là người thật thì vẫn đi trong một phố.
+
+**Giao đồ ăn:** ghé quán lấy món, giao cho người đang đợi trước khi hết giờ. Đụng tường hay văng đuôi thì món đổ dần, góc trên ghi còn
+bao nhiêu phần trăm. Ở trang Chạy xe chọn **Chở khách**, **Giao đồ ăn** hoặc **Cả hai**.
 
 Máy chủ ghép khách với tài xế đang đợi trên cùng con đường. Không có người thật thì máy đóng vai còn lại.
 
@@ -212,6 +238,8 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `↑` `↓` `←` `→` | Ga, phanh, lái |
 | `Shift` + `←` / `→` | Drift: đuôi văng ra, bình N2O đầy dần (giữ tối đa 2 bình). Nhả `Shift` mà giữ hướng thì trượt tiếp, bẻ ngược thì thẳng đầu xe ngay |
 | `Ctrl` (hoặc phím cách) | Xả N2O, hoặc xài món đồ khi đua đạo cụ |
+| `H` | Bấm còi, mỗi xe một tiếng; trong phòng ai ở gần cũng nghe |
+| `C` / giữ `B` | Đổi góc nhìn: gần, xa, trước mũi xe / nhìn lại phía sau |
 | `1` … `8` | Thả biểu cảm |
 | `V` | Bật, tắt micro (trong phòng có bạn bè) |
 | `W` khi vừa nhả `Shift` | Phun nhỏ, kéo luôn đầu xe cho thẳng. Trong khoảng một giây sau đó nháy drift thêm một cái rồi nhấn `W` nữa là phun đôi. Lúc đó đừng giữ `Ctrl`, vì `Ctrl` + `W` là phím đóng tab; xả N2O bằng `Space` thì khỏi lo |
@@ -219,6 +247,10 @@ Hai trận đầu có lời chỉ dẫn hiện ngay trên đường.
 | `R` | Đưa xe về giữa đường |
 | `F5` | Sẵn sàng, chọn map, bắt đầu (trong phòng) |
 | `Backspace` / `Esc` | Quay lại / tạm dừng |
+
+**Tay cầm** cắm vào là dùng được, trong menu cũng vậy: `RT` `LT` ga và phanh, cần trái lái, `A` drift, `X` xả N2O, `B` phun nhỏ,
+`Y` bấm còi, nhấn cần phải đổi góc nhìn, kéo cần phải về phía mình để nhìn lại sau, `Select` về giữa đường, `Start` tạm dừng. Trong menu `A` chọn, `B` quay lại. Đi bộ: cần trái đi, cần phải nhìn quanh, `A` nhảy, `X` nói
+chuyện. Bấm một nút trên tay cầm rồi mở **Cách chơi** thì bảng phím đổi theo tay cầm.
 
 Menu dùng bàn phím được hết: mũi tên đưa ô sáng tới nút muốn chọn, `Enter` để bấm, `Esc` để quay lại. Ở trang chọn nhân vật và chọn map
 `←` `→` đổi luôn, rồi `Enter` để đi tiếp; dùng chuột thì có nút ‹ › hai bên và lăn chuột để cuộn.

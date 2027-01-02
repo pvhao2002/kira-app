@@ -419,7 +419,7 @@ button:disabled {
 }
 
 /* Only one gap in the row: whatever comes after the coins stands beside them. */
-.top .coins ~ :last-child {
+.top .coins ~ * {
   margin-left: 0;
 }
 
@@ -471,7 +471,7 @@ button:disabled {
   border-radius: 10px;
 }
 
-/* Five lanes on a small screen: the arrow above the words. */
+/* Six lanes on a small screen: the arrow above the words. */
 @container screen (max-width: 1180px) and (min-height: 521px) {
   .gantry > button {
     flex-direction: column;
@@ -1766,6 +1766,102 @@ h1 + .talk small {
   flex: 1;
 }
 
+.calendar {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  align-content: start;
+  justify-self: center;
+  width: min(100%, 76rem);
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.day {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: 6px 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--enamel);
+  box-shadow: 0 2px 0 rgb(12 27 51 / 45%);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.day.now {
+  box-shadow: 0 0 0 3px var(--warn), 0 2px 0 3px rgb(12 27 51 / 45%);
+}
+
+.day img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 8 / 5;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.day small {
+  font-weight: 700;
+  color: rgb(12 27 51 / 70%);
+}
+
+.day small:has(.icon) {
+  color: var(--go);
+}
+
+/* The short trials: bigger cards than those of the days, for there is something to read. */
+.trials .days {
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+
+.trial {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 8px 8px 10px;
+  font-size: 0.95rem;
+}
+
+.trial b {
+  font-size: 1.1rem;
+}
+
+.trial .stars,
+.tried .stars {
+  justify-content: center;
+}
+
+.tried .board .stars {
+  font-size: 3.4rem;
+}
+
+.tried .board .stars .icon {
+  color: rgb(255 255 255 / 28%);
+}
+
+.tried .board .stars .icon.on {
+  color: var(--warn);
+}
+
+.tried .reached {
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+.hud.trial .lap,
+.hud.trial .place {
+  display: none;
+}
+
 .tasks {
   width: min(100%, 32rem);
 }
@@ -1832,6 +1928,89 @@ h1 + .talk small {
 .tasks small {
   justify-self: end;
   font-variant-numeric: tabular-nums;
+}
+
+.facts {
+  display: grid;
+  gap: 6px;
+  justify-self: end;
+  width: min(100%, 34rem);
+  padding: 16px 18px;
+}
+
+.facts h2 {
+  overflow: hidden;
+  font: 700 1.5rem/1.2 var(--plate);
+  text-overflow: ellipsis;
+}
+
+.facts dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 20px;
+  margin: 4px 0 8px;
+}
+
+.facts dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0 3px;
+  border-bottom: 1px solid rgb(255 255 255 / 30%);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.record-page .tasks ul li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.record-page .tasks small {
+  grid-area: 2 / 1;
+  justify-self: start;
+}
+
+.record-page .tasks progress {
+  grid-area: 2 / 2;
+  width: 7rem;
+}
+
+/* Rubber stamps, each a little crooked; an empty ring where one is still missing. */
+.stamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.stamps li {
+  display: grid;
+  place-content: center;
+  width: 92px;
+  aspect-ratio: 1;
+  padding: 8px;
+  border: 2px dashed rgb(12 27 51 / 35%);
+  border-radius: 50%;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.stamps .on {
+  border: 3px double var(--cap);
+  color: var(--cap);
+  font-weight: 800;
+  transform: rotate(-9deg);
+}
+
+.stamps .on:nth-child(even) {
+  transform: rotate(7deg);
 }
 
 .streak {
@@ -2457,7 +2636,7 @@ h1 + .talk small {
   /* Half of what shows the speed, below the car. */
   --dash: 184px;
   /* Where the player has moved the steering, as far as there is room: beside the speed, and below the small buttons at the top. */
-  --go: min(var(--in), max(0px, 50cqw - var(--dash) - var(--left) - var(--wheel)));
+  --aside: min(var(--in), max(0px, 50cqw - var(--dash) - var(--left) - var(--wheel)));
   --rise: min(var(--up), max(0px, 100cqh - var(--top) - var(--bottom) - var(--wheel) - clamp(62px, 18vmin, 84px) - 142px));
 }
 
@@ -2465,7 +2644,7 @@ h1 + .talk small {
 .hud:has(+ .arrows),
 .arrows {
   --arrow: clamp(76px, 23vmin, 100px);
-  --go: var(--in);
+  --aside: var(--in);
   --climb: clamp(0px, (var(--left) + var(--in) + 2 * var(--arrow) + 12px + var(--dash) - 50cqw) * 99, min(48px, var(--in) * 99));
   --rise: min(max(var(--up), var(--climb)), max(0px, 100cqh - var(--top) - var(--bottom) - var(--arrow) - clamp(84px, 25vmin, 120px) - 124px));
 }
@@ -2474,8 +2653,8 @@ h1 + .talk small {
 @container screen (min-height: 521px) {
   .hud:has(+ .arrows),
   .arrows {
-    --go: calc(max(0px, 48px - var(--left)) + var(--in));
-    --climb: clamp(0px, (var(--left) + var(--go) + 2 * var(--arrow) + 12px + var(--dash) - 50cqw) * 99, min(48px, var(--in) * 99));
+    --aside: calc(max(0px, 48px - var(--left)) + var(--in));
+    --climb: clamp(0px, (var(--left) + var(--aside) + 2 * var(--arrow) + 12px + var(--dash) - 50cqw) * 99, min(48px, var(--in) * 99));
   }
 }
 
@@ -2531,6 +2710,31 @@ h1 + .talk small {
 
 .order .own {
   color: var(--warn);
+}
+
+/* Two sides: red and blue. */
+.order [data-side='0']::before {
+  color: #ff8a80;
+}
+
+.order [data-side='1']::before {
+  color: #8cc4ff;
+}
+
+.tag[data-side='0'] {
+  box-shadow: 0 5px 0 #e2322b;
+}
+
+.tag[data-side='1'] {
+  box-shadow: 0 5px 0 #2f7fe6;
+}
+
+.board tr[data-side] td:first-child {
+  border-left: 7px solid #2f7fe6;
+}
+
+.board tr[data-side='0'] td:first-child {
+  border-left-color: #e2322b;
 }
 
 .clock {
@@ -2918,6 +3122,11 @@ h1 + .talk small {
   display: grid;
   gap: 4px;
   font-weight: 700;
+}
+
+.from-to small {
+  display: block;
+  color: var(--sign, #0b4ea2);
 }
 
 .from-to span {
@@ -3310,7 +3519,7 @@ h1 + .talk small {
 /* Glass over the wheel. It is larger than the wheel, so the thumb finds it without a look. */
 .steer {
   position: absolute;
-  left: var(--go);
+  left: var(--aside);
   bottom: var(--rise);
   display: flex;
   align-items: center;
@@ -3378,7 +3587,7 @@ h1 + .talk small {
 }
 
 .hud:has(+ .touch:not(.arrows)) .wheel {
-  left: calc(var(--left) + var(--go));
+  left: calc(var(--left) + var(--aside));
   bottom: calc(var(--bottom) + var(--rise));
 }
 
@@ -3415,6 +3624,21 @@ h1 + .talk small {
   right: calc(clamp(84px, 25vmin, 112px) + 14px);
   bottom: 0;
   font-size: 0.86rem;
+}
+
+/* Above the brake, where the thumb rests. */
+.actions .horn {
+  --size: 50px;
+  right: calc(clamp(84px, 25vmin, 112px) + 19px);
+  bottom: 74px;
+}
+
+/* Beside the small map. */
+.touch .view {
+  --size: 48px;
+  position: absolute;
+  top: var(--top);
+  right: calc(var(--right) + clamp(112px, 25vmin, 190px) + 10px);
 }
 
 .touch .reset {
@@ -3746,6 +3970,23 @@ h1 + .talk small {
     padding: 5px 0 3px;
   }
 
+  .record-page .tasks progress {
+    grid-area: 2 / 2;
+  }
+
+  .stamps {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .stamps li {
+    flex: 0 1 88px;
+    min-width: 0;
+    padding: 4px;
+    font-size: 0.66rem;
+  }
+
   .tasks progress {
     grid-area: 2 / 1 / auto / 4;
     height: 7px;
@@ -3815,13 +4056,13 @@ h1 + .talk small {
   }
 
   .gantry > button {
-    padding: 9px 18px 6px;
-    font-size: 24px;
+    padding: 5px 16px 3px;
+    font-size: 20px;
   }
 
   .gantry small {
-    margin-top: 1px;
-    font-size: 0.9rem;
+    margin-top: 0;
+    font-size: 0.85rem;
   }
 
   .gantry > button + button {
@@ -4444,6 +4685,11 @@ h1 + .talk small {
   top: calc(var(--top) + 54px);
   left: var(--left);
   max-width: 34cqw;
+}
+
+/* Under what the newcomer is told. */
+.hud.walking .note {
+  top: 34%;
 }
 
 .hud.walking:has(+ .touch) .coach {

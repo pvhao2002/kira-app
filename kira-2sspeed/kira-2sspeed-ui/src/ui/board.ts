@@ -1,4 +1,5 @@
 import { CARS, type Look } from '../shop/catalog';
+import { goalOf, type Errand } from '../sim/errands';
 import { PLACES } from '../sim/places';
 import { count, h, icon, type Child } from './dom';
 
@@ -15,6 +16,10 @@ export interface Offer {
   /** Of the way with the passenger, and what it pays. */
   metres: number;
   fare: number;
+  /** Over which streets, if it is known. */
+  errand?: Errand;
+  /** What is to be delivered, if nobody wants to come along. */
+  meal?: string;
 }
 
 export const km = (m: number): string => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
@@ -22,9 +27,12 @@ export const km = (m: number): string => (m < 1000 ? `${Math.round(m / 10) * 10}
 export const starRow = (stars: number): HTMLElement =>
   h('span', { class: 'stars', role: 'img', 'aria-label': `${stars} sao` }, Array.from({ length: 5 }, (_, i) => icon('star', i < stars ? 'icon on' : 'icon')));
 
-/** From where to where, one under the other. */
-export const wayText = (map: number, from: number, to: number): HTMLElement =>
-  h('p', { class: 'from-to' }, h('span', { class: 'from' }, PLACES[map][from].name), h('span', { class: 'to' }, PLACES[map][to].name));
+/** From where to where, one under the other; on which street, if it is another one. */
+export const wayText = (map: number, from: number, to: number, errand?: Errand): HTMLElement => {
+  const goal = errand && goalOf(errand);
+  return h('p', { class: 'from-to' }, h('span', { class: 'from' }, PLACES[map][from].name),
+    h('span', { class: 'to' }, goal && goal.map !== map ? [goal.place, h('small', {}, `Sang ${goal.street}`)] : PLACES[map][to].name));
+};
 
 /** The phone on the handlebar: what the app has to say during a ride. It lies over the display of the race. */
 export class Board {
@@ -80,11 +88,11 @@ export class Board {
     if (this.auto && here) return answer(true);
     const yes = h('button', { type: 'button', class: 'btn go', tabindex: -1, onclick: () => answer(true) }, 'Nhận', h('kbd', {}, 'Enter'));
     const no = h('button', { type: 'button', class: 'btn', tabindex: -1, onclick: () => answer(false) }, 'Từ chối', h('kbd', {}, '⌫'));
-    this.put('offer', this.title, h('p', { class: 'caller' }, h('b', {}, o.name), ` cách ${km(away)}`),
-      wayText(this.map, o.from, o.to),
+    this.put('offer', this.title, h('p', { class: 'caller' }, o.meal ? [h('b', {}, o.meal), ` cho ${o.name}, quán cách ${km(away)}`] : [h('b', {}, o.name), ` cách ${km(away)}`]),
+      wayText(this.map, o.from, o.to, o.errand),
       h('p', { class: 'fare' }, h('b', {}, `${count(o.fare)} xu`), ` cho ${km(o.metres)}`),
       h('div', { class: 'wait' }, this.bar), h('div', { class: 'row' }, no, yes));
-    this.title.textContent = this.auto ? 'Còn đó không?' : 'Có cuốc mới';
+    this.title.textContent = this.auto ? 'Còn đó không?' : o.meal ? 'Có đơn giao hàng' : 'Có cuốc mới';
     this.answer = answer;
     this.ends = THINK;
   }

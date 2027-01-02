@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expected, FLOOR, price, STARS, starsFor, tipFor } from './fares';
+import { deadline, expected, FLOOR, price, STARS, starsFor, starsForMeal, tipFor } from './fares';
 
 describe('price', () => {
   it('grows with the distance, and a car costs more than a scooter', () => {
@@ -30,6 +30,17 @@ describe('what a passenger thinks', () => {
     expect(starsFor({ metres: m, seconds: expected(m) * 1.6, walls: 0 })).toBe(4);
     expect(starsFor({ metres: m, seconds: expected(m) * 3, walls: 0 })).toBe(3);
     expect(starsFor({ metres: m, seconds: expected(m) * 9, walls: 40 })).toBe(1);
+  });
+
+  it('wants a meal in time and whole', () => {
+    const swift = { metres: m, seconds: expected(m), walls: 9, spilt: 0 };
+    expect(starsForMeal(swift)).toBe(5);
+    expect(starsForMeal({ ...swift, spilt: 0.15 })).toBe(5);
+    expect(starsForMeal({ ...swift, spilt: 0.45 })).toBe(4);
+    expect(starsForMeal({ ...swift, spilt: 1 })).toBe(2);
+    expect(starsForMeal({ ...swift, seconds: deadline(m) + 1 })).toBe(4);
+    expect(starsForMeal({ ...swift, seconds: deadline(m) * 3, spilt: 1 })).toBe(1);
+    expect(deadline(m)).toBeGreaterThan(expected(m));
   });
 
   it('tips for four and five stars only', () => {

@@ -4,24 +4,31 @@ import { Afoot } from './afoot';
 import { fetchAhead, loadClose, loadNear, loadPassers, loadPerson, loadRegulars, loadStreet, loadTraffic, loadVehicle, loadWalk, stopAhead, WHO, type VehicleArt, type Who } from './art/load';
 import type { Clip } from './clip/highlights';
 import { Game, type Entrant, type RaceSetup } from './game';
-import { Ride, type Bill, type Order } from './ride';
+import { Ride, type Arrival, type Bill, type Order } from './ride';
 import type { Road } from './road';
 import { Calm } from './emotes';
 import { Keys } from './input';
+import { Pad } from './pad';
 import { count, getRun, postRun, postTop, runId, usable, type Run } from './net/api';
 import { Online, type ResultRow, type RoomView, type Status } from './net/online';
 import { CARS, KINDS, type Look, type ModelId } from './shop/catalog';
-import { dayOf, playDaily, streetOf } from './shop/daily';
+import { dayOf, noteDay, playDaily, streetOf } from './shop/daily';
+import { honour, stamp } from './shop/deeds';
+import { solve } from './shop/stars';
+import { PLACES } from './sim/places';
+import { TRIALS } from './sim/trials';
 import { Film, filmName } from './clip/film';
 import { clipFormat, endingOf } from './clip/reel';
 import { award, forPoints, loadProfile, reward, saveProfile, skillOf, STORE_KEY, tops } from './shop/profile';
+import { bestRun, keepRun } from './shop/runs';
 import { drawMap, drawShort, Party, RANDOM, type PartyView } from './party';
 import { display, freeScreen, takeScreen } from './screen';
 import type { By } from './sim/gates';
-import { lapsOn, MAPS } from './sim/maps';
+import { lapsOn, MAPS, trackOf } from './sim/maps';
 import { PROMENADES } from './sim/passers';
 import { nextForm } from './sim/form';
 import { Cup, prize, type Standing } from './sim/cup';
+import { TEAM_COINS, TEAMS, teamScore } from './sim/teams';
 import { MEDALS } from './sim/medals';
 import { counts, modeOf, type Mode, type Board } from './sim/modes';
 import { LUCK } from './play/tet';
@@ -46,6 +53,7 @@ import { openHelp, openPause, openSettings } from './ui/settings';
 import { bookPage, paidPage } from './ui/ride';
 import { RideLine } from './net/rides';
 import { topPage } from './ui/top';
+import { trialPage, trialsPage } from './ui/trials';
 import { emoteButton } from './ui/emotes';
 import { seat as seatHands } from './ui/hands';
 import { Talk, WHY } from './ui/talk';
@@ -55,6 +63,7 @@ import { tipFor } from './ui/tips';
 import { openPlaces } from './ui/walk';
 import { Garage } from './view/garage';
 import { Governor, startStep } from './view/quality';
+import { VIEWS } from './view/chase';
 import { Stage } from './view/stage';
 import { FONT } from './view/textures';
 import { carOf, riderOf } from './view/vehicle';
@@ -264,9 +273,21 @@ function start(): void {
   };
 
   /** Against seven computer drivers nobody has met yet, over the usual distance. */
-  const solo = (map: number): void => {
+  const solo = (map: number, day?: number): void => {
     const { members } = new Party(Math.random, performance.now()).view({ name: profile.name, look: profile.look }, null, null, performance.now());
-    race({ map, laps: MAPS[map].laps, skill: null, mode: 'race', quick: true, entrants: members.map(({ slot, name, look, kind }) => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })) });
+    race({ map, laps: MAPS[map].laps, skill: null, mode: 'race', quick: true, day, entrants: members.map(({ slot, name, look, kind }) => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })) });
+  };
+
+  /** One of the short trials, with somebody to pass where it asks for that. */
+  const attempt = (n: number, again = false): void => {
+    const { map, rivals = [] } = TRIALS[n];
+    const { members } = new Party(Math.random, performance.now()).view({ name: profile.name, look: profile.look }, null, null, performance.now());
+    const own = members.find((m) => m.kind === 'own')!;
+    const others = members.filter((m) => m !== own).slice(0, rivals.length);
+    race({ map, laps: trackOf(map).open ? 1 : 3, skill: null, mode: 'trial', trial: n, again, entrants: [
+      { slot: own.slot, name: own.name, look: own.look, kind: 'own' },
+      ...others.map(({ slot, name, look }, i): Entrant => ({ slot, name, look, kind: 'bot', skill: rivals[i] })),
+    ] });
   };
 
   const app: App = {
@@ -311,13 +332,14 @@ function start(): void {
       if (!alone) return online.start();
       const legs = cupOf(choice);
       if (legs > 1) cup ??= new Cup(legs);
-      const entrants = members.filter(({ kind }) => kind === 'own' || modeOf(mode).rivals).map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' }));
+      const entrants = members.filter(({ kind }) => kind === 'own' || modeOf(mode).rivals).map(({ slot, name, look, kind }): Entrant => ({ slot, name, look, kind: kind === 'own' ? 'own' : 'bot' })).map((e, i) => (mode === 'team' ? { ...e, team: i % 2 } : e));
       const chance = map === RANDOM;
       const on = chance ? drawn : map;
       race({ map: on, laps: mode === 'stroll' ? Infinity : lapsOn(MAPS[on], laps, chance), skill: skill ?? skillOf(profile), mode, rain: pours(mode, rain), entrants, cup: legs > 1 });
     },
     quick: () => solo(swift),
-    today: () => solo(streetOf(dayOf(Date.now()))),
+    today: (day = dayOf(Date.now())) => solo(streetOf(day), day),
+    trial: (n, again) => attempt(n, again),
     duel: (id) => void duel(id),
     ride, walk,
     ahead: foresee,
@@ -325,7 +347,7 @@ function start(): void {
     help: () => help(),
   };
 
-  const steering = (): Steering => (!touch ? 'keys' : profile.settings.wheel ? 'wheel' : 'arrows');
+  const steering = (): Steering => (pad.used ? 'pad' : !touch ? 'keys' : profile.settings.wheel ? 'wheel' : 'arrows');
   const help = (closed?: () => void): void => openHelp(steering(), closed);
 
   const settings = (closed: () => void = () => {}): void => {
@@ -374,17 +396,19 @@ function start(): void {
     cup?: boolean;
     /** Begun on the front page, so that is the way out. */
     quick?: boolean;
+    /** The street of this day, as in `dayOf`. */
+    day?: number;
   };
 
   /** Out of a race and what belongs to it. */
-  const leave = (plan: Plan): void => (plan.net || plan.rival || plan.quick ? home() : meet());
+  const leave = (plan: Plan): void => (plan.trial !== undefined ? show(trialsPage(app, plan.trial)) : plan.net || plan.rival || plan.quick ? home() : meet());
 
   const race = (setup: Plan): void => {
     void build(setup).catch((e: unknown) => lostWay(e, () => leave(setup)));
   };
 
   /** The street and everyone's vehicle. The player's own comes in full detail, and on a fast machine all of them. */
-  const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'> & { mode?: Mode }, progress: (share: number) => void): Promise<RaceSetup['art']> => {
+  const fetchArt = async (plan: Pick<Plan, 'map' | 'entrants'> & { mode?: Mode; trial?: number }, progress: (share: number) => void): Promise<RaceSetup['art']> => {
     const { detail } = stage;
     const all = plan.entrants.map((e) => e.look);
     const fine = detail === 2 ? all : plan.entrants.filter((e) => e.kind === 'own').map((e) => e.look);
@@ -396,7 +420,7 @@ function start(): void {
       }
       return new Map(await Promise.all([...seats].map(async ([m, whos]) => [m, await loadVehicle(m, level, [...whos])] as const)));
     };
-    const [street, hi, lo, traffic] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo'), plan.mode === 'rush' ? loadTraffic() : undefined]);
+    const [street, hi, lo, traffic] = await Promise.all([loadStreet(MAPS[plan.map].id, detail, progress), get(fine, 'hi'), get(all, 'lo'), plan.mode === 'rush' || (plan.trial !== undefined && TRIALS[plan.trial].task === 'rush') ? loadTraffic() : undefined]);
     return { street, garage: { hi, lo }, traffic };
   };
 
@@ -411,12 +435,20 @@ function start(): void {
     sound.dance(false);
   };
 
+  /** The road from somewhere else. */
+  const look = (): void => {
+    if (!game || !playing) return;
+    game.sight = profile.settings.view = (profile.settings.view + 1) % VIEWS.length;
+    game.hud.say(`Góc nhìn: ${VIEWS[game.sight].name.toLowerCase()}`, 900);
+    app.save();
+  };
+
   /** What the thumbs press, over the race and right after its display. Whoever is taken along has nothing to steer. */
   const thumbs = (): void => {
     ui.querySelector('.touch')?.remove();
     if (!touch || game instanceof Film) return;
     const faces = emoteButton(app.emote, false);
-    ui.append(game instanceof Afoot ? walkControls(keys, faces) : game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, game instanceof Game && game.setup.mode === 'items', faces));
+    ui.append(game instanceof Afoot ? walkControls(keys, faces) : game instanceof Ride && game.setup.order ? h('div', { class: 'touch arrows' }, faces) : touchControls(keys, profile.settings.wheel, game instanceof Game && game.setup.mode === 'items', look, faces));
   };
 
   /** On to the street `map`, once it is loaded; until then `crew` dances. `make` puts everybody on the road, null when something else has begun. */
@@ -459,6 +491,7 @@ function start(): void {
     garage.leave();
     const next = (game = make(art));
     next.thumbs = touch;
+    next.sight = profile.settings.view;
     await next.warmUp();
     if (mine !== starts) return null;
     ui.replaceChildren(next.hud.el);
@@ -478,10 +511,20 @@ function start(): void {
     return tet === 'on' || (tet === 'auto' && tetOn(dayOf(Date.now())));
   };
 
+  /** The own fastest run, where it is wanted and comparable. */
+  const pastOf = (plan: Plan): Run | undefined => {
+    if (!profile.settings.self || plan.net || plan.rival || plan.rain || !counts(plan.mode)) return undefined;
+    const run = bestRun(store, plan.map, plan.laps);
+    return run && usable(run) ? run : undefined;
+  };
+
   const build = async (plan: Plan): Promise<void> => {
-    const there = await travel(plan.map, plan.entrants, (progress) => fetchArt(plan, progress), (art) => {
-      const setup: RaceSetup = { ...plan, skill: plan.skill ?? profile.form, seed: plan.cup ? cup?.seed : undefined, art, tet: festive(), film: format !== null && plan.laps !== Infinity, coach: profile.races < 2 ? steering() : undefined };
-      const next: Game = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, next, rows, run), pause: () => pause({ stroll: plan.laps === Infinity, restart: plan.net || plan.laps === Infinity ? undefined : () => race({ ...plan, again: true }), quit: () => leave(plan) }), photograph: () => photograph(goOn) }, governor);
+    const past = pastOf(plan);
+    // Its vehicle may be one that nobody else drives today.
+    const seen = past ? { ...plan, entrants: [...plan.entrants, { slot: -1, name: '', look: past.look, kind: 'ghost' as const }] } : plan;
+    const there = await travel(plan.map, plan.entrants, (progress) => fetchArt(seen, progress), (art) => {
+      const setup: RaceSetup = { ...plan, past, skill: plan.skill ?? profile.form, seed: plan.cup ? cup?.seed : undefined, art, tet: festive() && plan.trial === undefined, film: format !== null && plan.laps !== Infinity && plan.trial === undefined, coach: profile.races < 2 && plan.trial === undefined ? steering() : undefined };
+      const next: Game = new Game(stage, keys, sound, setup, { over: (rows, run) => over(plan, next, rows, run), pause: () => pause({ stroll: plan.laps === Infinity, restart: plan.net || plan.laps === Infinity ? undefined : () => race({ ...plan, again: true }), quit: () => leave(plan) }), photograph: () => photograph(goOn), seen: (place) => noted(plan.map, place) }, governor);
       return next;
     }, { again: plan.again, tip: tipFor(steering(), tips++) });
     if (there) plan.net?.online.loaded(plan.net.race);
@@ -511,8 +554,28 @@ function start(): void {
 
   // --- rides ------------------------------------------------------------------------------------------------------------
 
-  function ride(map: number, order?: Order): void {
+  /** New titles, told over whatever is on the screen. */
+  const knight = (): void => {
+    const { coins, names } = honour(profile);
+    if (names.length) toast(`Danh hiệu mới: ${names.join(', ')}. Thưởng ${digits(coins)} xu`);
+  };
+
+  /** A stamp in the notebook. */
+  const noted = (map: number, place: number): string | null => {
+    const coins = stamp(profile, map, place);
+    if (!coins) return null;
+    knight();
+    app.save();
+    return `Đóng dấu ${PLACES[map][place].name}: +${coins} xu`;
+  };
+
+  /** What a driver has made since setting out, over all streets. */
+  const shift = { rides: 0, earned: 0 };
+
+  /** `come`: a driver comes from another street. */
+  function ride(map: number, order?: Order, come?: Arrival): void {
     leaveSeat();
+    if (!come) shift.rides = shift.earned = 0;
     const { name } = profile;
     const look = [...profile.look] as Look;
     // Any vehicle of that kind may come.
@@ -524,20 +587,22 @@ function start(): void {
       const [art] = await Promise.all([fetchArt({ map, entrants: looks.map((l, slot) => ({ slot, name, look: l, kind: 'own' })) }, progress), order && people(riderOf(look))]);
       return { ...art, people };
     };
-    let earned = 0;
-    let rides = 0;
     const stop = (): void => {
       home();
-      if (rides) toast(`Chạy ${rides} cuốc, được ${digits(earned)} xu`);
+      if (shift.rides) toast(`Chạy ${shift.rides} cuốc, được ${digits(shift.earned)} xu`);
     };
     travel(map, [{ slot: 0, name, look, kind: 'own' }], fetch, (art) => new Ride(stage, keys, sound, {
-      map, me: { name, look }, order, take: profile.settings.take, tet: festive(), art,
+      map, me: { name, look }, order, take: profile.settings.take, jobs: profile.settings.jobs, come, tet: festive(), art,
       line: (hears) => new RideLine(online, dial, map, order?.wheels ?? CARS[look[0]].wheels, hears),
     }, {
-      earned(coins, tip) {
-        earned += coins;
-        if (!tip) rides++;
+      earned(coins, what) {
+        shift.earned += coins;
+        profile.stats.fares += coins;
+        if (what !== 'tip') shift.rides++;
+        if (what === 'meal') profile.stats.meals++;
+        else if (what === 'ride') profile.stats.rides++;
         profile.coins += coins;
+        knight();
         app.save();
       },
       arrived: (bill) => arrived(map, bill),
@@ -547,16 +612,15 @@ function start(): void {
         app.save();
       },
       pause: () => pause({ ride: true, quit: stop }),
-    }, governor)).catch((e: unknown) => lostWay(e, home));
+      nearing: foresee,
+      cross: (to, on) => ride(to, undefined, on),
+    }, governor), come && { again: true, going: 'Đang chạy sang' }).then((there) => there && come && keys.resume()).catch((e: unknown) => lostWay(e, home));
   }
 
   // --- on foot ----------------------------------------------------------------------------------------------------------
 
   /** Told once a visit how to walk. */
   let walked = false;
-
-  /** Places that have been seen, by street. */
-  const been = MAPS.map(() => new Set<number>());
 
   /** `by`: through a gate from another street, and how. */
   function walk(map: number, from: number, by?: By): void {
@@ -573,8 +637,8 @@ function start(): void {
       return { street, near, close, passers, regulars, person, walk: steps, traffic };
     };
     travel(map, [{ slot: 0, name, look, kind: 'own' }], fetch, (art) => {
-      const next: Afoot = new Afoot(stage, keys, sound, { map, me: { name, look }, from, through: by !== undefined, been: been[map], tet: festive(), touch, fresh: !walked, art }, {
-        pause: () => pause({ stroll: true, quit: home }), photograph: () => photograph(goOn), places: () => places(next),
+      const next: Afoot = new Afoot(stage, keys, sound, { map, me: { name, look }, from, through: by !== undefined, been: new Set(profile.stamps[id]), tet: festive(), touch, fresh: !walked, art }, {
+        pause: () => pause({ stroll: true, quit: home }), photograph: () => photograph(goOn), seen: (place) => noted(map, place), places: () => places(next),
         nearing: ({ to }) => foresee(to.map), cross: ({ to, by: way }) => walk(to.map, to.place, way),
       }, governor);
       walked = true;
@@ -685,7 +749,26 @@ function start(): void {
   /** The own time in the table of the week; only the usual number of laps counts there. */
   const enlist = (run: Run | null, board: Board): Promise<number> | undefined => (run && run.points !== 0 && run.laps === MAPS[run.map].laps ? postTop(run, profile.rider, board) : undefined);
 
+  /** After a trial: stars, and whatever it has done for the tasks of the day. */
+  const tried = (n: number, raced: Game): void => {
+    const { tally, points = 0 } = raced;
+    const won = solve(profile, n, points);
+    const daily = playDaily(profile.daily, dayOf(Date.now()), { map: TRIALS[n].map, finished: false, rank: 1, field: 1, ...tally });
+    profile.stats.drift += tally.drift;
+    profile.stats.nitros += tally.nitros;
+    profile.coins += daily.coins;
+    const titles = honour(profile);
+    app.save();
+    clearSigns();
+    show(trialPage(app, n, {
+      value: points, ...won, coins: won.coins + daily.coins + titles.coins,
+      news: [...(titles.names.length ? [`Danh hiệu mới: ${titles.names.join(', ')}, thưởng ${digits(titles.coins)} xu`] : []), ...daily.lines],
+    }));
+    sound.play('coin');
+  };
+
   const over = (setup: Plan, raced: Game, rows: ResultRow[], run: Run | null): void => {
+    if (setup.trial !== undefined) return tried(setup.trial, raced);
     const slot = setup.entrants.find((e) => e.kind === 'own')!.slot;
     const at = rows.findIndex((r) => r.slot === slot);
     if (at < 0) return missed();
@@ -694,19 +777,29 @@ function start(): void {
     const def = MAPS[setup.map];
     const finished = ms !== null;
     /** Whoever was taken out has raced to their end too. */
-    const done = finished || rows[at].out === true;
+    const caught = setup.mode === 'hunt' && rows[at].caught != null;
+    const done = finished || rows[at].out === true || caught;
     const { board, early } = modeOf(setup.mode);
     const plain = counts(setup.mode) && !setup.rain;
     const usual = plain && setup.laps === def.laps;
     const day = dayOf(Date.now());
     const { tally } = raced;
-    const daily = playDaily(profile.daily, day, { map: setup.map, finished, rank: at + 1, field: rows.length, ...tally });
+    const daily = playDaily(profile.daily, day, { map: setup.map, finished: finished || caught, rank: at + 1, field: rows.length, ...tally });
     const twice = (finished || early === true) && setup.map === streetOf(day);
-    if (finished || early) {
+    if (finished || early || caught) {
       if (profile.races === 0) count('first');
       profile.races++;
       count('race');
     }
+    const { stats } = profile;
+    const friends = setup.net !== undefined && setup.entrants.some((e) => e.kind === 'remote');
+    const first = done && at === 0;
+    if (first && rows.length > 1 && !setup.rival) stats.wins++;
+    if (first && friends) stats.rooms++;
+    if (setup.rival && ms !== null && ms < setup.rival.run.ms) stats.duels++;
+    if (finished) stats.metres += setup.laps * trackOf(setup.map).span;
+    stats.drift += tally.drift;
+    stats.nitros += tally.nitros;
     // Only a plain race tells how somebody drives.
     if (setup.skill === null && ms !== null && setup.mode === 'race' && !setup.net) {
       const second = rows[1]?.ms ?? null;
@@ -721,8 +814,16 @@ function start(): void {
     }
     const pay = points === undefined ? reward({ level: def.level, rank: at + 1, distance: setup.laps / def.laps, online: setup.net !== undefined, finished: done }) : forPoints(points, finished);
     const coins = daily.coins + tally.luck * LUCK + (twice ? 2 : 1) * pay;
+    const past = raced.setup.past;
+    if (run && plain) keepRun(store, run);
     const { record: faster, medal, bonus } = award(profile, def.id, coins, usual ? ms : null);
     const record = points === undefined || !board || board === 'race' ? faster : setup.laps === def.laps && tops(profile, board, def.id, points);
+    if (usual && ms !== null && (setup.day !== undefined || setup.map === streetOf(day))) noteDay(profile.days, setup.day ?? day, ms, day);
+    const teamOf = (who: number): number => setup.entrants.find((e) => e.slot === who)?.team ?? 0;
+    const teams = setup.mode === 'team' ? { score: teamScore(rows, teamOf), of: teamOf } : undefined;
+    const together = teams && done && teams.score[teamOf(slot)] > teams.score[1 - teamOf(slot)] ? TEAM_COINS : 0;
+    profile.coins += together;
+    const titles = honour(profile);
     const place = standing ? standing.table.findIndex((s) => s.slot === slot) + 1 : 0;
     const won = last ? prize(place, standing.legs, setup.net !== undefined) : 0;
     const purse = profile.coins;
@@ -735,8 +836,8 @@ function start(): void {
     const honours = last ? podiumPage(app, { standing, slot, looks: standing.table.map((s) => lookOf(s.slot)), coins: won, back: toRoom, out: home }) : null;
     const { clip } = raced.highlights ?? { clip: null };
     const page = resultPage({
-      map: setup.map, rows, slot, coins: coins + bonus, purse, record, points, cup: standing ?? undefined,
-      news: [...(setup.rival ? [verdict(ms, setup.rival.run)] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
+      map: setup.map, rows, slot, coins: coins + bonus + together + titles.coins, purse, record, points, cup: standing ?? undefined, teams,
+      news: [...(together ? [`Đội ${TEAMS[teamOf(slot)].name} thắng, thưởng ${digits(together)} xu`] : []), ...(setup.rival ? [verdict(ms, setup.rival.run)] : past && ms !== null ? [verdict(ms, { name: 'lượt cũ', ms: past.ms })] : []), ...(titles.names.length ? [`Danh hiệu mới: ${titles.names.join(', ')}, thưởng ${digits(titles.coins)} xu`] : []), ...(medal ? [`Huy chương ${MEDALS[medal - 1].toLowerCase()}, thưởng ${digits(bonus)} xu`] : []), ...(tally.luck ? [`Nhặt ${tally.luck} lì xì: +${tally.luck * LUCK} xu`] : []), ...(twice ? ['Đường của ngày: xu thưởng nhân đôi'] : []), ...daily.lines],
       medal,
       goal: usual ? nextGoal(def.id, profile.best[def.id]) : undefined,
       week: board && (plain || points !== undefined) ? enlist(run, board) : undefined,
@@ -812,9 +913,9 @@ function start(): void {
     const { seats } = room;
     const entrants = e.grid.flatMap((slot): Entrant[] => {
       const s = seats.find((v) => v.slot === slot);
-      return s ? [{ slot, name: s.name, look: s.look, kind: slot === own ? 'own' : 'remote' }] : [];
+      return s ? [{ slot, name: s.name, look: s.look, kind: slot === own ? 'own' : 'remote', team: s.team }] : [];
     });
-    if (entrants.some((v) => v.kind === 'own')) race({ map: e.map, laps: e.laps, skill: 0, mode: modeOf(e.mode).id, rain: e.rain, entrants, net: { online, race: e.race } });
+    if (entrants.some((v) => v.kind === 'own')) race({ map: e.map, laps: e.laps, skill: 0, mode: modeOf(e.mode).id, rain: e.rain, entrants, net: { online, race: e.race, it: e.it } });
   });
   online.on('left', ({ reason }) => {
     if (!seat) return;
@@ -893,6 +994,7 @@ function start(): void {
       else if (command === 'talk') game.talk();
       else game.do(command);
     } else if (command === 'yes' || command === 'no') (game as Partial<Ride> | null)?.answer?.(command === 'yes');
+    else if (command === 'view') look();
     else if (command === 'mic') room && !room.open && void voice.toggle();
     else if (command === 'ready') screen?.ready?.();
     else screen?.back?.();
@@ -901,6 +1003,34 @@ function start(): void {
   keys.onEmote = (n) => {
     if (!document.querySelector('dialog')) app.emote(n);
   };
+
+  const pad = new Pad(keys, {
+    way(key) {
+      const at = document.activeElement;
+      const by = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
+      // The browser moves these for a real key only.
+      if (by && at instanceof HTMLInputElement && at.type === 'range') {
+        by > 0 ? at.stepUp() : at.stepDown();
+        at.dispatchEvent(new Event('input', { bubbles: true }));
+      } else if (by && at instanceof HTMLSelectElement) {
+        at.selectedIndex = (at.selectedIndex + by + at.length) % at.length;
+        at.dispatchEvent(new Event('change', { bubbles: true }));
+      } else type(key);
+    },
+    yes() {
+      const at = document.activeElement;
+      if (type('Enter') || !(at instanceof HTMLElement) || at === document.body) return;
+      if (at instanceof HTMLInputElement && at.type === 'text') at.form?.requestSubmit();
+      else at.click();
+    },
+    back() {
+      const sign = [...document.querySelectorAll('dialog')].at(-1);
+      sign ? sign.close() : type('Escape');
+    },
+    look: (x, y) => game instanceof Ride ? game.look(x) : game instanceof Afoot && game.look(x, y),
+  });
+  /** As if this key had been pressed. True if somebody has made use of it. */
+  const type = (key: string): boolean => !(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
   addEventListener('keydown', (e) => {
     sound.unlock();
@@ -1002,6 +1132,7 @@ function start(): void {
     requestAnimationFrame(frame);
     const ms = now - before;
     before = now;
+    if (!document.hidden) pad.step(navigator.getGamepads?.() ?? [], Math.min(0.1, Math.max(0, ms) / 1000));
     if (game) {
       if (playing) game.frame(now, ms);
     } else {

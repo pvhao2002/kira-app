@@ -42,6 +42,14 @@ describe('frames', () => {
     expect(seen[1]).toMatchObject({ flags: FLAG.NITRO | FLAG.BOOST | FLAG.AIR, x: 7, steer: 1 });
   });
 
+  it('tells who sounds the horn', () => {
+    const view = new DataView(new ArrayBuffer(STATE_BYTES));
+    encodeState(view, pose({ horn: 0.1 }), 0);
+    let flags = 0;
+    readSnapshot(snapshot([{ slot: 1, view }]), (s) => (flags = s.flags));
+    expect(flags & FLAG.HORN).toBe(32);
+  });
+
   it('ignores a cut-off or foreign frame', () => {
     const view = new DataView(new ArrayBuffer(STATE_BYTES));
     encodeState(view, pose(), 0);

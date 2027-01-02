@@ -9,6 +9,8 @@ const browser = await launch();
 const WAYS = [
   { mode: 'knock', rain: true, task: /Mốc/ },
   { mode: 'items', rain: false },
+  { mode: 'team', rain: false, task: /^Đỏ \d+ – \d+ Xanh$/ },
+  { mode: 'hunt', rain: false, task: /người đi bắt|Đi bắt! Còn/ },
   { mode: 'drift', rain: false },
   { mode: 'stroll', rain: true, task: /./ },
 ];
@@ -57,7 +59,7 @@ const tour = async (screen) => {
     await hurry(page);
     await page.waitForSelector('.result', { timeout: 60_000 });
     const text = (await page.locator('.result h1').innerText()).trim();
-    check(mode === 'drift' ? /điểm/.test(text) : /nhất|nhì|ba|thứ|loại/i.test(text), `${screen}, ${mode} ends: ${text}`);
+    check(mode === 'drift' ? /điểm/.test(text) : /nhất|nhì|ba|thứ|loại|đội|hòa|thoát|bắt/i.test(text), `${screen}, ${mode} ends: ${text}`);
   }
   check(page.problems.length === 0, `${screen}: no errors in the console ${page.problems.join(' | ')}`);
 };

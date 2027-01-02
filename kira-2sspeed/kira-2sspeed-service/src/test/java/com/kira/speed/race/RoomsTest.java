@@ -1,5 +1,6 @@
 package com.kira.speed.race;
 
+import com.kira.speed.race.Messages.Caught;
 import com.kira.speed.race.Messages.Emote;
 import com.kira.speed.race.Messages.Err;
 import com.kira.speed.race.Messages.Fin;
@@ -920,6 +921,162 @@ class RoomsTest {
         Client[] all = racing(4);
         drive(all, 50_000, 2, 1.5, 1.6, 1);
         assertEquals(List.of(), out(all[0]));
+    }
+
+    // --- two teams ---------------------------------------------------------------------------------------------------
+
+    private static List<Integer> teams(Client c) {
+        return c.room().seats().stream().map(Messages.SeatView::team).toList();
+    }
+
+    @Test
+    void whoeverComesInJoinsTheSmallerTeamAndMayChange() {
+        Client[] all = group(4);
+        assertEquals(List.of(0, 1, 0, 1), teams(all[0]));
+        rooms.team(all[1].player, 0);
+        assertEquals(List.of(0, 0, 0, 1), teams(all[3]));
+        rooms.team(all[1].player, 2);
+        rooms.team(all[1].player, -1);
+        assertEquals(List.of(0, 0, 0, 1), teams(all[3]), "there are only two");
+        rooms.join(new Client("late").player, all[0].code());
+        assertEquals(List.of(0, 0, 0, 1, 1), teams(all[0]));
+    }
+
+    @Test
+    void nobodyChangesTeamsInARace() {
+        Client[] all = racing(2, "team");
+        rooms.team(all[0].player, 1);
+        assertEquals(List.of(0, 1), teams(all[1]));
+    }
+
+    @Test
+    void aTeamIsNeverAloneOnTheRoad() {
+        Client[] all = group(3);
+        rooms.choose(all[0].player, 1, 2, "team", false, 1);
+        rooms.team(all[1].player, 0);
+        rooms.start(all[0].player);
+        assertEquals("team", all[0].wire.last(Load.class).mode());
+        assertEquals(List.of(0, 0, 1), teams(all[0]), "the last one who came goes over");
+    }
+
+    // --- catching ----------------------------------------------------------------------------------------------------
+
+    private static List<Integer> caught(Client c) {
+        return c.wire.messages.stream().filter(Caught.class::isInstance).map(m -> ((Caught) m).slot()).toList();
+    }
+
+    /** Side by side, 20 m from one to the next, except those who are at the same {@code metres}. */
+    private void stand(Client[] all, double... metres) {
+        for (int i = 0; i < metres.length; i++) {
+            rooms.state(all[i].player, FramesTest.state(now - all[i].wire.last(Go.class).startAt(), 0, 0, metres[i], 0, 0, all[i].player.progress()));
+        }
+    }
+
+    /** With the one who catches first. */
+    private Client[] hunted(int size) {
+        Client[] all = racing(size, "hunt");
+        int it = all[0].wire.last(Load.class).it();
+        Client first = all[it];
+        List<Client> order = new ArrayList<>(List.of(all));
+        order.remove(first);
+        order.addFirst(first);
+        return order.toArray(Client[]::new);
+    }
+
+    @Test
+    void oneOfThemCatchesAndEverybodyKnowsWho() {
+        Client[] all = racing(3, "hunt");
+        int it = all[0].wire.last(Load.class).it();
+        assertTrue(it >= 0 && it < 3);
+        assertEquals(it, all[2].wire.last(Load.class).it());
+        assertEquals(-1, racing(2)[0].wire.last(Load.class).it());
+    }
+
+    @Test
+    void whoeverIsReachedIsCaughtAndCatchesToo() {
+        Client[] all = hunted(4);
+        pass(4_400);
+        stand(all, 0, 3, 40, 80);
+        assertEquals(List.of(), caught(all[3]), "not in the first seconds");
+        stand(all, 0, 7, 40, 80);
+        pass(200);
+        stand(all, 0, 7, 40, 80);
+        assertEquals(List.of(), caught(all[3]), "too far away");
+        stand(all, 0, 3, 40, 80);
+        assertEquals(List.of(all[1].slot()), caught(all[3]));
+        assertEquals(all[0].slot(), all[3].wire.last(Caught.class).by());
+        pass(1_000);
+        stand(all, 0, 38, 40, 80);
+        assertEquals(1, caught(all[3]).size(), "rests a little");
+        pass(600);
+        stand(all, 0, 38, 40, 80);
+        assertEquals(List.of(all[1].slot(), all[2].slot()), caught(all[3]));
+        assertEquals(all[1].slot(), all[3].wire.last(Caught.class).by());
+        assertNull(all[0].wire.last(Result.class));
+        pass(1_600);
+        stand(all, 79, 38, 40, 80);
+        Result result = all[3].wire.last(Result.class);
+        assertNotNull(result, "nobody is left");
+        assertEquals(List.of(all[0].slot(), all[1].slot(), all[3].slot(), all[2].slot()), result.rows().stream().map(Messages.Row::slot).toList());
+        assertEquals(List.of(2, 1, 0, 0), result.rows().stream().map(Messages.Row::catches).toList());
+        assertEquals(0, result.rows().getFirst().caught());
+    }
+
+    @Test
+    void theNewestPlacesAreComparedAtTheSameMoment() {
+        Client[] all = hunted(2);
+        pass(6_000);
+        long clock = now - all[0].wire.last(Go.class).startAt();
+        // 20 m behind, but told 400 ms ago at 50 m/s.
+        rooms.state(all[0].player, FramesTest.state(clock - 400, 0, 0, 0, 0, 50, 0));
+        rooms.state(all[1].player, FramesTest.state(clock, 0, 0, 20, 0, 0, 0));
+        assertEquals(1, caught(all[0]).size());
+    }
+
+    @Test
+    void whoeverGetsHomeIsSafeAndTheCatcherHasNoFinish() {
+        Client[] all = hunted(3);
+        // All of them far from each other.
+        for (int t = 0; t < 620; t++) {
+            pass(100);
+            for (int i = 0; i < 3; i++) {
+                double progress = all[i].player.progress() + (i < 2 ? 2 : 1) / 600.0;
+                rooms.state(all[i].player, FramesTest.state(0, 0, 0, i * 400, 0, 0, progress));
+            }
+        }
+        finish(all[0]);
+        assertNull(all[2].wire.last(Fin.class));
+        finish(all[1]);
+        assertNotNull(all[2].wire.last(Fin.class));
+        stand(all, 500, 501, 900);
+        assertEquals(List.of(), caught(all[2]));
+        stand(all, 500, 501, 501);
+        Result result = all[0].wire.last(Result.class);
+        assertEquals(List.of(all[1].slot(), all[0].slot(), all[2].slot()), result.rows().stream().map(Messages.Row::slot).toList());
+        assertNull(result.rows().getFirst().caught());
+    }
+
+    @Test
+    void whoeverComesBackHearsWhoIsCaught() {
+        Client[] all = hunted(3);
+        pass(5_000);
+        stand(all, 0, 3, 90);
+        String key = all[2].key();
+        all[2].drop();
+        all[2].comeBack(key);
+        assertEquals(List.of(all[1].slot()), caught(all[2]));
+    }
+
+    @Test
+    void aCupOfCatchingCountsThePlaces() {
+        Client[] all = group(2);
+        rooms.choose(all[0].player, 1, 2, "hunt", false, 3);
+        rooms.start(all[0].player);
+        for (Client c : all) rooms.loaded(c.player, c.wire.last(Load.class).race());
+        pass(Rooms.GO_LEAD + 5_000);
+        stand(all, 0, 2);
+        Result result = all[0].wire.last(Result.class);
+        assertEquals(List.of(10, 8), result.cup().table().stream().map(Messages.Score::won).toList());
     }
 
     @Test

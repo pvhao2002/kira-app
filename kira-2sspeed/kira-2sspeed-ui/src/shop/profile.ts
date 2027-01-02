@@ -3,7 +3,10 @@ import { FORM } from '../sim/form';
 import { MAPS } from '../sim/maps';
 import { bonusFor, medalOf } from '../sim/medals';
 import { clamp } from '../sim/math';
+import { PLACES } from '../sim/places';
+import { TRIALS } from '../sim/trials';
 import { newDaily, type Daily } from './daily';
+import { noStats, TITLES, type Stats } from './deeds';
 import { KINDS, listOf, type Kind, type Look } from './catalog';
 
 export const STORE_KEY = 'kira-2sspeed:v2';
@@ -27,6 +30,12 @@ export interface Settings {
   rivals: Rivals;
   /** As a driver: every passenger who calls is taken, without asking. */
   take: boolean;
+  /** What a driver is called for. */
+  jobs: 'all' | 'ride' | 'meal';
+  /** Alone: the own fastest run drives along, see-through. */
+  self: boolean;
+  /** From where the road is seen, one of `VIEWS`. */
+  view: number;
 }
 
 export interface Profile {
@@ -41,9 +50,18 @@ export interface Profile {
   drift: Record<string, number>;
   /** Most points in the rush hour, likewise. */
   rush: Record<string, number>;
+  /** The best go at each of `TRIALS`, by its id. */
+  trials: Record<string, number>;
   daily: Daily;
+  /** The fastest time on the street of each of the last days, by `dayOf`. */
+  days: Record<string, number>;
   /** Races finished so far. */
   races: number;
+  stats: Stats;
+  /** Ids of `TITLES`. */
+  titles: string[];
+  /** Places that have been seen, by map id: numbers in `PLACES`. */
+  stamps: Record<string, number[]>;
   /** How good computer drivers have to be to give this player a good race, as in `FORM`. */
   form: number;
   /** The last day the game was opened, as in `dayOf`. */
@@ -68,12 +86,17 @@ const blank = (): Profile => ({
   best: {},
   drift: {},
   rush: {},
+  trials: {},
   daily: newDaily(),
+  days: {},
   races: 0,
+  stats: noStats(),
+  titles: [],
+  stamps: {},
   form: FORM.start,
   seen: 0,
   rider: newRider(),
-  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, hands: { x: 0, y: 0 }, tet: 'auto', rivals: 'suc', take: false },
+  settings: { quality: 'auto', sound: 0.7, fps: false, wheel: false, hands: { x: 0, y: 0 }, tet: 'auto', rivals: 'suc', take: false, jobs: 'all', self: true, view: 0 },
 });
 
 /** Control, format and private characters, except the joiners that emoji and some scripts need. */
@@ -123,19 +146,42 @@ export function loadProfile(store: Store | null): Profile {
       if (typeof v === 'number' && Number.isFinite(v) && v > 0) p[key][id] = v;
     }
   }
+  if (isObject(raw.trials)) {
+    for (const { id } of TRIALS) {
+      const v = raw.trials[id];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) p.trials[id] = v;
+    }
+  }
   const natural = (v: unknown): number => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
   if (isObject(raw.daily)) {
     const { day, done, streak, last } = raw.daily;
     p.daily = { day: natural(day), done: [0, 1, 2].map((i) => (Array.isArray(done) && Number.isFinite(done[i]) ? Math.max(0, done[i] as number) : 0)), streak: natural(streak), last: natural(last) };
   }
   p.races = natural(raw.races);
+  if (isObject(raw.days)) for (const [day, ms] of Object.entries(raw.days)) if (/^\d{5}$/.test(day) && typeof ms === 'number' && ms > 0) p.days[day] = ms;
+  if (isObject(raw.stats)) {
+    for (const key of Object.keys(p.stats) as (keyof Stats)[]) {
+      const n = raw.stats[key];
+      if (typeof n === 'number' && Number.isFinite(n) && n > 0) p.stats[key] = n;
+    }
+  }
+  if (Array.isArray(raw.titles)) {
+    const had: unknown[] = raw.titles;
+    p.titles = TITLES.map(({ id }) => id).filter((id) => had.includes(id));
+  }
+  if (isObject(raw.stamps)) {
+    for (const [map, { id }] of MAPS.entries()) {
+      const list = raw.stamps[id];
+      if (Array.isArray(list)) p.stamps[id] = [...PLACES[map].keys()].filter((n) => list.includes(n));
+    }
+  }
   // Saves from before 2027 know the races only.
   if (typeof raw.form === 'number' && raw.form >= FORM.min && raw.form <= FORM.max) p.form = raw.form;
   else if (raw.form === undefined && p.races > 2) p.form = USED;
   p.seen = natural(raw.seen);
   if (typeof raw.rider === 'string' && RIDER.test(raw.rider)) p.rider = raw.rider;
   if (isObject(raw.settings)) {
-    const { quality, sound, fps, wheel, hands, tet, rivals, take } = raw.settings;
+    const { quality, sound, fps, wheel, hands, tet, rivals, take, jobs, self, view } = raw.settings;
     if (quality === 'thap' || quality === 'vua' || quality === 'cao') p.settings.quality = quality;
     if (typeof sound === 'number' && Number.isFinite(sound)) p.settings.sound = clamp(sound, 0, 1);
     p.settings.fps = fps === true;
@@ -147,6 +193,9 @@ export function loadProfile(store: Store | null): Profile {
       }
     }
     p.settings.take = take === true;
+    p.settings.self = self !== false;
+    if (view === 1 || view === 2) p.settings.view = view;
+    if (jobs === 'ride' || jobs === 'meal') p.settings.jobs = jobs;
     if (tet === 'on' || tet === 'off') p.settings.tet = tet;
     const level = SKILLS.find(({ id }) => id === rivals);
     if (level) p.settings.rivals = level.id;

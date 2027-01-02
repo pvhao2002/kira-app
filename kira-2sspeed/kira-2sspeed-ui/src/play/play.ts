@@ -10,6 +10,8 @@ export interface Play {
   settle?(raceMs: number): void;
   /** What the player hears at their finish, instead of their place. */
   verdict?(): string;
+  /** More about somebody in the table at the end. */
+  caught?(slot: number): { caught: number | null; catches: number };
   /** What there is to show for it besides the time. */
   readonly points?: number;
   /** Everybody else on the road, for a film of it. */

@@ -19,7 +19,9 @@ await press('ArrowDown');
 check((await read(() => !!document.querySelector('.home'))) && (await read(() => !!document.activeElement.closest('.gantry'))), 'an arrow goes to the sign and leaves the page as it is');
 check((await goTo('Hôm nay', 'ArrowLeft')) && (await goTo('Shopping', 'ArrowRight')), 'left and right walk along the sign');
 
-check((await goTo('Cài đặt', 'ArrowUp')) && (await on()) === 'Cài đặt', 'up to the settings');
+// The record lies beside them.
+for (let i = 0; i < 3 && !/Cài đặt|Hồ sơ/.test(await on()); i++) await press('ArrowUp');
+check((await goTo('Cài đặt', 'ArrowRight')) && (await on()) === 'Cài đặt', 'up to the settings');
 await press('Enter');
 await page.waitForSelector('dialog');
 await press('ArrowUp');

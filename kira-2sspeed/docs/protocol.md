@@ -20,12 +20,13 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `hello` | `name`, `look` | Must come first. The name is cleaned; an unusable one is answered with `err` `name` |
 | `look` | `look` | New look, shown to the room. Ignored while racing |
 | `quick` | | Joins the fullest open room that is waiting, or opens a new one |
-| `create` | `map`, `laps`, `mode`, `rain`, `cup` | New private room; laps 1–5. `mode` is `race`, `knock` or `items` (`src/sim/modes.ts` with `room`), `race` when it is left out; `rain` a boolean; `cup` the number of races that are added up, 1 (when it is left out), 3, 4 or 5 |
+| `create` | `map`, `laps`, `mode`, `rain`, `cup` | New private room; laps 1–5. `mode` is `race`, `knock`, `items`, `team` or `hunt` (`src/sim/modes.ts` with `room`), `race` when it is left out; `rain` a boolean; `cup` the number of races that are added up, 1 (when it is left out), 3, 4 or 5 |
 | `join` | `room` | Joins by code, open or private |
 | `back` | `room`, `key` | Takes the own seat again after a dropped connection |
 | `leave` | | Leaves the room, also in the middle of a race |
 | `choose` | `map`, `laps`, `mode`, `rain`, `cup` | Host only, in the lobby. Another `cup` than before drops the points so far |
 | `ready` | `on` | In the lobby |
+| `team` | `to` | In the lobby: over to team 0 (red) or 1 (blue). Whoever comes in joins the smaller one |
 | `voice` | `on` | Talks with the others in a room that is not `open`, or not any more. Ends with the connection; say it again after `joined` |
 | `signal` | `to`, `kind`, `sdp` | For the browser in seat `to`, if both talk: `kind` is `offer` or `answer`, `sdp` at most 6,000 characters. 14 at once, then one every two seconds; the rest is dropped |
 | `emote` | `n` | Shows face 0–7 (`src/emotes.ts`) to everyone else in the room, once a second at most |
@@ -47,13 +48,14 @@ and `lapsOn` in `src/sim/maps.ts`.
 | `t` | Fields | Meaning |
 |---|---|---|
 | `joined` | `room`, `slot`, `key` | You have a seat. `key` is the secret for `back` |
-| `room` | `code`, `open`, `map`, `laps`, `mode`, `rain`, `cup`, `leg`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away, points, voice}`. `leg` is how many races of the cup are done, `points` what somebody has in it |
-| `load` | `race`, `map`, `laps`, `mode`, `rain`, `grid` | Build the map. `grid` lists the slots in starting order. `race` numbers the races of a room |
+| `room` | `code`, `open`, `map`, `laps`, `mode`, `rain`, `cup`, `leg`, `phase`, `host`, `seats` | Sent after every change. `phase` is `LOBBY`, `LOADING` or `RACING`; `host` is a slot; a seat is `{slot, name, look, ready, racing, away, points, voice, team}`. `leg` is how many races of the cup are done, `points` what somebody has in it |
+| `load` | `race`, `map`, `laps`, `mode`, `rain`, `grid`, `it` | Build the map. `grid` lists the slots in starting order; `it` is the one who begins to catch the others in `hunt`, -1 in every other race. `race` numbers the races of a room |
 | `go` | `race`, `startAt` | Everyone has loaded: GO is at `startAt` (server clock) |
 | `fin` | `race`, `slot`, `ms`, `closeAt` | Someone finished. The race closes at `closeAt` (server clock) |
 | `out` | `race`, `slot`, `ms` | In `knock`: this one is out since `ms`, also the receiver. Said once more to whoever comes back |
+| `caught` | `race`, `slot`, `by`, `ms` | In `hunt`: `by` has caught `slot`, who catches too from now on, also to the receiver. Said once more to whoever comes back |
 | `use` | `race`, `slot`, `item`, `to`, `s`, `d` | Somebody else uses an item |
-| `result` | `race`, `map`, `laps`, `rows`, `cup` | Final order: `{slot, name, ms, progress, out}`, `ms` null when not finished. `cup` is null after a single race, otherwise `{leg, legs, table}` with a `{slot, name, points, won}` for everybody in the room, the best first |
+| `result` | `race`, `map`, `laps`, `rows`, `cup` | Final order: `{slot, name, ms, progress, out, caught, catches}`, `ms` null when not finished, `caught` the race time at which they were (0 for the first one who catches, null for free). `cup` is null after a single race, otherwise `{leg, legs, table}` with a `{slot, name, points, won}` for everybody in the room, the best first |
 | `ice` | `servers` | After `voice` with `on`, before the `room` that says so: what `RTCPeerConnection` takes as `iceServers` |
 | `signal` | `from`, `kind`, `sdp` | From the browser in seat `from` |
 | `emote` | `slot`, `n` | Somebody else shows a face |
@@ -91,6 +93,13 @@ The service is the referee, by the progress in the state frames. The marks lie e
 race is out at once, and one mark less is left. Their states and their finish do not count any more, but they stay in the race
 to watch it. The last two race for the finish.
 
+In `hunt` it is the referee as well (`Room.hunt`, `Frames.reaches`, `src/sim/hunt.ts`): it carries the newest states of both on to the
+same moment and looks whether they touch. Nobody is caught before 4.5 s, and whoever has just been caught cannot catch for 1.5 s.
+Whoever catches has no finish. The race is over when everybody is home or caught; getting home is worth 5 points, every catch 2.
+
+`team` is a plain race for the service, except that it does not let one team start alone: whoever came last goes over. The pages add up
+the places themselves (`src/sim/teams.ts`).
+
 ### Items
 
 The service only passes on who uses what. Every client keeps its own picture of what lies and flies about, and decides alone
@@ -115,7 +124,7 @@ State, client → server, 36 bytes:
 | Offset | Type | Field |
 |---|---|---|
 | 0 | u8 | kind = 1 |
-| 1 | u8 | flags: 1 drifting, 2 drifting to the left, 4 N2O, 8 boost, 16 in the air |
+| 1 | u8 | flags: 1 drifting, 2 drifting to the left, 4 N2O, 8 boost, 16 in the air, 32 sounds the horn |
 | 2 | i8 | steering, −100 (right) … 100 (left) |
 | 3 | u8 | 0 |
 | 4 | f32 | race time, ms since GO |

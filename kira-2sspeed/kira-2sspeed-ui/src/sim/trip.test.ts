@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Bot } from './bot';
 import { Car, noInput } from './car';
 import { MAPS, trackOf } from './maps';
+import { roadGates } from './gates';
 import { PLACES } from './places';
 import { ahead, BOARD, LEAVE, stands, stopAt, Trip } from './trip';
 
@@ -130,6 +131,44 @@ describe('trip', () => {
     run(trip, 0.6, away);
     trip.bump();
     expect(trip.walls).toBe(2);
+  });
+});
+
+describe('a trip over several streets', () => {
+  const g = roadGates(0)[0];
+  const far = { s: 5, d: 0, speed: 20 };
+
+  it('goes to the gate, and only driving through it goes on', () => {
+    const trip = new Trip(loop, 262, 1040, { gate: g });
+    trip.go('riding');
+    expect(trip.target?.s).toBe(g.s);
+    for (let k = 0; k < 120; k++) expect(trip.step(1 / 60, { s: trip.target!.s, d: trip.target!.d, speed: 0 })).toBeNull();
+  });
+
+  it('is taken up behind the gate with everything that was before', () => {
+    const t = trackOf(g.to.map);
+    const on = new Trip(t, 500, 900, { metres: 2400, since: { seconds: 40, walls: 3, spilt: 0.2 } });
+    expect(on).toMatchObject({ phase: 'riding', seconds: 40, walls: 3, spilt: 0.2, metres: 2400 });
+    expect(on.target?.s).toBe(900);
+    on.step(0.5, far);
+    expect(on.seconds).toBeCloseTo(40.5);
+  });
+});
+
+describe('a bowl of soup', () => {
+  it('spills with every bump and, slowly, in a slide; never more than all of it', () => {
+    const trip = new Trip(loop, 262, 1040);
+    trip.slide(1);
+    trip.bump();
+    expect(trip.spilt).toBe(0);
+    trip.go('riding');
+    trip.slide(1);
+    const slid = trip.spilt;
+    expect(slid).toBeGreaterThan(0);
+    trip.bump();
+    expect(trip.spilt).toBeGreaterThan(slid * 2);
+    trip.slide(100);
+    expect(trip.spilt).toBe(1);
   });
 });
 

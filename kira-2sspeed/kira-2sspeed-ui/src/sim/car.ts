@@ -1,3 +1,4 @@
+import { TAP } from './horns';
 import { clamp, damp, lerp, wrapAngle } from './math';
 import { locate, metres, sample, type Spot, type Track } from './track';
 
@@ -13,10 +14,11 @@ export interface Input {
   reset: boolean;
   /** The small boost, for a moment after a drift. */
   mini: boolean;
+  horn: boolean;
 }
 
 export const noInput = (): Input => ({
-  gas: false, brake: false, left: false, right: false, turn: 0, drift: false, nitro: false, reset: false, mini: false,
+  gas: false, brake: false, left: false, right: false, turn: 0, drift: false, nitro: false, reset: false, mini: false, horn: false,
 });
 
 export interface CarSpec {
@@ -53,6 +55,8 @@ export interface Pose {
   road: number;
   /** Seconds left of being turned round by a blow. */
   spinT?: number;
+  /** Seconds the horn is still told to others; above 0 it sounds. */
+  horn?: number;
 }
 
 /** How long that takes, and what is left of the speed after a second of it. */
@@ -154,6 +158,7 @@ export class Car implements Pose {
   bottles = 0;
   nitroT = 0;
   boostT = 0;
+  horn = 0;
   miniWindow = 0;
   airborne = false;
   events = 0;
@@ -161,6 +166,8 @@ export class Car implements Pose {
   autoMini = false;
   /** Rain: less grip, longer to stop, longer slides. */
   wet = false;
+  /** How much faster than it is, for those who catch the others. */
+  zeal = 1;
   /** Without it sliding fills no bottles. */
   tank = true;
   spinT = 0;
@@ -235,6 +242,7 @@ export class Car implements Pose {
     const now = (input.gas ? 1 : 0) | (input.drift ? 2 : 0) | (input.nitro ? 4 : 0) | (input.reset ? 8 : 0) | (input.mini ? 16 : 0);
     const pressed = now & ~this.held;
     this.held = now;
+    this.horn = input.horn ? TAP : this.horn - dt;
     const turn = clamp((input.left ? 1 : 0) - (input.right ? 1 : 0) + input.turn, -1, 1);
     this.steer += (turn - this.steer) * damp(turn === 0 || turn * this.steer < 0 ? 16 : this.drifting ? 13 : 9, dt);
 
@@ -401,14 +409,14 @@ export class Car implements Pose {
   private accelerate(dt: number, input: Input): void {
     if (this.airborne) return;
     const slip = Math.sin(this.slip);
-    let top = this.spec.vMax;
+    let top = this.spec.vMax * this.zeal;
     let push = input.gas ? 17 * this.spec.accel : 0;
     if (this.boostT > 0) {
       top *= this.boostTop;
       push += this.boostPush;
     }
     if (this.nitroT > 0) {
-      top = Math.max(top, this.spec.vMax * 1.34);
+      top = Math.max(top, this.spec.vMax * this.zeal * 1.34);
       push += 28;
     }
     if (this.drifting) push *= 0.75 * Math.cos(this.slip);

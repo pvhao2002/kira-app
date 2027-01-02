@@ -595,7 +595,7 @@ describe.each(MAPS.map((m) => [m.id, m] as const))('on %s', (_id, map) => {
     let input = keys();
     for (let i = 0; i < 120 * 300; i++) {
       if (i % 24 === 0) {
-        input = { turn: 0, gas: random() < 0.8, brake: random() < 0.15, left: random() < 0.4, right: random() < 0.4, drift: random() < 0.4, nitro: random() < 0.3, reset: random() < 0.01, mini: random() < 0.3 };
+        input = { turn: 0, gas: random() < 0.8, brake: random() < 0.15, left: random() < 0.4, right: random() < 0.4, drift: random() < 0.4, nitro: random() < 0.3, reset: random() < 0.01, mini: random() < 0.3, horn: false };
       }
       car.step(DT, input, 1000 + i);
       const sum = car.x + car.y + car.z + car.yaw + car.dir + car.speed + car.progress + car.gauge;

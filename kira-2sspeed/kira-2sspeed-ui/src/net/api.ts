@@ -80,6 +80,13 @@ export function runId(text: string): string | null {
   return ID.test(id) ? id : null;
 }
 
+/** What was stored as a run, or null. */
+export function runFrom(raw: unknown): Run | null {
+  const r = raw as Partial<Run> | null;
+  if (!r || !whole(r.map) || !MAPS[r.map] || !whole(r.laps) || r.laps < 1 || !whole(r.ms) || !whole(r.road) || !named(r.name) || !looks(r.look) || typeof r.path !== 'string') return null;
+  return { map: r.map, laps: r.laps, ms: r.ms, name: r.name, look: r.look, road: r.road, path: r.path };
+}
+
 /** Null when there is none under this id any more; throws when the service does not answer. */
 export async function getRun(id: string): Promise<Run | null> {
   const clean = runId(id);
@@ -87,9 +94,7 @@ export async function getRun(id: string): Promise<Run | null> {
   const answer = await ask(`runs/${clean}`);
   if (answer.status === 404) return null;
   if (!answer.ok) throw new Error(`runs: ${answer.status}`);
-  const r = (await answer.json()) as Partial<Run> | null;
-  if (!r || !whole(r.map) || !MAPS[r.map] || !whole(r.laps) || r.laps < 1 || !whole(r.ms) || !whole(r.road) || !named(r.name) || !looks(r.look) || typeof r.path !== 'string') return null;
-  return { map: r.map, laps: r.laps, ms: r.ms, name: r.name, look: r.look, road: r.road, path: r.path };
+  return runFrom(await answer.json());
 }
 
 /** False when the road was rebuilt since the run: its vehicle would drive through houses. */

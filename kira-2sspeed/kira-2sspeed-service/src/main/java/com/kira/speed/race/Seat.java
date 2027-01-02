@@ -25,6 +25,9 @@ final class Seat {
     double signals = Room.SIGNALS;
     long signalsAt;
 
+    /** One of two; it only matters in a race of teams. */
+    int team;
+
     /** Of the cup that is on, and what the last race of it was worth. */
     int points;
     int won;
@@ -36,6 +39,11 @@ final class Seat {
     Integer finishMs;
     /** Race time at which they were taken out of a race with marks. */
     Integer outMs;
+    /** Race time since which they catch the others, 0 for the first one; and how many they have caught. */
+    Integer hunting;
+    int catches;
+    /** Who has caught them. */
+    int caughtBy;
     /** Newest state, and whether it still has to go out. */
     byte[] state;
     boolean fresh;
