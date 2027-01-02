@@ -51,8 +51,8 @@ class Medium:
 
 
 def inspect(path: Path) -> Medium:
-    result = subprocess.run(["ffprobe", "-v", "error", "-format_whitelist", FORMATS, "-select_streams", "v:0", "-show_entries",
-                             "stream=width,height,color_transfer:stream_side_data=rotation:format=format_name", "-of", "json", str(path)],
+    result = subprocess.run(["ffprobe", "-v", "error", "-format_whitelist", FORMATS, "-select_streams", "v:0",
+                             "-show_streams", "-show_format", "-of", "json", str(path)],
                             stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
     found = json.loads(result.stdout or b"{}")
     stream = next(iter(found.get("streams", [])), {})
